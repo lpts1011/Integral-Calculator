@@ -88,6 +88,40 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(field.get_text(), "1/")
         self.assertEqual(field.validation_status, "incomplete")
 
+    def test_every_math_keyboard_function_key_gives_usable_input(self):
+        # MathLive has no command for asin, sign, Min or an nth root, so it
+        # returns them as "a s i n (x)" and "root(3)(x)". These keys used to
+        # leave the field with text the calculator rejected.
+        from qt_math_keyboard import KEY_GROUPS
+
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+
+        payloads = {
+            key.label: key.payload
+            for _group, keys in KEY_GROUPS for key in keys
+            if not key.command and "#?" in key.payload
+        }
+        self.assertIn("asin", payloads)
+        self.assertIn("ⁿ√x", payloads)
+        for label, payload in payloads.items():
+            latex = payload.replace("#0#?", "x").replace("#0", "x").replace("#?", "3")
+            script = """
+                (() => {
+                    const field = document.querySelector('[data-field-id="function"]');
+                    field.setValue(%s, {format: 'latex', silenceNotifications: true});
+                    field.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText'}));
+                    return field.getValue('ascii-math');
+                })()
+            """ % json.dumps(latex)
+            with self.subTest(key=label):
+                ascii_math = self._run_javascript(panel, script)
+                state = normalize_mathlive_text(ascii_math, FieldRole.EXPRESSION)
+                self.assertEqual(state.status, "valid", f"{ascii_math!r}: {state.error}")
+                self.assertTrue(self._wait_until(lambda: field.get_text() == state.calculator_text))
+
     def test_adapter_contract_and_keyboard_policy(self):
         panel = MathEditorPanel()
         field = panel.create_field("function", FieldRole.EXPRESSION, "x^2")

@@ -1,8 +1,16 @@
 import unittest
 import math
 import threading
+from unittest.mock import patch
 
-from symbolic_methods import compute_general_integral, compute_tab1_result, numerical_fallback
+import symbolic_methods
+from symbolic_methods import (
+    compute_general_integral,
+    compute_tab1_result,
+    contradicting_numeric_value,
+    numerical_fallback,
+)
+from parser_utils import evaluate_symbolic_function
 from tab2_logic import prepare_tab2_inputs, run_numerical_integration
 
 
@@ -47,6 +55,64 @@ class SymbolicTab2Tests(unittest.TestCase):
     def test_improper_integral_direct(self):
         result = compute_general_integral("exp(-x)", "0", "inf", timeout=0)
         self.assertEqual(result["type"], "exact")
+
+    def test_wrong_closed_form_is_replaced_by_the_checked_number(self):
+        # The symbolic engine gives cos(10) + 3 (about 2.16) for |sin(x)| on [0, 10].
+        expected = 7 - math.cos(10 - 3*math.pi)
+        for function in ("abs(sin(x))", "sqrt(sin(x)^2)"):
+            with self.subTest(function=function):
+                result = compute_tab1_result(function, "0", "10", timeout=0)
+                self.assertEqual(result["raw_type"], "unevaluated")
+                self.assertAlmostEqual(result["numeric_value"], expected, places=7)
+                self.assertTrue(result["display_str"].startswith("≈ 6.16092847"))
+                self.assertIsNone(result["antiderivative"])
+        shells = compute_tab1_result("x*abs(sin(x))", "0", "10", timeout=0)
+        self.assertAlmostEqual(shells["numeric_value"], 29.8524176659, places=7)
+
+    def test_correct_closed_forms_pass_the_numerical_check(self):
+        for function, lower, upper, display in (
+            ("abs(sin(x))", "0", "pi", "2"),
+            ("1/sqrt(1-x^2)", "-1", "1", "π"),
+            ("1/(2+cos(x))", "0", "2*pi", "2*sqrt(3)*π/3"),
+            ("sin(x)^2", "0", "pi", "π/2"),
+        ):
+            with self.subTest(function=function):
+                result = compute_tab1_result(function, lower, upper, timeout=0)
+                self.assertEqual(result["raw_type"], "exact")
+                self.assertEqual(result["display_str"], display)
+
+    def test_exact_value_is_rejected_only_when_two_rules_contradict_it(self):
+        wave = evaluate_symbolic_function("abs(sin(x))")
+        value, error = contradicting_numeric_value(wave, 0.0, 10.0, 2.1609284709)
+        self.assertAlmostEqual(value, 7 - math.cos(10 - 3*math.pi), places=7)
+        self.assertLess(error, 1e-6)
+        self.assertIsNone(contradicting_numeric_value(wave, 0.0, math.pi, 2.0))
+        # Polynomials are trusted, and a pole stops the numerical rules, so both stand.
+        self.assertIsNone(contradicting_numeric_value(evaluate_symbolic_function("x^2"), 0.0, 1.0, 5.0))
+        self.assertIsNone(contradicting_numeric_value(evaluate_symbolic_function("tan(x)^2"), 0.0, 4.0, 5.0))
+        self.assertIsNone(contradicting_numeric_value(wave, 0.0, math.inf, 2.0))
+
+    def test_divergent_definite_integral_is_not_shown_as_a_value(self):
+        for lower, upper, raw in (("0", "1", "oo"), ("-1", "1", "nan")):
+            with self.subTest(lower=lower):
+                result = compute_tab1_result("1/x", lower, upper, timeout=0)
+                self.assertEqual(result["raw_type"], "divergent")
+                self.assertEqual(result["raw_result"], raw)
+                self.assertIsNone(result["numeric_value"])
+
+    def test_symbolic_answers_are_reused_across_timeouts_and_cancel_events(self):
+        calls = []
+
+        def run(target, args, timeout, cancel=None):
+            calls.append(timeout)
+            return target(*args)
+
+        with patch.object(symbolic_methods, "_run_symbolic_with_timeout", run):
+            first = compute_general_integral("exp(-3*x)", "0", "inf", timeout=8, cancel=threading.Event())
+            again = compute_general_integral("exp(-3*x)", "0", "inf", timeout=4)
+        self.assertEqual(calls, [8])
+        self.assertEqual(first, again)
+        self.assertIsNot(first, again)
 
     def test_numerical_integration_result(self):
         value, _error, segments = run_numerical_integration(prepare_tab2_inputs("x^2", "Simpson", "0", "1"))

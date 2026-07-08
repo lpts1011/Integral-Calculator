@@ -5,13 +5,15 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from solving.integrals.integrals import Integral, integrate
+from solving.core.numbers import oo
+from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
 from solving.simplify.simplify import simplify
 
 from formatting import is_complicated
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+from symbolic_methods import indefinite_integral
 
 
 SYMBOLIC_RECORD_TYPES = {
@@ -170,7 +172,7 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     expr = evaluate_symbolic_function(str(func))
     lower = parse_input_to_solving(str(record.get("lower", "")))
     upper = parse_input_to_solving(str(record.get("upper", "")))
-    antiderivative = evaluate_symbolic_function(record["antiderivative"]) if record.get("antiderivative") else integrate(expr, x_sym)
+    antiderivative = evaluate_symbolic_function(record["antiderivative"]) if record.get("antiderivative") else indefinite_integral(str(func))
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
 
@@ -196,7 +198,7 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
 def _indefinite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
-    antiderivative = _parse_expression(record["raw"]) if record.get("raw") else integrate(expr, x_sym)
+    antiderivative = _parse_expression(record["raw"]) if record.get("raw") else indefinite_integral(str(func))
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
     verification = simplify(antiderivative.diff(x_sym) - expr)
@@ -224,17 +226,17 @@ def _improper_steps(record: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _improper_limit_latex(expr, lower, upper) -> str:
-    lower_text = str(lower)
-    upper_text = str(upper)
+    """Write each infinite limit as a limit, whichever end and sign it has."""
     integrand = latex(expr)
-    if lower_text == "-oo" and upper_text == "oo":
+    lower_infinite, upper_infinite = lower in (oo, -oo), upper in (oo, -oo)
+    if lower_infinite and upper_infinite:
         return (
-            rf"\lim_{{a\to-\infty}}\int_a^0 {integrand}\,dx"
-            rf"+\lim_{{b\to\infty}}\int_0^b {integrand}\,dx"
+            rf"\lim_{{a\to{latex(lower)}}}\int_a^0 {integrand}\,dx"
+            rf"+\lim_{{b\to{latex(upper)}}}\int_0^b {integrand}\,dx"
         )
-    if lower_text == "-oo":
-        return rf"\lim_{{a\to-\infty}}\int_a^{{{latex(upper)}}} {integrand}\,dx"
-    return rf"\lim_{{b\to\infty}}\int_{{{latex(lower)}}}^b {integrand}\,dx"
+    if lower_infinite:
+        return rf"\lim_{{a\to{latex(lower)}}}\int_a^{{{latex(upper)}}} {integrand}\,dx"
+    return rf"\lim_{{b\to{latex(upper)}}}\int_{{{latex(lower)}}}^b {integrand}\,dx"
 
 
 def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:

@@ -86,7 +86,11 @@ class EvaluationBudget:
     def scalar(self, value):
         # Adaptive quadrature calls this once per node, so avoid array round trips.
         self._spend(1)
-        output = self.function(value)
+        try:
+            output = self.function(value)
+        except (ZeroDivisionError, OverflowError):
+            # Plain floats raise where arrays would return inf or nan.
+            raise ValueError("Function produced non-finite values at quadrature nodes.") from None
         result = output if isinstance(output, float) else float(np.asarray(output, dtype=float).reshape(-1)[0])
         if not math.isfinite(result):
             raise ValueError("Function produced non-finite values at quadrature nodes.")
@@ -238,11 +242,12 @@ def _romberg(f, a, b, options):
         error = abs(current[-1]-previous[-1])
         if level >= minimum_level and error <= max(options.epsabs,options.epsrel*abs(current[-1])):
             # An independent non-dyadic quadrature catches false grid agreement.
-            from numeric_methods import gaussian_quadrature_fixed
-            n_check = min(128,max(17,n//2+1))
-            check = gaussian_quadrature_fixed(f,a,b,n_check)
-            if not factor and abs(check-current[-1]) > max(options.epsabs*10,options.epsrel*abs(current[-1])*10):
-                previous = current; continue
+            # A recognized oscillation already set the minimum level instead.
+            if not factor:
+                from numeric_methods import gaussian_quadrature_fixed
+                check = gaussian_quadrature_fixed(f,a,b,min(128,max(17,n//2+1)))
+                if abs(check-current[-1]) > max(options.epsabs*10,options.epsrel*abs(current[-1])*10):
+                    previous = current; continue
             return current[-1],error
         previous = current
     raise NumericalConvergenceError("Romberg did not reach the requested accuracy.")

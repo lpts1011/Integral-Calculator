@@ -1,6 +1,8 @@
 import math
 import multiprocessing
+import threading
 import warnings
+from collections import OrderedDict
 from functools import lru_cache
 
 from solving.core.numbers import Integer, nan, oo, zoo
@@ -23,6 +25,10 @@ from parser_utils import (
 
 
 SYMBOLIC_TIMEOUT_SECONDS = 8
+RESULT_CACHE_SIZE = 384
+# An exact value and a numerical one further apart than this, relative to their
+# size, contradict each other.
+CHECK_TOLERANCE = 1e-6
 
 
 class SymbolicTimeoutError(TimeoutError):
@@ -48,11 +54,81 @@ def _run_symbolic_with_timeout(target, args, timeout=SYMBOLIC_TIMEOUT_SECONDS, c
         raise SymbolicTimeoutError(str(exc)) from exc
 
 
-@lru_cache(maxsize=384)
+_result_cache = OrderedDict()
+_result_cache_lock = threading.Lock()
+
+
 def _run_symbolic_cached(target, args, timeout, cancel=None):
+    """Run a symbolic request once and reuse its answer.
+
+    The answer does not depend on the time allowed or on who may cancel it, so
+    the cache key is the request alone. Show Steps and Compare Methods then
+    reuse what the calculator screen already worked out.
+    """
+    key = (target, args)
+    with _result_cache_lock:
+        if key in _result_cache:
+            _result_cache.move_to_end(key)
+            return _result_cache[key]
     if cancel is not None and cancel.is_set():
         raise ValueError("Calculation cancelled.")
-    return _run_symbolic_with_timeout(target, args, timeout, cancel)
+    result = _run_symbolic_with_timeout(target, args, timeout, cancel)
+    with _result_cache_lock:
+        _result_cache[key] = result
+        while len(_result_cache) > RESULT_CACHE_SIZE:
+            _result_cache.popitem(last=False)
+    return result
+
+
+@lru_cache(maxsize=128)
+def indefinite_integral(func_str):
+    """Antiderivative of a function text, shared by the result panel and Show Steps."""
+    return integrate(evaluate_symbolic_function(func_str), x_sym)
+
+
+def _diverges(result):
+    return result in (oo, -oo, zoo, nan) or result.has(oo, -oo, zoo, nan)
+
+
+def _agree(first, second):
+    return abs(first - second) <= CHECK_TOLERANCE * max(1.0, abs(first), abs(second))
+
+
+def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None):
+    """A checked (value, error estimate) that contradicts ``exact_value``, or None.
+
+    The symbolic engine can return a wrong closed form. For |sin(x)| on [0, 10]
+    it gives cos(10) + 3, about 2.16; the integral is about 6.16. An exact value
+    is rejected only when two different quadrature rules both converge, agree
+    with each other and disagree with it. If either rule fails, the exact value
+    stands.
+    """
+    if not all(math.isfinite(value) for value in (lower, upper, exact_value)) or lower == upper:
+        return None
+    if expr.is_polynomial(x_sym):
+        return None
+    from integration_engine import CalculationCancelled
+    from tab2_logic import compute_segmented_numerical_integral
+
+    estimates = []
+    try:
+        f_num = build_numeric_callable(expr)
+        for method in ("Auto", "Adaptive Simpson"):
+            value, error, segments = compute_segmented_numerical_integral(
+                expr, method, f_num, lower, upper,
+                options={"cancel": cancel, "max_seconds": 1.0, "max_evaluations": 50000},
+            )
+            if any(part["diagnostics"]["status"] != "converged" for part in segments):
+                return None
+            if not estimates and _agree(value, exact_value):
+                return None
+            estimates.append((value, error))
+    except CalculationCancelled:
+        raise
+    except Exception:
+        return None
+    (value, error), (second, _) = estimates
+    return (value, error) if _agree(value, second) else None
 
 
 def _compute_tab1_result_direct(func_str, lower_text, upper_text):
@@ -63,6 +139,20 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
         lower = parse_input_to_solving(lower_text)
         upper = parse_input_to_solving(upper_text)
         res = integrate(expr, (x_sym, lower, upper))
+        if not res.has(Integral) and _diverges(res):
+            # 1/x on [0, 1] gives oo and on [-1, 1] gives nan; neither is a value.
+            return {
+                "kind": "definite",
+                "shown_func": shown_func,
+                "lower_text": lower_text,
+                "upper_text": upper_text,
+                "display_str": "Divergent",
+                "raw_result": sstr(res),
+                "raw_type": "divergent",
+                "numeric_value": None,
+                "numeric_err": None,
+                "antiderivative": None,
+            }
         if not res.has(Integral):
             res = tidy_result(res)
         antiderivative = integrate(expr, x_sym) if expr.is_polynomial(x_sym) else None
@@ -82,6 +172,17 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 numeric_value = float(res.evalf())
             except Exception:
                 pass
+
+        if raw_type == "exact" and numeric_value is not None:
+            checked = contradicting_numeric_value(
+                expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text), numeric_value,
+            )
+            if checked is not None:
+                numeric_value, numeric_err = checked
+                raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
+                raw_type = "unevaluated"
+                display_str = f"≈ {numeric_value:.10g}"
+                antiderivative = None
 
         return {
             "kind": "definite",

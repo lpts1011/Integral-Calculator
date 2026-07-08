@@ -86,7 +86,8 @@ def _preload(module_names):
 def warm_up(timeout=8):
     """Start the worker and load the symbolic engine before the first request."""
     try:
-        run_isolated(_preload, (("symbolic_methods",),), timeout)
+        # The numerical engine and SciPy check exact results and give fallbacks.
+        run_isolated(_preload, (("symbolic_methods", "tab2_logic", "scipy.integrate"),), timeout)
     except Exception:
         pass  # The next request starts a fresh worker and reports any failure.
 

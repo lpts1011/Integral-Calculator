@@ -182,6 +182,23 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw_type"], "divergent")
         self.assertIn("Divergent", self.records[-1]["display"])
 
+    def test_auto_reports_a_divergent_definite_integral(self):
+        self.fill("1/x", "-1", "1")
+        with self.exact("compute_tab1_result"):
+            self.tab.calculate()
+        record = self.records[-1]
+        self.assertEqual((record["type"], record["raw_type"]), ("definite", "divergent"))
+        self.assertIn("Divergent", record["display"])
+        self.assertNotIn("nan", record["display"])
+        self.assertIsNone(record["numeric_value"])
+
+    def test_auto_replaces_a_wrong_closed_form_with_the_checked_number(self):
+        self.fill("abs(sin(x))", "0", "10")
+        with self.exact("compute_tab1_result"):
+            self.tab.calculate()
+        self.assertIn("dx ≈ 6.160928474", self.records[-1]["display"])
+        self.assertEqual(self.records[-1]["raw_type"], "unevaluated")
+
     def test_auto_simplifies_special_function_results(self):
         self.fill("sin(x^2)")
         with self.exact("compute_tab1_result"):

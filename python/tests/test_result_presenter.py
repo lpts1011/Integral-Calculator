@@ -21,6 +21,30 @@ class ResultPresenterTests(unittest.TestCase):
         self.assertEqual(summary["elapsed"], 0.125)
         self.assertEqual(summary["steps_state"], "loading")
 
+    def test_divergent_definite_integral_is_reported_as_divergent(self):
+        for raw in ("oo", "nan"):
+            with self.subTest(raw=raw):
+                record = {"type": "definite", "raw": raw, "raw_type": "divergent", "numeric_value": None}
+                summary = build_result_summary(record)
+                self.assertEqual(summary["exact"], {"text_key": "not_available"})
+                self.assertEqual(summary["result"], {"text_key": "divergent"})
+                self.assertFalse(supports_symbolic_steps(record))
+
+    def test_improper_limit_follows_the_side_and_sign_of_infinity(self):
+        def limit_step(lower, upper):
+            steps = build_symbolic_steps({
+                "type": "improper", "raw": "1", "raw_type": "exact",
+                "func": "1/x^2", "resolved_func": "1/x**2", "lower": lower, "upper": upper,
+            })
+            return steps[1]["latex"]
+
+        self.assertIn(r"\lim_{b\to\infty}\int_{1}^b", limit_step("1", "inf"))
+        self.assertIn(r"\lim_{a\to-\infty}\int_a^{-1}", limit_step("-inf", "-1"))
+        self.assertIn(r"\lim_{a\to-\infty}\int_a^0", limit_step("-inf", "inf"))
+        # Reversed limits used to be written as b -> +infinity from the wrong end.
+        self.assertIn(r"\lim_{b\to-\infty}\int_{-1}^b", limit_step("-1", "-inf"))
+        self.assertIn(r"\lim_{a\to\infty}\int_a^{1}", limit_step("inf", "1"))
+
     def test_numerical_summary_has_no_symbolic_steps(self):
         record = {
             "type": "numerical",
