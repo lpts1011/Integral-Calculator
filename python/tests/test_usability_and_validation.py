@@ -33,11 +33,13 @@ class _ExampleCalculator(QWidget):
     reset_requested = Signal()
     animation_requested = Signal()
     animation_stop_requested = Signal()
+    animation_speed_changed = Signal(float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.math_panel = _MathPanel()
         self.animation_total = None
+        self.animation_speed = 1.0
         self.function_text = ""
         self.parameter_text = ""
         self.method = "Auto"
@@ -81,6 +83,9 @@ class _Plot(QWidget):
         return False
 
     def stop_area_animation(self):
+        pass
+
+    def set_animation_speed(self, _speed):
         pass
 
     def set_labels(self, _text):
