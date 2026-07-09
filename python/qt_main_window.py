@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
 from PySide6.QtCore import QSize, Qt, QThreadPool
 from PySide6.QtGui import QAction, QKeySequence
@@ -35,26 +36,6 @@ from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
 from theme_utils import CLASSIC, THEMES
-
-EXAMPLES = (
-    {"label": "∫₀¹ x² dx", "function": "x^2", "lower": "0", "upper": "1"},
-    {"label": "∫ sin(x) dx", "function": "sin(x)", "lower": "", "upper": ""},
-    {
-        "label": "∫₀^π sin(20x) dx  ·  Adaptive Simpson",
-        "function": "sin(20*x)",
-        "lower": "0",
-        "upper": "pi",
-        "method": "Adaptive Simpson",
-    },
-    {
-        "label": "∫₀¹ a·x dx  ·  a=2",
-        "function": "a*x",
-        "parameters": "a=2",
-        "lower": "0",
-        "upper": "1",
-    },
-    {"label": "∫₁^∞ 1/x² dx", "function": "1/x^2", "lower": "1", "upper": "inf"},
-)
 
 HISTORY_LIMIT = 500
 

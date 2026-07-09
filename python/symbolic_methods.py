@@ -39,6 +39,14 @@ class SymbolicTimeoutError(TimeoutError):
     pass
 
 
+def symbolic_timeout_message(seconds) -> str:
+    """The message of a symbolic attempt that ran out of time."""
+    return (
+        f"Symbolic integration exceeded {seconds} seconds."
+        " Try numerical integration or simplify the input."
+    )
+
+
 def _run_symbolic_with_timeout(target, args, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=None):
     if multiprocessing.current_process().daemon or timeout is None or timeout <= 0:
         return target(*args)

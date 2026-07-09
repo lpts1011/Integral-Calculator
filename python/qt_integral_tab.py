@@ -7,11 +7,10 @@ import threading
 import time
 import weakref
 
+import calculation
+from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
-from formatting import format_result_for_display
 from i18n import ui_text
-from parameter_utils import display_function_with_parameters, resolve_function_text
-from parser_utils import has_complete_limits, parse_input_to_float
 from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -30,31 +29,13 @@ from PySide6.QtWidgets import (
 from qt_area_animation import SPEEDS, format_speed
 from qt_async import run_in_background
 from qt_dialogs import show_error_dialog, show_information_dialog
-from symbolic_methods import (
-    SymbolicTimeoutError,
-    compute_general_integral,
-    compute_tab1_result,
-    numerical_fallback,
-)
-from tab2_logic import compare_numerical_methods, prepare_tab2_inputs, run_numerical_integration
+from symbolic_methods import SYMBOLIC_TIMEOUT_SECONDS
+from tab2_logic import compare_numerical_methods, prepare_tab2_inputs
 
 import calengine as np
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
 
-AUTO_METHOD = "Auto"
-NUMERICAL_METHODS = (
-    "Adaptive Gauss-Kronrod",
-    "Oscillatory Quadrature",
-    "Trapezoidal",
-    "Simpson",
-    "Rectangle",
-    "Romberg",
-    "Gaussian Quadrature",
-    "Simpson 3/8",
-    "Adaptive Simpson",
-    "Monte Carlo",
-)
 FIELDS = (
     # (attribute and field id, role, editor slot, text key, English label)
     ("upper", FieldRole.BOUND, "upper-bound", "upper", "Upper limit:"),
@@ -269,16 +250,12 @@ class IntegralTab(QWidget):
     # Calculation lifecycle.
 
     def _read_inputs(self) -> dict[str, str]:
-        func_text = self.function.get_text().strip()
-        params_text = self.parameters.get_text().strip()
-        return {
-            "input_func": func_text,
-            "params_text": params_text,
-            "resolved_func": resolve_function_text(func_text, params_text),
-            "shown_func": display_function_with_parameters(func_text, params_text),
-            "lower": self.lower.get_text().strip(),
-            "upper": self.upper.get_text().strip(),
-        }
+        return calculation.read_context(
+            self.function.get_text(),
+            self.parameters.get_text(),
+            self.lower.get_text(),
+            self.upper.get_text(),
+        )
 
     def _numerical_inputs(self, method: str, context: dict[str, str]):
         return prepare_tab2_inputs(
@@ -339,26 +316,18 @@ class IntegralTab(QWidget):
         try:
             context = self._read_inputs()
             method = self.selected_method()
-            lower, upper = context["lower"], context["upper"]
-            # Each case gives the background work, how to show its result, and the
-            # data both of them take.
-            if method != AUTO_METHOD:
-                inputs = self._numerical_inputs(method, context)
-                work, finish, data = run_numerical_integration, self._finish_numerical, inputs
-            elif has_complete_limits(lower, upper) and not all(
-                np.isfinite(parse_input_to_float(bound)) for bound in (lower, upper)
-            ):
-                work, finish, data = self._improper_or_number, self._finish_improper, context
-            else:
-                work, finish, data = self._exact_or_number, self._finish_exact, context
+            path = calculation.choose_path(method, context)
+            if path == "numerical":
+                # Checks the inputs now, so a bad entry shows its error at once.
+                self._numerical_inputs(method, context)
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
         self._begin_work()
         run_in_background(
             self.thread_pool,
-            lambda: work(data),
-            on_result=lambda result: (self._freeze_end(), finish(result, data)),
+            lambda: self._work(path, method, context),
+            on_result=lambda result: (self._freeze_end(), self._finish(path, result, context)),
             on_error=lambda exc: (
                 self._freeze_end(),
                 self._show_error("integration_error", "Error in integration: ", exc),
@@ -366,36 +335,13 @@ class IntegralTab(QWidget):
             on_finished=self._finish_work,
         )
 
-    # Auto: when no exact form is found in time, give the numerical value instead.
-
-    def _exact_or_number(self, context: dict[str, str]) -> dict[str, object]:
-        func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
-        try:
-            return compute_tab1_result(func, lower, upper, cancel=self.cancel_event)
-        except SymbolicTimeoutError:
-            if not has_complete_limits(lower, upper):
-                raise
-        value, error = numerical_fallback(func, lower, upper, cancel=self.cancel_event)
-        return {
-            "kind": "definite",
-            "lower_text": lower,
-            "upper_text": upper,
-            "display_str": f"≈ {value:.10g}",
-            "raw_result": "",
-            "raw_type": "unevaluated",
-            "numeric_value": value,
-            "numeric_err": error,
-        }
-
-    def _improper_or_number(self, context: dict[str, str]) -> dict[str, object]:
-        func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
-        try:
-            out = compute_general_integral(func, lower, upper, cancel=self.cancel_event)
-        except SymbolicTimeoutError:
-            out = {"type": "unevaluated", "expr": None}
-        if out["type"] == "unevaluated":
-            out["numeric"] = numerical_fallback(func, lower, upper, cancel=self.cancel_event)
-        return out
+    def _work(self, path: str, method: str, context: dict[str, str]):
+        if path == "numerical":
+            return calculation.run_numerical(method, context, cancel=self.cancel_event)
+        # Auto: when no exact form is found in time, give the numerical value instead.
+        return calculation.auto_result(
+            path, context, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=self.cancel_event
+        )
 
     def compare_methods(self) -> None:
         if not self._can_start():
@@ -466,156 +412,78 @@ class IntegralTab(QWidget):
         )
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
 
-    def _record(self, record_type: str, template: str, context: dict[str, str], **values) -> None:
+    def _record(self, record: dict[str, object], template: str) -> None:
         # The template keeps the translatable words marked, so the history row
         # can be shown again in another language (see history_label).
+        record = {k: v for k, v in record.items() if k != "display_value"}
         self.history_record.emit(
             {
-                "type": record_type,
+                **record,
                 "display": history_label(template, self.text),
                 "display_template": template,
-                "func": context["input_func"],
-                "params": context["params_text"],
-                "shown_func": context["shown_func"],
-                "resolved_func": context["resolved_func"],
                 "elapsed": self.elapsed_seconds(),
-                **values,
             }
         )
 
     # Results. The main window renders them; this screen records and plots them.
 
-    def _finish_exact(self, result: dict[str, object], context: dict[str, str]) -> None:
-        shown = context["shown_func"]
-        common = {"raw": result["raw_result"], "raw_type": str(result["raw_type"])}
-        if result["kind"] == "definite":
-            lower, upper = result["lower_text"], result["upper_text"]
-            display = result["display_str"]
-            if result["raw_type"] == "divergent":
-                display = history_word("divergent", "Divergent")
-            self._record(
-                "definite",
-                f"{history_word('history_definite', 'Definite')}: ∫[{lower}, {upper}] {shown} dx {_equals(display)}",
-                context,
-                lower=lower,
-                upper=upper,
-                numeric_value=result["numeric_value"],
-                error=result["numeric_err"],
-                antiderivative=result.get("antiderivative"),
-                **common,
+    def _finish(self, path: str, result, context: dict[str, str]) -> None:
+        record = calculation.build_record(path, result, context)
+        value = str(record["display_value"])
+        if value == calculation.DIVERGENT:
+            value = history_word("divergent", "Divergent")
+        shown = record["shown_func"]
+        if record["type"] == "numerical":
+            template = (
+                f"{history_word('history_numerical', 'Numerical')} ({record['method']}): "
+                f"∫[{record['lower']}, {record['upper']}] {shown} dx {value}"
             )
-            self._set_animation_total(result["numeric_value"])
-            try:
-                self.plot_requested.emit(
-                    context["resolved_func"],
-                    parse_input_to_float(lower),
-                    parse_input_to_float(upper),
-                    None,
-                )
-            except Exception:
-                self.plot_clear_requested.emit()
-            return
-        value = f"{result['raw_result']} + C" if result["closed_form"] else "(no closed-form)"
-        self._record(
-            "indefinite",
-            f"{history_word('history_indefinite', 'Indefinite')}: ∫ {shown} dx = {value}",
-            context,
-            numeric_value=None,
-            **common,
-        )
-        self.plot_clear_requested.emit()
-
-    def _finish_improper(self, out: dict[str, object], context: dict[str, str]) -> None:
-        value, error = out.get("numeric") or (None, None)
-        if out["type"] == "exact":
-            display = format_result_for_display(out["expr"])["display"]
-        elif value is not None:
-            display = f"≈ {value:.10g}"
+        elif record["type"] == "indefinite":
+            template = f"{history_word('history_indefinite', 'Indefinite')}: ∫ {shown} dx = {value}"
         else:
-            display = (
-                history_word("divergent", "Divergent")
-                if out["type"] == "divergent"
-                else "(no closed-form)"
+            word = (
+                history_word("history_definite", "Definite")
+                if record["type"] == "definite"
+                else history_word("history_improper", "Improper")
             )
-        lower, upper = context["lower"], context["upper"]
-        self._record(
-            "improper",
-            f"{history_word('history_improper', 'Improper')}: ∫[{lower}, {upper}] {context['shown_func']} dx {_equals(display)}",
-            context,
-            raw=out.get("expr") if value is None else "",
-            raw_type=out["type"],
-            lower=lower,
-            upper=upper,
-            numeric_value=value,
-            error=error,
-        )
-        # The graph shows the part of the curve near the finite limit (or 0);
+            template = (
+                f"{word}: ∫[{record['lower']}, {record['upper']}] {shown} dx {_equals(value)}"
+            )
+        self._record(record, template)
+        if record["type"] == "numerical":
+            self._set_animation_total(record["raw"])
+        elif record["type"] == "definite":
+            self._set_animation_total(record["numeric_value"])
+        # An improper graph shows the part of the curve near the finite limit (or 0);
         # the area animation needs a finite end, so animation_total stays None.
-        try:
-            self.plot_requested.emit(
-                context["resolved_func"],
-                parse_input_to_float(lower),
-                parse_input_to_float(upper),
-                None,
-            )
-        except Exception:
+        request = calculation.plot_request(path, result, context)
+        if request is None:
             self.plot_clear_requested.emit()
-
-    def _finish_numerical(self, result, inputs) -> None:
-        value, error_estimate, segments = result
-        diagnostics = dict(segments[0].get("diagnostics", {})) if segments else {}
-        if segments:
-            parts = [part.get("diagnostics", {}) for part in segments]
-            diagnostics["evaluations"] = sum(part.get("evaluations", 0) for part in parts)
-            diagnostics["status"] = (
-                "converged"
-                if all(part.get("status") == "converged" for part in parts)
-                else "tolerance_not_met"
-            )
-        method = inputs.integration_method
-        display = f"≈ {float(value):.12g}"
-        if error_estimate is not None:
-            display += f" (±{error_estimate:.1e})"
-        self._record(
-            "numerical",
-            f"{history_word('history_numerical', 'Numerical')} ({method}): "
-            f"∫[{inputs.lower_text}, {inputs.upper_text}] {inputs.shown_func} dx {display}",
-            self._context_from(inputs),
-            raw=value,
-            lower=inputs.lower_text,
-            upper=inputs.upper_text,
-            method=method,
-            error=error_estimate,
-            diagnostics=diagnostics,
-            segments=segments,
-        )
-        points = [segment["upper"] for segment in segments[:-1]]
-        self._set_animation_total(value)
-        self.plot_requested.emit(inputs.func_str, float(inputs.lower), float(inputs.upper), points)
+        else:
+            self.plot_requested.emit(*request)
 
     def _finish_comparison(self, rows: list[dict], inputs) -> None:
         ok_rows = [row for row in rows if row["status"] == "ok"]
         if ok_rows:
             best = min(ok_rows, key=lambda row: row["time"])
-            self._record(
-                "comparison",
+            template = (
                 f"{history_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
-                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={best['method']}",
-                self._context_from(inputs),
-                raw=rows,
-                lower=inputs.lower_text,
-                upper=inputs.upper_text,
+                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={best['method']}"
+            )
+            self._record(
+                {
+                    "type": "comparison",
+                    "func": inputs.input_func,
+                    "params": inputs.params_text,
+                    "shown_func": inputs.shown_func,
+                    "resolved_func": inputs.func_str,
+                    "raw": rows,
+                    "lower": inputs.lower_text,
+                    "upper": inputs.upper_text,
+                },
+                template,
             )
         self._show_comparison_dialog(rows)
-
-    @staticmethod
-    def _context_from(inputs) -> dict[str, str]:
-        return {
-            "input_func": inputs.input_func,
-            "params_text": inputs.params_text,
-            "shown_func": inputs.shown_func,
-            "resolved_func": inputs.func_str,
-        }
 
     def _show_comparison_dialog(self, rows: list[dict]) -> None:
         dialog = QDialog(self)

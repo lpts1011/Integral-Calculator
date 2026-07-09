@@ -135,7 +135,7 @@ class IntegralTabTests(unittest.TestCase):
 
         real = getattr(symbolic_methods, module_function)
         return patch(
-            f"qt_integral_tab.{module_function}",
+            f"calculation.{module_function}",
             side_effect=lambda func, lower, upper, **_kwargs: real(func, lower, upper, timeout=0),
         )
 
@@ -268,7 +268,7 @@ class IntegralTabTests(unittest.TestCase):
 
         self.fill("exp(-x)*sin(x^2)", "0", "inf")
         with patch(
-            "qt_integral_tab.compute_general_integral", side_effect=SymbolicTimeoutError("slow")
+            "calculation.compute_general_integral", side_effect=SymbolicTimeoutError("slow")
         ):
             self.tab.calculate()
         record = self.records[-1]
@@ -277,7 +277,7 @@ class IntegralTabTests(unittest.TestCase):
         self.assertIn("dx ≈ 0.2705135817", record["display"])
 
         self.fill("sin(x^2)*exp(x)", "-0.35", "2*pi")
-        with patch("qt_integral_tab.compute_tab1_result", side_effect=SymbolicTimeoutError("slow")):
+        with patch("calculation.compute_tab1_result", side_effect=SymbolicTimeoutError("slow")):
             self.tab.calculate()
         self.assertAlmostEqual(self.records[-1]["numeric_value"], 12.8344730052, places=8)
 
@@ -295,10 +295,8 @@ class IntegralTabTests(unittest.TestCase):
             with self.subTest(upper=upper):
                 self.fill("exp(-x)", "0", upper)
                 with (
-                    patch(f"qt_integral_tab.{symbolic}", side_effect=SymbolicTimeoutError("slow")),
-                    patch(
-                        "qt_integral_tab.numerical_fallback", return_value=(1.0, 0.0)
-                    ) as fallback,
+                    patch(f"calculation.{symbolic}", side_effect=SymbolicTimeoutError("slow")),
+                    patch("calculation.numerical_fallback", return_value=(1.0, 0.0)) as fallback,
                 ):
                     self.tab.calculate()
                 fallback.assert_called_once_with(
@@ -401,7 +399,7 @@ class IntegralTabTests(unittest.TestCase):
 
         self.fill("x^2", "0", "1")
         with patch(
-            "qt_integral_tab.compute_tab1_result",
+            "calculation.compute_tab1_result",
             side_effect=CalculationCancelled("Calculation cancelled."),
         ):
             self.tab.calculate()

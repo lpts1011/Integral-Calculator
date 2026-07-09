@@ -1,0 +1,8 @@
+# The browser tests compare the page (Pyodide 314.0.8) with the desktop
+# engine. These versions are the ones in web/pyodide.lock.json, so the
+# comparison cannot drift when a new SciPy or NumPy is released. Each has a
+# wheel for Python 3.13 on Linux (checked with pip download). Update them
+# together with the Pyodide pin. Used only by .github/workflows/pages.yml.
+numpy==2.4.6
+scipy==1.18.0
+mpmath==1.4.1

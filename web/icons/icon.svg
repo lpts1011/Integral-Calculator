@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="82" fill="#808080"/>
+  <rect x="3" y="3" width="506" height="506" rx="82" fill="#ece9d8"/>
+  <rect x="7" y="7" width="498" height="498" rx="82" fill="none" stroke="#ffffff" stroke-width="3"/>
+  <text x="200" y="400" font-family="'Times New Roman', Times, serif" font-size="400" text-anchor="middle" fill="#000000">∫</text>
+  <text x="365" y="400" font-family="'Times New Roman', Times, serif" font-size="112" font-style="italic" font-weight="bold" text-anchor="middle" fill="#316ac5">dx</text>
+</svg>
