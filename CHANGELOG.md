@@ -27,6 +27,12 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   after the first visit, and can be added to the Home Screen. It has the core
   features only: no Math Tools, History or animation.
 
+### Fixed
+
+- Keep the result and history consistent for divergent integrals. Improper
+  integrals with a finite special-function answer now retain their value,
+  including numbers outside the usual floating-point range.
+
 ## [7.9] - 2026-12-12
 
 ### Added

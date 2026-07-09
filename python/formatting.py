@@ -1,3 +1,4 @@
+import math
 import re
 
 from solving.core.function import Function, count_ops
@@ -111,6 +112,17 @@ def pretty_math_str(expr):
         return _PI_NAME.sub("π", sstr(expr).replace("**", "^"))
 
 
+def display_number(expr):
+    """Retain a real value's exponent when conversion to float loses it."""
+    value = expr.evalf()
+    number = float(value)
+    if (not math.isfinite(number) or (number == 0 and value.is_zero is False)) and (
+        value.is_real is True and value.is_finite is True
+    ):
+        return value
+    return number
+
+
 def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50):
     """
     Improved unified display formatting for symbolic/numeric results.
@@ -135,7 +147,14 @@ def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50
         }
 
     try:
-        val = float(expr.evalf())
+        val = display_number(expr)
+        if not isinstance(val, float):
+            return {
+                "display": f"≈ {sstr(val.evalf(significant_digits))}",
+                "raw": raw_str,
+                "type": "exact",
+                "numeric": None,
+            }
         return {
             "display": f"≈ {val:.{significant_digits}g}",
             "raw": raw_str,

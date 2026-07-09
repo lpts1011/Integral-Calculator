@@ -9,6 +9,13 @@ text. ``web/parity_expected.py`` runs them on the desktop engine, and
 from examples import EXAMPLES
 
 EXTRA_CASES = (
+    {
+        "label": "finite special function",
+        "function": "exp(-x)/(1+x^3)",
+        "lower": "0",
+        "upper": "inf",
+    },
+    {"label": "divergent endpoint", "function": "sqrt(1+1/x^4)", "lower": "0", "upper": "1"},
     {"label": "cubic on -1..2", "function": "x^3-2*x", "lower": "-1", "upper": "2"},
     {"label": "sin squared on 0..pi", "function": "sin(x)^2", "lower": "0", "upper": "pi"},
     {"label": "exp times sin", "function": "exp(x)*sin(x)", "lower": "0", "upper": "2*pi"},
