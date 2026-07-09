@@ -3,7 +3,7 @@
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
-**v6.2 Integrated Edition — One calculator screen.** Definite, indefinite, and
+**v6.3 Integrated Edition — One calculator screen.** Definite, indefinite, and
 improper integrals share one screen that gives the exact answer when one exists
 and a number otherwise. Math Tools is a short list of five tools, and the
 interface is available in English and Simplified Chinese.
@@ -17,11 +17,13 @@ the signal-analysis workspace, and nine languages; it is available from
 - **macOS** (Apple silicon, macOS 13 or later):
   [Integral-Calculator-Python-macOS-arm64-v6.2.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v6.2/Integral-Calculator-Python-macOS-arm64-v6.2.zip).
   Unzip it and open the app with right-click → **Open** the first time; it is
-  ad-hoc signed and not notarized by Apple.
+  ad-hoc signed and not notarized by Apple. This build is v6.2.
 - **Windows** (x64):
   [Integral-Calculator-Python-Windows-x64-v6.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v6.1/Integral-Calculator-Python-Windows-x64-v6.1.zip).
-  Unzip it and run `Integral_Calculator_Python.exe`. This build is v6.1 and does
-  not have the v6.2 changes yet.
+  Unzip it and run `Integral_Calculator_Python.exe`. This build is v6.1.
+
+The apps are built now and then, so they can be a version behind the source
+code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
 
 ## Highlights
 
