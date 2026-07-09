@@ -3,14 +3,25 @@
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
-**v6.1 Integrated Edition — One calculator screen.** Definite, indefinite, and
+**v6.2 Integrated Edition — One calculator screen.** Definite, indefinite, and
 improper integrals share one screen that gives the exact answer when one exists
-and a number otherwise. Math Tools is a short list of four tools, and the
+and a number otherwise. Math Tools is a short list of five tools, and the
 interface is available in English and Simplified Chinese.
 
 The previous generation, **v5.1 Detailed Edition**, keeps every advanced option,
 the signal-analysis workspace, and nine languages; it is available from
 [Releases](https://github.com/lpts1011/Integral-Calculator/releases/tag/v5.1).
+
+## Download
+
+- **macOS** (Apple silicon, macOS 13 or later):
+  [Integral-Calculator-Python-macOS-arm64-v6.2.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v6.2/Integral-Calculator-Python-macOS-arm64-v6.2.zip).
+  Unzip it and open the app with right-click → **Open** the first time; it is
+  ad-hoc signed and not notarized by Apple.
+- **Windows** (x64):
+  [Integral-Calculator-Python-Windows-x64-v6.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v6.1/Integral-Calculator-Python-Windows-x64-v6.1.zip).
+  Unzip it and run `Integral_Calculator_Python.exe`. This build is v6.1 and does
+  not have the v6.2 changes yet.
 
 ## Highlights
 
@@ -24,7 +35,8 @@ the signal-analysis workspace, and nine languages; it is available from
   a clearly labeled error estimate.
 - Structural narrow-peak detection, bounded periodic singularity search,
   integrable endpoint singularities, and protection against Romberg aliasing.
-- Math Tools: area, polar area, arc length and volume, and integration techniques
+- Math Tools: area, area between curves, polar area, arc length and volume, and
+  integration techniques
   (substitution and integration by parts).
 - Fully offline MathLive editor and math keyboard, adaptive graphs, history, and
   symbolic steps, in English or Simplified Chinese.
@@ -56,11 +68,12 @@ worker cancellation/recovery, and packaging tests.
 
 ## Releases
 
-[GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) contain
-built applications and checksums. The v5 macOS artifact is
-arm64 and ad-hoc signed, **not Apple-notarized**. Qt 6.11 requires macOS 13+.
-Windows builds are available through the root Build Windows EXE workflow.
-Generated binary artifacts stay outside Git history.
+[GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) record
+each version with its changes and source code; see [CHANGELOG.md](CHANGELOG.md)
+for the full history. Built apps are linked under [Download](#download) and are
+not attached to every release. Qt 6.11 requires macOS 13+. Windows builds are
+available through the root Build Windows EXE workflow. Generated binary
+artifacts stay outside Git history.
 
 ## License
 

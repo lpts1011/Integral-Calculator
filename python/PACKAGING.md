@@ -89,7 +89,7 @@ xcrun notarytool store-credentials "integral-calculator-notary" \
 Then create a formal release:
 
 ```bash
-APP_VERSION=6.1 \
+APP_VERSION=6.2 \
 DEVELOPER_ID_APPLICATION="Developer ID Application: YOUR NAME (TEAM_ID)" \
 NOTARY_PROFILE="integral-calculator-notary" \
 ./build_macos_release.sh

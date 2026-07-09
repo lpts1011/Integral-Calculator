@@ -19,14 +19,16 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [6.2] - 2026-12-03 — Integrated Edition
+
 ### Added
+
 - Math Tools has a new tool, **Area Between Curves**. It finds where y = f(x) and
   y = g(x) cross, splits the interval there, and adds ∫ (upper − lower) dx over
   each piece, so x³ and x on [−1, 1] give 1/2 instead of 0. With no limits it
   uses the outermost points where the curves meet (x + 2 and x² give 9/2), for
   any function except periodic ones. Meeting points are shown exactly when
   possible (π/4, 5π/4), and the exact area is checked against the numerical one.
-
 - `sec`, `csc`, `cot`, `sech`, `csch`, `coth`, `asec`, `acsc`, `acot` and `acoth`
   can be used in functions, and `arcsin`, `arccos` and `arctan` are accepted as
   other names for `asin`, `acos` and `atan`.
