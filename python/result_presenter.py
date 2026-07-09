@@ -179,6 +179,10 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     upper_value = simplify(antiderivative.subs(x_sym, upper))
     lower_value = simplify(antiderivative.subs(x_sym, lower))
     result = simplify(upper_value - lower_value)
+    from step_explainer import ftc_matches_result
+
+    if not ftc_matches_result(record, result):
+        return []  # The antiderivative jumps inside the interval.
     return [
         _step("step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(expr)}\,dx"),
         _step("step_antiderivative", rf"F(x) = {latex(antiderivative)}"),

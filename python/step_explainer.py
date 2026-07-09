@@ -2,6 +2,7 @@ from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
 
+from error_utils import translate_message
 from formatting import pretty_math_str
 from math_extensions import convergence_report, verify_antiderivative
 from parser_utils import parse_input_to_solving, x_sym
@@ -10,9 +11,37 @@ from symbolic_methods import indefinite_integral
 
 STEPS_UNAVAILABLE_MESSAGE = "Antiderivative not found, N/A"
 DIVERGENT_MESSAGE = "The integral diverges on this interval, so there are no steps to show."
+DISCONTINUOUS_MESSAGE = (
+    "The antiderivative found is not continuous on this interval, so F(b) - F(a) "
+    "does not give the integral; no steps are shown."
+)
 
 
-def build_steps_for_record(record):
+def build_steps_for_record(record, table=None):
+    """Plain-text steps for a history record, in the language of ``table``
+    (a MESSAGE_TEXT dictionary; None keeps English)."""
+    return translate_message(_build_steps(record), table)
+
+
+def ftc_matches_result(record, difference):
+    """False when F(b) - F(a) is not the integral the calculator found.
+
+    An antiderivative with a jump inside the interval gives a wrong difference:
+    for 1/(2 + cos x) on [0, 2π] it gives 0, while the integral is 2π/√3.
+    """
+    expected = record.get("numeric_value")
+    if expected is None:
+        return True
+    try:
+        value = complex(difference.evalf())
+    except (TypeError, ValueError):
+        return False
+    if abs(value.imag) > 1e-9 * max(1.0, abs(value.real)):
+        return False
+    return abs(value.real - float(expected)) <= 1e-6 * max(1.0, abs(float(expected)))
+
+
+def _build_steps(record):
     if not record:
         return "No calculation result is available. Run a calculation first."
 
@@ -64,6 +93,8 @@ def _definite_steps(record):
         upper_value = simplify(antiderivative.subs(x_sym, upper_expr))
         lower_value = simplify(antiderivative.subs(x_sym, lower_expr))
         result = simplify(upper_value - lower_value)
+        if not ftc_matches_result(record, result):
+            return DISCONTINUOUS_MESSAGE
         lines.extend([
             f"3. Antiderivative: F(x) = {pretty_math_str(antiderivative)}",
             f"4. Substitute upper limit: F({upper}) = {pretty_math_str(upper_value)}",

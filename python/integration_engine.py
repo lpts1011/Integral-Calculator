@@ -211,8 +211,10 @@ def _adaptive_simpson(f, a, b, options):
         raise NumericalConvergenceError("Oscillation requires more samples than the evaluation budget.")
     nodes = sorted(set(np.linspace(a,b,initial+1).tolist()+structural_points(f.expression,a,b)))
     heap, total, error = [], 0., 0.
-    for left,right in zip(nodes[:-1], nodes[1:]):
-        item = panel(left,right,f.scalar(left),f.scalar((left+right)/2),f.scalar(right))
+    # Neighbouring panels share an end, so each end is evaluated once.
+    ends = [f.scalar(node) for node in nodes]
+    for left,right,fl,fr in zip(nodes[:-1], nodes[1:], ends[:-1], ends[1:]):
+        item = panel(left,right,fl,f.scalar((left+right)/2),fr)
         heapq.heappush(heap,item); total += item[-1]; error -= item[0]
     while error > max(options.epsabs, options.epsrel*abs(total)):
         f.check()
@@ -253,11 +255,25 @@ def _romberg(f, a, b, options):
     raise NumericalConvergenceError("Romberg did not reach the requested accuracy.")
 
 
-def _fixed(f, method, a, b, n):
+def _fixed_size(method, n):
     if method == "Simpson" and n%2:
         n += 1
     if method == "Simpson 3/8":
         n += (-n)%3
+    return n
+
+
+def _fixed_rule(method, nodes, values, a, b, n):
+    if method == "Trapezoidal":
+        return float(np.trapezoid(values,nodes))
+    if method == "Simpson":
+        from scipy.integrate import simpson
+        return float(simpson(values,x=nodes))
+    return float(3*(b-a)/n/8*(values[0]+values[-1]+3*np.sum(values[1:-1])-np.sum(values[3:n:3])))
+
+
+def _fixed(f, method, a, b, n):
+    n = _fixed_size(method, n)
     if n+1 > f.options.max_evaluations-f.count:
         raise NumericalConvergenceError("Sample count exceeds the evaluation budget.")
     nodes = np.linspace(a,b,n+1)
@@ -265,14 +281,30 @@ def _fixed(f, method, a, b, n):
         value = float(np.sum(f((nodes[:-1]+nodes[1:])/2)))*(b-a)/n
     else:
         values = f(nodes)
-        if method == "Trapezoidal":
-            value = float(np.trapezoid(values,nodes))
-        elif method == "Simpson":
-            from scipy.integrate import simpson
-            value = float(simpson(values,x=nodes))
-        else:
-            value = float(3*(b-a)/n/8*(values[0]+values[-1]+3*np.sum(values[1:-1])-np.sum(values[3:n:3])))
+        value = _fixed_rule(method, nodes, values, a, b, n)
     return value,n
+
+
+def _fixed_with_coarse(f, method, a, b, n):
+    """The rule with n panels and with half as many, for the error estimate.
+
+    When every coarse node is also a fine node (an even panel count that the
+    rule accepts when halved), the coarse rule reuses the fine samples instead
+    of evaluating the function again: 2001 samples instead of 3002 for the
+    default trapezoidal rule.
+    """
+    n = _fixed_size(method, n)
+    half = _fixed_size(method, max(1, n//2))
+    if method == "Rectangle" or half*2 != n:
+        value, n = _fixed(f, method, a, b, n)
+        return value, n, _fixed(f, method, a, b, half)[0]
+    if n+1 > f.options.max_evaluations-f.count:
+        raise NumericalConvergenceError("Sample count exceeds the evaluation budget.")
+    nodes = np.linspace(a,b,n+1)
+    values = f(nodes)
+    value = _fixed_rule(method, nodes, values, a, b, n)
+    coarse = _fixed_rule(method, nodes[::2], values[::2], a, b, half)
+    return value, n, coarse
 
 
 def integrate_numerically(method, function, a, b, delta=None, *, progress_callback=None, options=None):
@@ -334,8 +366,7 @@ def integrate_numerically(method, function, a, b, delta=None, *, progress_callba
         elif method in {"Rectangle","Trapezoidal","Simpson","Simpson 3/8"}:
             default = {"Rectangle":1000,"Trapezoidal":2000,"Simpson":2000,"Simpson 3/8":300}[method]
             n = opts.intervals or (default if delta is None else max(2,math.ceil((b-a)/delta)))
-            value,n = _fixed(f,method,a,b,n)
-            coarse,_ = _fixed(f,method,a,b,max(1,n//2))
+            value,n,coarse = _fixed_with_coarse(f,method,a,b,n)
             error = abs(value-coarse)/(15 if method.startswith("Simpson") else 3) if n >= 4 else float("inf")
             parameter = {"intervals":n,"step":(b-a)/n}
         else:

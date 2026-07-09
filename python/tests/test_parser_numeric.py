@@ -16,6 +16,44 @@ class ParserNumericTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_symbolic_function("x + y")
 
+    def test_typed_and_pasted_characters_are_understood(self):
+        for text, expected in (
+            ("|x|", "Abs(x)"),
+            ("|x-1|+|x|", "Abs(x) + Abs(x - 1)"),
+            ("||x|-1|", "Abs(Abs(x) - 1)"),
+            ("2|x|", "2*Abs(x)"),
+            ("sin|x|", "sin(Abs(x))"),
+            ("x²+x¹⁰", "x**10 + x**2"),
+            ("（x＋1）＾2", "(x + 1)**2"),
+            ("−x×2÷4", "-x/2"),
+            ("π*x", "pi*x"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(str(evaluate_symbolic_function(text)), expected)
+        self.assertEqual(parse_input_to_float("oo"), math.inf)
+        self.assertEqual(parse_input_to_float("∞"), math.inf)
+        # A full-width comma, semicolon or equals sign from a Chinese keyboard.
+        self.assertEqual(resolve_function_text("a*x+b", "a=1，b=2"), "x + 2")
+        self.assertEqual(resolve_function_text("a*x", "a＝3；"), "3*x")
+
+    def test_limits_must_be_real(self):
+        # 1/0 used to stop the calculation with a TypeError.
+        for text in ("1/0", "sqrt(-1)", "0/0"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "Enter a real number"):
+                parse_input_to_float(text)
+
+    def test_gamma_and_error_functions_are_available(self):
+        for text, at_half in (
+            ("gamma(x)", math.gamma(0.5)),
+            ("erf(x)", math.erf(0.5)),
+            ("erfc(x)", math.erfc(0.5)),
+        ):
+            with self.subTest(text=text):
+                function = build_numeric_callable(evaluate_symbolic_function(text))
+                self.assertAlmostEqual(float(function(0.5)), at_half, places=12)
+                values = function([0.5, 2.0])
+                self.assertAlmostEqual(float(values[1]), {"gamma(x)": 1.0, "erf(x)": math.erf(2), "erfc(x)": math.erfc(2)}[text])
+
     def test_unknown_names_are_named_in_the_error(self):
         # These all used to say "name 'Symbol' is not defined".
         for call, message in (

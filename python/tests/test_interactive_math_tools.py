@@ -3,6 +3,7 @@ import math
 
 from math_extensions import (
     compute_arc_length,
+    compute_area_between,
     compute_area_breakdown,
     compute_polar_area,
     compute_revolution_volume,
@@ -11,7 +12,14 @@ from math_extensions import (
     substitution_integral_helper,
     verify_antiderivative,
 )
-from step_explainer import DIVERGENT_MESSAGE, STEPS_UNAVAILABLE_MESSAGE, build_steps_for_record
+from i18n import ui_text
+from result_presenter import build_symbolic_steps
+from step_explainer import (
+    DISCONTINUOUS_MESSAGE,
+    DIVERGENT_MESSAGE,
+    STEPS_UNAVAILABLE_MESSAGE,
+    build_steps_for_record,
+)
 
 
 class InteractiveMathToolsTests(unittest.TestCase):
@@ -132,6 +140,11 @@ class InteractiveMathToolsTests(unittest.TestCase):
         self.assertEqual(compute_polar_area("1+abs(cos(theta))", "0", "2*pi")["exact"], "4 + 3*π/2")
         self.assertEqual(compute_revolution_volume("x-1", "0", "3", "y")["exact"], "29*π/3")
 
+    def test_divergent_arc_length_is_reported(self):
+        # The arc length of 1/x on [0, 1] is infinite; it was shown as 0.847.
+        with self.assertRaisesRegex(ValueError, "diverges"):
+            compute_arc_length("1/x", "0", "1")
+
     def test_arc_length_of_a_folded_curve(self):
         # |sin(x)| is as long as sin(x); its derivative used to stop the tool.
         folded = compute_arc_length("abs(sin(x))", "0", "10")
@@ -145,6 +158,97 @@ class InteractiveMathToolsTests(unittest.TestCase):
             "lower": "0", "upper": "1", "raw": "oo", "raw_type": "divergent",
         })
         self.assertEqual(steps, DIVERGENT_MESSAGE)
+
+    def test_area_shows_zero_where_the_parts_cancel(self):
+        # sin(x) on [0, 2*pi] showed a signed integral of 2.22e-16.
+        area = compute_area_breakdown("sin(x)", "0", "2*pi")
+        self.assertEqual(area["signed"], 0.0)
+        self.assertAlmostEqual(area["positive_area"], 2.0, places=10)
+        self.assertAlmostEqual(area["negative_area"], 2.0, places=10)
+        # Small but real values are kept.
+        self.assertAlmostEqual(compute_area_breakdown("x", "0", "1e-5")["signed"], 5e-11, places=20)
+
+    def test_steps_are_not_shown_for_an_antiderivative_that_jumps(self):
+        # The antiderivative of atan(tan x) jumps at x = pi/2, so F(4) - F(0) is
+        # 8 - 4*pi while the integral the calculator found is about 0.368.
+        record = {
+            "type": "definite", "func": "atan(tan(x))", "resolved_func": "atan(tan(x))",
+            "lower": "0", "upper": "4", "raw": "0.3684315862", "raw_type": "exact",
+            "numeric_value": 0.3684315862,
+        }
+        self.assertEqual(build_steps_for_record(record), DISCONTINUOUS_MESSAGE)
+        self.assertEqual(build_symbolic_steps(record), [])
+        # An antiderivative SymPy corrects with floor terms still gets steps.
+        corrected = build_steps_for_record({
+            "type": "definite", "func": "1/(2+cos(x))", "resolved_func": "1/(cos(x) + 2)",
+            "lower": "0", "upper": "2*pi", "raw": "2*sqrt(3)*pi/3", "raw_type": "exact",
+            "numeric_value": 2*math.pi/math.sqrt(3),
+        })
+        self.assertIn("6. Difference", corrected)
+
+    def test_steps_are_translated(self):
+        table = ui_text("中文（简体）")["message_text"]
+        steps = build_steps_for_record({
+            "type": "definite", "func": "x^2", "resolved_func": "x**2", "shown_func": "x^2",
+            "lower": "0", "upper": "1", "raw": "1/3", "numeric_value": 1/3,
+        }, table)
+        self.assertIn("定积分步骤", steps)
+        self.assertIn("1. 函数：f(x) = x^2", steps)
+        self.assertIn("4. 代入上限：F(1) = 1/3", steps)
+        self.assertNotIn("Antiderivative", steps)
+        self.assertEqual(build_steps_for_record(None, table), "还没有计算结果。请先进行一次计算。")
+
+    def test_area_between_curves_uses_meeting_points_without_limits(self):
+        for f, g, meetings, exact, value in (
+            ("x+2", "x^2", ["-1", "2"], "9/2", 4.5),
+            ("x^2", "x+2", ["-1", "2"], "9/2", 4.5),
+            ("x^3", "x", ["-1", "0", "1"], "1/2", 0.5),
+            ("sqrt(x)", "x^2", ["0", "1"], "1/3", 1/3),
+        ):
+            with self.subTest(f=f, g=g):
+                result = compute_area_between(f, g)
+                self.assertTrue(result["limits_from_meetings"])
+                self.assertEqual(result["meetings"], meetings)
+                self.assertEqual(result["exact"], exact)
+                self.assertAlmostEqual(result["numeric"], value, places=10)
+        # x^3 - x changes sign at 0, so the top curve swaps there.
+        self.assertEqual(
+            [piece["text"] for piece in compute_area_between("x^3", "x")["pieces"]],
+            ["∫[-1, 0] (x^3 - x) dx", "∫[0, 1] (x - x^3) dx"],
+        )
+        # The lower curve is bracketed only when it is a sum or negative.
+        self.assertEqual(
+            [piece["text"] for piece in compute_area_between("x+2", "x^2-1")["pieces"]],
+            ["∫[1/2 - sqrt(13)/2, 1/2 + sqrt(13)/2] (x + 2 - (x^2 - 1)) dx"],
+        )
+        self.assertEqual(
+            compute_area_between("x+2", "x^2")["pieces"][0]["latex"],
+            r"\int_{-1}^{2}\left(x + 2 - x^{2}\right)dx",
+        )
+
+    def test_area_between_curves_splits_where_they_cross(self):
+        result = compute_area_between("sin(x)", "cos(x)", "0", "2*pi")
+        self.assertEqual(result["meetings"], ["π/4", "5*π/4"])
+        self.assertEqual(result["exact"], "4*sqrt(2)")
+        self.assertAlmostEqual(result["numeric"], 4*math.sqrt(2), places=10)
+        # A crossing with no exact form is found numerically.
+        result = compute_area_between("sin(x)", "x/2", "0", "3")
+        self.assertEqual(result["meetings"], ["1.895494267"])
+        self.assertIsNone(result["exact"])
+        self.assertAlmostEqual(result["numeric"], 1.1016032940, places=8)
+        # The checked engine overrules a wrong closed form.
+        self.assertIsNone(compute_area_between("abs(sin(x))", "0", "0", "10")["exact"])
+        self.assertEqual(compute_area_between("exp(x)", "x", "1", "0")["exact"], "-3/2 + E")
+
+    def test_area_between_curves_explains_what_it_cannot_do(self):
+        for arguments, message in (
+            (("x", "x^2", "0", ""), "Enter both limits"),
+            (("sin(x)", "0"), "periodic functions"),
+            (("x^2+1", "0"), "fewer than two points"),
+            (("1/x", "x"), "singularity"),
+        ):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(ValueError, message):
+                compute_area_between(*arguments)
 
     def test_convergence_report_handles_improper_integral(self):
         report = convergence_report("exp(-x)", "0", "inf", timeout=0)

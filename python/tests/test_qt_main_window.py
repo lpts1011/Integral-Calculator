@@ -22,6 +22,13 @@ from qt_dialogs import (
 from qt_plot import QtPlotWidget
 
 
+def _wait_for_workers():
+    """Let background work finish and deliver its signals to this thread."""
+    QThreadPool.globalInstance().waitForDone(10000)
+    for _ in range(5):
+        QApplication.processEvents()
+
+
 class _FakeMathPanel:
     def __init__(self):
         self.theme_name = "Light"
@@ -438,6 +445,14 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.window.history, [])
         self.assertGreaterEqual(self.window.plot_widget.clear_calls, 1)
 
+    def test_history_keeps_the_latest_records(self):
+        with patch("qt_main_window.HISTORY_LIMIT", 3):
+            for index in range(5):
+                self.window.add_history({"type": "definite", "display": f"row {index}", "raw": "1"})
+        self.assertEqual([record["display"] for record in self.window.history], ["row 2", "row 3", "row 4"])
+        self.assertEqual(self.window.history_list.count(), 3)
+        self.assertEqual(self.window.history_list.item(0).text(), "row 2")
+
     def test_central_reset_clears_history_results_and_inputs(self):
         self.window.add_history({"type": "definite", "display": "row", "raw": "1"})
         self.window.reset_inputs()
@@ -457,8 +472,9 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         with patch("qt_main_window.build_steps_for_record", return_value="steps") as builder, patch(
             "qt_main_window.show_steps_dialog"
         ) as steps_dialog:
-            self.assertEqual(self.window.show_steps(), "steps")
-        builder.assert_called_once_with(self.window.last_record)
+            self.window.show_steps()
+            _wait_for_workers()
+        builder.assert_called_once_with(self.window.last_record, self.window.text["message_text"])
         steps_dialog.assert_called_once()
         self.assertEqual(self.window.result_workspace.scroll_calls, 1)
 
@@ -469,6 +485,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             "qt_main_window.show_steps_dialog"
         ) as steps_dialog:
             self.window.show_steps()
+            _wait_for_workers()
         steps_dialog.assert_called_once_with(
             self.window,
             self.window.text["show_steps"],

@@ -1,10 +1,56 @@
 import re
+from functools import lru_cache
 
 
 COMMON_FUNCTIONS = ("sin", "cos", "tan", "log", "ln", "sqrt", "exp")
 
 
-def friendly_error_message(error, func_str="", lower_text="", upper_text=""):
+@lru_cache(maxsize=8)
+def _compiled(table_items):
+    """(pattern, translation) pairs; longer templates are tried first."""
+    compiled = []
+    for english, translated in sorted(table_items, key=lambda item: -len(item[0])):
+        pattern = "^" + re.escape(english).replace(r"\{\}", "(.+?)") + "$"
+        compiled.append((re.compile(pattern, re.DOTALL), translated))
+    return tuple(compiled)
+
+
+def translate_message(message, table=None):
+    """Translate an English message with a language's MESSAGE_TEXT table.
+
+    Templates use {} for any text; that text is translated too, so
+    "Invalid input: Only variable x is allowed." is translated in two parts.
+    A line no template matches stays as it is.
+    """
+    message = str(message)
+    if not table:
+        return message
+    patterns = _compiled(tuple(table.items()))
+
+    def line(text):
+        stripped = text.strip()
+        if not stripped:
+            return text
+        indent = text[: len(text) - len(text.lstrip())]
+        for pattern, translated in patterns:
+            match = pattern.match(stripped)
+            if match:
+                parts = iter(line(group) for group in match.groups())
+                return indent + re.sub(r"\{\}", lambda _m: next(parts), translated)
+        return text
+
+    return "\n".join(line(part) for part in message.split("\n"))
+
+
+def is_cancellation(error):
+    """True for a calculation the user cancelled, which needs no error message."""
+    from integration_engine import CalculationCancelled
+
+    return isinstance(error, CalculationCancelled)
+
+
+def friendly_error_message(error, func_str="", lower_text="", upper_text="", table=None):
+    """The error in the interface language, with suggestions for common mistakes."""
     message = str(error)
     hints = []
     expression = (func_str or "").strip()
@@ -40,11 +86,15 @@ def friendly_error_message(error, func_str="", lower_text="", upper_text=""):
     if lower and upper and lower == upper:
         hints.append("The lower and upper limits are the same, so the definite integral is 0.")
 
+    translated = translate_message(message, table)
     if not hints:
-        return message
+        return translated
 
     unique_hints = []
     for hint in hints:
         if hint not in unique_hints:
             unique_hints.append(hint)
-    return message + "\n\nSuggestions:\n- " + "\n- ".join(unique_hints)
+    return (
+        translated + "\n\n" + translate_message("Suggestions:", table) + "\n- "
+        + "\n- ".join(translate_message(hint, table) for hint in unique_hints)
+    )

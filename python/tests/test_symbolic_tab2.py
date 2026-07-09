@@ -7,6 +7,7 @@ import symbolic_methods
 from symbolic_methods import (
     compute_general_integral,
     compute_tab1_result,
+    DivergenceSuspected,
     contradicting_numeric_value,
     numerical_fallback,
 )
@@ -68,6 +69,50 @@ class SymbolicTab2Tests(unittest.TestCase):
                 self.assertIsNone(result["antiderivative"])
         shells = compute_tab1_result("x*abs(sin(x))", "0", "10", timeout=0)
         self.assertAlmostEqual(shells["numeric_value"], 29.8524176659, places=7)
+
+    def test_wrong_closed_form_across_a_bounded_jump_is_replaced(self):
+        # The symbolic engine gives 8 - 4*pi (about -4.57) for atan(tan(x)) on
+        # [0, 4]. It treats pi/2 as a singular point because tan has a pole
+        # there, but atan(tan(x)) only jumps from pi/2 to -pi/2.
+        expected = (math.pi/2)**2/2 + ((4 - math.pi)**2 - (math.pi/2)**2)/2
+        for lower, upper, sign in (("0", "4", 1), ("4", "0", -1)):
+            with self.subTest(lower=lower, upper=upper):
+                result = compute_tab1_result("atan(tan(x))", lower, upper, timeout=0)
+                self.assertEqual(result["raw_type"], "unevaluated")
+                self.assertAlmostEqual(result["numeric_value"], sign*expected, places=8)
+        # Bounded jumps do not hide a correct closed form: 1/(1 + tan(x)^2) is cos(x)^2.
+        kept = compute_tab1_result("1/(1+tan(x)^2)", "0", "4", timeout=0)
+        self.assertEqual(kept["raw_type"], "exact")
+        self.assertAlmostEqual(kept["numeric_value"], 2 + math.sin(8)/4, places=10)
+
+    def test_divergent_integral_with_a_finite_closed_form_is_divergent(self):
+        # The symbolic engine gives about 0.847 for sqrt(1 + 1/x^4) on [0, 1];
+        # near 0 the integrand is about 1/x^2, so the integral diverges.
+        for lower, upper in (("0", "1"), ("1", "0")):
+            with self.subTest(lower=lower, upper=upper):
+                result = compute_tab1_result("sqrt(1+1/x^4)", lower, upper, timeout=0)
+                self.assertEqual(result["raw_type"], "divergent")
+                self.assertIsNone(result["numeric_value"])
+        expr = evaluate_symbolic_function("sqrt(1+1/x^4)")
+        with self.assertRaises(DivergenceSuspected):
+            contradicting_numeric_value(expr, 0.0, 1.0, 0.8472130848)
+
+    def test_integrable_endpoint_singularities_keep_their_closed_form(self):
+        for function, display in (("1/sqrt(x)", "2"), ("log(x)", "-1"), ("x^(-9/10)", "10")):
+            with self.subTest(function=function):
+                result = compute_tab1_result(function, "0", "1", timeout=0)
+                self.assertEqual((result["raw_type"], result["display_str"]), ("exact", display))
+        # The numerical rules cannot finish sin(1/x) near 0, but it converges.
+        oscillating = compute_tab1_result("sin(1/x)", "0", "1", timeout=0)
+        self.assertEqual(oscillating["raw_type"], "exact")
+        self.assertAlmostEqual(oscillating["numeric_value"], 0.5040670619, places=9)
+
+    def test_oscillating_improper_integrals_diverge(self):
+        # sin(x) on (-oo, oo) came back as AccumBounds(-2, 2), shown as an exact value.
+        for function, lower in (("sin(x)", "-inf"), ("cos(x)", "0")):
+            with self.subTest(function=function):
+                self.assertEqual(compute_general_integral(function, lower, "inf", timeout=0)["type"], "divergent")
+        self.assertEqual(compute_general_integral("exp(-x)*cos(x)", "0", "inf", timeout=0)["type"], "exact")
 
     def test_correct_closed_forms_pass_the_numerical_check(self):
         for function, lower, upper, display in (

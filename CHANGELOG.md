@@ -20,10 +20,20 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 ## [Unreleased]
 
 ### Added
+- Math Tools has a new tool, **Area Between Curves**. It finds where y = f(x) and
+  y = g(x) cross, splits the interval there, and adds ∫ (upper − lower) dx over
+  each piece, so x³ and x on [−1, 1] give 1/2 instead of 0. With no limits it
+  uses the outermost points where the curves meet (x + 2 and x² give 9/2), for
+  any function except periodic ones. Meeting points are shown exactly when
+  possible (π/4, 5π/4), and the exact area is checked against the numerical one.
 
 - `sec`, `csc`, `cot`, `sech`, `csch`, `coth`, `asec`, `acsc`, `acot` and `acoth`
   can be used in functions, and `arcsin`, `arccos` and `arctan` are accepted as
   other names for `asin`, `acos` and `atan`.
+- `gamma`, `erf` and `erfc` can be used in functions, and `oo` and `∞` as limits.
+- Input typed or pasted with a Chinese keyboard or from documents is understood:
+  full-width characters (，（）＝), − × ÷ π ∞, superscript powers such as x², and
+  absolute values written |x|, including sin|x| and 2|x|.
 
 ### Changed
 
@@ -36,6 +46,15 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   numerical fallback is not delayed.
 - Romberg no longer runs its extra Gaussian check for a recognized oscillation,
   where the check's result was not used.
+- Show Steps builds its text in the background, so the window no longer stops
+  responding while the symbolic steps are worked out.
+- The trapezoidal and Simpson rules reuse their samples for the error estimate
+  (2001 function evaluations instead of 3002 by default), and adaptive Simpson
+  evaluates the shared ends of its starting panels once.
+- The symbolic worker keeps running after an ordinary calculation error; it is
+  restarted only after a timeout or cancel, saving about half a second.
+- The window applies its theme once at start, and the history keeps the latest
+  500 calculations.
 
 ### Fixed
 
@@ -47,8 +66,19 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   other and disagree with it. Polar area, arc length and volume in Math Tools
   use the same check; the y-axis volume of sin(x) on [0, 10] was −9.82 and is
   ≈ 187.57.
+- The check also covers functions that jump across a point where the symbolic
+  engine sees a pole, such as atan(tan x) at π/2. ∫₀⁴ atan(tan x) dx was shown as
+  8 − 4π ≈ −4.57, and is ≈ 0.3684315862.
 - A definite integral that diverges, such as 1/x on [0, 1] or [−1, 1], is
   reported as divergent. It was shown as the exact value `oo` or `nan`.
+- A divergent integral the symbolic engine gives a finite value for is reported
+  as divergent. √(1 + 1/x⁴) on [0, 1] was shown as the exact value ≈ 0.847, and
+  so was the arc length of 1/x on [0, 1]. When the numerical check cannot
+  finish, the calculator now checks whether the integral keeps growing toward
+  the limits.
+- An integral that oscillates without settling, such as sin x on (−∞, ∞) or
+  cos x on [0, ∞), is reported as divergent. It was shown as the exact value
+  ⟨−2, 2⟩ or ⟨−1, 1⟩.
 - The Math Keyboard keys asin, acos, atan, asinh, acosh, atanh, sign, Min, Max
   and ⁿ√x now give input the calculator accepts. The editor returns these names
   letter by letter ("a s i n (x)") and roots as `root(n)(x)`, which was rejected.
@@ -73,6 +103,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   is now counted once, so x² on [−1, 1] gives π/2 instead of 0. The result
   explains this in a note.
 - Volume without a closed form uses the checked numerical engine.
+- Cancelling a calculation closes it quietly. It used to open an error box
+  saying "Calculation cancelled."
+- Error messages, suggestions and Show Steps follow the chosen language. They
+  were always in English.
+- Math Tools errors get the same explanations and suggestions as the calculator.
+- Show Steps no longer shows F(b) − F(a) when the antiderivative found jumps inside
+  the interval and the difference is not the integral.
+- The Area tool shows 0 where positive and negative parts cancel. sin(x) on
+  [0, 2π] showed a signed integral of 2.22e-16.
+- A limit such as 1/0 or √−1 gets the message "Enter a real number, inf or
+  -inf" instead of a Python TypeError.
 
 ## [6.1] - 2026-11-04 — Integrated Edition
 

@@ -17,6 +17,7 @@ from qt_math_tools import MathToolsDialog
 
 TOOLS = (
     "Area",
+    "Area Between Curves",
     "Polar Area",
     "Arc Length & Volume",
     "Integration Techniques",
@@ -105,18 +106,18 @@ class QtMathToolsTests(unittest.TestCase):
         )
         self.assertEqual(set(self.dialog.pages), set(TOOLS))
         self.assertEqual(self.dialog.stack.count(), len(TOOLS))
-        self.dialog.tool_list.setCurrentRow(3)
-        self.assertEqual(self.dialog.stack.currentIndex(), 3)
+        self.dialog.tool_list.setCurrentRow(4)
+        self.assertEqual(self.dialog.stack.currentIndex(), 4)
         self.assertEqual(
             set(self.dialog.actions),
             {
-                "area.compute", "polar.compute", "geometry.compute",
+                "area.compute", "between.compute", "polar.compute", "geometry.compute",
                 "techniques.substitute", "techniques.parts",
             },
         )
 
     def test_every_declared_math_expression_uses_live_field(self):
-        self.assertEqual(len(self.dialog.math_fields), 13)
+        self.assertEqual(len(self.dialog.math_fields), 17)
         for name, field in self.dialog.math_fields.items():
             with self.subTest(name=name):
                 self.assertIsInstance(field, MathFieldAdapter)
@@ -202,7 +203,7 @@ class QtMathToolsTests(unittest.TestCase):
             "numeric": 3.0,
             "latex": {"integrand": r"2 \cos^{2}{\left(\theta \right)}", "exact": r"\pi"},
         }
-        self.dialog.tool_list.setCurrentRow(1)
+        self.dialog.tool_list.setCurrentRow(2)
         with patch("qt_math_tools.compute_polar_area", return_value=polar_result) as helper:
             self.dialog.actions["polar.compute"].click()
         helper.assert_called_once_with("2*cos(theta)", "-pi/2", "pi/2")
@@ -220,21 +221,21 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertIn("Absolute area:", [row.get("label") for row in self.dialog.result_view.rows])
 
     def test_real_helpers_render_as_formulas(self):
-        self.dialog.tool_list.setCurrentRow(2)
+        self.dialog.tool_list.setCurrentRow(3)
         self.dialog.math_fields["geometry.function"].set_text("x^2")
         self.dialog.actions["geometry.compute"].click()
         latex = [row.get("latex", "") for row in self.dialog.result_view.rows]
         self.assertIn(r"\frac{\pi}{5}", latex)
         self.assertIn(r"\approx 1.478942858", latex)
 
-        self.dialog.tool_list.setCurrentRow(3)
+        self.dialog.tool_list.setCurrentRow(4)
         self.dialog.actions["techniques.substitute"].click()
         self.assertIn("x(u) = sqrt(u)", self.dialog.result_text("integration_techniques"))
 
     def test_missing_closed_form_is_explained_in_chinese(self):
         dialog = self.make_dialog(text=ui_text("中文（简体）"))
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
-        dialog.tool_list.setCurrentRow(2)
+        dialog.tool_list.setCurrentRow(3)
         dialog.math_fields["geometry.function"].set_text("sin(x)")
         dialog.math_fields["geometry.upper"].set_text("pi")
         dialog.actions["geometry.compute"].click()
@@ -246,7 +247,7 @@ class QtMathToolsTests(unittest.TestCase):
     def test_shell_overlap_is_explained_in_chinese(self):
         dialog = self.make_dialog(text=ui_text("中文（简体）"))
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
-        dialog.tool_list.setCurrentRow(2)
+        dialog.tool_list.setCurrentRow(3)
         dialog.math_fields["geometry.function"].set_text("x^2")
         dialog.math_fields["geometry.lower"].set_text("-1")
         dialog.native_controls["geometry.axis"].setCurrentText("y")
@@ -254,6 +255,53 @@ class QtMathToolsTests(unittest.TestCase):
         text = dialog.result_text("arc_length_volume")
         self.assertIn("说明： 区域位于 y 轴两侧", text)
         self.assertIn("1.570796327", text)
+
+    def test_divergence_is_explained_in_chinese(self):
+        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+        dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
+        dialog.tool_list.setCurrentRow(3)
+        dialog.math_fields["geometry.function"].set_text("1/x")
+        dialog.math_fields["geometry.lower"].set_text("0")
+        dialog.math_fields["geometry.upper"].set_text("1")
+        with patch("qt_math_tools.show_error_dialog") as show_error:
+            dialog.actions["geometry.compute"].click()
+        self.assertIn("积分发散", show_error.call_args.args[2])
+
+    def test_area_between_curves_page(self):
+        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+        dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
+        dialog.tool_list.setCurrentRow(1)
+        dialog.actions["between.compute"].click()
+        text = dialog.result_text("area_between_curves")
+        self.assertIn("没有填写积分限", text)
+        self.assertIn("交点： x = -1, 2", text)
+        self.assertIn("精确面积： 9/2", text)
+        latex = [row.get("latex", "") for row in dialog.result_view.rows]
+        self.assertIn(r"x = -1,\ 2", latex)
+        self.assertIn(r"\int_{-1}^{2}\left(x + 2 - x^{2}\right)dx", latex)
+
+        dialog.math_fields["between.lower"].set_text("0")
+        with patch("qt_math_tools.show_error_dialog") as show_error:
+            dialog.actions["between.compute"].click()
+        self.assertIn("请同时填写两个积分限", show_error.call_args.args[2])
+
+    def test_helper_errors_are_translated_with_hints(self):
+        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+        dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
+        dialog.math_fields["area.lower"].set_text("1")
+        dialog.math_fields["area.upper"].set_text("1/0")
+        with patch("qt_math_tools.show_error_dialog") as show_error:
+            dialog.actions["area.compute"].click()
+        self.assertIn("请输入实数、inf 或 -inf。", show_error.call_args.args[2])
+
+    def test_cancelled_jobs_show_no_error(self):
+        from integration_engine import CalculationCancelled
+
+        with patch(
+            "qt_math_tools.compute_polar_area", side_effect=CalculationCancelled("Calculation cancelled.")
+        ), patch("qt_math_tools.show_error_dialog") as show_error:
+            self.dialog.actions["polar.compute"].click()
+        show_error.assert_not_called()
 
     def test_helper_errors_are_shown_with_the_button_title(self):
         with patch(

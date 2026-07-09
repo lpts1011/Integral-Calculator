@@ -7,7 +7,7 @@ APP_VERSION="${APP_VERSION:-6.1}"
 DEVELOPER_ID_APPLICATION="${DEVELOPER_ID_APPLICATION:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-integral-calculator-notary}"
 RELEASE_DIR="${RELEASE_DIR:-$PWD/release}"
-INSTALLED_APP="${INTEGRAL_CALCULATOR_APP_PATH:-$HOME/Applications/Integral_Calculator_Python.app}"
+INSTALLED_APP="${INTEGRAL_CALCULATOR_APP_PATH:-$(cd .. && pwd)/Integral_Calculator_Python.app}"
 
 if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
     echo "APP_VERSION must be MAJOR.MINOR, for example 6.0: $APP_VERSION"

@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication, QWidget
 
-from error_utils import friendly_error_message
+from error_utils import friendly_error_message, translate_message
 from i18n import ui_text
 
 
@@ -306,6 +306,33 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.tab.calculate_button.text(), "计算")
         self.assertEqual(self.tab.method_combo.itemText(0), text["method_auto"])
         self.assertEqual(self.tab.math_panel.labels["upper"], "上限：")
+
+    def test_cancelling_shows_no_error(self):
+        from integration_engine import CalculationCancelled
+
+        self.fill("x^2", "0", "1")
+        with patch("qt_integral_tab.compute_tab1_result", side_effect=CalculationCancelled("Calculation cancelled.")):
+            self.tab.calculate()
+        self.assertEqual(self.errors, [])
+        self.assertFalse(self.tab.worker_running)
+
+    def test_errors_and_hints_follow_the_language(self):
+        self.tab.set_language(ui_text("中文（简体）"))
+        self.fill("sinx", "0", "1")
+        self.tab.calculate()
+        message = self.errors[-1]
+        self.assertIn("缺少参数的值：i, n, s", message)
+        self.assertIn("建议：", message)
+        self.assertIn("你是想输入 sin(x) 吗？", message)
+        self.assertNotIn("Suggestions", message)
+
+    def test_messages_translate_by_template_and_keep_unknown_text(self):
+        table = ui_text("中文（简体）")["message_text"]
+        self.assertEqual(
+            translate_message("Invalid input: Unknown function: floor", table), "输入无效：未知函数：floor"
+        )
+        self.assertEqual(translate_message("Something new happened.", table), "Something new happened.")
+        self.assertEqual(translate_message("Only variable x is allowed.", None), "Only variable x is allowed.")
 
     def test_friendly_error_suggests_function_parentheses(self):
         message = friendly_error_message("Only variable x is allowed.", "sinx", "0", "1")
