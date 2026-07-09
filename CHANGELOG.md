@@ -20,6 +20,16 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.0] - 2026-12-03 — Visual Edition
+
+The formal release of everything in 7.0-beta, with one addition.
+
+### Added
+
+- A **Speed** slider beside Show Animation sets how fast the line sweeps, from
+  0.2× (about 25 seconds) to 10× (about half a second). Moving it during an
+  animation changes the speed at once.
+
 ## [7.0-beta] - 2026-12-03 — Visual Edition
 
 ### Added
