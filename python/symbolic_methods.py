@@ -7,8 +7,10 @@ from functools import lru_cache
 
 from solving.calculus.accumulationbounds import AccumBounds
 from solving.core.numbers import Integer, nan, oo, zoo
+from solving.core.power import Pow
 from solving.integrals.integrals import Integral, integrate
 from solving.printing.str import sstr
+from solving.simplify.simplify import nsimplify
 
 from formatting import format_result_for_display, pretty_math_str, tidy_result
 from numeric_methods import (
@@ -83,9 +85,38 @@ def _run_symbolic_cached(target, args, timeout, cancel=None):
 
 
 @lru_cache(maxsize=128)
+def _fraction_exponents(expr):
+    """expr with each decimal exponent written as a fraction: ^0.5 becomes ^(1/2)."""
+    return expr.replace(
+        lambda part: part.is_Pow and part.exp.is_Float,
+        lambda part: Pow(part.base, nsimplify(part.exp, rational=True)),
+    )
+
+
+def safe_integrate(expr, *limits):
+    """integrate(), without the symbolic engine's internal errors.
+
+    The engine can stop with an internal error on a decimal exponent:
+    1/(1 - x^2)^0.5 raised "expr not of form a*x**b", while ^(1/2) works. On
+    an error the integral is tried again with fraction exponents; if that
+    fails too, it is returned unevaluated, so the numerical engine answers.
+    """
+    try:
+        return integrate(expr, *limits)
+    except Exception:
+        pass
+    exact = _fraction_exponents(expr)
+    if exact != expr:
+        try:
+            return integrate(exact, *limits)
+        except Exception:
+            pass
+    return Integral(expr, *limits)
+
+
 def indefinite_integral(func_str):
     """Antiderivative of a function text, shared by the result panel and Show Steps."""
-    return integrate(evaluate_symbolic_function(func_str), x_sym)
+    return safe_integrate(evaluate_symbolic_function(func_str), x_sym)
 
 
 def _diverges(result):
@@ -109,9 +140,18 @@ class DivergenceSuspected(ValueError):
         super().__init__(message)
 
 
-# Integrals over [a + δ, b − δ] for these δ, as fractions of b − a. Going
-# further makes quadrature itself give up on integrands that grow like 1/x².
-_TRUNCATIONS = (1e-2, 1e-4, 1e-6)
+# Integrals over [a + δ, b − δ] for these δ, as fractions of b − a. The steeper
+# the integrand, the sooner quadrature itself gives up (at 1e-6 for 1/x³, at
+# 1e-5 for 1/x⁴), so the check uses the truncations before the first failure.
+_TRUNCATIONS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6)
+# Fewer converged truncations than this give no verdict.
+_MIN_TRUNCATIONS = 3
+# Each step away from the exact value must be at least this fraction of the
+# step before. A divergent integral grows like log(1/δ) (equal steps) or a
+# power of 1/δ (growing steps); a convergent one settles, its steps shrinking.
+_STEP_RATIO = 0.8
+# Time for all truncations together, within the symbolic time limit.
+_TRUNCATION_SECONDS = 3.0
 
 
 def _check_options(cancel):
@@ -125,31 +165,42 @@ def _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
     For a divergent integral such as sqrt(1 + 1/x^4) on [0, 1] the integrals
     over [a + δ, b − δ] grow like 1/δ, or like log(1/δ) for 1/x. For a
     convergent one they settle on the integral's value, so their distance from
-    a wrong exact value stops growing: each step adds less than half as much as
-    the step before. Any numerical failure counts as no evidence.
+    a wrong exact value stops growing: each step adds less than the one before.
+
+    Quadrature gives up close to a steep pole (sqrt(1 + 1/x^6) fails at
+    δ = 1e-6 after growing 10,000-fold per step), so the truncations stop at
+    the first failure and the verdict uses those before it. Fewer than
+    _MIN_TRUNCATIONS converged truncations count as no evidence.
     """
+    import time
+
     from integration_engine import CalculationCancelled
     from tab2_logic import compute_segmented_numerical_integral
 
     width = upper - lower
     gaps = []
-    try:
-        for fraction in _TRUNCATIONS:
-            delta = width * fraction
+    started = time.monotonic()
+    for fraction in _TRUNCATIONS:
+        if time.monotonic() - started > _TRUNCATION_SECONDS:
+            break
+        delta = width * fraction
+        try:
             value, _, segments = compute_segmented_numerical_integral(
                 expr, "Auto", f_num, lower + delta, upper - delta, options=_check_options(cancel),
             )
-            if any(part["diagnostics"]["status"] != "converged" for part in segments):
-                return False
-            gaps.append(abs(value - exact_value))
-    except CalculationCancelled:
-        raise
-    except Exception:
+        except CalculationCancelled:
+            raise
+        except Exception:
+            break
+        if any(part["diagnostics"]["status"] != "converged" for part in segments):
+            break
+        gaps.append(abs(value - exact_value))
+    if len(gaps) < _MIN_TRUNCATIONS:
         return False
     steps = [later - earlier for earlier, later in zip(gaps, gaps[1:])]
     if any(step <= 0 for step in steps):
         return False
-    if any(later < earlier / 2 for earlier, later in zip(steps, steps[1:])):
+    if any(later < _STEP_RATIO * earlier for earlier, later in zip(steps, steps[1:])):
         return False
     return gaps[-1] > 1e-3 * max(1.0, abs(exact_value))
 
@@ -278,7 +329,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
     if has_complete_limits(lower_text, upper_text):
         lower = parse_input_to_solving(lower_text)
         upper = parse_input_to_solving(upper_text)
-        res = integrate(expr, (x_sym, lower, upper))
+        res = safe_integrate(expr, (x_sym, lower, upper))
 
         def divergent(raw):
             return {
@@ -299,7 +350,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             return divergent(sstr(res))
         if not res.has(Integral):
             res = tidy_result(res)
-        antiderivative = integrate(expr, x_sym) if expr.is_polynomial(x_sym) else None
+        antiderivative = safe_integrate(expr, x_sym) if expr.is_polynomial(x_sym) else None
         info = format_result_for_display(res, symbolic_len_limit=50)
         raw_result = info["raw"]
         raw_type = info["type"]
@@ -344,7 +395,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             "antiderivative": sstr(antiderivative) if antiderivative is not None else None,
         }
 
-    ind = integrate(expr, x_sym)
+    ind = safe_integrate(expr, x_sym)
     if isinstance(ind, Integral) or ind.has(Integral):
         return {
             "kind": "indefinite",
@@ -385,7 +436,7 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
     if L == U:
         return {"type": "exact", "expr": Integer(0)}
 
-    res = integrate(f, (x_sym, L, U))
+    res = safe_integrate(f, (x_sym, L, U))
     if isinstance(res, Integral) or res.has(Integral):
         return {"type": "unevaluated", "expr": res}
     if _diverges(res):

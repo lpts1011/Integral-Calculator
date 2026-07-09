@@ -19,6 +19,18 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Fixed
+
+- Divergent integrals with a steep pole are reported as divergent.
+  √(1 + 1/x⁶) and √(1 + 1/x⁸) on [0, 1] were shown as the exact values ≈ 0.9088
+  and ≈ 0.9350. Close to such a pole the numerical engine gives up before the
+  smallest test interval, and that failure used to cancel the whole check; the
+  check now judges the growth from the intervals before the failure.
+- A decimal exponent no longer stops the symbolic engine with an internal error.
+  1/(1 − x²)^0.5 showed "expr not of form a*x**b"; it now gives π/2 on [0, 1]
+  and asin(x) as an antiderivative, like ^(1/2). Any other internal error of the
+  symbolic engine now hands the integral to the numerical engine.
+
 ## [6.2] - 2026-12-03 — Integrated Edition
 
 ### Added

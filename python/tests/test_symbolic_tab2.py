@@ -87,15 +87,44 @@ class SymbolicTab2Tests(unittest.TestCase):
 
     def test_divergent_integral_with_a_finite_closed_form_is_divergent(self):
         # The symbolic engine gives about 0.847 for sqrt(1 + 1/x^4) on [0, 1];
-        # near 0 the integrand is about 1/x^2, so the integral diverges.
-        for lower, upper in (("0", "1"), ("1", "0")):
-            with self.subTest(lower=lower, upper=upper):
-                result = compute_tab1_result("sqrt(1+1/x^4)", lower, upper, timeout=0)
-                self.assertEqual(result["raw_type"], "divergent")
-                self.assertIsNone(result["numeric_value"])
+        # near 0 the integrand is about 1/x^2, so the integral diverges. For the
+        # steeper x^6 and x^8 (0.9088 and 0.9350) quadrature gives up before the
+        # smallest truncation, so the verdict uses the truncations before that.
+        for function in ("sqrt(1+1/x^4)", "sqrt(1+1/x^6)", "sqrt(1+1/x^8)"):
+            for lower, upper in (("0", "1"), ("1", "0")):
+                with self.subTest(function=function, lower=lower, upper=upper):
+                    result = compute_tab1_result(function, lower, upper, timeout=0)
+                    self.assertEqual(result["raw_type"], "divergent")
+                    self.assertIsNone(result["numeric_value"])
         expr = evaluate_symbolic_function("sqrt(1+1/x^4)")
         with self.assertRaises(DivergenceSuspected):
             contradicting_numeric_value(expr, 0.0, 1.0, 0.8472130848)
+
+    def test_slowly_converging_integrals_are_not_called_divergent(self):
+        # Even against a wrong exact value, a convergent integral's truncations
+        # settle instead of growing, so the check gives no divergence verdict.
+        for function, wrong in (("x^(-9/10)", 3.0), ("1/sqrt(x)", 0.5), ("log(x)", 5.0), ("x^(-99/100)", 10.0)):
+            with self.subTest(function=function):
+                expr = evaluate_symbolic_function(function)
+                f_num = symbolic_methods.build_numeric_callable(expr)
+                self.assertFalse(symbolic_methods._grows_without_bound(expr, f_num, 0.0, 1.0, wrong, None))
+
+    def test_decimal_exponents_do_not_raise_internal_errors(self):
+        # The symbolic engine raised "expr not of form a*x**b" for ^0.5, while
+        # ^(1/2) worked; the integral is tried again with fraction exponents.
+        definite = compute_tab1_result("1/(1-x^2)^0.5", "0", "1", timeout=0)
+        self.assertEqual((definite["raw_type"], definite["display_str"]), ("exact", "π/2"))
+        indefinite = compute_tab1_result("1/(1-x^2)^0.5", "", "", timeout=0)
+        self.assertTrue(indefinite["closed_form"])
+        self.assertEqual(indefinite["raw_result"], "asin(x)")
+        self.assertEqual(compute_general_integral("1/(1-x^2)^0.5", "0", "1", timeout=0)["type"], "exact")
+        # An internal error that fraction exponents do not cure leaves the integral
+        # unevaluated, so the numerical engine answers instead of an error box.
+        with patch.object(symbolic_methods, "integrate", side_effect=ValueError("internal")):
+            expr = evaluate_symbolic_function("x^0.5")
+            self.assertIsInstance(symbolic_methods.safe_integrate(expr, symbolic_methods.x_sym), symbolic_methods.Integral)
+        fallback = compute_tab1_result("x^0.5", "0", "1", timeout=0)
+        self.assertAlmostEqual(fallback["numeric_value"], 2/3, places=12)
 
     def test_integrable_endpoint_singularities_keep_their_closed_form(self):
         for function, display in (("1/sqrt(x)", "2"), ("log(x)", "-1"), ("x^(-9/10)", "10")):
