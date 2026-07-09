@@ -50,10 +50,15 @@ class _FakeCalculator(QWidget):
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
+    animation_requested = Signal()
+    animation_stop_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.math_panel = _FakeMathPanel()
+        self.animation_total = None
+        self.animation_available = None
+        self.animation_states = []
         self.lower = _FakeField()
         self.upper = _FakeField()
         self.function_text = ""
@@ -99,13 +104,34 @@ class _FakeCalculator(QWidget):
         self.reset_calls += 1
         self.function_text = ""
 
+    def set_animation_available(self, available):
+        self.animation_available = bool(available)
+
+    def set_animation_state(self, state):
+        self.animation_states.append(state)
+
 
 class _FakePlot(QWidget):
+    animation_state_changed = Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.theme = None
         self.plot_calls = []
         self.clear_calls = 0
+        self.animation_state = "idle"
+        self.animation_calls = []
+
+    def has_plot(self):
+        return bool(self.plot_calls)
+
+    def play_area_animation(self, total):
+        self.animation_calls.append(("play", total))
+        self.animation_state = "playing"
+
+    def stop_area_animation(self):
+        self.animation_calls.append(("stop",))
+        self.animation_state = "idle"
 
     def set_theme(self, theme):
         self.theme = theme

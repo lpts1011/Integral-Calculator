@@ -8,8 +8,11 @@ from matplotlib import font_manager, rcParams
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QThreadPool, Qt, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
+from qt_async import run_in_background
 
 from plot_utils import clear_plot, plot_embedded
 from theme_utils import apply_plot_theme
@@ -57,6 +60,9 @@ class _PlotCanvas(FigureCanvasQTAgg):
 class QtPlotWidget(QWidget):
     """Embed the existing calculator plot in a Qt widget."""
 
+    # "idle", "playing" or "finished": the area animation's state.
+    animation_state_changed = Signal(str)
+
     def __init__(self, parent: QWidget | None = None, theme: dict[str, str] | None = None):
         super().__init__(parent)
         self.figure = Figure(figsize=(8, 5.2), dpi=100)
@@ -67,11 +73,20 @@ class QtPlotWidget(QWidget):
         self.theme = theme
         self.labels: dict[str, object] | None = None
         self._last_plot = None
+        self._plotted = False
         self._rendering = False
+        self.animation_state = "idle"
+        self._animation_generation = 0
+        self._animator = AreaSweepAnimator(self.axes, self.canvas, theme, parent=self)
+        self._animator.finished.connect(lambda: self._set_animation_state("finished"))
         self._zoom_timer = QTimer(self)
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.setInterval(150)
         self._zoom_timer.timeout.connect(self._resample_zoom)
+        # After the area animation, the line follows the mouse over the graph.
+        self.canvas.mpl_connect("motion_notify_event", self._mouse_moved)
+        self.canvas.mpl_connect("axes_leave_event", self._mouse_left)
+        self.canvas.mpl_connect("figure_leave_event", self._mouse_left)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -83,6 +98,7 @@ class QtPlotWidget(QWidget):
 
     def set_theme(self, theme: dict[str, str] | None) -> None:
         self.theme = theme
+        self._animator.theme = theme or {}
         if theme:
             apply_plot_theme(self.figure, self.axes, theme)
         self.canvas.draw_idle()
@@ -110,10 +126,11 @@ class QtPlotWidget(QWidget):
     def _render_plot(self, visible_limits=None):
         if self._last_plot is None:
             return
+        self.stop_area_animation(redraw=False)
         function,lower,upper,points = self._last_plot
         self._rendering = True
         try:
-            plot_embedded(function,lower,upper,self.axes,self.canvas,self.theme,
+            self._plotted = plot_embedded(function,lower,upper,self.axes,self.canvas,self.theme,
                           split_points=points,visible_limits=visible_limits,labels=self.labels)
             self.axes.callbacks.connect("xlim_changed",self._zoom_changed)
         finally:
@@ -132,9 +149,99 @@ class QtPlotWidget(QWidget):
         self.canvas.draw_idle()
 
     def clear(self) -> None:
+        self.stop_area_animation(redraw=False)
         self._last_plot = None
+        self._plotted = False
         self._zoom_timer.stop()
         clear_plot(self.axes, self.canvas, self.theme, self.labels)
+
+    # Area animation: a line sweeps from the lower to the upper limit while
+    # the area fills in and a running total counts up to ``total``.
+
+    def has_plot(self) -> bool:
+        """True when a definite integral's graph is shown."""
+        return self._last_plot is not None and self._plotted
+
+    def play_area_animation(self, total: float) -> None:
+        if not self.has_plot():
+            return
+        self.stop_area_animation(redraw=False)
+        self._animation_generation += 1
+        generation = self._animation_generation
+        function, lower, upper, _points = self._last_plot
+        self._set_animation_state("playing")
+        run_in_background(
+            QThreadPool.globalInstance(),
+            lambda: sweep_data(function, lower, upper, total),
+            on_result=lambda data: self._start_sweep(generation, data),
+            on_error=lambda _error: self._sweep_failed(generation),
+        )
+
+    def stop_area_animation(self, redraw: bool = True) -> None:
+        """Stop the animation; with ``redraw``, show the usual shaded graph again."""
+        self._animation_generation += 1
+        was_active = self.animation_state != "idle"
+        self._animator.stop()
+        self._set_animation_state("idle")
+        if redraw and was_active:
+            self._render_plot()
+
+    def _start_sweep(self, generation: int, data) -> None:
+        if generation != self._animation_generation or self._last_plot is None:
+            return
+        function, lower, upper, points = self._last_plot
+        self._rendering = True
+        try:
+            # The curve without its shading; the sweep fills the area in.
+            drawn = plot_embedded(function, lower, upper, self.axes, self.canvas, self.theme,
+                                  shade=False, split_points=points, labels=self.labels)
+            if drawn:
+                # Settle the automatic limits now, keep the x-axis in view and
+                # fix the scale, so the filling area never looks like a zoom
+                # (a zoom redraws the graph and ends the animation).
+                self.axes.get_xlim()
+                bottom, top = self.axes.get_ylim()
+                span = (top - bottom) or 1.0
+                bottom, top = min(bottom, -0.05 * span), max(top, 0.05 * span)
+                # Room above the curve for the running total and the legend.
+                self.axes.set_ylim(bottom, top + 0.3 * (top - bottom))
+                self.axes.set_autoscale_on(False)
+                legend = self.axes.get_legend()
+                if legend is not None:
+                    legend.set_loc("upper right")
+            self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
+        finally:
+            self._rendering = False
+            self._zoom_timer.stop()
+        if not drawn:
+            self._sweep_failed(generation)
+            return
+        self._animator.labels = labels_from(self.labels)
+        self._animator.start(data)
+
+    def _mouse_moved(self, event) -> None:
+        if self.animation_state != "finished":
+            return
+        if self.toolbar.mode and (event.button is not None or event.buttons):
+            # A drag with the pan or zoom tool moves the graph, not the line.
+            return
+        if event.inaxes is self.axes and event.xdata is not None:
+            self._animator.follow(event.xdata)
+        else:
+            self._animator.show_total()
+
+    def _mouse_left(self, _event) -> None:
+        if self.animation_state == "finished":
+            self._animator.show_total()
+
+    def _sweep_failed(self, generation: int) -> None:
+        if generation == self._animation_generation:
+            self.stop_area_animation()
+
+    def _set_animation_state(self, state: str) -> None:
+        if state != self.animation_state:
+            self.animation_state = state
+            self.animation_state_changed.emit(state)
 
 
 __all__ = ["QtPlotWidget"]

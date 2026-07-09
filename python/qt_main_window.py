@@ -235,6 +235,9 @@ class IntegralCalculatorWindow(QMainWindow):
         self.calculator.plot_requested.connect(self.plot_function)
         self.calculator.plot_clear_requested.connect(self.clear_plot)
         self.calculator.reset_requested.connect(self.reset_inputs)
+        self.calculator.animation_requested.connect(self.toggle_area_animation)
+        self.calculator.animation_stop_requested.connect(self.plot_widget.stop_area_animation)
+        self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
 
     def add_history(self, record: dict[str, Any]) -> None:
         self.history.append(record)
@@ -267,9 +270,18 @@ class IntegralCalculatorWindow(QMainWindow):
         split_points: object = None,
     ) -> None:
         self.plot_widget.plot_function(function, lower, upper, split_points)
+        self.calculator.set_animation_available(self.plot_widget.has_plot())
 
     def clear_plot(self) -> None:
         self.plot_widget.clear()
+        self.calculator.set_animation_available(False)
+
+    def toggle_area_animation(self) -> None:
+        """Play the area sweep for the shown result, or stop it while it plays."""
+        if self.plot_widget.animation_state == "playing":
+            self.plot_widget.stop_area_animation()
+        elif self.calculator.animation_total is not None:
+            self.plot_widget.play_area_animation(self.calculator.animation_total)
 
     def _ensure_math_keyboard(self):
         if self.math_keyboard is not None:
