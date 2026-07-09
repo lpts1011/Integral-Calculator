@@ -6,6 +6,7 @@ when the program changes substantially:
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 7 | Visual Edition | An animation of how the area adds up, and a line the mouse moves |
 | 6 | Integrated Edition | One calculator screen, four Math Tools, two languages |
 | 5 | Detailed Edition | Reliable numerical engine with full diagnostics, many tools, nine languages |
 | 4 | | Complete source in the repository and the live math editor |
@@ -18,6 +19,24 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
 ## [Unreleased]
+
+## [7.0-beta] - 2026-12-03 — Visual Edition
+
+### Added
+
+- An area animation for people who have not met integrals. After a definite
+  integral is calculated and its graph is drawn, a **Show Animation** button
+  appears below Calculate. A line then sweeps across the graph from the lower
+  limit to the upper limit. Behind it the area between the curve and the x-axis
+  fills in: green where it is added and red where it is subtracted. A running
+  total counts up to the integral's value, and a hint says why each piece is
+  added or subtracted. The button becomes Stop while the animation plays and
+  Replay when it ends. Stopping it, or calculating again, brings back the usual
+  graph. Reversed limits sweep right to left and keep the sign of the result.
+- When the animation ends, the line follows the mouse. The area fills in up to
+  the line, and the total shows the area from the lower limit to it. Moving the
+  mouse off the graph shows the integral's value again. With the graph's pan or
+  zoom tool on, dragging still moves the graph.
 
 ## [6.3] - 2026-12-03 — Integrated Edition
 
