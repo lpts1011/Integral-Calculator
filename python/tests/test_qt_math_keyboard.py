@@ -5,7 +5,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
-
 from qt_math_keyboard import KEY_GROUPS, MathKeyboardWindow
 
 
@@ -58,12 +57,8 @@ class QtMathKeyboardTests(unittest.TestCase):
         self.keyboard.command_requested.connect(commands.append)
         self.keyboard.close_requested.connect(lambda: closes.append(True))
 
-        next(
-            button for button in self.keyboard.buttons if button.text() == "sin"
-        ).click()
-        next(
-            button for button in self.keyboard.buttons if button.text() == "←"
-        ).click()
+        next(button for button in self.keyboard.buttons if button.text() == "sin").click()
+        next(button for button in self.keyboard.buttons if button.text() == "←").click()
         self.keyboard.close()
 
         self.assertEqual(insertions, [r"\sin\left(#?\right)"])
@@ -74,9 +69,7 @@ class QtMathKeyboardTests(unittest.TestCase):
         flags = self.keyboard.windowFlags()
         self.assertTrue(flags & Qt.WindowType.Tool)
         self.assertTrue(flags & Qt.WindowType.WindowStaysOnTopHint)
-        self.assertEqual(
-            self.keyboard.windowModality(), Qt.WindowModality.NonModal
-        )
+        self.assertEqual(self.keyboard.windowModality(), Qt.WindowModality.NonModal)
 
 
 if __name__ == "__main__":

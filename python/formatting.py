@@ -5,13 +5,39 @@ from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
 
-
-ELEMENTARY_FUNCTIONS = frozenset({
-    "exp", "log", "sin", "cos", "tan", "cot", "sec", "csc",
-    "asin", "acos", "atan", "acot", "asec", "acsc",
-    "sinh", "cosh", "tanh", "coth", "sech", "csch",
-    "asinh", "acosh", "atanh", "acoth", "Abs", "sign", "Piecewise", "Max", "Min",
-})
+ELEMENTARY_FUNCTIONS = frozenset(
+    {
+        "exp",
+        "log",
+        "sin",
+        "cos",
+        "tan",
+        "cot",
+        "sec",
+        "csc",
+        "asin",
+        "acos",
+        "atan",
+        "acot",
+        "asec",
+        "acsc",
+        "sinh",
+        "cosh",
+        "tanh",
+        "coth",
+        "sech",
+        "csch",
+        "asinh",
+        "acosh",
+        "atanh",
+        "acoth",
+        "Abs",
+        "sign",
+        "Piecewise",
+        "Max",
+        "Min",
+    }
+)
 # A value with more operations than this reads better as a number.
 COMPLICATED_OPS = 20
 # Larger results are left as they are so simplification stays quick.
@@ -75,8 +101,8 @@ def pretty_math_str(expr):
                 if end == -1:
                     break
 
-                content = text[start+4:end]
-                text = text[:start] + f"e^({content})" + text[end+1:]
+                content = text[start + 4 : end]
+                text = text[:start] + f"e^({content})" + text[end + 1 :]
 
             return text
 
@@ -100,14 +126,13 @@ def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50
             "numeric": None,
         }
 
-    if len(raw_str) <= symbolic_len_limit and not is_complicated(expr):
-        if "exp(exp" not in raw_str:
-            return {
-                "display": pretty_math_str(expr),
-                "raw": raw_str,
-                "type": "exact",
-                "numeric": None,
-            }
+    if len(raw_str) <= symbolic_len_limit and not is_complicated(expr) and "exp(exp" not in raw_str:
+        return {
+            "display": pretty_math_str(expr),
+            "raw": raw_str,
+            "type": "exact",
+            "numeric": None,
+        }
 
     try:
         val = float(expr.evalf())

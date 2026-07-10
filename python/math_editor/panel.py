@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, QTimer, Signal, Slot
+from PySide6.QtCore import QTimer, QUrl, Signal, Slot
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
@@ -51,9 +51,7 @@ class MathEditorPanel(QWidget):
 
         url = editor_url
         if url is None:
-            url = QUrl.fromLocalFile(
-                str(Path(runtime_resource_root()) / "editor.html")
-            )
+            url = QUrl.fromLocalFile(str(Path(runtime_resource_root()) / "editor.html"))
         elif isinstance(url, str):
             url = QUrl(url)
         self._view.load(url)
@@ -68,16 +66,17 @@ class MathEditorPanel(QWidget):
         if self._active_field_id is None or field_id == "function":
             self._active_field_id = field_id
         self._queue_script(
-            "window.mathEditor.createField(%s);"
-            % json.dumps(
-                {
-                    "id": field_id,
-                    "value": calculator_to_asciimath(initial),
-                    "disabled": False,
-                    "placeholder": "",
-                    "label": str(label) if label is not None else str(field_id),
-                    "slot": str(slot) if slot is not None else "",
-                }
+            "window.mathEditor.createField({});".format(
+                json.dumps(
+                    {
+                        "id": field_id,
+                        "value": calculator_to_asciimath(initial),
+                        "disabled": False,
+                        "placeholder": "",
+                        "label": str(label) if label is not None else str(field_id),
+                        "slot": str(slot) if slot is not None else "",
+                    }
+                )
             )
         )
         return field
@@ -105,48 +104,35 @@ class MathEditorPanel(QWidget):
 
     def set_field_value(self, field_id, value):
         self._queue_script(
-            "window.mathEditor.setValue(%s, %s);"
-            % (json.dumps(field_id), json.dumps(value))
+            f"window.mathEditor.setValue({json.dumps(field_id)}, {json.dumps(value)});"
         )
 
     def focus_field(self, field_id):
-        self._queue_script(
-            "window.mathEditor.focus(%s);" % json.dumps(field_id)
-        )
+        self._queue_script(f"window.mathEditor.focus({json.dumps(field_id)});")
 
     def set_field_enabled(self, field_id, enabled):
         self._queue_script(
-            "window.mathEditor.setEnabled(%s, %s);"
-            % (json.dumps(field_id), json.dumps(bool(enabled)))
+            f"window.mathEditor.setEnabled({json.dumps(field_id)}, {json.dumps(bool(enabled))});"
         )
 
     def set_field_label(self, field_id, label):
         self._queue_script(
             "(() => {"
-            "const field = document.getElementById("
-            + json.dumps(f"math-field-{field_id}")
-            + ");"
+            "const field = document.getElementById(" + json.dumps(f"math-field-{field_id}") + ");"
             "if (!field) return;"
             "const container = field.closest('.math-field-container');"
             "const label = container && container.querySelector('label');"
-            "if (label) label.textContent = "
-            + json.dumps(str(label))
-            + ";"
-            "field.setAttribute('aria-label', "
-            + json.dumps(str(label))
-            + ");"
+            "if (label) label.textContent = " + json.dumps(str(label)) + ";"
+            "field.setAttribute('aria-label', " + json.dumps(str(label)) + ");"
             "})();"
         )
 
     def set_theme(self, name):
-        self._queue_script(
-            "window.mathEditor.setTheme(%s);" % json.dumps(str(name))
-        )
+        self._queue_script(f"window.mathEditor.setTheme({json.dumps(str(name))});")
 
     def dispatch_command(self, field_id, command):
         self._queue_script(
-            "window.mathEditor.executeCommand(%s, %s);"
-            % (json.dumps(field_id), json.dumps(str(command)))
+            f"window.mathEditor.executeCommand({json.dumps(field_id)}, {json.dumps(str(command))});"
         )
 
     def insert_latex(self, latex, field_id=None):
@@ -157,8 +143,7 @@ class MathEditorPanel(QWidget):
             return
         self._active_field_id = target
         self._queue_script(
-            "window.mathEditor.insertLatex(%s, %s);"
-            % (json.dumps(target), json.dumps(str(latex)))
+            f"window.mathEditor.insertLatex({json.dumps(target)}, {json.dumps(str(latex))});"
         )
 
     def dispatch_active_command(self, command):

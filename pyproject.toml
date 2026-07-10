@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "integral-calculator"
+dynamic = ["version"]
+description = "Desktop integral calculator with exact results, steps, graphs and an area animation"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE", "LICENSES/*"]
+authors = [{name = "Peichi Li"}]
+dependencies = [
+  "matplotlib",
+  "mpmath",
+  "numpy",
+  "scipy",
+  "PySide6==6.11.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pyinstaller",
+  # Pinned to one minor version: new ruff releases add rules and format changes.
+  "ruff>=0.17,<0.18",
+]
+
+[project.urls]
+Homepage = "https://github.com/lpts1011/Integral-Calculator"
+Changelog = "https://github.com/lpts1011/Integral-Calculator/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+# The app runs from python/ and is shipped as desktop apps, not as a package.
+packages = []
+
+[tool.setuptools.dynamic]
+# The single place to change the version is the VERSION file.
+version = {file = "VERSION"}
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# Vendored libraries keep their upstream style.
+extend-exclude = ["python/solving", "python/numpy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# The formatter sets line length; long strings and URLs may stay on one line.
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["calengine", "solving", "locales", "math_editor"]

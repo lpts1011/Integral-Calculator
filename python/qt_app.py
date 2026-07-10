@@ -6,7 +6,6 @@ import sys
 import threading
 
 from PySide6.QtWidgets import QApplication
-
 from qt_main_window import IntegralCalculatorWindow
 
 

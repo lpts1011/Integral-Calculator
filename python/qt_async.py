@@ -52,7 +52,7 @@ def run_in_background(
     live_workers = getattr(pool, "_integral_calculator_workers", None)
     if live_workers is None:
         live_workers = []
-        setattr(pool, "_integral_calculator_workers", live_workers)
+        pool._integral_calculator_workers = live_workers
     live_workers.append(worker)
 
     if on_result is not None:

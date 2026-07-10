@@ -1,5 +1,12 @@
 # Integral Calculator
 
+[![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
+[![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
+[![Python 3.13 | 3.14](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)](https://www.python.org/)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
@@ -76,6 +83,11 @@ Desktop dependencies and builds are documented in
 
 The Python suite includes integration, symbolic, editor bridge, UI,
 worker cancellation/recovery, and packaging tests.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and how changes are made.
 
 ## Releases
 

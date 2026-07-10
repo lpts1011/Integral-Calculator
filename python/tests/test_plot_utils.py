@@ -4,20 +4,22 @@ import unittest
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
-import calengine as np  # the app's NumPy entry point, safe on every platform
 import matplotlib
 
-matplotlib.use("Agg")
-from matplotlib.figure import Figure
-from matplotlib.backends.backend_agg import FigureCanvasAgg
+import calengine as np  # the app's NumPy entry point, safe on every platform
 
+matplotlib.use("Agg")
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 from numeric_methods import build_numeric_callable
 from parser_utils import evaluate_symbolic_function
 from plot_utils import improper_view_window, plot_embedded
 
 
 def _window(func, lower, upper):
-    return improper_view_window(build_numeric_callable(evaluate_symbolic_function(func)), lower, upper)
+    return improper_view_window(
+        build_numeric_callable(evaluate_symbolic_function(func)), lower, upper
+    )
 
 
 class ImproperGraphTests(unittest.TestCase):

@@ -1,16 +1,11 @@
+import contextlib
 import math
 import multiprocessing
 import threading
 import warnings
 from collections import OrderedDict
 from functools import lru_cache
-
-from solving.calculus.accumulationbounds import AccumBounds
-from solving.core.numbers import Integer, nan, oo, zoo
-from solving.core.power import Pow
-from solving.integrals.integrals import Integral, integrate
-from solving.printing.str import sstr
-from solving.simplify.simplify import nsimplify
+from itertools import pairwise
 
 from formatting import format_result_for_display, pretty_math_str, tidy_result
 from numeric_methods import (
@@ -26,6 +21,12 @@ from parser_utils import (
     x_sym,
 )
 
+from solving.calculus.accumulationbounds import AccumBounds
+from solving.core.numbers import Integer, nan, oo, zoo
+from solving.core.power import Pow
+from solving.integrals.integrals import Integral, integrate
+from solving.printing.str import sstr
+from solving.simplify.simplify import nsimplify
 
 SYMBOLIC_TIMEOUT_SECONDS = 8
 RESULT_CACHE_SIZE = 384
@@ -51,6 +52,7 @@ def _run_symbolic_with_timeout(target, args, timeout=SYMBOLIC_TIMEOUT_SECONDS, c
         except Exception:
             pass
     from symbolic_service import run_isolated
+
     try:
         return run_isolated(target, args, timeout, cancel)
     except TimeoutError as exc:
@@ -75,6 +77,7 @@ def _run_symbolic_cached(target, args, timeout, cancel=None):
             return _result_cache[key]
     if cancel is not None and cancel.is_set():
         from integration_engine import CalculationCancelled
+
         raise CalculationCancelled("Calculation cancelled.")
     result = _run_symbolic_with_timeout(target, args, timeout, cancel)
     with _result_cache_lock:
@@ -186,7 +189,12 @@ def _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
         delta = width * fraction
         try:
             value, _, segments = compute_segmented_numerical_integral(
-                expr, "Auto", f_num, lower + delta, upper - delta, options=_check_options(cancel),
+                expr,
+                "Auto",
+                f_num,
+                lower + delta,
+                upper - delta,
+                options=_check_options(cancel),
             )
         except CalculationCancelled:
             raise
@@ -197,10 +205,10 @@ def _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
         gaps.append(abs(value - exact_value))
     if len(gaps) < _MIN_TRUNCATIONS:
         return False
-    steps = [later - earlier for earlier, later in zip(gaps, gaps[1:])]
+    steps = [later - earlier for earlier, later in pairwise(gaps)]
     if any(step <= 0 for step in steps):
         return False
-    if any(later < _STEP_RATIO * earlier for earlier, later in zip(steps, steps[1:])):
+    if any(later < _STEP_RATIO * earlier for earlier, later in pairwise(steps)):
         return False
     return gaps[-1] > 1e-3 * max(1.0, abs(exact_value))
 
@@ -217,9 +225,9 @@ def _bounded_jumps(expr, f_num, lower, upper):
     points, or None when f grows without bound near any of them (a real pole),
     is not finite near one, or there are too many to split at.
     """
-    import calengine as np
-
     from numeric_methods import find_symbolic_singularities, numeric_values
+
+    import calengine as np
 
     points = [p for p in find_symbolic_singularities(expr, lower, upper) if p not in (lower, upper)]
     if len(points) > _MAX_JUMPS:
@@ -227,7 +235,7 @@ def _bounded_jumps(expr, f_num, lower, upper):
     width = abs(upper - lower)
     for point in points:
         offsets = [width * 10.0**-k for k in (3, 5, 7, 9)]
-        nodes = np.array([point + side*offset for offset in offsets for side in (-1, 1)])
+        nodes = np.array([point + side * offset for offset in offsets for side in (-1, 1)])
         values = np.abs(np.asarray(numeric_values(f_num, nodes), dtype=float))
         if not np.all(np.isfinite(values)):
             return None
@@ -246,6 +254,7 @@ def _one_sided(f_num, left, right):
         nodes = np.where(nodes == left, np.nextafter(left, right), nodes)
         nodes = np.where(nodes == right, np.nextafter(right, left), nodes)
         return f_num(nodes)
+
     return piece
 
 
@@ -256,7 +265,12 @@ def _checked_integral(expr, method, f_num, lower, upper, jumps, cancel):
 
     if not jumps:
         value, error, segments = compute_segmented_numerical_integral(
-            expr, method, f_num, lower, upper, options=_check_options(cancel),
+            expr,
+            method,
+            f_num,
+            lower,
+            upper,
+            options=_check_options(cancel),
         )
         return value, error, all(part["diagnostics"]["status"] == "converged" for part in segments)
     total, total_error, converged = 0.0, 0.0, True
@@ -266,12 +280,19 @@ def _checked_integral(expr, method, f_num, lower, upper, jumps, cancel):
         # The jumps were checked to be bounded, so the pieces skip the
         # symbolic singularity check, which would reject them.
         value, error, segments = compute_segmented_numerical_integral(
-            expr, method, piece, left, right, validated_intervals={(left, right)},
+            expr,
+            method,
+            piece,
+            left,
+            right,
+            validated_intervals={(left, right)},
             options=_check_options(cancel),
         )
         total += value
         total_error += abs(error or 0.0)
-        converged = converged and all(part["diagnostics"]["status"] == "converged" for part in segments)
+        converged = converged and all(
+            part["diagnostics"]["status"] == "converged" for part in segments
+        )
     return total, total_error, converged
 
 
@@ -306,13 +327,17 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         try:
             if jumps is None:
                 raise ValueError("A singular point inside the interval is not a bounded jump.")
-            value, error, converged = _checked_integral(expr, method, f_num, lower, upper, jumps, cancel)
+            value, error, converged = _checked_integral(
+                expr, method, f_num, lower, upper, jumps, cancel
+            )
         except CalculationCancelled:
             raise
         except Exception:
             converged = False
         if not converged:
-            if not estimates and _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
+            if not estimates and _grows_without_bound(
+                expr, f_num, lower, upper, exact_value, cancel
+            ):
                 raise DivergenceSuspected()
             return None
         if not estimates and _agree(value, exact_value):
@@ -363,15 +388,16 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             display_str = f"≈ {numeric_value:.10g}"
 
         if numeric_value is None:
-            try:
+            with contextlib.suppress(Exception):
                 numeric_value = float(res.evalf())
-            except Exception:
-                pass
 
         if raw_type == "exact" and numeric_value is not None:
             try:
                 checked = contradicting_numeric_value(
-                    expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text), numeric_value,
+                    expr,
+                    parse_input_to_float(lower_text),
+                    parse_input_to_float(upper_text),
+                    numeric_value,
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
@@ -419,12 +445,17 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
     }
 
 
-def compute_tab1_result(func_str, lower_text, upper_text, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=None):
-    return dict(_run_symbolic_cached(
-        _compute_tab1_result_direct,
-        (func_str, lower_text, upper_text),
-        timeout, cancel,
-    ))
+def compute_tab1_result(
+    func_str, lower_text, upper_text, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=None
+):
+    return dict(
+        _run_symbolic_cached(
+            _compute_tab1_result_direct,
+            (func_str, lower_text, upper_text),
+            timeout,
+            cancel,
+        )
+    )
 
 
 def _compute_general_integral_direct(func_str, lower_text, upper_text):
@@ -449,34 +480,43 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
     return {"type": "exact", "expr": tidy_result(res)}
 
 
-def compute_general_integral(func_str, lower_text, upper_text, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=None):
-    return dict(_run_symbolic_cached(
-        _compute_general_integral_direct,
-        (func_str, lower_text, upper_text),
-        timeout, cancel,
-    ))
+def compute_general_integral(
+    func_str, lower_text, upper_text, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=None
+):
+    return dict(
+        _run_symbolic_cached(
+            _compute_general_integral_direct,
+            (func_str, lower_text, upper_text),
+            timeout,
+            cancel,
+        )
+    )
 
 
 NOT_CONVERGED_MESSAGE = (
-    "No exact value was found and the numerical value did not converge; "
-    "the integral may diverge."
+    "No exact value was found and the numerical value did not converge; the integral may diverge."
 )
 
 
 def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     """Value and error estimate when no exact form is found, or not found in time."""
-    from scipy.integrate import IntegrationWarning
-
     from integration_engine import EvaluationBudget, NumericalConvergenceError, NumericalOptions
+    from scipy.integrate import IntegrationWarning
 
     expr = evaluate_symbolic_function(func_str)
     lower, upper = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
     f_num = build_numeric_callable(expr)
     if math.isfinite(lower) and math.isfinite(upper):
         from tab2_logic import compute_segmented_numerical_integral
+
         try:
             value, error, _segments = compute_segmented_numerical_integral(
-                expr, "Auto", f_num, lower, upper, options={"cancel": cancel},
+                expr,
+                "Auto",
+                f_num,
+                lower,
+                upper,
+                options={"cancel": cancel},
             )
         except NumericalConvergenceError as exc:
             raise ValueError(NOT_CONVERGED_MESSAGE) from exc

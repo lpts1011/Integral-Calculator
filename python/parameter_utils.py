@@ -1,22 +1,21 @@
-from functools import lru_cache
 import re
-
-from solving.core.symbol import Symbol
-from solving.parsing.solving_parser import parse_expr
-from solving.printing.str import sstr
-from solving.simplify.simplify import simplify
+from functools import lru_cache
 
 from parser_utils import (
     PARSER_TRANSFORMATIONS,
-    normalize_input_text,
     SAFE_GLOBALS,
     SAFE_LOCALS,
+    normalize_input_text,
     parse_input_to_solving,
     reject_unknown_functions,
     unknown_function_names,
     x_sym,
 )
 
+from solving.core.symbol import Symbol
+from solving.parsing.solving_parser import parse_expr
+from solving.printing.str import sstr
+from solving.simplify.simplify import simplify
 
 PARAMETER_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_NAMES = set(SAFE_LOCALS) | {"x"}
@@ -70,8 +69,8 @@ def evaluate_function_with_parameters(func_str, params_text=""):
     except Exception as exc:
         unknown = unknown_function_names(func_str, assignments)
         if unknown:
-            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}")
-        raise ValueError(f"Invalid input: {exc}")
+            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}") from exc
+        raise ValueError(f"Invalid input: {exc}") from exc
 
     allowed_symbols = {x_sym, *parameter_symbols.values()}
     unknown_symbols = expr.free_symbols - allowed_symbols
@@ -82,10 +81,7 @@ def evaluate_function_with_parameters(func_str, params_text=""):
         names = ", ".join(sorted(str(symbol) for symbol in unknown_symbols))
         raise ValueError(f"Missing parameter values for: {names}")
 
-    substitutions = {
-        parameter_symbols[name]: value
-        for name, value in assignments.items()
-    }
+    substitutions = {parameter_symbols[name]: value for name, value in assignments.items()}
     expr = simplify(expr.subs(substitutions))
     remaining = expr.free_symbols - {x_sym}
     if remaining:

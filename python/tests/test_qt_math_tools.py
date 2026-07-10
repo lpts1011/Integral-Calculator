@@ -6,14 +6,13 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from i18n import ui_text
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
-
-from i18n import ui_text
-from math_editor.adapter import MathFieldAdapter
-from math_editor.syntax import FieldRole
 from qt_math_tools import MathToolsDialog
 
+from math_editor.adapter import MathFieldAdapter
+from math_editor.syntax import FieldRole
 
 TOOLS = (
     "Area",
@@ -118,8 +117,10 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(dialog.tool_list.count(), len(TOOLS))
         self.assertEqual(dialog.stack.count(), len(TOOLS))
         self.assertEqual(len(FakeMathEditorPanel.instances), 1)
-        self.assertEqual([dialog.is_page_built(row) for row in range(len(TOOLS))],
-                         [True, False, False, False, False])
+        self.assertEqual(
+            [dialog.is_page_built(row) for row in range(len(TOOLS))],
+            [True, False, False, False, False],
+        )
         self.assertNotIn("polar.radius", dialog.math_fields)
         dialog.tool_list.setCurrentRow(2)
         self.assertTrue(dialog.is_page_built(2))
@@ -137,7 +138,10 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.tool_list.setCurrentRow(3)
         self.assertFalse(dialog.actions["geometry.compute"].isEnabled())
         self.assertFalse(dialog.native_controls["geometry.axis"].isEnabled())
-        self.assertIn(("enabled", "geometry.function", False), dialog.math_panels["arc_length_volume"].operations)
+        self.assertIn(
+            ("enabled", "geometry.function", False),
+            dialog.math_panels["arc_length_volume"].operations,
+        )
         dialog._set_job_busy(False)
         self.assertTrue(dialog.actions["geometry.compute"].isEnabled())
 
@@ -153,7 +157,9 @@ class QtMathToolsTests(unittest.TestCase):
         panel = dialog.math_panels["arc_length_volume"]
         self.assertIn(("label", "geometry.lower", chinese["Lower limit:"]), panel.operations)
         axis = dialog.native_controls["geometry.axis"]
-        axis_label = next(form.labelForField(axis) for form, control, _ in dialog._form_labels if control is axis)
+        axis_label = next(
+            form.labelForField(axis) for form, control, _ in dialog._form_labels if control is axis
+        )
         self.assertIsInstance(axis_label, QLabel)
         self.assertEqual(axis_label.text(), chinese["Rotation axis:"])
         # A page opened later is built in the new language.
@@ -167,7 +173,10 @@ class QtMathToolsTests(unittest.TestCase):
 
     def test_tools_are_one_flat_list_that_switches_pages(self):
         self.assertEqual(
-            [self.dialog.tool_list.item(row).text() for row in range(self.dialog.tool_list.count())],
+            [
+                self.dialog.tool_list.item(row).text()
+                for row in range(self.dialog.tool_list.count())
+            ],
             list(TOOLS),
         )
         self.assertEqual(set(self.dialog.pages), set(TOOLS))
@@ -177,8 +186,12 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(
             set(self.dialog.actions),
             {
-                "area.compute", "between.compute", "polar.compute", "geometry.compute",
-                "techniques.substitute", "techniques.parts",
+                "area.compute",
+                "between.compute",
+                "polar.compute",
+                "geometry.compute",
+                "techniques.substitute",
+                "techniques.parts",
             },
         )
 
@@ -189,7 +202,9 @@ class QtMathToolsTests(unittest.TestCase):
                 self.assertIsInstance(field, MathFieldAdapter)
 
     def test_close_deletes_dialog_and_all_math_panels(self):
-        dialog = MathToolsDialog(panel_factory=FakeMathEditorPanel, result_view_factory=FakeResultView)
+        dialog = MathToolsDialog(
+            panel_factory=FakeMathEditorPanel, result_view_factory=FakeResultView
+        )
         _open_every_page(dialog)
         destroyed_dialogs = []
         destroyed_panels = []
@@ -238,7 +253,13 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(dialog.cancel_button.text(), "取消计算")
 
     def test_every_result_phrase_has_a_chinese_translation(self):
-        source = Path(__file__).resolve().parents[1].joinpath("qt_math_tools.py").read_text(encoding="utf-8")
+        source = (
+            Path(__file__)
+            .resolve()
+            .parents[1]
+            .joinpath("qt_math_tools.py")
+            .read_text(encoding="utf-8")
+        )
         phrases = set(re.findall(r"""\btr\((['"])(.+?)\1\)""", source))
         self.assertGreater(len(phrases), 15)
         table = ui_text("中文（简体）")["tool_text"]
@@ -275,7 +296,9 @@ class QtMathToolsTests(unittest.TestCase):
             self.dialog.actions["polar.compute"].click()
         helper.assert_called_once_with("2*cos(theta)", "-pi/2", "pi/2")
         self.assertIn("Exact area: pi", self.dialog.result_text("polar_area"))
-        self.assertIn({"label": "Exact area:", "latex": r"\pi", "text": "pi"}, self.dialog.result_view.rows)
+        self.assertIn(
+            {"label": "Exact area:", "latex": r"\pi", "text": "pi"}, self.dialog.result_view.rows
+        )
 
         area_result = {"signed": 0.0, "absolute": 1.0, "positive_area": 0.5, "negative_area": 0.5}
         with patch("qt_math_tools.compute_area_breakdown", return_value=area_result) as helper:
@@ -364,16 +387,21 @@ class QtMathToolsTests(unittest.TestCase):
     def test_cancelled_jobs_show_no_error(self):
         from integration_engine import CalculationCancelled
 
-        with patch(
-            "qt_math_tools.compute_polar_area", side_effect=CalculationCancelled("Calculation cancelled.")
-        ), patch("qt_math_tools.show_error_dialog") as show_error:
+        with (
+            patch(
+                "qt_math_tools.compute_polar_area",
+                side_effect=CalculationCancelled("Calculation cancelled."),
+            ),
+            patch("qt_math_tools.show_error_dialog") as show_error,
+        ):
             self.dialog.actions["polar.compute"].click()
         show_error.assert_not_called()
 
     def test_helper_errors_are_shown_with_the_button_title(self):
-        with patch(
-            "qt_math_tools.compute_polar_area", side_effect=ValueError("bad radius")
-        ), patch("qt_math_tools.show_error_dialog") as show_error:
+        with (
+            patch("qt_math_tools.compute_polar_area", side_effect=ValueError("bad radius")),
+            patch("qt_math_tools.show_error_dialog") as show_error,
+        ):
             self.dialog.actions["polar.compute"].click()
         show_error.assert_called_once_with(self.dialog, "Compute Polar Area", "bad radius")
 

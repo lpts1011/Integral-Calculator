@@ -10,13 +10,11 @@ from matplotlib import font_manager, rcParams
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import QThreadPool, Qt, QTimer, Signal
+from plot_utils import clear_plot, plot_embedded
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
 from qt_async import run_in_background
-
-from plot_utils import clear_plot, plot_embedded
 from theme_utils import apply_plot_theme
 
 FOLLOW_INTERVAL_MS = 33
@@ -131,24 +129,33 @@ class QtPlotWidget(QWidget):
     ) -> None:
         """Plot through the shared sampling and rendering helper."""
 
-        self._last_plot = (str(func),lower,upper,split_points)
+        self._last_plot = (str(func), lower, upper, split_points)
         self._render_plot()
 
     def _render_plot(self, visible_limits=None):
         if self._last_plot is None:
             return
         self.stop_area_animation(redraw=False)
-        function,lower,upper,points = self._last_plot
+        function, lower, upper, points = self._last_plot
         self._rendering = True
         try:
-            self._plotted = plot_embedded(function,lower,upper,self.axes,self.canvas,self.theme,
-                          split_points=points,visible_limits=visible_limits,labels=self.labels)
-            self.axes.callbacks.connect("xlim_changed",self._zoom_changed)
+            self._plotted = plot_embedded(
+                function,
+                lower,
+                upper,
+                self.axes,
+                self.canvas,
+                self.theme,
+                split_points=points,
+                visible_limits=visible_limits,
+                labels=self.labels,
+            )
+            self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
         finally:
             self._rendering = False
             self._zoom_timer.stop()
 
-    def _zoom_changed(self,*_args):
+    def _zoom_changed(self, *_args):
         if not self._rendering and self._last_plot is not None:
             self._zoom_timer.start()
 
@@ -216,8 +223,17 @@ class QtPlotWidget(QWidget):
         self._rendering = True
         try:
             # The curve without its shading; the sweep fills the area in.
-            drawn = plot_embedded(function, lower, upper, self.axes, self.canvas, self.theme,
-                                  shade=False, split_points=points, labels=self.labels)
+            drawn = plot_embedded(
+                function,
+                lower,
+                upper,
+                self.axes,
+                self.canvas,
+                self.theme,
+                shade=False,
+                split_points=points,
+                labels=self.labels,
+            )
             if drawn:
                 # Settle the automatic limits now, keep the x-axis in view and
                 # fix the scale, so the filling area never looks like a zoom
@@ -295,10 +311,20 @@ class QtPlotWidget(QWidget):
             return
         self.stop_area_animation()
         # Say why the button went back instead of failing silently.
-        message = str((self.labels or {}).get(
-            "animation_failed", "The animation could not start for this integral."))
-        self.axes.text(0.5, 0.98, message, transform=self.axes.transAxes, ha="center", va="top",
-                       color=(self.theme or {}).get("danger", "tab:red"))
+        message = str(
+            (self.labels or {}).get(
+                "animation_failed", "The animation could not start for this integral."
+            )
+        )
+        self.axes.text(
+            0.5,
+            0.98,
+            message,
+            transform=self.axes.transAxes,
+            ha="center",
+            va="top",
+            color=(self.theme or {}).get("danger", "tab:red"),
+        )
         self.canvas.draw_idle()
 
     def _set_animation_state(self, state: str) -> None:

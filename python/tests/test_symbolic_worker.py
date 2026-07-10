@@ -13,12 +13,12 @@ def identify_worker():
 
 
 def large_result():
-    return 'payload' * 200000
+    return "payload" * 200000
 
 
 def slow_result():
     time.sleep(2)
-    return 'finished'
+    return "finished"
 
 
 class SymbolicWorkerTests(unittest.TestCase):
@@ -31,15 +31,15 @@ class SymbolicWorkerTests(unittest.TestCase):
     def test_timeout_replaces_worker(self):
         previous = run_isolated(identify_worker, ())
         with self.assertRaises(TimeoutError):
-            run_isolated(slow_result, (), timeout=.1)
+            run_isolated(slow_result, (), timeout=0.1)
         self.assertNotEqual(previous, run_isolated(identify_worker, ()))
 
     def test_cancellation_interrupts_and_recovers(self):
         cancellation = threading.Event()
-        timer = threading.Timer(.1, cancellation.set)
+        timer = threading.Timer(0.1, cancellation.set)
         timer.start()
         try:
-            with self.assertRaisesRegex(ValueError, 'cancelled'):
+            with self.assertRaisesRegex(ValueError, "cancelled"):
                 run_isolated(slow_result, (), cancel=cancellation)
         finally:
             timer.cancel()
@@ -51,7 +51,11 @@ class SymbolicWorkerTests(unittest.TestCase):
 
     def test_failed_start_reports_original_error(self):
         symbolic_service._stop()
-        with patch("multiprocessing.context.SpawnProcess.start", side_effect=OSError("cannot spawn")):
-            with self.assertRaisesRegex(OSError, "cannot spawn"):
-                run_isolated(identify_worker, ())
+        with (
+            patch(
+                "multiprocessing.context.SpawnProcess.start", side_effect=OSError("cannot spawn")
+            ),
+            self.assertRaisesRegex(OSError, "cannot spawn"),
+        ):
+            run_isolated(identify_worker, ())
         self.assertIsInstance(run_isolated(identify_worker, ()), int)

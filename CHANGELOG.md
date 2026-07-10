@@ -20,6 +20,19 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- `pyproject.toml` with the project's details and tool settings.
+- CONTRIBUTING.md, issue templates for bugs and feature requests, and a pull
+  request template.
+- Badges at the top of the README for the tests, the Windows build, the latest
+  release, Python, code style and license.
+
+### Changed
+
+- The project's code is formatted and linted with ruff, and CI checks both on
+  every pull request.
+
 ## [7.6] - 2026-12-03
 
 ### Added

@@ -5,16 +5,15 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from formatting import is_complicated
+from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+from symbolic_methods import indefinite_integral
+
 from solving.core.numbers import oo
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
 from solving.simplify.simplify import simplify
-
-from formatting import is_complicated
-from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
-from symbolic_methods import indefinite_integral
-
 
 SYMBOLIC_RECORD_TYPES = {
     "definite",
@@ -172,7 +171,11 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     expr = evaluate_symbolic_function(str(func))
     lower = parse_input_to_solving(str(record.get("lower", "")))
     upper = parse_input_to_solving(str(record.get("upper", "")))
-    antiderivative = evaluate_symbolic_function(record["antiderivative"]) if record.get("antiderivative") else indefinite_integral(str(func))
+    antiderivative = (
+        evaluate_symbolic_function(record["antiderivative"])
+        if record.get("antiderivative")
+        else indefinite_integral(str(func))
+    )
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
 
@@ -202,7 +205,9 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
 def _indefinite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
-    antiderivative = _parse_expression(record["raw"]) if record.get("raw") else indefinite_integral(str(func))
+    antiderivative = (
+        _parse_expression(record["raw"]) if record.get("raw") else indefinite_integral(str(func))
+    )
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
     verification = simplify(antiderivative.diff(x_sym) - expr)

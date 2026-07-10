@@ -1,11 +1,12 @@
 from functools import lru_cache
+from itertools import pairwise
+
+from parser_utils import parse_input_to_float, x_sym
 
 import calengine as np
 from solving.core.relational import Relational
 from solving.functions import Piecewise
 from solving.logic.boolalg import true
-
-from parser_utils import parse_input_to_float, x_sym
 
 
 def _parse_split_points_uncached(split_text, lower, upper):
@@ -62,7 +63,7 @@ def build_subintervals(lower, upper, split_points):
     inner_points = sorted(set(float(point) for point in split_points), reverse=reverse)
     points = [float(lower), *inner_points, float(upper)]
     intervals = []
-    for left, right in zip(points[:-1], points[1:]):
+    for left, right in pairwise(points):
         if left != right:
             intervals.append((left, right))
     return intervals

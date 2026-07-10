@@ -1,12 +1,12 @@
 from functools import lru_cache
 
+from parser_utils import x_sym
+
 import calengine as np
 from solving.calculus.util import singularities
 from solving.core.expr import Expr
 from solving.core.function import Function
 from solving.utilities.lambdify import lambdify
-
-from parser_utils import x_sym
 
 
 def normalize_lambdified_output(raw_value, x_input):
@@ -51,16 +51,18 @@ def _modules_for(expr: Expr):
 def _build_numeric_callable_uncached(expr: Expr):
     try:
         raw_func = lambdify(x_sym, expr, modules=_modules_for(expr), cse=True, docstring_limit=0)
+
         def function(z):
             raw = raw_func(z)
             # Scalar quadrature nodes need no shape normalization.
             if isinstance(raw, float) and isinstance(z, float):
                 return np.float64(raw)
             return normalize_lambdified_output(raw, z)
+
         function.expression = expr
         return function
     except Exception as e:
-        raise ValueError(f"Failed to build numeric function: {e}")
+        raise ValueError(f"Failed to build numeric function: {e}") from e
 
 
 @lru_cache(maxsize=256)
@@ -78,6 +80,7 @@ def build_numeric_callable(expr: Expr):
 
 def numeric_integrate_with_error(func, a, b):
     from scipy.integrate import quad
+
     val, err = quad(func, a, b)
     return val, err
 
@@ -90,8 +93,10 @@ def _find_symbolic_singularities_uncached(expr, a, b):
         singular = singularities(expr, x_sym)
     except Exception:
         return []
-    from solving import FiniteSet, Union, ImageSet, S
     import math
+
+    from solving import FiniteSet, ImageSet, S, Union
+
     def bounded_points(values):
         if isinstance(values, FiniteSet):
             return list(values)
@@ -106,14 +111,17 @@ def _find_symbolic_singularities_uncached(expr, a, b):
             try:
                 step = float(slope.evalf())
                 offset = float(formula.subs(variable, 0).evalf())
-                ends = sorted(((lo-offset)/step, (hi-offset)/step))
-                first, last = math.ceil(ends[0]-1e-12), math.floor(ends[1]+1e-12)
-                if last-first > 20000:
-                    raise ValueError("Too many singularities in this interval; use a smaller interval.")
-                return [formula.subs(variable, n) for n in range(first, last+1)]
+                ends = sorted(((lo - offset) / step, (hi - offset) / step))
+                first, last = math.ceil(ends[0] - 1e-12), math.floor(ends[1] + 1e-12)
+                if last - first > 20000:
+                    raise ValueError(
+                        "Too many singularities in this interval; use a smaller interval."
+                    )
+                return [formula.subs(variable, n) for n in range(first, last + 1)]
             except (TypeError, OverflowError):
                 return []
         return []  # An unresolved symbolic set must never be enumerated.
+
     points = []
     for point in bounded_points(singular):
         if point.is_real is False:
@@ -160,10 +168,14 @@ def validate_numeric_integrand(expr, func, a, b, *, allow_endpoint_singularities
 def ensure_finite_on_probe(func, a, b, n_probe=101, *, exclude_endpoints=False):
     if not (np.isfinite(a) and np.isfinite(b)):
         return True, None
-    xs = np.unique(np.concatenate([
-        np.linspace(a, b, n_probe),
-        np.array([a, b, 0.0, (a + b) / 2.0], dtype=float),
-    ]))
+    xs = np.unique(
+        np.concatenate(
+            [
+                np.linspace(a, b, n_probe),
+                np.array([a, b, 0.0, (a + b) / 2.0], dtype=float),
+            ]
+        )
+    )
     lo, hi = sorted((a, b))
     xs = xs[(xs > lo) & (xs < hi)] if exclude_endpoints else xs[(xs >= lo) & (xs <= hi)]
     try:
@@ -192,19 +204,34 @@ def gaussian_quadrature_fixed(f, a, b, n=64):
     if a == b:
         return 0.0
     xs, ws = _legendre_nodes_weights(int(n))
-    ts = 0.5*(b - a)*xs + 0.5*(a + b)
+    ts = 0.5 * (b - a) * xs + 0.5 * (a + b)
     vals = numeric_values(f, ts)
     if not np.all(np.isfinite(vals)):
         raise ValueError("Function produced non-finite values in Gaussian Quadrature.")
-    return 0.5*(b - a)*np.dot(ws, vals)
+    return 0.5 * (b - a) * np.dot(ws, vals)
 
 
-def compute_numerical_integral(integration_method, f_num, lower, upper, delta=None,
-                               progress_callback=None, *, options=None, return_diagnostics=False):
+def compute_numerical_integral(
+    integration_method,
+    f_num,
+    lower,
+    upper,
+    delta=None,
+    progress_callback=None,
+    *,
+    options=None,
+    return_diagnostics=False,
+):
     from integration_engine import integrate_numerically
+
     value, error, diagnostics = integrate_numerically(
-        integration_method, f_num, lower, upper, delta,
-        progress_callback=progress_callback, options=options,
+        integration_method,
+        f_num,
+        lower,
+        upper,
+        delta,
+        progress_callback=progress_callback,
+        options=options,
     )
     if return_diagnostics:
         return value, error, diagnostics

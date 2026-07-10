@@ -13,22 +13,48 @@ background thread; ``AreaSweepAnimator`` draws the frames on the graph.
 
 from __future__ import annotations
 
+import contextlib
 import math
 import warnings
+from itertools import pairwise
 from typing import Any
 
-import calengine as np
-from PySide6.QtCore import QObject, QTimer, Signal
-
-from numeric_methods import build_numeric_callable, find_symbolic_singularities, numeric_scalar, numeric_values
+from numeric_methods import (
+    build_numeric_callable,
+    find_symbolic_singularities,
+    numeric_scalar,
+    numeric_values,
+)
 from parser_utils import evaluate_symbolic_function
 from plot_utils import _shading_samples
+from PySide6.QtCore import QObject, QTimer, Signal
+
+import calengine as np
 
 # At normal speed, about five seconds: FRAMES steps of FRAME_MS milliseconds.
 FRAMES = 150
 FRAME_MS = 33
 # The speeds the slider offers, as multiples of normal speed.
-SPEEDS = (0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0)
+SPEEDS = (
+    0.2,
+    0.25,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.75,
+    1.0,
+    1.25,
+    1.5,
+    2.0,
+    2.5,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    8.0,
+    10.0,
+)
 # Curve samples for the filled area.
 SAMPLES = 3001
 # Text shown on the graph; the interface language replaces it.
@@ -91,13 +117,15 @@ def sweep_data(
     y_vals[~np.isfinite(y_vals)] = np.nan
     for point in find_symbolic_singularities(expr, lo, hi):
         position = np.searchsorted(x_vals, float(point))
-        y_vals[max(0, position - 1):min(len(y_vals), position + 1)] = np.nan
+        y_vals[max(0, position - 1) : min(len(y_vals), position + 1)] = np.nan
     x_vals, y_vals = _shading_samples(x_vals, y_vals, lo, hi)
 
     positions = np.linspace(start, end, frames + 1)
     running = [0.0]
-    for left, right in zip(positions[:-1], positions[1:]):
-        running.append(running[-1] + _piece_integral(function, float(left), float(right), x_vals, y_vals))
+    for left, right in pairwise(positions):
+        running.append(
+            running[-1] + _piece_integral(function, float(left), float(right), x_vals, y_vals)
+        )
     correction = total - running[-1]
     running = [value + correction * index / frames for index, value in enumerate(running)]
     running[-1] = float(total)
@@ -191,7 +219,10 @@ class AreaSweepAnimator(QObject):
         self.axes = axes
         self.canvas = canvas
         self.theme = theme or {}
-        self.labels = {**ANIMATION_LABELS, **{k: v for k, v in (labels or {}).items() if k in ANIMATION_LABELS}}
+        self.labels = {
+            **ANIMATION_LABELS,
+            **{k: v for k, v in (labels or {}).items() if k in ANIMATION_LABELS},
+        }
         self.timer = QTimer(self)
         self.timer.setInterval(frame_ms)
         self.timer.timeout.connect(self.step)
@@ -247,12 +278,29 @@ class AreaSweepAnimator(QObject):
         self._line = self.axes.axvline(start, color=accent, linewidth=2.2, zorder=4)
         # Top left, in the space the graph leaves above the curve during a sweep.
         self._total_text = self.axes.text(
-            0.015, 0.975, self._running_text(0.0), transform=self.axes.transAxes,
-            ha="left", va="top", fontsize=12, fontweight="bold", color=text_color, bbox=box(), zorder=5,
+            0.015,
+            0.975,
+            self._running_text(0.0),
+            transform=self.axes.transAxes,
+            ha="left",
+            va="top",
+            fontsize=12,
+            fontweight="bold",
+            color=text_color,
+            bbox=box(),
+            zorder=5,
         )
         self._hint_text = self.axes.text(
-            0.015, 0.885, " ", transform=self.axes.transAxes,
-            ha="left", va="top", fontsize=10, color=text_color, bbox=box(), zorder=5,
+            0.015,
+            0.885,
+            " ",
+            transform=self.axes.transAxes,
+            ha="left",
+            va="top",
+            fontsize=10,
+            color=text_color,
+            bbox=box(),
+            zorder=5,
         )
         self._artists = [self._line, self._total_text, self._hint_text]
         self.canvas.draw_idle()
@@ -262,10 +310,8 @@ class AreaSweepAnimator(QObject):
         """Stop and remove everything this sweep drew."""
         self.timer.stop()
         for artist in self._artists + self._fills:
-            try:
+            with contextlib.suppress(Exception):
                 artist.remove()
-            except Exception:
-                pass
         self._artists = []
         self._fills = []
         self._line = self._total_text = self._hint_text = None
@@ -317,7 +363,9 @@ class AreaSweepAnimator(QObject):
         self._line.set_xdata([position, position])
         self._total_text.set_text(self._running_text(area))
         self._hint_text.set_text(
-            str(self.labels["animation_mouse_range"]).format(format_position(start), format_position(position))
+            str(self.labels["animation_mouse_range"]).format(
+                format_position(start), format_position(position)
+            )
         )
         self._hint_text.set_color(self.theme.get("fg", "black"))
         self.canvas.draw_idle()
@@ -343,8 +391,10 @@ class AreaSweepAnimator(QObject):
         return str(self.labels["animation_running"]).format(format_running(value))
 
     def _set_hint(self, adding: bool, forward: bool) -> None:
-        key = ("animation_adding" if adding else "animation_subtracting") if forward else (
-            "animation_reverse_adding" if adding else "animation_reverse_subtracting"
+        key = (
+            ("animation_adding" if adding else "animation_subtracting")
+            if forward
+            else ("animation_reverse_adding" if adding else "animation_reverse_subtracting")
         )
         self._hint_text.set_text(str(self.labels[key]))
         self._hint_text.set_color(self._color(adding))
@@ -379,8 +429,14 @@ class AreaSweepAnimator(QObject):
             if not mask.any():
                 continue
             patch = self.axes.fill_between(
-                xs, 0, ys, where=mask, color=self._color(above == above_added), alpha=0.35,
-                linewidth=0, zorder=2,
+                xs,
+                0,
+                ys,
+                where=mask,
+                color=self._color(above == above_added),
+                alpha=0.35,
+                linewidth=0,
+                zorder=2,
             )
             self._fills.append(patch)
 
