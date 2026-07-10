@@ -22,6 +22,12 @@ class RunTestsOrderTests(unittest.TestCase):
             self.assertEqual(run_tests.main(), 0)
         self.assertEqual(calls, ["numpy", "discover"])
 
+    def test_exit_skips_shutdown_and_keeps_the_result(self):
+        # Qt WebEngine can crash while Python shuts down, after the tests pass.
+        with patch.object(run_tests.os, "_exit") as exit_now:
+            run_tests.exit_now(1)
+        exit_now.assert_called_once_with(1)
+
 
 if __name__ == "__main__":
     unittest.main()

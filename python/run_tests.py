@@ -1,3 +1,5 @@
+import os
+import sys
 import unittest
 
 from local_source_paths import prefer_compatible_numpy
@@ -13,5 +15,18 @@ def main():
     return 0 if result.wasSuccessful() else 1
 
 
+def exit_now(code):
+    """Leave with the test result, skipping Python's shutdown.
+
+    Some tests keep Qt WebEngine pages alive until the end. At shutdown Qt can
+    free the web profile before those pages and crash (exit 139 on macOS, 1 on
+    Windows) after every test has passed, which failed CI. The results are
+    already printed, so flush them and exit directly.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    exit_now(main())
