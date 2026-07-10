@@ -1,6 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import sys
+
+sys.path.insert(0, SPECPATH)
+from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
 app_version = os.environ.get("APP_VERSION", "7.5").strip()
@@ -31,6 +35,7 @@ a = Analysis(
         ("numpy", "numpy"),
         ("solving", "solving"),
         ("math_editor/resources", "math_editor/resources"),
+        *license_datas(os.path.join(SPECPATH, "build", "licenses")),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -1,5 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+import sys
+
+sys.path.insert(0, SPECPATH)
+from license_files import license_datas
+
 app_name = "Integral_Calculator_Python"
 hiddenimports = [
     "locales.en",
@@ -56,6 +62,7 @@ a = Analysis(
         ("calengine", "calengine"),
         ("solving", "solving"),
         ("math_editor/resources", "math_editor/resources"),
+        *license_datas(os.path.join(SPECPATH, "build", "licenses")),
     ],
     hiddenimports=hiddenimports,
     hookspath=["hooks"],

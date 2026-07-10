@@ -21,7 +21,7 @@ if [[ -n "${MATHLIVE_NOTICE_DEST:-}" ]]; then
         *) NOTICE_DEST="$CALLER/$MATHLIVE_NOTICE_DEST" ;;
     esac
 else
-    NOTICE_DEST="$ROOT/THIRD_PARTY_NOTICES"
+    NOTICE_DEST="$(dirname "$ROOT")/LICENSES"
 fi
 if [[ -n "${MATHLIVE_TARBALL:-}" ]]; then
     case "$MATHLIVE_TARBALL" in

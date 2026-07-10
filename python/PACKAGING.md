@@ -13,9 +13,10 @@ refresh that exact bundle from its npm package, run:
 ```
 
 The vendor script verifies MathLive `0.110.0`, writes the JavaScript checksum,
-copies the required fonts, and preserves the license under
-`THIRD_PARTY_NOTICES`. Both desktop build scripts bundle
-`math_editor/resources` into the application.
+copies the required fonts, and preserves the license in the top-level
+`LICENSES` folder. Both desktop build scripts bundle `math_editor/resources`
+into the application, and put `LICENSE` and `LICENSES` in the app's
+`LICENSES` folder.
 
 ## macOS `.app`
 
