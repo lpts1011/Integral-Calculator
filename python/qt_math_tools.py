@@ -46,6 +46,11 @@ class FieldSpec:
     default: str = ""
 
 
+def _page_key(title: str) -> str:
+    """The results key for a tool, such as "area_between_curves"."""
+    return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")
+
+
 def _number(value: float) -> str:
     return rf"\approx {value:.10g}"
 
@@ -104,15 +109,61 @@ class MathToolsDialog(QDialog):
         layout.addLayout(body)
         layout.addWidget(self.cancel_button)
 
-        for build in (
-            self._build_area,
-            self._build_between,
-            self._build_polar,
-            self._build_geometry,
-            self._build_techniques,
-        ):
-            build()
+        # Each page holds a live math editor (a web view), so a page is built
+        # the first time it is shown; most sessions use one or two tools.
+        self._builders = (
+            ("Area", self._build_area),
+            ("Area Between Curves", self._build_between),
+            ("Polar Area", self._build_polar),
+            ("Arc Length & Volume", self._build_geometry),
+            ("Integration Techniques", self._build_techniques),
+        )
+        self._containers: list[QWidget] = []
+        self._building = 0
+        self._busy = False
+        # English labels, kept so set_text can translate the built pages again.
+        self._field_labels: dict[str, tuple[QWidget, str]] = {}
+        self._button_labels: dict[str, str] = {}
+        self._form_labels: list[tuple[QFormLayout, QWidget, str]] = []
+        for title, _build in self._builders:
+            panel_key = _page_key(title)
+            self._page_keys.append(panel_key)
+            self.results[panel_key] = []
+            container = QWidget(self)
+            container_layout = QVBoxLayout(container)
+            container_layout.setContentsMargins(0, 0, 0, 0)
+            self._containers.append(container)
+            self.stack.addWidget(container)
+            self.tool_list.addItem(self._tr(title))
         self.tool_list.setCurrentRow(0)
+
+    def is_page_built(self, index: int) -> bool:
+        return self._builders[index][0] in self.pages
+
+    def set_text(self, text: dict[str, object]) -> None:
+        """Show the open dialog in another language."""
+        self.text = dict(text or {})
+        self.setWindowTitle(str(self.text.get("math_tools", "Math Tools")))
+        self.cancel_button.setText(str(self.text.get("cancel_calculation", "Cancel calculation")))
+        for row, (title, _build) in enumerate(self._builders):
+            self.tool_list.item(row).setText(self._tr(title))
+        for name, (panel, label) in self._field_labels.items():
+            setter = getattr(panel, "set_field_label", None)
+            if setter is not None:
+                setter(name, self._tr(label))
+        for action_id, label in self._button_labels.items():
+            self.actions[action_id].setText(self._tr(label))
+        for form, control, label in self._form_labels:
+            form_label = form.labelForField(control)
+            if form_label is not None:
+                form_label.setText(self._tr(label))
+
+    def set_theme(self, theme_name: str) -> None:
+        """Follow the main window's theme while the dialog is open."""
+        self.theme_name = str(theme_name)
+        for panel in self.math_panels.values():
+            panel.set_theme(self.theme_name)
+        self.result_view.set_theme(self.theme_name)
 
     def _tr(self, english: str) -> str:
         """Translate a Math Tools phrase, falling back to English."""
@@ -129,7 +180,7 @@ class MathToolsDialog(QDialog):
         page = QWidget(self)
         page_layout = QVBoxLayout(page)
         panel = self.panel_factory(page)
-        panel_key = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")
+        panel_key = _page_key(title)
         self.math_panels[panel_key] = panel
         for spec in specs:
             field = panel.create_field(
@@ -139,6 +190,9 @@ class MathToolsDialog(QDialog):
                 label=self._tr(spec.label),
             )
             self.math_fields[spec.name] = field
+            self._field_labels[spec.name] = (panel, spec.label)
+            if self._busy:
+                field.set_enabled(False)
         panel.set_theme(self.theme_name)
         minimum_editor_height = max(90, 58 * len(specs))
         panel.setMinimumHeight(minimum_editor_height)
@@ -150,14 +204,11 @@ class MathToolsDialog(QDialog):
             )
         page_layout.addWidget(panel)
         page_layout.addStretch(1)
-        self.results[panel_key] = []
-        self._page_keys.append(panel_key)
 
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setWidget(page)
-        self.stack.addWidget(scroll)
-        self.tool_list.addItem(self._tr(title))
+        self._containers[self._building].layout().addWidget(scroll)
         self.pages[title] = page
         return page, page_layout
 
@@ -165,6 +216,9 @@ class MathToolsDialog(QDialog):
         return self.math_fields[name].get_text().strip()
 
     def _show_page(self, index: int) -> None:
+        if 0 <= index < len(self._builders) and not self.is_page_built(index):
+            self._building = index
+            self._builders[index][1]()
         self.stack.setCurrentIndex(index)
         if 0 <= index < len(self._page_keys):
             self.result_view.set_rows(self.results[self._page_keys[index]])
@@ -206,10 +260,12 @@ class MathToolsDialog(QDialog):
         label: str,
         callback: Callable[[], object],
     ) -> QPushButton:
-        label = self._tr(label)
-        button = QPushButton(label, page)
-        button.clicked.connect(lambda _checked=False: self._guard(label, callback))
+        english = label
+        button = QPushButton(self._tr(english), page)
+        button.clicked.connect(lambda _checked=False: self._guard(self._tr(english), callback))
+        button.setEnabled(not self._busy)
         self.actions[action_id] = button
+        self._button_labels[action_id] = english
         layout.insertWidget(
             self._control_insertion_index(layout),
             button,
@@ -232,6 +288,7 @@ class MathToolsDialog(QDialog):
         show_error_dialog(self, title, friendly_error_message(error, table=self.text.get("message_text")))
 
     def _set_job_busy(self, busy):
+        self._busy = bool(busy)
         for field in self.math_fields.values():
             field.set_enabled(not busy)
         for control in self.native_controls.values():
@@ -366,8 +423,11 @@ class MathToolsDialog(QDialog):
         ))
         axis = QComboBox(page)
         axis.addItems(("x", "y"))
+        axis.setEnabled(not self._busy)
         self.native_controls["geometry.axis"] = axis
-        self._native_form(layout).addRow(self._tr("Rotation axis:"), axis)
+        form = self._native_form(layout)
+        form.addRow(self._tr("Rotation axis:"), axis)
+        self._form_labels.append((form, axis, "Rotation axis:"))
         tr = self._tr
 
         def compute():

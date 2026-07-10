@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import weakref
@@ -63,6 +64,19 @@ FIELDS = (
     ("function", FieldRole.EXPRESSION, "integrand", "func", "Enter target function:"),
     ("parameters", FieldRole.PARAMETERS, "parameters", "parameters", "Parameters:"),
 )
+
+
+_HISTORY_WORD = re.compile(r"⟦([a-z_]+)\|([^⟧]*)⟧")
+
+
+def history_word(key: str, fallback: str) -> str:
+    """Mark a word in a history template that follows the language setting."""
+    return f"⟦{key}|{fallback}⟧"
+
+
+def history_label(template: str, text: dict[str, object]) -> str:
+    """Fill a history template's marked words from the interface ``text``."""
+    return _HISTORY_WORD.sub(lambda match: str(text.get(match.group(1), match.group(2))), template)
 
 
 def _equals(display: str) -> str:
@@ -419,10 +433,13 @@ class IntegralTab(QWidget):
         )
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
 
-    def _record(self, record_type: str, display: str, context: dict[str, str], **values) -> None:
+    def _record(self, record_type: str, template: str, context: dict[str, str], **values) -> None:
+        # The template keeps the translatable words marked, so the history row
+        # can be shown again in another language (see history_label).
         self.history_record.emit({
             "type": record_type,
-            "display": display,
+            "display": history_label(template, self.text),
+            "display_template": template,
             "func": context["input_func"],
             "params": context["params_text"],
             "shown_func": context["shown_func"],
@@ -440,10 +457,10 @@ class IntegralTab(QWidget):
             lower, upper = result["lower_text"], result["upper_text"]
             display = result["display_str"]
             if result["raw_type"] == "divergent":
-                display = self._t("divergent", "Divergent")
+                display = history_word("divergent", "Divergent")
             self._record(
                 "definite",
-                f"{self._t('history_definite', 'Definite')}: ∫[{lower}, {upper}] {shown} dx {_equals(display)}",
+                f"{history_word('history_definite', 'Definite')}: ∫[{lower}, {upper}] {shown} dx {_equals(display)}",
                 context,
                 lower=lower,
                 upper=upper,
@@ -463,7 +480,7 @@ class IntegralTab(QWidget):
         value = f"{result['raw_result']} + C" if result["closed_form"] else "(no closed-form)"
         self._record(
             "indefinite",
-            f"{self._t('history_indefinite', 'Indefinite')}: ∫ {shown} dx = {value}",
+            f"{history_word('history_indefinite', 'Indefinite')}: ∫ {shown} dx = {value}",
             context,
             numeric_value=None,
             **common,
@@ -477,11 +494,11 @@ class IntegralTab(QWidget):
         elif value is not None:
             display = f"≈ {value:.10g}"
         else:
-            display = self._t("divergent", "Divergent") if out["type"] == "divergent" else "(no closed-form)"
+            display = history_word("divergent", "Divergent") if out["type"] == "divergent" else "(no closed-form)"
         lower, upper = context["lower"], context["upper"]
         self._record(
             "improper",
-            f"{self._t('history_improper', 'Improper')}: ∫[{lower}, {upper}] {context['shown_func']} dx {_equals(display)}",
+            f"{history_word('history_improper', 'Improper')}: ∫[{lower}, {upper}] {context['shown_func']} dx {_equals(display)}",
             context,
             raw=out.get("expr") if value is None else "",
             raw_type=out["type"],
@@ -514,7 +531,7 @@ class IntegralTab(QWidget):
             display += f" (±{error_estimate:.1e})"
         self._record(
             "numerical",
-            f"{self._t('history_numerical', 'Numerical')} ({method}): "
+            f"{history_word('history_numerical', 'Numerical')} ({method}): "
             f"∫[{inputs.lower_text}, {inputs.upper_text}] {inputs.shown_func} dx {display}",
             self._context_from(inputs),
             raw=value,
@@ -535,8 +552,8 @@ class IntegralTab(QWidget):
             best = min(ok_rows, key=lambda row: row["time"])
             self._record(
                 "comparison",
-                f"{self._t('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
-                f"{inputs.shown_func} dx; {self._t('fastest', 'fastest')}={best['method']}",
+                f"{history_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
+                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={best['method']}",
                 self._context_from(inputs),
                 raw=rows,
                 lower=inputs.lower_text,

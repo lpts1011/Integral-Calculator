@@ -111,11 +111,47 @@ class PlotAnimationTests(unittest.TestCase):
         x, y = self.plot.axes.transData.transform((xdata, 0.1))
         event = MouseEvent("motion_notify_event", self.plot.canvas, x, y, buttons=buttons)
         self.plot.canvas.callbacks.process("motion_notify_event", event)
+        self.plot._flush_follow()
 
     def _move_mouse_off_the_graph(self):
         event = MouseEvent("motion_notify_event", self.plot.canvas, 1, 1)
         self.assertIsNone(event.inaxes)
         self.plot.canvas.callbacks.process("motion_notify_event", event)
+        self.plot._flush_follow()
+
+    def test_quick_mouse_moves_are_drawn_at_most_about_30_times_a_second(self):
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self._play_to_the_end(1/3)
+        animator = self.plot._animator
+        followed = []
+        real_follow = animator.follow
+        animator.follow = lambda x: (followed.append(x), real_follow(x))
+        for xdata in (0.2, 0.3, 0.4, 0.5):
+            x, y = self.plot.axes.transData.transform((xdata, 0.1))
+            event = MouseEvent("motion_notify_event", self.plot.canvas, x, y)
+            self.plot.canvas.callbacks.process("motion_notify_event", event)
+        # The first move is drawn at once; the rest wait and only the last counts.
+        self.assertEqual(len(followed), 1)
+        self.assertAlmostEqual(followed[0], 0.2, places=6)
+        self.plot._flush_follow()
+        self.assertEqual(len(followed), 2)
+        self.assertAlmostEqual(followed[-1], 0.5, places=6)
+        self.assertAlmostEqual(animator._line.get_xdata()[0], 0.5, places=6)
+
+    def test_an_animation_that_cannot_start_says_so(self):
+        self.plot.set_labels(ui_text("English"))
+        self.plot.plot_function("x**2", 0.0, 1.0)
+
+        def broken(*_args):
+            raise ValueError("no sweep")
+
+        with patch("qt_plot.sweep_data", broken):
+            self.plot.play_area_animation(1/3)
+            _wait_for_workers()
+        self.assertEqual(self.states, ["playing", "idle"])
+        self.assertIn("The animation could not start for this integral.", self._texts())
+        # The usual graph is back underneath the note.
+        self.assertTrue(self.plot.axes.lines)
 
     def _play_to_the_end(self, total):
         self.plot.play_area_animation(total)

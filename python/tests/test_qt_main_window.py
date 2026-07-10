@@ -562,6 +562,23 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 )
                 self.assertLessEqual(gap, self.window.left_workspace.layout().spacing())
 
+    def test_history_rows_follow_the_language(self):
+        from qt_integral_tab import history_word
+
+        template = (f"{history_word('history_improper', 'Improper')}: ∫[1, ∞] 1/x dx "
+                    f"= {history_word('divergent', 'Divergent')}")
+        self.window.add_history({
+            "type": "improper", "display": "Improper: ∫[1, ∞] 1/x dx = Divergent",
+            "display_template": template, "func": "1/x", "params": "",
+        })
+        row = self.window.history_list.count() - 1
+        self.window.change_language("中文（简体）")
+        self.assertEqual(self.window.history_list.item(row).text(), "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
+        self.assertEqual(self.window.history[-1]["display"], "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
+        self.window.change_language("English")
+        self.assertEqual(self.window.history_list.item(row).text(),
+                         f"Improper: ∫[1, ∞] 1/x dx = {self.window.text['divergent']}")
+
     def test_steps_view_sits_under_the_graph(self):
         self.assertIs(self.window.steps_view, self.window.result_workspace.steps_view)
         self.assertIs(self.window.steps_view.parent(), self.window.right_panel)

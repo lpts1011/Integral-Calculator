@@ -207,6 +207,19 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw_type"], "divergent")
         self.assertIn("Divergent", self.records[-1]["display"])
 
+    def test_history_records_keep_a_template_for_other_languages(self):
+        from qt_integral_tab import history_label
+
+        self.fill("1/x", "1", "inf")
+        with self.exact("compute_general_integral"):
+            self.tab.calculate()
+        record = self.records[-1]
+        self.assertEqual(record["display"], history_label(record["display_template"], self.tab.text))
+        self.assertTrue(record["display"].startswith("Improper: "))
+        chinese = history_label(record["display_template"], {"history_improper": "反常积分", "divergent": "积分发散"})
+        self.assertTrue(chinese.startswith("反常积分: "))
+        self.assertTrue(chinese.endswith("= 积分发散"))
+
     def test_infinite_limits_still_draw_the_graph(self):
         self.fill("sin(x)/x", "-inf", "inf")
         with self.exact("compute_general_integral"):

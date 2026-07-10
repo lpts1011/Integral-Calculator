@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from typing import Any
 
 from matplotlib import font_manager, rcParams
@@ -17,6 +18,8 @@ from qt_async import run_in_background
 
 from plot_utils import clear_plot, plot_embedded
 from theme_utils import apply_plot_theme
+
+FOLLOW_INTERVAL_MS = 33
 
 
 # Chinese fonts on macOS, Windows, and Linux; the first one found draws characters the default font lacks.
@@ -85,6 +88,13 @@ class QtPlotWidget(QWidget):
         self._zoom_timer.setInterval(150)
         self._zoom_timer.timeout.connect(self._resample_zoom)
         # After the area animation, the line follows the mouse over the graph.
+        # Each move redraws two shaded areas, so quick moves are merged into
+        # at most one redraw every FOLLOW_INTERVAL_MS (about 30 a second).
+        self._follow_timer = QTimer(self)
+        self._follow_timer.setSingleShot(True)
+        self._follow_timer.timeout.connect(self._apply_follow)
+        self._pending_follow: tuple[float | None] | None = None
+        self._last_follow = -math.inf
         self.canvas.mpl_connect("motion_notify_event", self._mouse_moved)
         self.canvas.mpl_connect("axes_leave_event", self._mouse_left)
         self.canvas.mpl_connect("figure_leave_event", self._mouse_left)
@@ -193,6 +203,7 @@ class QtPlotWidget(QWidget):
         """Stop the animation; with ``redraw``, show the usual shaded graph again."""
         self._animation_generation += 1
         was_active = self.animation_state != "idle"
+        self._cancel_follow()
         self._animator.stop()
         self._set_animation_state("idle")
         if redraw and was_active:
@@ -238,17 +249,57 @@ class QtPlotWidget(QWidget):
             # A drag with the pan or zoom tool moves the graph, not the line.
             return
         if event.inaxes is self.axes and event.xdata is not None:
-            self._animator.follow(event.xdata)
+            self._queue_follow(float(event.xdata))
         else:
-            self._animator.show_total()
+            self._queue_follow(None)
 
     def _mouse_left(self, _event) -> None:
+        self._cancel_follow()
         if self.animation_state == "finished":
             self._animator.show_total()
 
+    def _queue_follow(self, position: float | None) -> None:
+        """Move the line to ``position`` (None: show the total), at a steady rate."""
+        self._pending_follow = (position,)
+        if self._follow_timer.isActive():
+            return
+        waited_ms = (time.monotonic() - self._last_follow) * 1000
+        if waited_ms >= FOLLOW_INTERVAL_MS:
+            self._apply_follow()
+        else:
+            self._follow_timer.start(max(1, int(FOLLOW_INTERVAL_MS - waited_ms)))
+
+    def _apply_follow(self) -> None:
+        pending, self._pending_follow = self._pending_follow, None
+        if pending is None or self.animation_state != "finished":
+            return
+        self._last_follow = time.monotonic()
+        position = pending[0]
+        if position is None:
+            self._animator.show_total()
+        else:
+            self._animator.follow(position)
+
+    def _flush_follow(self) -> None:
+        """Draw a waiting mouse move now."""
+        if self._follow_timer.isActive():
+            self._follow_timer.stop()
+            self._apply_follow()
+
+    def _cancel_follow(self) -> None:
+        self._follow_timer.stop()
+        self._pending_follow = None
+
     def _sweep_failed(self, generation: int) -> None:
-        if generation == self._animation_generation:
-            self.stop_area_animation()
+        if generation != self._animation_generation:
+            return
+        self.stop_area_animation()
+        # Say why the button went back instead of failing silently.
+        message = str((self.labels or {}).get(
+            "animation_failed", "The animation could not start for this integral."))
+        self.axes.text(0.5, 0.98, message, transform=self.axes.transAxes, ha="center", va="top",
+                       color=(self.theme or {}).get("danger", "tab:red"))
+        self.canvas.draw_idle()
 
     def _set_animation_state(self, state: str) -> None:
         if state != self.animation_state:

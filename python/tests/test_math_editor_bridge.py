@@ -461,9 +461,19 @@ class MathEditorBridgeTests(unittest.TestCase):
                 self.assertTrue(self._wait_until(fitted))
                 self.assertLess(workspace.height(), 200)
 
+        state_text = "document.querySelector('#steps .state')?.textContent || ''"
+        # A result without steps (here a divergent one) must not say
+        # "calculate an integral" as if nothing had been calculated.
+        workspace.set_record({
+            "type": "improper", "raw": "", "raw_type": "divergent", "numeric_value": None,
+            "elapsed": 0.1, "func": "1/x", "resolved_func": "1/x", "lower": "1", "upper": "oo",
+        })
+        self.assertTrue(self._wait_until(lambda: self._run_javascript(steps_view, state_text)
+                                         == workspace._labels()["steps_unavailable"]))
+
         workspace.clear()
         self.assertTrue(self._wait_until(lambda: self._run_javascript(
-            steps_view, "document.querySelector('#steps .state')?.textContent || ''"
+            steps_view, state_text
         ) == "计算一个积分后，这里会显示它的步骤。"))
 
     def test_tool_result_view_typesets_rows(self):

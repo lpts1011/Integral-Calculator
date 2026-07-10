@@ -76,6 +76,7 @@ UI = {
     "animation_reverse_subtracting": "Right to left, curve above the x-axis: subtracting",
     "animation_mouse_range": "From x = {} to x = {}",
     "animation_mouse_tip": "Move the mouse over the graph to move the line",
+    "animation_failed": "The animation could not start for this integral.",
     "animation_speed": "Speed:",
     "animation_speed_tip": "Animation speed, from 0.2× to 10×",
     # Result panel

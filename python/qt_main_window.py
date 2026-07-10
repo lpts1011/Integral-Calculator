@@ -450,7 +450,24 @@ class IntegralCalculatorWindow(QMainWindow):
         )
         self.result_workspace.set_text(self.text)
         self.calculator.set_language(self.text)
+        self._retranslate_history()
+        for dialog in list(self._math_tools_dialogs):
+            setter = getattr(dialog, "set_text", None)
+            if setter is not None:
+                setter(self.text)
         self.apply_theme(self.theme_name)
+
+    def _retranslate_history(self) -> None:
+        """Show the earlier calculations in the language now chosen."""
+        from qt_integral_tab import history_label
+
+        for row, record in enumerate(self.history):
+            template = record.get("display_template")
+            item = self.history_list.item(row)
+            if template is None or item is None:
+                continue
+            record["display"] = history_label(str(template), self.text)
+            item.setText(record["display"])
 
     def apply_theme(self, theme_name: str) -> None:
         self.theme_name = theme_name if theme_name in THEMES else "Light"
@@ -458,6 +475,10 @@ class IntegralCalculatorWindow(QMainWindow):
         self.theme_combo.blockSignals(True)
         self.theme_combo.setCurrentIndex(self.theme_combo.findData(self.theme_name))
         self.theme_combo.blockSignals(False)
+        for dialog in list(self._math_tools_dialogs):
+            setter = getattr(dialog, "set_theme", None)
+            if setter is not None:
+                setter(self.theme_name)
         t = self.theme
         self.setStyleSheet(
             f"""

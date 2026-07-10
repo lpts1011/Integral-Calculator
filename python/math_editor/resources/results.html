@@ -143,8 +143,11 @@
       // The steps view always shows its section, with a hint before any result.
       section.hidden = state === 'hidden' && part !== 'steps';
       content.replaceChildren();
+      // "hidden" means no steps: before any result that is a hint to calculate,
+      // after one (say a divergent integral) it says the steps are not available.
       const messages = {
-        hidden: 'steps_empty', loading: 'steps_loading', unavailable: 'steps_unavailable',
+        hidden: model.has_result ? 'steps_unavailable' : 'steps_empty',
+        loading: 'steps_loading', unavailable: 'steps_unavailable',
       };
       if (state in messages) {
         const message = document.createElement('div');

@@ -4,8 +4,8 @@ import unittest
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
+import calengine as np  # the app's NumPy entry point, safe on every platform
 import matplotlib
-import numpy as np
 
 matplotlib.use("Agg")
 from matplotlib.figure import Figure
