@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QTableWidget,
     QTableWidgetItem,
@@ -107,6 +108,10 @@ class IntegralTab(QWidget):
             field.submitted.connect(self.calculate)
             setattr(self, name, field)
         self.math_panel.setMinimumHeight(290)
+        if hasattr(self.math_panel, "content_height_changed"):
+            # Fit the editor to its rendered fields, so no blank band is left
+            # under them and nothing is clipped when they wrap.
+            self.math_panel.content_height_changed.connect(self._fit_math_panel)
 
         self.calculate_button = QPushButton(self)
         self.reset_button = QPushButton(self)
@@ -185,8 +190,13 @@ class IntegralTab(QWidget):
         layout.addLayout(animation_row)
         layout.addWidget(self.options_panel)
         layout.addWidget(self.busy_panel)
-        layout.addStretch(1)
+        # Take only the height the content needs; the window puts the results
+        # right below, and any spare height goes under them.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.set_language(self.text)
+
+    def _fit_math_panel(self, content_height: int) -> None:
+        self.math_panel.setFixedHeight(max(160, int(content_height) + 14))
 
     def _t(self, key: str, fallback: str) -> str:
         return str(self.text.get(key, fallback))
