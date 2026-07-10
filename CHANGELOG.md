@@ -20,6 +20,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.1] - 2026-12-03
+
+The program is the same as 7.0; only the download changed.
+
+### Changed
+
+- The macOS app on the main page is now the v7.0 build (Apple silicon), with
+  Show Animation, the speed slider and the line the mouse moves. It is attached
+  to the [v7.0 release](https://github.com/lpts1011/Integral-Calculator/releases/tag/v7.0).
+  The Windows app is still v6.1.
+
 ## [7.0] - 2026-12-03 — Visual Edition
 
 The formal release of everything in 7.0-beta, with one addition.
