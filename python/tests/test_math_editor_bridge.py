@@ -8,6 +8,7 @@ os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu")
 
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from math_editor.panel import MathEditorPanel
@@ -87,6 +88,29 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertTrue(self._wait_until(lambda: changes == ["1/"]))
         self.assertEqual(field.get_text(), "1/")
         self.assertEqual(field.validation_status, "incomplete")
+
+    def test_typing_inf_gives_infinity_not_element_of(self):
+        panel = MathEditorPanel()
+        field = panel.create_field("upper", FieldRole.BOUND)
+        panel.resize(400, 200)
+        panel.show()
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+
+        for typed, expected in (
+            ("inf", "inf"), ("-inf", "-inf"), ("oo", "inf"), ("infty", "inf"),
+        ):
+            with self.subTest(typed=typed):
+                field.set_text("")
+                self._run_javascript(panel, "window.mathEditor.focus('upper'); 1")
+                self._wait_until(lambda: False, 100)
+                QTest.keyClicks(
+                    panel.web_view.focusProxy() or panel.web_view, typed, delay=20
+                )
+                self.assertTrue(
+                    self._wait_until(lambda: field.get_text() == expected, 3000),
+                    f"{typed!r} gave {field.get_text()!r}",
+                )
 
     def test_every_math_keyboard_function_key_gives_usable_input(self):
         # MathLive has no command for asin, sign, Min or an nth root, so it

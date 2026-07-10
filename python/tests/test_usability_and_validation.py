@@ -134,13 +134,14 @@ class UsabilityWorkspaceTests(unittest.TestCase):
         self.window.deleteLater()
         QApplication.processEvents()
 
-    def test_primary_workspace_keeps_graph_history_and_actions_visible(self):
+    def test_primary_workspace_keeps_graph_steps_and_actions_visible(self):
         self.window.show()
         QApplication.processEvents()
         self.assertFalse(self.window.right_panel.isHidden())
         self.assertFalse(self.window.plot_widget.isHidden())
-        self.assertFalse(self.window.history_list.isHidden())
-        self.assertFalse(self.window.steps_button.isHidden())
+        self.assertFalse(self.window.steps_panel.isHidden())
+        self.assertFalse(self.window.history_button.isHidden())
+        self.assertTrue(self.window.history_dialog.isHidden())
         self.assertFalse(self.window.math_tools_button.isHidden())
         self.assertFalse(hasattr(self.window, "suggest_button"))
         self.assertFalse(hasattr(self.window, "view_mode_combo"))

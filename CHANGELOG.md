@@ -20,6 +20,24 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.2] - 2026-12-03
+
+### Changed
+
+- The steps of the latest result now appear by themselves under the graph, in
+  an **Integral Steps** panel with a Copy button, where the history list used
+  to be. They are worked out in the background and follow the language setting.
+  The Show Steps button is gone.
+- History moved to a **History** button in the toolbar. It opens a window with
+  the earlier calculations: click a row to fill in the calculator, or
+  double-click it to calculate it again.
+
+### Fixed
+
+- Typing `inf` in a field now gives the infinity sign ∞ (and `-inf` gives −∞).
+  Before, the editor turned `in` into the "element of" sign, so `inf` showed
+  as "∈ f" and could not be calculated.
+
 ## [7.1] - 2026-12-03
 
 The program is the same as 7.0; only the download changed.

@@ -47,7 +47,9 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
 - Math Tools: area, area between curves, polar area, arc length and volume, and
   integration techniques
   (substitution and integration by parts).
-- Fully offline MathLive editor and math keyboard, adaptive graphs, history, and
+- The steps of each result appear under the graph; earlier calculations are
+  in the History window.
+- Fully offline MathLive editor and math keyboard, adaptive graphs, and
   symbolic steps, in English or Simplified Chinese.
 
 See [python/docs/ENGINEERING.md](python/docs/ENGINEERING.md) for workflows,

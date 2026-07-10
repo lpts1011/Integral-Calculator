@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QThreadPool, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -20,14 +20,11 @@ from PySide6.QtWidgets import (
 )
 
 from i18n import INSTRUCTIONS, ui_text
-from qt_dialogs import (
-    show_steps_dialog,
-    show_usage_dialog,
-)
-from qt_async import run_in_background
+from qt_dialogs import show_usage_dialog
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
+from qt_steps_history import HistoryDialog, StepsPanel
 from theme_utils import THEMES
 
 
@@ -98,7 +95,7 @@ class ExampleDialog(QDialog):
 
 
 class IntegralCalculatorWindow(QMainWindow):
-    """Own the toolbar, history, graph, and result panel around the calculator."""
+    """Own the toolbar, graph, steps, history, and results around the calculator."""
 
     def __init__(
         self,
@@ -144,7 +141,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.math_keyboard_button = QPushButton(self)
         self.math_keyboard_button.setCheckable(True)
         self.math_keyboard_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.steps_button = QPushButton(self)
+        self.history_button = QPushButton(self)
+        self.history_button.setObjectName("historyButton")
         self.math_tools_button = QPushButton(self)
         self.language_label = QLabel(self)
         self.language_combo = QComboBox(self)
@@ -158,7 +156,7 @@ class IntegralCalculatorWindow(QMainWindow):
             self.usage_button,
             self.examples_button,
             self.math_keyboard_button,
-            self.steps_button,
+            self.history_button,
             self.math_tools_button,
             self.language_label,
             self.language_combo,
@@ -202,11 +200,17 @@ class IntegralCalculatorWindow(QMainWindow):
         right_layout = QVBoxLayout(self.right_panel)
         right_layout.setContentsMargins(0, 0, 0, 0)
         self.plot_widget = plot_factory(self.right_panel)
-        self.history_label = QLabel(self.right_panel)
-        self.history_list = QListWidget(self.right_panel)
+        # The steps of the latest result sit under the graph; earlier results
+        # are one click away in the History window.
+        self.steps_panel = StepsPanel(
+            self.right_panel,
+            lambda record, table: build_steps_for_record(record, table),
+        )
         right_layout.addWidget(self.plot_widget, stretch=3)
-        right_layout.addWidget(self.history_label)
-        right_layout.addWidget(self.history_list, stretch=1)
+        right_layout.addWidget(self.steps_panel, stretch=2)
+
+        self.history_list = QListWidget()
+        self.history_dialog = HistoryDialog(self, self.history_list)
 
         self.workspace.addWidget(self.left_workspace)
         self.workspace.addWidget(self.right_panel)
@@ -217,7 +221,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.usage_button.clicked.connect(self.show_usage_instructions)
         self.examples_button.clicked.connect(self.show_examples)
         self.math_keyboard_button.toggled.connect(self.set_math_keyboard_visible)
-        self.steps_button.clicked.connect(self.show_steps)
+        self.history_button.clicked.connect(self.show_history)
         self.math_tools_button.clicked.connect(self.show_math_tools)
         self.language_combo.currentTextChanged.connect(self.change_language)
         self.theme_combo.currentIndexChanged.connect(
@@ -248,16 +252,26 @@ class IntegralCalculatorWindow(QMainWindow):
         while len(self.history) > HISTORY_LIMIT:
             self.history.pop(0)
             self.history_list.takeItem(0)
+        self._show_record(record)
+
+    def _show_record(self, record: dict[str, Any] | None) -> None:
         self.last_record = record
         self.result_workspace.set_record(record)
+        self.steps_panel.set_record(record)
+
+    def show_history(self) -> HistoryDialog:
+        dialog = self.history_dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+        return dialog
 
     def refill_history_row(self, row: int) -> dict[str, Any] | None:
         if row < 0 or row >= len(self.history):
             return None
         record = self.history[row]
         self.calculator.refill(record)
-        self.last_record = record
-        self.result_workspace.set_record(record)
+        self._show_record(record)
         return record
 
     def refill_and_compute_history_row(self, row: int) -> None:
@@ -322,30 +336,6 @@ class IntegralCalculatorWindow(QMainWindow):
 
     def dispatch_math_command(self, command: str) -> None:
         self.calculator.dispatch_editor_command(str(command))
-
-    def show_steps(self):
-        """Build the steps in the background (symbolic work can take a while)
-        and open them in a dialog when they are ready."""
-        record = self.last_record
-        table = self.text.get("message_text")
-        title = str(self.text.get("show_steps", "Show Steps"))
-        copy_label = str(self.text.get("copy", "Copy"))
-        self.result_workspace.scroll_to_steps()
-
-        def present(content: object) -> None:
-            show_steps_dialog(self, title, str(content), copy_label)
-
-        def failed(error: Exception) -> None:
-            from error_utils import translate_message
-
-            present(translate_message(str(error), table))
-
-        return run_in_background(
-            QThreadPool.globalInstance(),
-            lambda: build_steps_for_record(record, table),
-            on_result=present,
-            on_error=failed,
-        )
 
     def show_examples(self) -> ExampleDialog:
         dialog = ExampleDialog(
@@ -412,7 +402,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.math_keyboard_button.setText(keyboard_text)
         if self.math_keyboard is not None:
             self.math_keyboard.set_title(keyboard_text)
-        self.steps_button.setText(str(self.text.get("show_steps", "Show Steps")))
+        self.history_button.setText(str(self.text.get("history", "History")))
         self.math_tools_button.setText(
             str(self.text.get("math_tools", "Math Tools"))
         )
@@ -421,7 +411,11 @@ class IntegralCalculatorWindow(QMainWindow):
         for index, name in enumerate(THEMES):
             self.theme_combo.setItemText(index, str(self.text.get(f"theme_{name.lower()}", name)))
         self.plot_widget.set_labels(self.text)
-        self.history_label.setText(str(self.text["history"]))
+        self.history_dialog.set_text(
+            str(self.text.get("history", "History")),
+            str(self.text.get("history_tip", "")),
+        )
+        self.steps_panel.set_text(self.text)
         self.result_workspace.set_text(self.text)
         self.calculator.set_language(self.text)
         self.apply_theme(self.theme_name)
@@ -446,7 +440,7 @@ class IntegralCalculatorWindow(QMainWindow):
             QDialog#mathKeyboardWindow {{ background: {t['panel']}; }}
             QDialog#mathKeyboardWindow QToolButton {{ background: {t['entry_bg']}; color: {t['entry_fg']}; border: 1px solid {t['grid']}; padding: 4px; }}
             QDialog#mathKeyboardWindow QToolButton:hover {{ border-color: {t['accent']}; }}
-            QComboBox, QListWidget {{ background: {t['entry_bg']}; color: {t['entry_fg']}; border: 1px solid {t['grid']}; padding: 3px; }}
+            QComboBox, QListWidget, QPlainTextEdit {{ background: {t['entry_bg']}; color: {t['entry_fg']}; border: 1px solid {t['grid']}; padding: 3px; }}
             QProgressBar {{ border: 1px solid {t['grid']}; background: {t['panel']}; text-align: center; }}
             QProgressBar::chunk {{ background: {t['accent']}; }}
             """
@@ -466,6 +460,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.clear_plot()
         self.last_record = None
         self.result_workspace.clear()
+        self.steps_panel.set_record(None)
 
 
 __all__ = [

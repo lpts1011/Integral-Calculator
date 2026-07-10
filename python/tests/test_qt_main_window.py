@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from PySide6.QtCore import QEventLoop, QThreadPool, QTimer, Qt, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QWidget
 
 import qt_dialogs
 from qt_async import run_in_background
@@ -507,36 +507,91 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertGreaterEqual(self.window.result_workspace.clear_calls, 1)
         self.assertEqual(self.calculator.reset_calls, 1)
 
-    def test_usage_and_steps_reuse_existing_content_generators(self):
+    def test_usage_reuses_its_content_generator(self):
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()
         self.assertIn("sin(x)", usage)
         usage_dialog.assert_called_once()
 
-        self.window.last_record = {"type": "definite", "display": "row"}
-        with patch("qt_main_window.build_steps_for_record", return_value="steps") as builder, patch(
-            "qt_main_window.show_steps_dialog"
-        ) as steps_dialog:
-            self.window.show_steps()
+    def test_steps_panel_under_the_graph_follows_the_latest_result(self):
+        panel = self.window.steps_panel
+        self.assertIs(panel.parent(), self.window.right_panel)
+        self.assertFalse(hasattr(self.window, "steps_button"))
+        self.assertEqual(panel.content(), self.window.text["steps_empty"])
+
+        record = {"type": "definite", "display": "row"}
+        with patch(
+            "qt_main_window.build_steps_for_record", return_value="the steps"
+        ) as builder:
+            self.window.add_history(record)
+            self.assertEqual(panel.content(), self.window.text["steps_building"])
             _wait_for_workers()
-        builder.assert_called_once_with(self.window.last_record, self.window.text["message_text"])
-        steps_dialog.assert_called_once()
-        self.assertEqual(self.window.result_workspace.scroll_calls, 1)
+        builder.assert_called_once_with(record, self.window.text["message_text"])
+        self.assertEqual(panel.content(), "the steps")
+
+        with patch("qt_main_window.build_steps_for_record", return_value="中文步骤"):
+            self.window.change_language("中文（简体）")
+            _wait_for_workers()
+        self.assertEqual(panel.title_label.text(), "解题步骤")
+        self.assertEqual(panel.content(), "中文步骤")
+
+        self.window.reset_inputs()
+        self.assertEqual(panel.content(), self.window.text["steps_empty"])
+
+    def test_steps_panel_drops_an_older_result_and_shows_errors(self):
+        panel = self.window.steps_panel
+        with patch(
+            "qt_main_window.build_steps_for_record",
+            side_effect=lambda record, _table: record["display"],
+        ):
+            self.window.add_history({"type": "definite", "display": "first"})
+            stale = panel._generation
+            self.window.add_history({"type": "definite", "display": "second"})
+            _wait_for_workers()
+        self.assertEqual(panel.content(), "second")
+        panel._finish((stale, "first"))
+        self.assertEqual(panel.content(), "second")
+
+        with patch(
+            "qt_main_window.build_steps_for_record",
+            side_effect=ValueError("No calculation result is available. Run a calculation first."),
+        ):
+            self.window.change_language("中文（简体）")
+            _wait_for_workers()
+        self.assertEqual(panel.content(), "还没有计算结果。请先进行一次计算。")
+
+    def test_history_button_opens_the_history_window(self):
+        self.assertIsNone(self.window.findChild(QLabel, "historyLabel"))
+        self.assertTrue(self.window.history_dialog.isHidden())
+        self.assertIs(self.window.history_list.window(), self.window.history_dialog)
+        self.window.add_history({"type": "definite", "display": "row", "func": "x^3"})
+
+        self.window.history_button.click()
+        dialog = self.window.history_dialog
+        self.assertFalse(dialog.isHidden())
+        self.assertEqual(dialog.windowTitle(), "History")
+        self.assertEqual(self.window.history_button.text(), "History")
+        self.assertEqual(self.window.history_list.item(0).text(), "row")
+
+        self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
+        self.assertEqual(self.calculator.get_function_text(), "x^3")
+
+        self.window.change_language("中文（简体）")
+        self.assertEqual(dialog.windowTitle(), "历史记录")
+        self.assertEqual(self.window.history_button.text(), "历史记录")
+        self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
+        dialog.close()
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
         self.window.change_language("中文（简体）")
         copy_label = self.window.text["copy"]
-        with patch("qt_main_window.build_steps_for_record", return_value="steps"), patch(
-            "qt_main_window.show_steps_dialog"
-        ) as steps_dialog:
-            self.window.show_steps()
+        panel = self.window.steps_panel
+        self.assertEqual(panel.copy_button.text(), copy_label)
+        with patch("qt_main_window.build_steps_for_record", return_value="steps"):
+            self.window.add_history({"type": "definite", "display": "row"})
             _wait_for_workers()
-        steps_dialog.assert_called_once_with(
-            self.window,
-            self.window.text["show_steps"],
-            "steps",
-            copy_label,
-        )
+        panel.copy_button.click()
+        self.assertEqual(QApplication.clipboard().text(), "steps")
 
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()
