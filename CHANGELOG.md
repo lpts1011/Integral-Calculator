@@ -20,6 +20,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.9] - 2026-12-12
+
 ### Added
 
 - A status bar at the bottom of the window. It shows Ready or Calculating…, the

@@ -10,7 +10,7 @@
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
-**v7.8 · Visual Edition — See how an integral adds up.** After a definite
+**v7.9 · Visual Edition — See how an integral adds up.** After a definite
 integral is calculated, **Show Animation** sweeps a line across the graph, at a
 speed from 0.2× to 10×, while the area fills in and a running total counts up to
 the answer; then the line follows the mouse. Definite, indefinite, and improper
@@ -24,12 +24,12 @@ the signal-analysis workspace, and nine languages; it is available from
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v7.8.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.8/Integral-Calculator-Python-macOS-arm64-v7.8.zip).
+  [Integral-Calculator-Python-macOS-arm64-v7.9.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.9/Integral-Calculator-Python-macOS-arm64-v7.9.zip).
   Unzip it and open the app with right-click → **Open** the first time; it is
-  ad-hoc signed and not notarized by Apple. This build is v7.8.
+  ad-hoc signed and not notarized by Apple. This build is v7.9.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v7.8.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.8/Integral-Calculator-Python-Windows-x64-v7.8.zip).
-  Unzip it and run `Integral_Calculator_Python.exe`. This build is v7.8.
+  [Integral-Calculator-Python-Windows-x64-v7.9.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.9/Integral-Calculator-Python-Windows-x64-v7.9.zip).
+  Unzip it and run `Integral_Calculator_Python.exe`. This build is v7.9.
 
 The apps are built now and then, so they can be a version behind the source
 code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
