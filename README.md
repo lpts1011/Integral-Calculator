@@ -11,32 +11,27 @@ the first visit.
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A desktop integral calculator with exact (symbolic) answers, reliable numerical
-integration, interactive graphs, and step-by-step explanations.
+**v8.0 · Universal Edition** brings Integral Calculator to the web.
+Enter a definite, indefinite or improper integral to see the result, the
+steps and a graph where applicable. The browser and desktop apps use the
+same calculation engine. For History, Math Tools and area animations,
+download the desktop app.
 
-**v7.9 · Visual Edition — See how an integral adds up.** After a definite
-integral is calculated, **Show Animation** sweeps a line across the graph, at a
-speed from 0.2× to 10×, while the area fills in and a running total counts up to
-the answer; then the line follows the mouse. Definite, indefinite, and improper
-integrals share one screen that gives the exact answer when one exists and a
-number otherwise. Math Tools is a short list of five tools.
-
-The previous generation, **v5.1 Detailed Edition**, keeps every advanced option,
-the signal-analysis workspace, and nine languages; it is available from
+**v5.1 Detailed Edition** includes advanced options, the signal-analysis
+workspace and nine languages. It is available from
 [Releases](https://github.com/lpts1011/Integral-Calculator/releases/tag/v5.1).
 
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v7.9.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.9/Integral-Calculator-Python-macOS-arm64-v7.9.zip).
-  Unzip it and open the app with right-click → **Open** the first time; it is
-  ad-hoc signed and not notarized by Apple. This build is v7.9.
+  [Integral-Calculator-Python-macOS-arm64-v8.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.0/Integral-Calculator-Python-macOS-arm64-v8.0.zip).
+  Unzip it and open the app with right-click → **Open** the first time.
+  The app is ad-hoc signed and has no Apple notarization.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v7.9.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.9/Integral-Calculator-Python-Windows-x64-v7.9.zip).
-  Unzip it and run `Integral_Calculator_Python.exe`. This build is v7.9.
+  [Integral-Calculator-Python-Windows-x64-v8.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.0/Integral-Calculator-Python-Windows-x64-v8.0.zip).
+  Unzip it and run `Integral_Calculator_Python.exe`.
 
-The apps are built now and then, so they can be a version behind the source
-code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
+See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
 ## Highlights
 
@@ -61,10 +56,10 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and
   symbolic steps.
-- A classic Windows XP-style look: a beige window, Courier New typewriter
-  font, raised buttons and sunken fields, colour toolbar icons, a status bar
-  showing the method and time of each calculation, File, View, Tools and Help
-  menus, and Ctrl+Return (⌘↩ on macOS) to calculate.
+- Click a formula shortcut to insert a fraction, power, root, function or
+  constant in the active field on the web.
+- On desktop, press Ctrl+Return (⌘↩ on macOS) to calculate. The status bar
+  shows the method and elapsed time.
 
 See [python/docs/ENGINEERING.md](python/docs/ENGINEERING.md) for workflows,
 algorithm limits, and reproducible benchmark evidence.
