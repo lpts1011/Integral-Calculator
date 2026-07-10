@@ -1,8 +1,6 @@
-# Integral Calculator
+# Integral Calculator Desktop
 
-**[Use it in your browser](https://lpts1011.github.io/Integral-Calculator/)** — the web
-version runs entirely in your browser, needs no install, and works offline after
-the first visit.
+[Open the web calculator](https://lpts1011.github.io/Integral-Calculator/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
 [![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
@@ -11,11 +9,14 @@ the first visit.
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**v8.0 · Universal Edition** brings Integral Calculator to the web.
-Enter a definite, indefinite or improper integral to see the result, the
-steps and a graph where applicable. The browser and desktop apps use the
-same calculation engine. For History, Math Tools and area animations,
-download the desktop app.
+**v8.0 · Universal Edition** for macOS and Windows calculates definite,
+indefinite and improper integrals. It shows exact results when possible,
+numerical estimates, steps and interactive graphs. Math Tools, History and
+area animations are included. The desktop app works offline.
+
+The [browser calculator](https://github.com/lpts1011/Integral-Calculator-Web)
+has its own source, tests, issues and releases. Each project can be built
+without checking out the other.
 
 **v5.1 Detailed Edition** includes advanced options, the signal-analysis
 workspace and nine languages. It is available from
@@ -56,8 +57,6 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and
   symbolic steps.
-- Click a formula shortcut to insert a fraction, power, root, function or
-  constant in the active field on the web.
 - On desktop, press Ctrl+Return (⌘↩ on macOS) to calculate. The status bar
   shows the method and elapsed time.
 
