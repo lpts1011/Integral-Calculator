@@ -184,13 +184,13 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertIn(toggles["keyboard"], ("none", "missing"))
         self.assertIn(toggles["menu"], ("none", "missing"))
 
-    def test_dark_theme_keeps_live_field_readable(self):
+    def test_editor_field_uses_the_theme_colours(self):
         panel = MathEditorPanel()
         panel.create_field("function", FieldRole.EXPRESSION, "x^2", label="Function")
         self.addCleanup(self._delete_panel, panel)
 
         self.assertTrue(self._wait_until(panel.is_ready))
-        panel.set_theme("Dark")
+        panel.set_theme("Classic")
         colors = json.loads(
             self._run_javascript(
                 panel,
@@ -204,15 +204,17 @@ class MathEditorBridgeTests(unittest.TestCase):
                     background: style.backgroundColor,
                     foreground: style.color,
                     label: getComputedStyle(label).color,
+                    labelFont: getComputedStyle(label).fontFamily,
                 };
             })())
             """,
             )
         )
-        self.assertEqual(colors["theme"], "Dark")
-        self.assertEqual(colors["background"], "rgb(15, 23, 42)")
-        self.assertEqual(colors["foreground"], "rgb(248, 250, 252)")
+        self.assertEqual(colors["theme"], "Classic")
+        self.assertEqual(colors["background"], "rgb(255, 255, 255)")
+        self.assertEqual(colors["foreground"], "rgb(0, 0, 0)")
         self.assertEqual(colors["label"], colors["foreground"])
+        self.assertIn("Courier New", colors["labelFont"])
 
     def test_labeled_integral_slots_form_identifiable_layout(self):
         panel = MathEditorPanel()
@@ -395,10 +397,10 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(panel.error_message, "The local math editor could not start.")
         self.assertFalse(panel.has_plain_text_fallback())
 
-    def test_result_workspace_renders_localized_values_and_symbolic_steps(self):
+    def test_result_workspace_renders_values_and_symbolic_steps(self):
         workspace = ResultWorkspace()
         workspace.resize(760, 360)
-        workspace.set_text(ui_text("中文（简体）"))
+        workspace.set_text(ui_text("English"))
         workspace.set_record(
             {
                 "type": "definite",
@@ -444,13 +446,13 @@ class MathEditorBridgeTests(unittest.TestCase):
         # The values stay beside the calculator ...
         self.assertEqual(
             [summary["exactLabel"], summary["resultLabel"], summary["timeLabel"]],
-            ["精确结果", "积分结果", "积分所用总时间"],
+            ["Exact Result", "Integral Result", "Total Time"],
         )
         self.assertEqual(summary["elapsed"], "0.125 s")
         self.assertTrue(summary["summaryShown"])
         self.assertFalse(summary["stepsShown"])
         # ... and Integration Steps go to the view under the graph.
-        self.assertEqual(steps["stepsLabel"], "积分步骤")
+        self.assertEqual(steps["stepsLabel"], "Integration Steps")
         self.assertFalse(steps["summaryShown"])
         self.assertTrue(steps["stepsShown"])
         self.assertGreaterEqual(steps["stepFields"], 5)
@@ -508,7 +510,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             self._wait_until(
                 lambda: (
                     self._run_javascript(steps_view, state_text)
-                    == "计算一个积分后，这里会显示它的步骤。"
+                    == "Calculate an integral, and its steps appear here."
                 )
             )
         )
@@ -516,12 +518,12 @@ class MathEditorBridgeTests(unittest.TestCase):
     def test_tool_result_view_typesets_rows(self):
         view = ToolResultView()
         view.resize(640, 260)
-        view.set_theme("Dark")
+        view.set_theme("Classic")
         view.set_rows(
             [
                 {"heading": "Volume of revolution"},
                 {"label": "Exact:", "latex": r"\frac{\pi}{5}", "text": "π/5"},
-                {"label": "Exact:", "text": "没有闭式解，下方显示数值结果。"},
+                {"label": "Exact:", "text": "No closed form; the numerical value is shown below."},
             ]
         )
         view.show()
@@ -543,8 +545,8 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(rendered["headings"], 1)
         self.assertEqual(rendered["mathFields"], 1)
         self.assertIn("frac", rendered["latex"])
-        self.assertEqual(rendered["note"], "没有闭式解，下方显示数值结果。")
-        self.assertEqual(rendered["theme"], "Dark")
+        self.assertEqual(rendered["note"], "No closed form; the numerical value is shown below.")
+        self.assertEqual(rendered["theme"], "Classic")
 
 
 if __name__ == "__main__":

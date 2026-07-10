@@ -15,8 +15,7 @@ integral is calculated, **Show Animation** sweeps a line across the graph, at a
 speed from 0.2× to 10×, while the area fills in and a running total counts up to
 the answer; then the line follows the mouse. Definite, indefinite, and improper
 integrals share one screen that gives the exact answer when one exists and a
-number otherwise. Math Tools is a short list of five tools, and the interface is
-available in English and Simplified Chinese.
+number otherwise. Math Tools is a short list of five tools.
 
 The previous generation, **v5.1 Detailed Edition**, keeps every advanced option,
 the signal-analysis workspace, and nine languages; it is available from
@@ -57,10 +56,11 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
 - The steps of each result appear under the graph; earlier calculations are
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and
-  symbolic steps, in English or Simplified Chinese.
-- A standard desktop layout: File, View, Tools and Help menus, a toolbar for
-  the common actions, light and dark themes, and Ctrl+Return (⌘↩ on macOS) to
-  calculate.
+  symbolic steps.
+- A classic Windows XP-style look: a beige window, Courier New typewriter
+  font, raised buttons and sunken fields, colour toolbar icons, a status bar
+  showing the method and time of each calculation, File, View, Tools and Help
+  menus, and Ctrl+Return (⌘↩ on macOS) to calculate.
 
 See [python/docs/ENGINEERING.md](python/docs/ENGINEERING.md) for workflows,
 algorithm limits, and reproducible benchmark evidence.

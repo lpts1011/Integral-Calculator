@@ -86,6 +86,7 @@ class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
     history_record = Signal(object)
+    busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
@@ -110,6 +111,7 @@ class IntegralTab(QWidget):
         self.cancel_event = threading.Event()
         self.worker_running = False
         self.start_time: float | None = None
+        self.end_time: float | None = None
         self._comparison_dialogs: set[QDialog] = set()
 
         self.math_panel = panel_factory(self)
@@ -356,9 +358,10 @@ class IntegralTab(QWidget):
         run_in_background(
             self.thread_pool,
             lambda: work(data),
-            on_result=lambda result: finish(result, data),
-            on_error=lambda exc: self._show_error(
-                "integration_error", "Error in integration: ", exc
+            on_result=lambda result: (self._freeze_end(), finish(result, data)),
+            on_error=lambda exc: (
+                self._freeze_end(),
+                self._show_error("integration_error", "Error in integration: ", exc),
             ),
             on_finished=self._finish_work,
         )
@@ -406,9 +409,10 @@ class IntegralTab(QWidget):
         run_in_background(
             self.thread_pool,
             lambda: compare_numerical_methods(inputs),
-            on_result=lambda rows: self._finish_comparison(rows, inputs),
-            on_error=lambda exc: self._show_error(
-                "comparison_error", "Error in method comparison: ", exc
+            on_result=lambda rows: (self._freeze_end(), self._finish_comparison(rows, inputs)),
+            on_error=lambda exc: (
+                self._freeze_end(),
+                self._show_error("comparison_error", "Error in method comparison: ", exc),
             ),
             on_finished=self._finish_work,
         )
@@ -427,14 +431,28 @@ class IntegralTab(QWidget):
         self.cancel_event.clear()
         self.worker_running = True
         self.start_time = time.perf_counter()
+        self.end_time = None
         self.busy_panel.show()
+        self.busy_changed.emit(True)
 
     def _finish_work(self) -> None:
         self.worker_running = False
         self.busy_panel.hide()
+        self.busy_changed.emit(False)
 
-    def _elapsed(self) -> float | None:
-        return None if self.start_time is None else time.perf_counter() - self.start_time
+    def method_text(self) -> str:
+        return self.method_combo.currentText()
+
+    def _freeze_end(self) -> None:
+        # Fixed once the result arrives, so recording, plotting and the status
+        # bar all report the same duration.
+        self.end_time = time.perf_counter()
+
+    def elapsed_seconds(self) -> float | None:
+        if self.start_time is None:
+            return None
+        end = self.end_time if self.end_time is not None else time.perf_counter()
+        return end - self.start_time
 
     def _show_error(self, key: str, fallback: str, error) -> None:
         if is_cancellation(error):
@@ -460,7 +478,7 @@ class IntegralTab(QWidget):
                 "params": context["params_text"],
                 "shown_func": context["shown_func"],
                 "resolved_func": context["resolved_func"],
-                "elapsed": self._elapsed(),
+                "elapsed": self.elapsed_seconds(),
                 **values,
             }
         )

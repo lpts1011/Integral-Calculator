@@ -1,21 +1,22 @@
 import unittest
 
 from PySide6.QtWidgets import QApplication
-from theme_utils import THEMES
+from theme_utils import CLASSIC, THEMES
 
-NEW_KEYS = {"border_strong", "accent_hover", "surface_muted", "accent_soft"}
+FONT_STACK = '"Courier New", Courier, monospace'
 
 
 class ThemeColourTests(unittest.TestCase):
-    def test_both_themes_have_the_same_keys(self):
-        self.assertEqual(set(THEMES["Light"]), set(THEMES["Dark"]))
-        self.assertLessEqual(NEW_KEYS, set(THEMES["Light"]))
+    def test_only_one_theme(self):
+        self.assertEqual(list(THEMES), [CLASSIC])
 
-    def test_light_theme_uses_the_circuitcanvas_colours(self):
-        light = THEMES["Light"]
-        self.assertEqual(light["accent"], "#2563eb")
-        self.assertEqual(light["bg"], "#f1f5f9")
-        self.assertEqual(light["fg"], "#0f172a")
+    def test_classic_colours(self):
+        classic = THEMES[CLASSIC]
+        self.assertEqual(classic["bg"], "#ece9d8")
+        self.assertEqual(classic["accent"], "#316ac5")
+        self.assertEqual(classic["fg"], "#000000")
+        self.assertEqual(classic["font"], "Courier New")
+        self.assertEqual(classic["field_border"], "#7f9db9")
 
 
 class StyleSheetTests(unittest.TestCase):
@@ -23,22 +24,32 @@ class StyleSheetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_stylesheet_styles_the_primary_button_and_menus(self):
+    def test_stylesheet_is_classic(self):
         from qt_style import stylesheet
 
-        for name, theme in THEMES.items():
-            with self.subTest(theme=name):
-                sheet = stylesheet(theme)
-                for selector in ("#primaryButton", "QMenuBar", "QMenu", "QToolBar#mainToolbar"):
-                    self.assertIn(selector, sheet)
-                self.assertIn(theme["accent"], sheet)
+        theme = THEMES[CLASSIC]
+        sheet = stylesheet(theme)
+        selectors = (
+            "#primaryButton",
+            "QMenuBar",
+            "QMenu",
+            "QToolBar#mainToolbar",
+            "QStatusBar",
+            "QTabBar::tab:selected",
+        )
+        for selector in selectors:
+            self.assertIn(selector, sheet)
+        for key in ("tab_highlight", "field_border", "bevel_dark"):
+            self.assertIn(theme[key], sheet)
+        self.assertNotIn("border-radius: 6px", sheet)
 
-    def test_configure_application_uses_fusion(self):
+    def test_configure_application_uses_fusion_and_courier_new(self):
         from qt_style import configure_application
 
         configure_application(self.app)
         self.assertEqual(self.app.style().name().lower(), "fusion")
         self.assertEqual(self.app.applicationName(), "Integral Calculator")
+        self.assertEqual(self.app.font().family(), "Courier New")
         from app_version import app_version
 
         self.assertEqual(self.app.applicationVersion(), app_version())
@@ -61,29 +72,34 @@ class WebPageColourTests(unittest.TestCase):
         from pathlib import Path
 
         resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
-        light, dark = THEMES["Light"], THEMES["Dark"]
-        expected = {
-            "results.html": (light["fg"], light["grid"], light["accent"], dark["panel"]),
-            "tool_results.html": (light["fg"], light["grid"], light["accent"], dark["panel"]),
-            "editor.html": (light["fg"], light["border_strong"], light["accent"], dark["entry_bg"]),
-        }
-        for page, colours in expected.items():
+        classic = THEMES[CLASSIC]
+        colours = (classic["fg"], classic["field_border"], classic["accent"])
+        for page in ("results.html", "tool_results.html", "editor.html"):
             source = (resources / page).read_text(encoding="utf-8")
             for colour in colours:
                 with self.subTest(page=page, colour=colour):
                     self.assertIn(colour, source)
+            with self.subTest(page=page, check="font"):
+                self.assertIn(FONT_STACK, source)
+
+    def test_pages_have_no_dark_rules(self):
+        from pathlib import Path
+
+        resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
+        for page in ("editor.html", "results.html", "tool_results.html"):
+            with self.subTest(page=page):
+                source = (resources / page).read_text(encoding="utf-8")
+                self.assertNotIn('data-theme="Dark"', source)
 
     def test_editor_page_sits_on_the_panel_colour(self):
-        # A transparent page shows the web view's own canvas, which is
-        # near-black in the dark theme.
+        # A transparent page would show the web view's own canvas.
         from pathlib import Path
 
         source = (
             Path(__file__).resolve().parents[1] / "math_editor" / "resources" / "editor.html"
         ).read_text(encoding="utf-8")
-        light, dark = THEMES["Light"], THEMES["Dark"]
-        self.assertIn(f"--page-bg: {light['panel']};", source)
-        self.assertIn(f"--page-bg: {dark['panel']};", source)
+        classic = THEMES[CLASSIC]
+        self.assertIn(f"--page-bg: {classic['panel']};", source)
         self.assertIn("html, body { margin: 0; padding: 0; background: var(--page-bg); }", source)
 
 

@@ -7,10 +7,11 @@ from typing import Any
 
 from i18n import INSTRUCTIONS, ui_text
 from PySide6.QtCore import QSize, Qt, QThreadPool
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QLabel,
     QListWidget,
     QMainWindow,
     QMessageBox,
@@ -33,7 +34,7 @@ from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
-from theme_utils import THEMES
+from theme_utils import CLASSIC, THEMES
 
 EXAMPLES = (
     {"label": "∫₀¹ x² dx", "function": "x^2", "lower": "0", "upper": "1"},
@@ -118,13 +119,14 @@ class IntegralCalculatorWindow(QMainWindow):
         super().__init__(parent)
         self.history: list[dict[str, Any]] = []
         self.last_record: dict[str, Any] | None = None
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
         self.theme = THEMES[self.theme_name]
         self.language = "English"
         self.text = ui_text(self.language)
         self._example_dialogs: set[ExampleDialog] = set()
         self._math_tools_dialogs: set[QDialog] = set()
         self.math_keyboard = None
+        self._busy = False
         self._math_keyboard_positioned = False
 
         self.resize(1280, 820)
@@ -137,6 +139,7 @@ class IntegralCalculatorWindow(QMainWindow):
             plot_factory,
             result_workspace_factory,
         )
+        self._build_status_bar()
         self._connect_workflows()
         self.change_language(self.language)  # Also applies the theme.
 
@@ -174,22 +177,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
         self.addAction(self.calculate_action)
 
-        self.theme_group = QActionGroup(self)
-        self.theme_actions: dict[str, QAction] = {}
-        for name in THEMES:
-            action = self._new_action(checkable=True)
-            action.setData(name)
-            self.theme_group.addAction(action)
-            self.theme_actions[name] = action
-        self.language_group = QActionGroup(self)
-        self.language_actions: dict[str, QAction] = {}
-        for language in INSTRUCTIONS:
-            action = self._new_action(checkable=True)
-            action.setText(language)  # Each language is named in its own words.
-            action.setData(language)
-            self.language_group.addAction(action)
-            self.language_actions[language] = action
-
     def _build_menus(self) -> None:
         menu_bar = self.menuBar()
         self.file_menu = menu_bar.addMenu("")
@@ -201,11 +188,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.addActions(
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
-        self.view_menu.addSeparator()
-        self.theme_menu = self.view_menu.addMenu("")
-        self.theme_menu.addActions(list(self.theme_actions.values()))
-        self.language_menu = self.view_menu.addMenu("")
-        self.language_menu.addActions(list(self.language_actions.values()))
 
         self.tools_menu = menu_bar.addMenu("")
         self.tools_menu.addActions([self.math_tools_action, self.examples_action])
@@ -248,6 +230,8 @@ class IntegralCalculatorWindow(QMainWindow):
             "examples": self.examples_action,
             "help": self.help_action,
         }
+        for icon_name, action in self._icon_actions.items():
+            action.setIcon(toolbar_icon(icon_name))
 
     def _build_workspace(
         self,
@@ -302,7 +286,38 @@ class IntegralCalculatorWindow(QMainWindow):
         self.workspace.setStretchFactor(0, 3)
         self.workspace.setStretchFactor(1, 2)
 
+    def _build_status_bar(self) -> None:
+        bar = self.statusBar()
+        self.status_label = QLabel()
+        self.method_label = QLabel()
+        self.method_label.setMaximumWidth(220)
+        self.time_label = QLabel()
+        bar.addWidget(self.status_label, 1)
+        bar.addPermanentWidget(self.method_label)
+        bar.addPermanentWidget(self.time_label)
+
+    def _status_text(self) -> str:
+        if self._busy:
+            return str(self.text.get("status_calculating", "Calculating…"))
+        return str(self.text.get("status_ready", "Ready"))
+
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.status_label.setText(self._status_text())
+        if busy:
+            method = self.calculator.method_text()
+            self.method_label.setText(
+                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, 210)
+            )
+            self.time_label.clear()
+            return
+        seconds = self.calculator.elapsed_seconds()
+        if seconds is not None:
+            template = str(self.text.get("status_seconds", "{seconds:.3f} s"))
+            self.time_label.setText(template.format(seconds=seconds))
+
     def _connect_workflows(self) -> None:
+        self.calculator.busy_changed.connect(self._set_busy)
         self.reset_action.triggered.connect(self.reset_inputs)
         self.save_graph_action.triggered.connect(self.save_graph)
         self.quit_action.triggered.connect(self.close)
@@ -315,8 +330,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.history_action.triggered.connect(self.show_history)
         self.math_tools_action.triggered.connect(self.show_math_tools)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
-        self.theme_group.triggered.connect(lambda action: self.apply_theme(action.data()))
-        self.language_group.triggered.connect(lambda action: self.change_language(action.data()))
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
         )
@@ -507,7 +520,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.language = language
         self.text = ui_text(language)
         self.setWindowTitle(str(self.text["title"]))
-        self.language_actions[language].setChecked(True)
+        self.status_label.setText(self._status_text())
 
         def label(key: str, default: str) -> str:
             return str(self.text.get(key, default))
@@ -516,8 +529,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.setTitle(label("menu_view", "&View"))
         self.tools_menu.setTitle(label("menu_tools", "&Tools"))
         self.help_menu.setTitle(label("menu_help", "&Help"))
-        self.theme_menu.setTitle(label("theme_menu", "Theme"))
-        self.language_menu.setTitle(label("language_menu", "Language"))
         self.reset_action.setText(label("reset", "Reset"))
         self.save_graph_action.setText(label("save_graph", "Save Graph…"))
         self.quit_action.setText(label("quit", "Quit"))
@@ -533,8 +544,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.history_action.setText(label("history", "History"))
         self.math_tools_action.setText(label("math_tools", "Math Tools"))
         self.calculate_action.setText(label("calculate", "Calculate"))
-        for name, action in self.theme_actions.items():
-            action.setText(label(f"theme_{name.lower()}", name))
         self.plot_widget.set_labels(self.text)
         self.history_dialog.set_text(
             str(self.text.get("history", "History")),
@@ -547,7 +556,7 @@ class IntegralCalculatorWindow(QMainWindow):
             setter = getattr(dialog, "set_text", None)
             if setter is not None:
                 setter(self.text)
-        self.apply_theme(self.theme_name)
+        self.apply_theme()
 
     def _retranslate_history(self) -> None:
         """Show the earlier calculations in the language now chosen."""
@@ -561,12 +570,8 @@ class IntegralCalculatorWindow(QMainWindow):
             record["display"] = history_label(str(template), self.text)
             item.setText(record["display"])
 
-    def apply_theme(self, theme_name: str) -> None:
-        self.theme_name = theme_name if theme_name in THEMES else "Light"
+    def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
-        self.theme_actions[self.theme_name].setChecked(True)
-        for icon_name, action in self._icon_actions.items():
-            action.setIcon(toolbar_icon(icon_name, self.theme["muted"]))
         for dialog in list(self._math_tools_dialogs):
             setter = getattr(dialog, "set_theme", None)
             if setter is not None:

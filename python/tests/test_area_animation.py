@@ -315,14 +315,6 @@ class PlotAnimationTests(unittest.TestCase):
         self.assertEqual(self._steps_to_the_end(), 8)
         self.assertEqual(self.plot.animation_state, "finished")
 
-    def test_chinese_labels_are_used(self):
-        self.plot.set_labels(ui_text("中文（简体）"))
-        self.plot.plot_function("x", 0.0, 2.0)
-        self._play_to_the_end(2.0)
-        self.assertIn("总和：2", self._texts())
-        self._move_mouse(1.0)
-        self.assertEqual(self.plot._animator._hint_text.get_text(), "从 x = 0 到 x = 1")
-
     def test_a_new_graph_or_clear_stops_the_animation(self):
         self.plot.plot_function("x", 0.0, 1.0)
         self.plot.play_area_animation(0.5)
@@ -418,8 +410,6 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.assertEqual(self.tab.animation_speed, 3.0)
         self.assertEqual(speeds, [0.2, 10.0, 3.0])
         self.assertEqual(self.tab.speed_label.text(), "Speed:")
-        self.tab.set_language(ui_text("中文（简体）"))
-        self.assertEqual(self.tab.speed_label.text(), "速度：")
         # Results without a value hide the slider with the button.
         self.calculate("sin(x)")
         self.assertTrue(self.tab.speed_panel.isHidden())
@@ -432,7 +422,7 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
             [format_speed(s) for s in (0.2, 1.0, 1.25, 10.0)], ["0.2×", "1×", "1.25×", "10×"]
         )
 
-    def test_button_follows_the_animation_and_the_language(self):
+    def test_button_follows_the_animation(self):
         requests, stops = [], []
         self.tab.animation_requested.connect(lambda: requests.append(True))
         self.tab.animation_stop_requested.connect(lambda: stops.append(True))
@@ -443,10 +433,8 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.assertEqual(self.tab.animation_button.text(), "■ Stop")
         self.tab.set_animation_state("finished")
         self.assertEqual(self.tab.animation_button.text(), "↻ Replay")
-        self.tab.set_language(ui_text("中文（简体）"))
-        self.assertEqual(self.tab.animation_button.text(), "↻ 重新演示")
         self.tab.set_animation_state("idle")
-        self.assertEqual(self.tab.animation_button.text(), "▶ 演示面积计算")
+        self.assertEqual(self.tab.animation_button.text(), "▶ Show Animation")
         # A new calculation stops an animation that is still on the graph.
         self.tab.set_animation_state("finished")
         self.calculate("x", "0", "2")

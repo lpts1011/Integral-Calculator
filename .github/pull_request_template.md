@@ -6,5 +6,5 @@
 
 - [ ] `ruff format .` and `ruff check .` pass
 - [ ] `python run_tests.py` passes (from `python/`)
-- [ ] User-visible text is in both `locales/en.py` and `locales/zh_cn.py`
+- [ ] User-visible text is in `locales/en.py`
 - [ ] CHANGELOG.md has a line under `[Unreleased]`, if users would notice

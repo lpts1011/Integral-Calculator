@@ -1,7 +1,6 @@
 import math
 import unittest
 
-from i18n import ui_text
 from math_extensions import (
     compute_arc_length,
     compute_area_between,
@@ -207,27 +206,6 @@ class InteractiveMathToolsTests(unittest.TestCase):
             }
         )
         self.assertIn("6. Difference", corrected)
-
-    def test_steps_are_translated(self):
-        table = ui_text("中文（简体）")["message_text"]
-        steps = build_steps_for_record(
-            {
-                "type": "definite",
-                "func": "x^2",
-                "resolved_func": "x**2",
-                "shown_func": "x^2",
-                "lower": "0",
-                "upper": "1",
-                "raw": "1/3",
-                "numeric_value": 1 / 3,
-            },
-            table,
-        )
-        self.assertIn("定积分步骤", steps)
-        self.assertIn("1. 函数：f(x) = x^2", steps)
-        self.assertIn("4. 代入上限：F(1) = 1/3", steps)
-        self.assertNotIn("Antiderivative", steps)
-        self.assertEqual(build_steps_for_record(None, table), "还没有计算结果。请先进行一次计算。")
 
     def test_area_between_curves_uses_meeting_points_without_limits(self):
         for f, g, meetings, exact, value in (

@@ -208,7 +208,7 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw_type"], "divergent")
         self.assertIn("Divergent", self.records[-1]["display"])
 
-    def test_history_records_keep_a_template_for_other_languages(self):
+    def test_history_records_keep_a_display_template(self):
         from qt_integral_tab import history_label
 
         self.fill("1/x", "1", "inf")
@@ -219,11 +219,6 @@ class IntegralTabTests(unittest.TestCase):
             record["display"], history_label(record["display_template"], self.tab.text)
         )
         self.assertTrue(record["display"].startswith("Improper: "))
-        chinese = history_label(
-            record["display_template"], {"history_improper": "反常积分", "divergent": "积分发散"}
-        )
-        self.assertTrue(chinese.startswith("反常积分: "))
-        self.assertTrue(chinese.endswith("= 积分发散"))
 
     def test_infinite_limits_still_draw_the_graph(self):
         self.fill("sin(x)/x", "-inf", "inf")
@@ -342,6 +337,31 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw"], rows)
         dialog.assert_called_once_with(rows)
 
+    def test_busy_changed_brackets_work(self):
+        states = []
+        self.tab.busy_changed.connect(states.append)
+        self.tab._begin_work()
+        self.tab._finish_work()
+        self.assertEqual(states, [True, False])
+        self.assertEqual(self.tab.method_text(), self.tab.method_combo.currentText())
+        self.assertIsNotNone(self.tab.elapsed_seconds())
+
+    def test_status_bar_time_matches_the_recorded_time(self):
+        from qt_main_window import IntegralCalculatorWindow
+
+        window = IntegralCalculatorWindow(panel_factory=FakeMathEditorPanel)
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        records = []
+        window.calculator.history_record.connect(records.append)
+        window.calculator.function.set_text("x")
+        window.calculator.lower.set_text("0")
+        window.calculator.upper.set_text("1")
+        with patch("qt_integral_tab.run_in_background", run_synchronously):
+            window.calculator.calculate()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(window.time_label.text(), f"{records[0]['elapsed']:.3f} s")
+
     def test_refill_restores_inputs_and_method(self):
         self.tab.refill(
             {"func": "sin(x)", "params": "", "lower": "0", "upper": "pi", "method": "Simpson"}
@@ -365,12 +385,12 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.tab.selected_method(), AUTO_METHOD)
         self.assertTrue(self.tab.options_panel.isHidden())
 
-    def test_language_updates_buttons_and_field_labels(self):
-        text = ui_text("中文（简体）")
+    def test_set_language_applies_the_text_to_buttons_and_field_labels(self):
+        text = ui_text("English")
         self.tab.set_language(text)
-        self.assertEqual(self.tab.calculate_button.text(), "计算")
+        self.assertEqual(self.tab.calculate_button.text(), "Calculate")
         self.assertEqual(self.tab.method_combo.itemText(0), text["method_auto"])
-        self.assertEqual(self.tab.math_panel.labels["upper"], "上限：")
+        self.assertEqual(self.tab.math_panel.labels["upper"], "Upper limit:")
 
     def test_calculate_is_the_main_button(self):
         self.assertEqual(self.tab.calculate_button.objectName(), "primaryButton")
@@ -388,22 +408,16 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         self.assertFalse(self.tab.worker_running)
 
-    def test_errors_and_hints_follow_the_language(self):
-        self.tab.set_language(ui_text("中文（简体）"))
+    def test_errors_come_with_hints(self):
         self.fill("sinx", "0", "1")
         self.tab.calculate()
         message = self.errors[-1]
-        self.assertIn("缺少参数的值：i, n, s", message)
-        self.assertIn("建议：", message)
-        self.assertIn("你是想输入 sin(x) 吗？", message)
-        self.assertNotIn("Suggestions", message)
+        self.assertIn("Suggestions", message)
+        self.assertIn("Missing parameter values for: i, n, s", message)
+        self.assertIn("Did you mean sin(x)?", message)
 
-    def test_messages_translate_by_template_and_keep_unknown_text(self):
-        table = ui_text("中文（简体）")["message_text"]
-        self.assertEqual(
-            translate_message("Invalid input: Unknown function: floor", table),
-            "输入无效：未知函数：floor",
-        )
+    def test_unknown_messages_are_kept(self):
+        table = ui_text("English")["message_text"]
         self.assertEqual(
             translate_message("Something new happened.", table), "Something new happened."
         )

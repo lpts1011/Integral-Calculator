@@ -20,6 +20,25 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- A status bar at the bottom of the window. It shows Ready or Calculating…, the
+  method used and the time taken.
+
+### Changed
+
+- A classic Windows XP-style look replaces the slate look: a beige window,
+  Courier New typewriter font throughout, sunken fields, XP-style buttons
+  and tabs, and a white graph with a light grey grid. The editor, results
+  and Math Tools pages match.
+- The toolbar icons for Math Keyboard, Show Steps, History, Math Tools,
+  Examples and Help are now drawn in colour.
+
+### Removed
+
+- The dark theme and the View → Theme menu.
+- Simplified Chinese interface and the View → Language menu; the app is English only.
+
 ## [7.8] - 2026-12-11
 
 ### Added

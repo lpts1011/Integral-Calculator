@@ -2,25 +2,17 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <script src="./mathlive.min.js"></script>
   <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
   <style>
     :root {
       color-scheme: light;
       --editor-bg: #ffffff;
-      --editor-fg: #0f172a;
-      --editor-border: #cbd5e1;
-      --editor-focus: #2563eb;
-      --page-bg: #ffffff;
-    }
-    :root[data-theme="Dark"] {
-      color-scheme: dark;
-      --editor-bg: #0f172a;
-      --editor-fg: #f8fafc;
-      --editor-border: #475569;
-      --editor-focus: #60a5fa;
-      --page-bg: #1e293b;
+      --editor-fg: #000000;
+      --editor-border: #7f9db9;
+      --editor-focus: #316ac5;
+      --page-bg: #ece9d8;
     }
     html, body { margin: 0; padding: 0; background: var(--page-bg); }
     body { display: flex; flex-direction: column; gap: 6px; }
@@ -33,7 +25,7 @@
     }
     .math-field-container > label {
       color: var(--editor-fg);
-      font: 12px system-ui, sans-serif;
+      font: 12px "Courier New", Courier, monospace;
       line-height: 16px;
     }
     math-field {
@@ -43,7 +35,7 @@
       width: 100%;
       padding: 7px 10px;
       border: 1px solid var(--editor-border);
-      border-radius: 6px;
+      border-radius: 0;
       background: var(--editor-bg);
       color: var(--editor-fg);
       font-size: 20px;
@@ -76,7 +68,7 @@
       grid-area: differential;
       align-self: center;
       color: var(--editor-fg);
-      font: 24px/1 system-ui, sans-serif;
+      font: 24px/1 "Courier New", Courier, monospace;
     }
     body.integral-layout [data-slot="upper-bound"] { grid-area: upper; }
     body.integral-layout [data-slot="lower-bound"] { grid-area: lower; }
