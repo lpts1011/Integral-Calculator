@@ -38,8 +38,8 @@
 
   // One Pyodide worker and the calls waiting for its replies.
   class EngineWorker {
-    constructor(onProgress) {
-      this.onProgress = onProgress;
+    constructor(OnProgress) {
+      this.OnProgress = OnProgress;
       this.isReady = false;
       this.stopped = false;
       this.lastProgress = "";
@@ -64,7 +64,7 @@
       if (this.stopped) return;
       if (message.type === "progress") {
         this.lastProgress = message.text;
-        this.onProgress(this, message.text);
+        this.OnProgress(this, message.text);
       } else if (message.type === "ready") {
         this.isReady = true;
         this.info = message.info;
@@ -109,8 +109,8 @@
   // time limit stop the active worker and promote the spare, so the next call
   // starts at once; without a spare a fresh worker starts cold.
   class WorkerPool {
-    constructor(onProgress) {
-      this.onProgress = onProgress;
+    constructor(OnProgress) {
+      this.OnProgress = OnProgress;
       this.spare = null;
       this.active = this.spawn();
       this.warm(this.active);
@@ -118,7 +118,7 @@
 
     spawn() {
       const worker = new EngineWorker((source, text) => {
-        if (source === this.active) this.onProgress(text);
+        if (source === this.active) this.OnProgress(text);
       });
       worker.ready.catch(() => {
         // A spare that failed to start is dropped, never promoted.
@@ -204,7 +204,7 @@
   }
 
   // Calls back after `limit` ms of the clock running.
-  function clockTimer(clock, limit, callback) {
+  function ClockTimer(clock, limit, callback) {
     let left = limit;
     let timer = null;
     let startedAt = 0;
@@ -227,70 +227,70 @@
   }
 
   const $ = (id) => document.getElementById(id);
-  const fields = Object.fromEntries(FIELD_IDS.map((id) => [id, $(id)]));
-  const ui = {
-    calculate: $("calculate"),
-    cancel: $("cancel"),
-    reset: $("reset"),
-    examples: $("examples"),
-    method: $("method"),
-    moreOptions: $("more-options"),
-    options: $("options"),
-    error: $("error"),
-    graph: $("graph"),
-    status: $("status"),
-    detail: $("status-detail"),
-    version: $("version"),
-    summary: $("summary"),
-    steps: $("steps"),
+  const g_mapFields = Object.fromEntries(FIELD_IDS.map((id) => [id, $(id)]));
+  const g_ctl = {
+    cmdCalculate: $("calculate"),
+    cmdCancel: $("cancel"),
+    cmdReset: $("reset"),
+    cboExamples: $("examples"),
+    cboMethod: $("method"),
+    cmdOptions: $("more-options"),
+    pnlOptions: $("options"),
+    lblError: $("error"),
+    imgGraph: $("graph"),
+    lblStatus: $("status"),
+    lblDetail: $("status-detail"),
+    lblVersion: $("version"),
+    frmSummary: $("summary"),
+    frmSteps: $("steps"),
   };
 
-  const state = {
-    busy: false,
-    token: 0,
-    clock: null,
-    info: null,
-    exampleRows: [],
+  const g_app = {
+    bBusy: false,
+    nToken: 0,
+    tmrCalc: null,
+    pInfo: null,
+    aExamples: [],
     // A method restored after an update, set once the method list exists.
-    restoredMethod: null,
+    szSavedMethod: null,
     // Called whenever a calculation ends (see the service worker below).
-    onIdle: () => {},
+    fnOnIdle: () => {},
   };
 
-  function setStatus(text) {
-    ui.status.textContent = text;
+  function SetStatus(text) {
+    g_ctl.lblStatus.textContent = text;
   }
 
-  function setBusy(busy) {
-    state.busy = busy;
+  function SetBusy(busy) {
+    g_app.bBusy = busy;
     document.body.dataset.busy = String(busy);
-    ui.calculate.disabled = busy;
-    ui.cancel.hidden = !busy;
-    if (!busy) state.onIdle();
+    g_ctl.cmdCalculate.disabled = busy;
+    g_ctl.cmdCancel.hidden = !busy;
+    if (!busy) g_app.fnOnIdle();
   }
 
-  function onProgress(text) {
+  function OnProgress(text) {
     // Before the first ready the loading steps show; later only during a calculation.
-    if (state.busy || !state.info) setStatus(text);
-    const clock = state.clock;
+    if (g_app.bBusy || !g_app.pInfo) SetStatus(text);
+    const clock = g_app.tmrCalc;
     if (!clock) return;
     if (text === STATUS.numerical) clock.pause();
     else if (text === STATUS.calculating) clock.resume();
   }
 
-  function onFailed(error) {
-    showError(`The calculator could not load: ${error.message}`);
+  function OnFailed(error) {
+    ShowError(`The calculator could not load: ${error.message}`);
   }
 
   // ---- result pages -------------------------------------------------------
 
-  function frameReady(frame) {
+  function FrameReady(frame) {
     if (!frame.readyPromise) {
       frame.readyPromise = new Promise((resolve) => {
         const check = () => {
           const win = frame.contentWindow;
           if (win && win.resultWorkspace && frame.contentDocument.readyState === "complete") {
-            watchFrameHeight(frame);
+            WatchFrameHeight(frame);
             resolve(win.resultWorkspace);
             return true;
           }
@@ -302,29 +302,29 @@
     return frame.readyPromise;
   }
 
-  function fitFrame(frame) {
+  function FitFrame(frame) {
     const workspace = frame.contentWindow && frame.contentWindow.resultWorkspace;
     if (!workspace) return;
     const height = workspace.contentHeight();
     if (height > 0) frame.style.height = `${height}px`;
   }
 
-  function watchFrameHeight(frame) {
+  function WatchFrameHeight(frame) {
     const win = frame.contentWindow;
-    const observer = new win.ResizeObserver(() => fitFrame(frame));
+    const observer = new win.ResizeObserver(() => FitFrame(frame));
     for (const child of win.document.body.children) {
       if (child.tagName !== "SCRIPT") observer.observe(child);
     }
   }
 
-  async function showPayload(data) {
+  async function RenderOutput(data) {
     const parts = [
-      [ui.summary, "summary"],
-      [ui.steps, "steps"],
+      [g_ctl.frmSummary, "summary"],
+      [g_ctl.frmSteps, "steps"],
     ];
     await Promise.all(
       parts.map(async ([frame, part]) => {
-        const workspace = await frameReady(frame);
+        const workspace = await FrameReady(frame);
         // No height check here: the maths renders a moment later, and the
         // page's ResizeObserver reports the final size.
         workspace.setData({...data, part});
@@ -332,66 +332,66 @@
     );
   }
 
-  function showEmpty() {
-    if (!state.info) return Promise.resolve();
-    return showPayload({model: state.info.empty, labels: state.info.labels, theme: THEME});
+  function ClearOutput() {
+    if (!g_app.pInfo) return Promise.resolve();
+    return RenderOutput({model: g_app.pInfo.empty, labels: g_app.pInfo.labels, theme: THEME});
   }
 
-  function showError(text) {
-    ui.error.textContent = text;
-    ui.error.hidden = false;
-    hideGraph();
-    ui.detail.textContent = "";
-    showEmpty();
+  function ShowError(text) {
+    g_ctl.lblError.textContent = text;
+    g_ctl.lblError.hidden = false;
+    HideGraph();
+    g_ctl.lblDetail.textContent = "";
+    ClearOutput();
   }
 
-  function clearError() {
-    ui.error.hidden = true;
-    ui.error.textContent = "";
+  function ClearError() {
+    g_ctl.lblError.hidden = true;
+    g_ctl.lblError.textContent = "";
   }
 
-  function hideGraph() {
-    ui.graph.hidden = true;
-    ui.graph.removeAttribute("src");
+  function HideGraph() {
+    g_ctl.imgGraph.hidden = true;
+    g_ctl.imgGraph.removeAttribute("src");
   }
 
-  function showGraph(svg) {
+  function ShowGraph(svg) {
     if (!svg) {
-      hideGraph();
+      HideGraph();
       return;
     }
-    ui.graph.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    ui.graph.hidden = false;
+    g_ctl.imgGraph.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    g_ctl.imgGraph.hidden = false;
   }
 
-  function showResult(payload, seconds) {
+  function ShowResult(payload, seconds) {
     const model = {...payload.model, elapsed: seconds};
     // The desktop fills the steps in after the summary; here they come together.
     if (model.steps_state === "loading") {
       model.steps = payload.steps || [];
       model.steps_state = model.steps.length ? "available" : "unavailable";
     }
-    return showPayload({model, labels: payload.labels, theme: payload.theme || THEME});
+    return RenderOutput({model, labels: payload.labels, theme: payload.theme || THEME});
   }
 
   // ---- calculating --------------------------------------------------------
 
-  function readRequest() {
-    const value = (id) => fields[id].getValue("ascii-math") || "";
+  function ReadRequest() {
+    const value = (id) => g_mapFields[id].getValue("ascii-math") || "";
     return {
       function: value("function"),
       parameters: value("parameters"),
       lower: value("lower"),
       upper: value("upper"),
-      method: ui.method.value || AUTO,
+      method: g_ctl.cboMethod.value || AUTO,
       // Named in the timeout message, as the desktop names its own limit.
       limit_seconds: EXACT_LIMIT_MS / 1000,
     };
   }
 
-  function exactWithLimit(worker, started, clock) {
+  function ExactWithLimit(worker, started, clock) {
     return new Promise((resolve, reject) => {
-      const stopTimer = clockTimer(clock, EXACT_LIMIT_MS, () => resolve(TIMED_OUT));
+      const stopTimer = ClockTimer(clock, EXACT_LIMIT_MS, () => resolve(TIMED_OUT));
       worker.call("exact", {context: started.context, path: started.path}).then(
         (value) => {
           stopTimer();
@@ -406,47 +406,47 @@
   }
 
   // Waits for a ready worker with the clock stopped, so start-up never counts.
-  function readyWorker(clock) {
+  function ReadyWorker(clock) {
     clock.pause();
     return pool.whenReady();
   }
 
-  async function run(token, request) {
-    const live = () => token === state.token;
+  async function RunCalculation(token, request) {
+    const live = () => token === g_app.nToken;
     const clock = new Clock();
-    state.clock = clock;
-    let worker = await readyWorker(clock);
+    g_app.tmrCalc = clock;
+    let worker = await ReadyWorker(clock);
     if (!live()) return;
     // The first worker may have failed and been replaced before this one.
-    if (!state.info) onReady(worker.info);
-    setStatus(STATUS.calculating);
+    if (!g_app.pInfo) OnReady(worker.info);
+    SetStatus(STATUS.calculating);
     clock.resume();
 
     const started = await worker.call("start", {request});
     if (!live()) return;
     if (started.error) {
-      finish(token, () => showError(started.error));
+      FinishCalculation(token, () => ShowError(started.error));
       return;
     }
 
     let result;
     if (started.needs_exact) {
-      result = await exactWithLimit(worker, started, clock);
+      result = await ExactWithLimit(worker, started, clock);
       if (!live()) return;
       if (result === TIMED_OUT && started.timeout_error) {
         // An indefinite integral has no numerical value: the desktop shows its
         // timeout error, so the page does too.
         clock.stop();
         pool.promote();
-        finish(token, () => showError(started.timeout_error));
+        FinishCalculation(token, () => ShowError(started.timeout_error));
         return;
       }
       if (result === TIMED_OUT) {
         clock.pause();
         pool.promote();
-        worker = await readyWorker(clock);
+        worker = await ReadyWorker(clock);
         if (!live()) return;
-        setStatus(STATUS.calculating);
+        SetStatus(STATUS.calculating);
         clock.resume();
         result = await worker.call("fallback", {context: started.context, path: started.path});
       }
@@ -455,102 +455,121 @@
     }
     if (!live()) return;
     const seconds = clock.stop();
-    state.clock = null;
+    g_app.tmrCalc = null;
 
     if (result.cancelled) {
-      setBusy(false);
-      setStatus(STATUS.cancelled);
+      SetBusy(false);
+      SetStatus(STATUS.cancelled);
       return;
     }
     if (result.error) {
-      finish(token, () => showError(result.error));
+      FinishCalculation(token, () => ShowError(result.error));
       return;
     }
 
     // The previous graph belongs to the previous result.
-    hideGraph();
-    await showResult(result, seconds);
-    ui.detail.textContent = `${request.method}  ${seconds.toFixed(3)} s`;
+    HideGraph();
+    await ShowResult(result, seconds);
+    g_ctl.lblDetail.textContent = `${request.method}  ${seconds.toFixed(3)} s`;
     if (!live()) return;
     if (result.plot) {
-      setStatus(STATUS.graph);
+      SetStatus(STATUS.graph);
       try {
-        showGraph(await worker.call("graph", {plot: result.plot}));
+        ShowGraph(await worker.call("graph", {plot: result.plot}));
       } catch (error) {
         if (!live()) return;
         console.error("graph:", error);
       }
     }
-    finish(token);
+    FinishCalculation(token);
   }
 
-  function finish(token, then) {
-    if (token !== state.token) return;
-    state.clock = null;
+  function FinishCalculation(token, then) {
+    if (token !== g_app.nToken) return;
+    g_app.tmrCalc = null;
     if (then) then();
-    setBusy(false);
-    setStatus(STATUS.ready);
+    SetBusy(false);
+    SetStatus(STATUS.ready);
   }
 
-  function calculate() {
-    if (state.busy) return;
-    const request = readRequest();
-    const token = ++state.token;
-    setBusy(true);
-    clearError();
-    // Before the engine is ready the press is queued: run() waits for it,
+  function OnCalculate() {
+    if (g_app.bBusy) return;
+    const request = ReadRequest();
+    const token = ++g_app.nToken;
+    SetBusy(true);
+    ClearError();
+    // Before the engine is ready the press is queued: RunCalculation() waits for it,
     // and the status shows the loading step the worker is on.
     const active = pool.active;
-    setStatus(active.isReady ? STATUS.calculating : active.lastProgress || STATUS.python);
-    run(token, request).catch((error) => {
-      if (token !== state.token || error instanceof StoppedError) return;
+    SetStatus(active.isReady ? STATUS.calculating : active.lastProgress || STATUS.python);
+    RunCalculation(token, request).catch((error) => {
+      if (token !== g_app.nToken || error instanceof StoppedError) return;
       // web_api catches Python errors, so a thrown failure means the worker
       // itself is in trouble (say out of memory): replace it.
       pool.promote();
-      finish(token, () => showError(error.message));
+      FinishCalculation(token, () => ShowError(error.message));
     });
   }
 
-  function cancel() {
-    if (!state.busy) return;
-    state.token++;
-    state.clock = null;
+  function OnCancel() {
+    if (!g_app.bBusy) return;
+    g_app.nToken++;
+    g_app.tmrCalc = null;
     pool.promote();
-    setBusy(false);
-    setStatus(STATUS.cancelled);
+    SetBusy(false);
+    SetStatus(STATUS.cancelled);
   }
 
-  function reset() {
-    if (state.busy) cancel();
-    for (const field of Object.values(fields)) {
+  function OnReset() {
+    if (g_app.bBusy) OnCancel();
+    for (const field of Object.values(g_mapFields)) {
       field.setValue("", {silenceNotifications: true});
     }
-    updateFunctionWidth();
-    ui.method.value = AUTO;
-    clearError();
-    hideGraph();
-    ui.detail.textContent = "";
-    showEmpty();
-    if (pool.active.isReady) setStatus(STATUS.ready);
+    g_ctl.cboMethod.value = AUTO;
+    ShowOptions(false);
+    ClearError();
+    HideGraph();
+    g_ctl.lblDetail.textContent = "";
+    ClearOutput();
+    if (pool.active.isReady) SetStatus(STATUS.ready);
   }
 
   // ---- inputs -------------------------------------------------------------
 
-  // The function field grows with its content, as on the desktop.
-  function updateFunctionWidth() {
-    const field = fields.function;
-    const container = field.closest(".field");
-    const ascii = field.getValue("ascii-math") || "";
-    const latex = field.getValue("latex") || "";
-    const complexity = Math.max(ascii.length, Math.ceil(latex.length * 0.72));
-    const row = container.parentElement.clientWidth || window.innerWidth;
-    const available = Math.max(190, row - 256);
-    const width = Math.max(190, Math.min(560, available, 112 + complexity * 11));
-    container.style.setProperty("--function-width", `${width}px`);
+  function InitToolbar() {
+    let edtActive = g_mapFields.function;
+    g_ctl.cmdReset.addEventListener("click", () => { edtActive = g_mapFields.function; });
+    for (const edtMath of Object.values(g_mapFields)) {
+      edtMath.addEventListener("focusin", () => { edtActive = edtMath; });
+    }
+    for (const btnKey of document.querySelectorAll("[data-math]")) {
+      btnKey.addEventListener("mousedown", (evt) => evt.preventDefault());
+      btnKey.addEventListener("click", () => {
+        edtActive.focus();
+        let szFormula = btnKey.dataset.math;
+        if (szFormula === "#@^2") {
+          if (!edtActive.getValue()) szFormula = "x^2";
+          else if (!edtActive.selectionIsCollapsed) szFormula = "\\left(#0\\right)^2";
+        }
+        edtActive.insert(szFormula, {
+          format: "latex", insertionMode: "replaceSelection", selectionMode: "placeholder",
+        });
+      });
+    }
+    const dlgHelp = $("help-dialog");
+    $("help").addEventListener("click", () => dlgHelp.showModal());
+    const btnSize = $("expand");
+    const szExpand = btnSize.title;
+    btnSize.addEventListener("click", () => {
+      const bFull = document.body.classList.toggle("maximized");
+      btnSize.title = bFull ? btnSize.dataset.restore : szExpand;
+      btnSize.setAttribute("aria-label", btnSize.title);
+      btnSize.setAttribute("aria-pressed", String(bFull));
+    });
   }
 
-  function setupFields() {
-    for (const field of Object.values(fields)) {
+  function InitFields() {
+    for (const field of Object.values(g_mapFields)) {
       field.mathVirtualKeyboardPolicy = "auto";
       field.setAttribute("aria-label", field.closest(".field").querySelector("label").textContent);
       // MathLive turns "in" into the "element of" sign, so "inf" became "∈ f".
@@ -559,21 +578,18 @@
       field.addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          calculate();
+          OnCalculate();
         }
       });
     }
-    fields.function.addEventListener("input", updateFunctionWidth);
-    window.addEventListener("resize", updateFunctionWidth);
-    updateFunctionWidth();
   }
 
-  function setOptionsOpen(open) {
-    ui.options.hidden = !open;
-    ui.moreOptions.setAttribute("aria-expanded", String(open));
+  function ShowOptions(open) {
+    g_ctl.pnlOptions.hidden = !open;
+    g_ctl.cmdOptions.setAttribute("aria-expanded", String(open));
   }
 
-  function fillSelect(select, items) {
+  function FillCombo(select, items) {
     select.replaceChildren(
       ...items.map(([value, label]) => {
         const option = document.createElement("option");
@@ -584,48 +600,47 @@
     );
   }
 
-  function applyExample(row) {
+  function LoadExample(row) {
     for (const id of FIELD_IDS) {
-      fields[id].setValue(row[id] || "", {format: "ascii-math", silenceNotifications: true});
+      g_mapFields[id].setValue(row[id] || "", {format: "ascii-math", silenceNotifications: true});
     }
-    updateFunctionWidth();
     const method = row.method || AUTO;
-    ui.method.value = method;
-    if (method !== AUTO) setOptionsOpen(true);
+    g_ctl.cboMethod.value = method;
+    if (method !== AUTO) ShowOptions(true);
   }
 
-  function onReady(info) {
-    state.info = info;
-    fillSelect(
-      ui.method,
+  function OnReady(info) {
+    g_app.pInfo = info;
+    FillCombo(
+      g_ctl.cboMethod,
       info.methods.map((name) => [name, name])
     );
-    const method = state.restoredMethod;
-    state.restoredMethod = null;
+    const method = g_app.szSavedMethod;
+    g_app.szSavedMethod = null;
     if (method && info.methods.includes(method)) {
-      ui.method.value = method;
-      if (method !== AUTO) setOptionsOpen(true);
+      g_ctl.cboMethod.value = method;
+      if (method !== AUTO) ShowOptions(true);
     }
-    ui.method.disabled = false;
-    state.exampleRows = info.examples;
-    fillSelect(ui.examples, [
+    g_ctl.cboMethod.disabled = false;
+    g_app.aExamples = info.examples;
+    FillCombo(g_ctl.cboExamples, [
       ["", "Examples…"],
       ...info.examples.map((row, index) => [String(index), row.label]),
     ]);
-    ui.examples.disabled = false;
-    if (!state.busy) {
-      setStatus(STATUS.ready);
-      showEmpty();
+    g_ctl.cboExamples.disabled = false;
+    if (!g_app.bBusy) {
+      SetStatus(STATUS.ready);
+      ClearOutput();
     }
   }
 
   // ---- updates ------------------------------------------------------------
 
   // Keeps the four fields (as MathLive values) and the method for the reload.
-  function saveInputs() {
-    const method = state.info ? ui.method.value : state.restoredMethod;
+  function SaveInputs() {
+    const method = g_app.pInfo ? g_ctl.cboMethod.value : g_app.szSavedMethod;
     const saved = {method: method || AUTO, fields: {}};
-    for (const id of FIELD_IDS) saved.fields[id] = fields[id].getValue();
+    for (const id of FIELD_IDS) saved.fields[id] = g_mapFields[id].getValue();
     try {
       sessionStorage.setItem(UPDATE_KEY, JSON.stringify(saved));
     } catch (error) {
@@ -633,8 +648,8 @@
     }
   }
 
-  // Puts back what saveInputs kept, once, without calculating.
-  function restoreInputs() {
+  // Puts back what SaveInputs kept, once, without calculating.
+  function RestoreInputs() {
     let saved = null;
     try {
       saved = JSON.parse(sessionStorage.getItem(UPDATE_KEY) || "null");
@@ -644,30 +659,30 @@
     }
     if (!saved || typeof saved.fields !== "object") return;
     for (const id of FIELD_IDS) {
-      fields[id].setValue(String(saved.fields[id] || ""), {silenceNotifications: true});
+      g_mapFields[id].setValue(String(saved.fields[id] || ""), {silenceNotifications: true});
     }
-    updateFunctionWidth();
-    state.restoredMethod = saved.method || AUTO;
+    g_app.szSavedMethod = saved.method || AUTO;
   }
 
-  ui.calculate.addEventListener("click", calculate);
-  ui.cancel.addEventListener("click", cancel);
-  ui.reset.addEventListener("click", reset);
-  ui.moreOptions.addEventListener("click", () => setOptionsOpen(ui.options.hidden));
-  ui.examples.addEventListener("change", () => {
-    const row = state.exampleRows[Number(ui.examples.value)];
-    if (ui.examples.value !== "" && row) applyExample(row);
-    ui.examples.value = "";
+  g_ctl.cmdCalculate.addEventListener("click", OnCalculate);
+  g_ctl.cmdCancel.addEventListener("click", OnCancel);
+  g_ctl.cmdReset.addEventListener("click", OnReset);
+  g_ctl.cmdOptions.addEventListener("click", () => ShowOptions(g_ctl.pnlOptions.hidden));
+  g_ctl.cboExamples.addEventListener("change", () => {
+    const row = g_app.aExamples[Number(g_ctl.cboExamples.value)];
+    if (g_ctl.cboExamples.value !== "" && row) LoadExample(row);
+    g_ctl.cboExamples.value = "";
   });
 
-  setupFields();
-  restoreInputs();
-  setBusy(false);
-  setStatus(STATUS.python);
+  InitFields();
+  InitToolbar();
+  RestoreInputs();
+  SetBusy(false);
+  SetStatus(STATUS.python);
 
-  const pool = new WorkerPool(onProgress);
+  const pool = new WorkerPool(OnProgress);
   // Follows a promotion, in case Calculate was cancelled while the first worker loaded.
-  pool.whenReady().then((worker) => onReady(worker.info), onFailed);
+  pool.whenReady().then((worker) => OnReady(worker.info), OnFailed);
 
   // Offline support. It is optional: without it the page works online as before.
   if ("serviceWorker" in navigator) {
@@ -679,16 +694,16 @@
     const hadController = Boolean(navigator.serviceWorker.controller);
     let updated = false;
     let reloaded = false;
-    state.onIdle = () => {
-      if (!updated || reloaded || state.busy) return;
+    g_app.fnOnIdle = () => {
+      if (!updated || reloaded || g_app.bBusy) return;
       reloaded = true;
-      saveInputs();
+      SaveInputs();
       location.reload();
     };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController) return;
       updated = true;
-      state.onIdle();
+      g_app.fnOnIdle();
     });
     navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).catch(() => {});
   }
@@ -696,7 +711,7 @@
   fetch("version.json")
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
-      if (data && data.version) ui.version.textContent = `Integral Calculator v${data.version}`;
+      if (data && data.version) g_ctl.lblVersion.textContent = `Integral Calculator v${data.version}`;
     })
     .catch(() => {});
 })();

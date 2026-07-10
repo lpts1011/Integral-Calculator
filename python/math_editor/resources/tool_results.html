@@ -9,16 +9,16 @@
       color-scheme: light;
       --bg: #ffffff;
       --fg: #000000;
-      --muted: #6d6d6d;
-      --border: #d4d0c8;
-      --accent: #316ac5;
-      --field-border: #7f9db9;
+      --muted: #404040;
+      --border: #c8c8c8;
+      --accent: #000080;
+      --field-border: #808080;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); }
-    body { padding: 10px 14px 14px; font: 13px/1.45 "Courier New", Courier, monospace; }
-    #rows { border: 1px solid var(--field-border); padding: 4px 12px 8px; min-height: 120px; }
-    .heading { margin: 6px 0 0; font-size: 14px; font-weight: 650; color: var(--accent); }
+    body { padding: 0; font: 13px/1.45 "Courier New", Courier, monospace; }
+    #rows { border: 2px inset var(--field-border); padding: 0 10px 8px; min-height: 120px; }
+    .heading { margin: 0 -10px 4px; padding: 3px 7px; font-weight: bold; color: white; background: var(--accent); }
     .row { display: flex; align-items: center; gap: 10px; min-height: 30px; overflow-x: auto; }
     .label { color: var(--muted); white-space: nowrap; }
     .note { color: var(--muted); }

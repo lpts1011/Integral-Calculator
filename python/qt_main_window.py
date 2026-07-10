@@ -70,15 +70,15 @@ class ExampleDialog(QDialog):
         self.examples_list.setCurrentRow(0)
         self.apply_button = QPushButton(apply_text, self)
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.examples_list, stretch=1)
-        layout.addWidget(self.apply_button, alignment=Qt.AlignmentFlag.AlignRight)
+        vboxMain = QVBoxLayout(self)
+        vboxMain.addWidget(self.examples_list, stretch=1)
+        vboxMain.addWidget(self.apply_button, alignment=Qt.AlignmentFlag.AlignRight)
 
         def apply_current() -> None:
-            row = self.examples_list.currentRow()
-            if row < 0 or row >= len(self.examples):
+            nRow = self.examples_list.currentRow()
+            if nRow < 0 or nRow >= len(self.examples):
                 return
-            on_apply(dict(self.examples[row]))
+            on_apply(dict(self.examples[nRow]))
             self.accept()
 
         self.apply_button.clicked.connect(apply_current)
@@ -104,11 +104,11 @@ class IntegralCalculatorWindow(QMainWindow):
         self.theme = THEMES[self.theme_name]
         self.language = "English"
         self.text = ui_text(self.language)
-        self._example_dialogs: set[ExampleDialog] = set()
-        self._math_tools_dialogs: set[QDialog] = set()
+        self.m_setExamples: set[ExampleDialog] = set()
+        self.m_setTools: set[QDialog] = set()
         self.math_keyboard = None
-        self._busy = False
-        self._math_keyboard_positioned = False
+        self.m_bBusy = False
+        self.m_bKeyboardPlaced = False
 
         self.resize(1280, 820)
         self._build_actions()
@@ -132,26 +132,26 @@ class IntegralCalculatorWindow(QMainWindow):
         role: QAction.MenuRole = QAction.MenuRole.NoRole,
     ) -> QAction:
         """Create an action; its label comes from change_language."""
-        action = QAction(self)
-        action.setCheckable(checkable)
+        actItem = QAction(self)
+        actItem.setCheckable(checkable)
         if shortcuts:
-            action.setShortcuts([QKeySequence(shortcut) for shortcut in shortcuts])
-        action.setMenuRole(role)
-        return action
+            actItem.setShortcuts([QKeySequence(keyShortcut) for keyShortcut in shortcuts])
+        actItem.setMenuRole(role)
+        return actItem
 
     def _build_actions(self) -> None:
-        standard = QKeySequence.StandardKey
+        keyStd = QKeySequence.StandardKey
         self.reset_action = self._new_action()
         self.save_graph_action = self._new_action(shortcuts=("Ctrl+S",))
         self.quit_action = self._new_action(
-            shortcuts=(standard.Quit,), role=QAction.MenuRole.QuitRole
+            shortcuts=(keyStd.Quit,), role=QAction.MenuRole.QuitRole
         )
         self.steps_action = self._new_action()
         self.history_action = self._new_action(shortcuts=("Ctrl+Shift+H",))
         self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
         self.math_tools_action = self._new_action()
         self.examples_action = self._new_action()
-        self.usage_action = self._new_action(shortcuts=(standard.HelpContents,))
+        self.usage_action = self._new_action(shortcuts=(keyStd.HelpContents,))
         self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
         self.help_action = self._new_action()
         # Calculate has a button already; the shortcut works from any field.
@@ -159,21 +159,21 @@ class IntegralCalculatorWindow(QMainWindow):
         self.addAction(self.calculate_action)
 
     def _build_menus(self) -> None:
-        menu_bar = self.menuBar()
-        self.file_menu = menu_bar.addMenu("")
+        mnuBar = self.menuBar()
+        self.file_menu = mnuBar.addMenu("")
         self.file_menu.addActions([self.reset_action, self.save_graph_action])
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.quit_action)
 
-        self.view_menu = menu_bar.addMenu("")
+        self.view_menu = mnuBar.addMenu("")
         self.view_menu.addActions(
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
 
-        self.tools_menu = menu_bar.addMenu("")
+        self.tools_menu = mnuBar.addMenu("")
         self.tools_menu.addActions([self.math_tools_action, self.examples_action])
 
-        self.help_menu = menu_bar.addMenu("")
+        self.help_menu = mnuBar.addMenu("")
         self.help_menu.addActions([self.usage_action, self.about_action])
 
     def _build_toolbar(self) -> None:
@@ -194,15 +194,15 @@ class IntegralCalculatorWindow(QMainWindow):
                 self.examples_action,
             ]
         )
-        spacer = QWidget(self.toolbar)
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.toolbar.addWidget(spacer)
+        wndSpacer = QWidget(self.toolbar)
+        wndSpacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.toolbar.addWidget(wndSpacer)
         self.toolbar.addAction(self.help_action)
-        for action in self.toolbar.actions():
-            button = self.toolbar.widgetForAction(action)
-            if isinstance(button, QToolButton):
+        for actItem in self.toolbar.actions():
+            btnTool = self.toolbar.widgetForAction(actItem)
+            if isinstance(btnTool, QToolButton):
                 # Toolbar clicks keep the cursor in the math editor.
-                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                btnTool.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._icon_actions = {
             "keyboard": self.math_keyboard_action,
             "steps": self.steps_action,
@@ -211,8 +211,8 @@ class IntegralCalculatorWindow(QMainWindow):
             "examples": self.examples_action,
             "help": self.help_action,
         }
-        for icon_name, action in self._icon_actions.items():
-            action.setIcon(toolbar_icon(icon_name))
+        for szIcon, actItem in self._icon_actions.items():
+            actItem.setIcon(toolbar_icon(szIcon))
 
     def _build_workspace(
         self,
@@ -221,43 +221,43 @@ class IntegralCalculatorWindow(QMainWindow):
         plot_factory: Callable[[QWidget], QWidget],
         result_workspace_factory: Callable[[QWidget], QWidget],
     ) -> None:
-        central = QWidget(self)
-        central_layout = QVBoxLayout(central)
-        central_layout.setContentsMargins(8, 8, 8, 8)
-        self.workspace = QSplitter(Qt.Orientation.Horizontal, central)
-        central_layout.addWidget(self.workspace)
-        self.setCentralWidget(central)
+        wndClient = QWidget(self)
+        vboxClient = QVBoxLayout(wndClient)
+        vboxClient.setContentsMargins(8, 8, 8, 8)
+        self.workspace = QSplitter(Qt.Orientation.Horizontal, wndClient)
+        vboxClient.addWidget(self.workspace)
+        self.setCentralWidget(wndClient)
 
         # Inputs, buttons and results stack at their natural heights with no
         # stretch between them; spare height collects under the results.
         self.left_workspace = QWidget(self.workspace)
         self.left_workspace.setObjectName("leftWorkspace")
-        left_layout = QVBoxLayout(self.left_workspace)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.setSpacing(8)
+        vboxLeft = QVBoxLayout(self.left_workspace)
+        vboxLeft.setContentsMargins(0, 0, 0, 0)
+        vboxLeft.setSpacing(8)
         if tab_factory is not None:
             self.calculator = tab_factory(self.left_workspace)
         else:
-            options: dict[str, Any] = {"text": self.text}
+            mapOptions: dict[str, Any] = {"text": self.text}
             if panel_factory is not None:
-                options["panel_factory"] = panel_factory
-            self.calculator = IntegralTab(self.left_workspace, **options)
+                mapOptions["panel_factory"] = panel_factory
+            self.calculator = IntegralTab(self.left_workspace, **mapOptions)
         self.result_workspace = result_workspace_factory(self.left_workspace)
-        left_layout.addWidget(self.calculator)
-        left_layout.addWidget(self.result_workspace)
-        left_layout.addStretch(1)
+        vboxLeft.addWidget(self.calculator)
+        vboxLeft.addWidget(self.result_workspace)
+        vboxLeft.addStretch(1)
 
         self.right_panel = QWidget(self.workspace)
-        right_layout = QVBoxLayout(self.right_panel)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        vboxRight = QVBoxLayout(self.right_panel)
+        vboxRight.setContentsMargins(0, 0, 0, 0)
         self.plot_widget = plot_factory(self.right_panel)
         # The Integration Steps of the latest result sit under the graph;
         # earlier results are one click away in the History window.
         self.steps_view = getattr(self.result_workspace, "steps_view", None)
         if self.steps_view is None:
             self.steps_view = QWidget()
-        right_layout.addWidget(self.plot_widget, stretch=3)
-        right_layout.addWidget(self.steps_view, stretch=2)
+        vboxRight.addWidget(self.plot_widget, stretch=3)
+        vboxRight.addWidget(self.steps_view, stretch=2)
 
         self.history_list = QListWidget()
         self.history_dialog = HistoryDialog(self, self.history_list)
@@ -268,34 +268,34 @@ class IntegralCalculatorWindow(QMainWindow):
         self.workspace.setStretchFactor(1, 2)
 
     def _build_status_bar(self) -> None:
-        bar = self.statusBar()
+        stbMain = self.statusBar()
         self.status_label = QLabel()
         self.method_label = QLabel()
         self.method_label.setMaximumWidth(220)
         self.time_label = QLabel()
-        bar.addWidget(self.status_label, 1)
-        bar.addPermanentWidget(self.method_label)
-        bar.addPermanentWidget(self.time_label)
+        stbMain.addWidget(self.status_label, 1)
+        stbMain.addPermanentWidget(self.method_label)
+        stbMain.addPermanentWidget(self.time_label)
 
     def _status_text(self) -> str:
-        if self._busy:
+        if self.m_bBusy:
             return str(self.text.get("status_calculating", "Calculating…"))
         return str(self.text.get("status_ready", "Ready"))
 
     def _set_busy(self, busy: bool) -> None:
-        self._busy = busy
+        self.m_bBusy = busy
         self.status_label.setText(self._status_text())
         if busy:
-            method = self.calculator.method_text()
+            szMethod = self.calculator.method_text()
             self.method_label.setText(
-                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, 210)
+                self.method_label.fontMetrics().elidedText(szMethod, Qt.ElideRight, 210)
             )
             self.time_label.clear()
             return
-        seconds = self.calculator.elapsed_seconds()
-        if seconds is not None:
-            template = str(self.text.get("status_seconds", "{seconds:.3f} s"))
-            self.time_label.setText(template.format(seconds=seconds))
+        dblSeconds = self.calculator.elapsed_seconds()
+        if dblSeconds is not None:
+            szFormat = str(self.text.get("status_seconds", "{seconds:.3f} s"))
+            self.time_label.setText(szFormat.format(seconds=dblSeconds))
 
     def _connect_workflows(self) -> None:
         self.calculator.busy_changed.connect(self._set_busy)
@@ -386,29 +386,29 @@ class IntegralCalculatorWindow(QMainWindow):
 
         from qt_math_keyboard import MathKeyboardWindow
 
-        keyboard = MathKeyboardWindow(self)
-        keyboard.close_requested.connect(lambda: self.math_keyboard_action.setChecked(False))
-        keyboard.insert_requested.connect(self.insert_math_at_cursor)
-        keyboard.command_requested.connect(self.dispatch_math_command)
-        keyboard.set_title(str(self.text.get("math_keyboard", "Math Keyboard")))
-        self.math_keyboard = keyboard
-        return keyboard
+        dlgKeys = MathKeyboardWindow(self)
+        dlgKeys.close_requested.connect(lambda: self.math_keyboard_action.setChecked(False))
+        dlgKeys.insert_requested.connect(self.insert_math_at_cursor)
+        dlgKeys.command_requested.connect(self.dispatch_math_command)
+        dlgKeys.set_title(str(self.text.get("math_keyboard", "Math Keyboard")))
+        self.math_keyboard = dlgKeys
+        return dlgKeys
 
     def set_math_keyboard_visible(self, visible: bool) -> None:
         if not visible:
             if self.math_keyboard is not None:
                 self.math_keyboard.hide()
             return
-        keyboard = self._ensure_math_keyboard()
-        if not self._math_keyboard_positioned:
-            keyboard_size = keyboard.size()
-            calculator = self.frameGeometry()
-            x = calculator.x() + max(16, (calculator.width() - keyboard_size.width()) // 2)
-            y = calculator.y() + 72
-            keyboard.move(x, y)
-            self._math_keyboard_positioned = True
-        keyboard.show()
-        keyboard.raise_()
+        dlgKeys = self._ensure_math_keyboard()
+        if not self.m_bKeyboardPlaced:
+            sizeKeys = dlgKeys.size()
+            rcClient = self.frameGeometry()
+            x = rcClient.x() + max(16, (rcClient.width() - sizeKeys.width()) // 2)
+            y = rcClient.y() + 72
+            dlgKeys.move(x, y)
+            self.m_bKeyboardPlaced = True
+        dlgKeys.show()
+        dlgKeys.raise_()
 
     def insert_math_at_cursor(self, latex: str) -> None:
         self.calculator.insert_at_cursor(str(latex))
@@ -447,8 +447,8 @@ class IntegralCalculatorWindow(QMainWindow):
             str(self.text.get("use_example", "Use Example")),
             self.apply_example,
         )
-        self._example_dialogs.add(dialog)
-        dialog.destroyed.connect(lambda: self._example_dialogs.discard(dialog))
+        self.m_setExamples.add(dialog)
+        dialog.destroyed.connect(lambda: self.m_setExamples.discard(dialog))
         dialog.show()
         return dialog
 
@@ -491,8 +491,8 @@ class IntegralCalculatorWindow(QMainWindow):
         if hasattr(dialog, "show"):
             dialog.show()
         if isinstance(dialog, QDialog):
-            self._math_tools_dialogs.add(dialog)
-            dialog.destroyed.connect(lambda: self._math_tools_dialogs.discard(dialog))
+            self.m_setTools.add(dialog)
+            dialog.destroyed.connect(lambda: self.m_setTools.discard(dialog))
         return dialog
 
     def change_language(self, language: str) -> None:
@@ -533,7 +533,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.result_workspace.set_text(self.text)
         self.calculator.set_language(self.text)
         self._retranslate_history()
-        for dialog in list(self._math_tools_dialogs):
+        for dialog in list(self.m_setTools):
             setter = getattr(dialog, "set_text", None)
             if setter is not None:
                 setter(self.text)
@@ -553,15 +553,15 @@ class IntegralCalculatorWindow(QMainWindow):
 
     def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
-        for dialog in list(self._math_tools_dialogs):
-            setter = getattr(dialog, "set_theme", None)
-            if setter is not None:
-                setter(self.theme_name)
+        for dlgTool in list(self.m_setTools):
+            fnSetTheme = getattr(dlgTool, "set_theme", None)
+            if fnSetTheme is not None:
+                fnSetTheme(self.theme_name)
         # The palette goes first: setting the style sheet re-polishes every
         # widget, and that is when open windows pick up the new text colours.
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            apply_palette(app, self.theme)
+        appMain = QApplication.instance()
+        if isinstance(appMain, QApplication):
+            apply_palette(appMain, self.theme)
         self.setStyleSheet(stylesheet(self.theme))
         self.plot_widget.set_theme(self.theme)
         self.result_workspace.set_theme(self.theme_name)
@@ -574,11 +574,11 @@ class IntegralCalculatorWindow(QMainWindow):
             toolbar.save_figure()
 
     def reset_inputs(self) -> None:
-        signals_were_blocked = self.calculator.blockSignals(True)
+        bBlocked = self.calculator.blockSignals(True)
         try:
             self.calculator.reset()
         finally:
-            self.calculator.blockSignals(signals_were_blocked)
+            self.calculator.blockSignals(bBlocked)
         self.history.clear()
         self.history_list.clear()
         self.clear_plot()

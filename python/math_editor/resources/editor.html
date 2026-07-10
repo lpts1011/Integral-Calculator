@@ -10,9 +10,9 @@
       color-scheme: light;
       --editor-bg: #ffffff;
       --editor-fg: #000000;
-      --editor-border: #7f9db9;
-      --editor-focus: #316ac5;
-      --page-bg: #ece9d8;
+      --editor-border: #808080;
+      --editor-focus: #000080;
+      --page-bg: #c0c0c0;
     }
     html, body { margin: 0; padding: 0; background: var(--page-bg); }
     body { display: flex; flex-direction: column; gap: 6px; }
@@ -33,14 +33,16 @@
       display: block;
       min-height: 38px;
       width: 100%;
-      padding: 7px 10px;
-      border: 1px solid var(--editor-border);
+      padding: 4px 7px;
+      border: 1px solid;
+      border-color: var(--editor-border) #fff #fff var(--editor-border);
+      box-shadow: inset 1px 1px #000, inset -1px -1px #dfdfdf;
       border-radius: 0;
       background: var(--editor-bg);
       color: var(--editor-fg);
       font-size: 20px;
     }
-    math-field:focus-within { border-color: var(--editor-focus); }
+    math-field:focus-within { outline: 1px solid var(--editor-focus); outline-offset: -2px; }
     math-field::part(virtual-keyboard-toggle),
     math-field::part(menu-toggle) { display: none; }
     body.integral-layout {
@@ -60,7 +62,7 @@
       grid-area: integral;
       align-self: center;
       justify-self: center;
-      color: var(--editor-fg);
+      color: var(--editor-focus);
       font: 72px/1 serif;
     }
     body.integral-layout::after {

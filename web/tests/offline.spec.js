@@ -153,8 +153,8 @@ test("manifest and icons", async ({page, request}) => {
     start_url: "./",
     scope: "./",
     display: "standalone",
-    background_color: "#ece9d8",
-    theme_color: "#ece9d8",
+    background_color: "#c0c0c0",
+    theme_color: "#c0c0c0",
   });
   const sizes = manifest.icons.map((icon) => icon.sizes).sort();
   expect(sizes).toEqual(["192x192", "512x512"]);
@@ -167,7 +167,7 @@ test("manifest and icons", async ({page, request}) => {
     "content",
     "yes"
   );
-  await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#ece9d8");
+  await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#c0c0c0");
 });
 
 test("the cache is named after the version and the files, and nothing is left from others", async ({

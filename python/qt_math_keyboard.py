@@ -125,8 +125,8 @@ class MathKeyboardWindow(QDialog):
     close_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        flags = Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint
-        super().__init__(parent, flags)
+        dwFlags = Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint
+        super().__init__(parent, dwFlags)
         self.setObjectName("mathKeyboardWindow")
         self.setWindowTitle("Math Keyboard")
         self.setWindowModality(Qt.WindowModality.NonModal)
@@ -140,45 +140,45 @@ class MathKeyboardWindow(QDialog):
         self.tabs.setObjectName("mathKeyboardTabs")
         self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        for group_name, keys in KEY_GROUPS:
-            self.tabs.addTab(self._build_key_page(keys), group_name)
+        for szGroup, aKeys in KEY_GROUPS:
+            self.tabs.addTab(self._build_key_page(aKeys), szGroup)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.addWidget(self.tabs)
+        vboxKeys = QVBoxLayout(self)
+        vboxKeys.setContentsMargins(8, 8, 8, 8)
+        vboxKeys.addWidget(self.tabs)
 
     def _build_key_page(self, keys: tuple[MathKey, ...]) -> QWidget:
-        page = QWidget(self)
-        grid = QGridLayout(page)
-        grid.setContentsMargins(4, 5, 4, 5)
-        grid.setHorizontalSpacing(5)
-        grid.setVerticalSpacing(5)
-        columns = 6
-        for index, key in enumerate(keys):
-            button = QToolButton(page)
-            button.setText(key.label)
-            button.setToolTip(key.tooltip)
-            button.setAccessibleName(key.tooltip)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setFixedSize(key.width, 36)
-            if key.command:
-                button.clicked.connect(
-                    lambda _checked=False, value=key.payload: self.command_requested.emit(value)
+        wndPage = QWidget(self)
+        grdKeys = QGridLayout(wndPage)
+        grdKeys.setContentsMargins(4, 5, 4, 5)
+        grdKeys.setHorizontalSpacing(5)
+        grdKeys.setVerticalSpacing(5)
+        nCols = 6
+        for iKey, recKey in enumerate(keys):
+            btnKey = QToolButton(wndPage)
+            btnKey.setText(recKey.label)
+            btnKey.setToolTip(recKey.tooltip)
+            btnKey.setAccessibleName(recKey.tooltip)
+            btnKey.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btnKey.setFixedSize(recKey.width, 36)
+            if recKey.command:
+                btnKey.clicked.connect(
+                    lambda _checked=False, value=recKey.payload: self.command_requested.emit(value)
                 )
             else:
-                button.clicked.connect(
-                    lambda _checked=False, value=key.payload: self.insert_requested.emit(value)
+                btnKey.clicked.connect(
+                    lambda _checked=False, value=recKey.payload: self.insert_requested.emit(value)
                 )
-            self.buttons.append(button)
-            grid.addWidget(
-                button,
-                index // columns,
-                index % columns,
+            self.buttons.append(btnKey)
+            grdKeys.addWidget(
+                btnKey,
+                iKey // nCols,
+                iKey % nCols,
                 alignment=Qt.AlignmentFlag.AlignCenter,
             )
-        for column in range(columns):
-            grid.setColumnStretch(column, 1)
-        return page
+        for iCol in range(nCols):
+            grdKeys.setColumnStretch(iCol, 1)
+        return wndPage
 
     def set_title(self, title: str) -> None:
         self.setWindowTitle(str(title))

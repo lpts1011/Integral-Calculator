@@ -10,6 +10,13 @@ from examples import EXAMPLES
 
 EXTRA_CASES = (
     {
+        "label": "oscillatory Gaussian",
+        "function": "exp(-100000000*x^2)*cos(100*x)",
+        "lower": "-1",
+        "upper": "2",
+        "method": "Oscillatory Quadrature",
+    },
+    {
         "label": "finite special function",
         "function": "exp(-x)/(1+x^3)",
         "lower": "0",

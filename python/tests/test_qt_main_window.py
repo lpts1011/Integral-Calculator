@@ -602,7 +602,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.apply_theme()
         self.assertEqual(self.window.styleSheet(), stylesheet(THEMES[CLASSIC]))
         window_colour = QApplication.instance().palette().color(QPalette.ColorRole.Window)
-        self.assertEqual(window_colour.name(), "#ece9d8")
+        self.assertEqual(window_colour.name(), "#c0c0c0")
         self.assertEqual(window_colour.name(), THEMES[CLASSIC]["bg"])
 
     def test_theme_reaches_plot_and_every_math_panel(self):

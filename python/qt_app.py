@@ -24,12 +24,12 @@ def start_warm_up() -> None:
 
 
 def main() -> int:
-    app = QApplication.instance() or QApplication(sys.argv)
-    configure_application(app)
-    window = IntegralCalculatorWindow()
-    window.show()
+    appCalc = QApplication.instance() or QApplication(sys.argv)
+    configure_application(appCalc)
+    wndMain = IntegralCalculatorWindow()
+    wndMain.show()
     start_warm_up()
-    return app.exec()
+    return appCalc.exec()
 
 
 if __name__ == "__main__":

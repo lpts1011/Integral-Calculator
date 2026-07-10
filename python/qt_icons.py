@@ -16,16 +16,16 @@ from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPainterPath, QPen, Q
 _SCALE = 2
 _OUTLINE_WIDTH = 1.4
 _WHITE = QColor("#ffffff")
-_GREY = QColor("#7a7a7a")
-_DARK_GREY = QColor("#4a4a4a")
+_GREY = QColor("#808080")
+_DARK_GREY = QColor("#000000")
 
 ICON_COLOURS: dict[str, str] = {
-    "keyboard": "#2a6fc9",
-    "steps": "#3a9a2a",
-    "history": "#b07a10",
-    "tools": "#8a3fb0",
-    "examples": "#d9a400",
-    "help": "#2a6fc9",
+    "keyboard": "#000080",
+    "steps": "#008000",
+    "history": "#800000",
+    "tools": "#800080",
+    "examples": "#ffff00",
+    "help": "#000080",
 }
 
 
@@ -38,25 +38,25 @@ def _path(*points: tuple[float, float]) -> QPainterPath:
 
 def _style(p: QPainter, fill: QColor, outline: QColor | None = None) -> None:
     """Fill closed shapes with ``fill`` and outline them (default: darker fill)."""
-    edge = outline if outline is not None else fill.darker(150)
-    pen = QPen(edge, _OUTLINE_WIDTH)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
+    clrEdge = outline if outline is not None else fill.darker(150)
+    penBorder = QPen(clrEdge, _OUTLINE_WIDTH)
+    penBorder.setCapStyle(Qt.PenCapStyle.SquareCap)
+    penBorder.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+    p.setPen(penBorder)
     p.setBrush(QBrush(fill))
 
 
 def _stroke(p: QPainter, colour: QColor, width: float = _OUTLINE_WIDTH) -> None:
-    pen = QPen(colour, width)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
+    penLine = QPen(colour, width)
+    penLine.setCapStyle(Qt.PenCapStyle.SquareCap)
+    penLine.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+    p.setPen(penLine)
     p.setBrush(Qt.BrushStyle.NoBrush)
 
 
 def _keyboard(p: QPainter, colour: QColor) -> None:
-    _style(p, QColor("#f4f3ee"), colour.darker(150))
-    p.drawRoundedRect(QRectF(2.5, 5.5, 19, 13), 2, 2)
+    _style(p, QColor("#ffffff"), colour.darker(150))
+    p.drawRect(QRectF(2.5, 5.5, 19, 13))
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(colour)
     for x in (5, 8.6, 12.2, 15.8):
@@ -71,7 +71,7 @@ def _steps(p: QPainter, colour: QColor) -> None:
         _stroke(p, _DARK_GREY, 1.6)
         p.drawLine(QPointF(9, y), QPointF(20, y))
         _style(p, colour)
-        p.drawEllipse(QPointF(5, y), 1.7, 1.7)
+        p.drawRect(QRectF(3.5, y - 1.5, 3, 3))
 
 
 def _history(p: QPainter, colour: QColor) -> None:
@@ -83,7 +83,7 @@ def _history(p: QPainter, colour: QColor) -> None:
 
 def _tools(p: QPainter, colour: QColor) -> None:
     _style(p, colour)
-    p.drawRoundedRect(QRectF(3, 3, 18, 18), 3, 3)
+    p.drawRect(QRectF(3, 3, 18, 18))
     _stroke(p, _WHITE, 2)
     p.drawPath(_path((16.5, 7.5), (7.5, 7.5), (12, 12), (7.5, 16.5), (16.5, 16.5)))
 
@@ -127,14 +127,14 @@ ICON_NAMES = tuple(_DRAWINGS)
 @cache
 def toolbar_icon(name: str) -> QIcon:
     """Return the named icon in its classic colour; unknown names raise KeyError."""
-    draw = _DRAWINGS[name]
-    colour = QColor(ICON_COLOURS[name])
-    pixmap = QPixmap(24 * _SCALE, 24 * _SCALE)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.scale(_SCALE, _SCALE)
-    draw(painter, colour)
-    painter.end()
-    pixmap.setDevicePixelRatio(_SCALE)
-    return QIcon(pixmap)
+    fnDraw = _DRAWINGS[name]
+    clrIcon = QColor(ICON_COLOURS[name])
+    bmpIcon = QPixmap(24 * _SCALE, 24 * _SCALE)
+    bmpIcon.fill(Qt.GlobalColor.transparent)
+    dcIcon = QPainter(bmpIcon)
+    dcIcon.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+    dcIcon.scale(_SCALE, _SCALE)
+    fnDraw(dcIcon, clrIcon)
+    dcIcon.end()
+    bmpIcon.setDevicePixelRatio(_SCALE)
+    return QIcon(bmpIcon)
