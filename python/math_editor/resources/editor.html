@@ -9,18 +9,20 @@
     :root {
       color-scheme: light;
       --editor-bg: #ffffff;
-      --editor-fg: #1f2937;
-      --editor-border: #9aa2ad;
-      --editor-focus: #3867d6;
+      --editor-fg: #0f172a;
+      --editor-border: #cbd5e1;
+      --editor-focus: #2563eb;
+      --page-bg: #ffffff;
     }
     :root[data-theme="Dark"] {
       color-scheme: dark;
-      --editor-bg: #111827;
-      --editor-fg: #f3f4f6;
-      --editor-border: #64748b;
+      --editor-bg: #0f172a;
+      --editor-fg: #f8fafc;
+      --editor-border: #475569;
       --editor-focus: #60a5fa;
+      --page-bg: #1e293b;
     }
-    html, body { margin: 0; padding: 0; background: transparent; }
+    html, body { margin: 0; padding: 0; background: var(--page-bg); }
     body { display: flex; flex-direction: column; gap: 6px; }
     .math-field-container {
       box-sizing: border-box;
@@ -41,7 +43,7 @@
       width: 100%;
       padding: 7px 10px;
       border: 1px solid var(--editor-border);
-      border-radius: 2px;
+      border-radius: 6px;
       background: var(--editor-bg);
       color: var(--editor-fg);
       font-size: 20px;

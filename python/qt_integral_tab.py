@@ -126,6 +126,7 @@ class IntegralTab(QWidget):
             self.math_panel.content_height_changed.connect(self._fit_math_panel)
 
         self.calculate_button = QPushButton(self)
+        self.calculate_button.setObjectName("primaryButton")
         self.reset_button = QPushButton(self)
         self.options_button = QPushButton(self)
         self.options_button.setCheckable(True)

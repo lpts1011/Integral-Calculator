@@ -62,6 +62,7 @@ a = Analysis(
         ("calengine", "calengine"),
         ("solving", "solving"),
         ("math_editor/resources", "math_editor/resources"),
+        (os.path.join(SPECPATH, "..", "VERSION"), "."),
         *license_datas(os.path.join(SPECPATH, "build", "licenses")),
     ],
     hiddenimports=hiddenimports,
