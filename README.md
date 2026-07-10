@@ -18,9 +18,9 @@ the signal-analysis workspace, and nine languages; it is available from
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v7.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.0/Integral-Calculator-Python-macOS-arm64-v7.0.zip).
+  [Integral-Calculator-Python-macOS-arm64-v7.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v7.4/Integral-Calculator-Python-macOS-arm64-v7.4.zip).
   Unzip it and open the app with right-click → **Open** the first time; it is
-  ad-hoc signed and not notarized by Apple. This build is v7.0.
+  ad-hoc signed and not notarized by Apple. This build is v7.4.
 - **Windows** (x64):
   [Integral-Calculator-Python-Windows-x64-v6.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v6.1/Integral-Calculator-Python-Windows-x64-v6.1.zip).
   Unzip it and run `Integral_Calculator_Python.exe`. This build is v6.1.

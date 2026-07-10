@@ -20,6 +20,23 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.4] - 2026-12-03
+
+### Fixed
+
+- An integral with an infinite limit (for example `sin(x)/x` from −∞ to ∞)
+  now draws its graph instead of leaving it empty. The graph shows the part of
+  the curve where the function still matters, reaching out from the finite
+  limit (or from 0) until the function has faded, with the area shaded and
+  `−∞ ←` / `→ ∞` under the axis to show that it goes on. Show Animation stays
+  hidden for these integrals, because the sweep needs a finite end.
+- A hole the curve passes through, such as `sin(x)/x` at 0, no longer breaks
+  the line or the shading. A real break, as in `1/x` or `1/x^2` at 0, still does.
+
+### Changed
+
+- The macOS app on the main page is now the v7.4 build.
+
 ## [7.3] - 2026-12-03
 
 ### Changed
