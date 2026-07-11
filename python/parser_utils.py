@@ -221,6 +221,10 @@ def parse_expr_str(expr_str: str, *, allow_x: bool):
         reject_unknown_functions(expr)
         if not allow_x and expr.free_symbols:
             raise ValueError("This field does not allow variables.")
+        if not allow_x:
+            from real_roots import real_odd_roots
+
+            expr = real_odd_roots(expr)
         if not allow_x and expr.is_extended_real is not True:
             # 1/0 gives zoo and sqrt(-1) gives I; neither is a limit or a parameter value.
             raise ValueError("Enter a real number, inf or -inf.")

@@ -8,6 +8,7 @@ from pathlib import Path
 
 
 def run():
+    from calculation import auto_result, read_context
     from numeric_methods import build_numeric_callable
     from parser_utils import evaluate_symbolic_function
     from PySide6.QtCore import QCoreApplication, QEvent, QTimer
@@ -16,7 +17,7 @@ def run():
     from tab2_logic import compute_segmented_numerical_integral
 
     from math_editor.panel import MathEditorPanel
-    from math_editor.syntax import FieldRole
+    from math_editor.syntax import FieldRole, normalize_mathlive_text
 
     checks = {}
     for name, expression, expected in (
@@ -39,6 +40,12 @@ def run():
     if abs(symbol["numeric_value"] - 2) > 1e-10:
         raise AssertionError("Symbolic worker result mismatch")
     checks["symbolic_worker"] = True
+    field = normalize_mathlive_text("root(3)(root(3)(x)-1)", FieldRole.EXPRESSION)
+    context = read_context(field.calculator_text, "", "0", "1")
+    result = auto_result("exact", context, timeout=8)
+    if not math.isclose(result["numeric_value"], -81 / 140, rel_tol=1e-8):
+        raise AssertionError("Nested cube root result mismatch")
+    checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
     panel = MathEditorPanel()
