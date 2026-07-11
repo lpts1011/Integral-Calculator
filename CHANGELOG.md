@@ -21,11 +21,13 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.1] - 2026-12-14
+
 ### Changed
 
 - Desktop development, testing and downloads now live in this project.
   The desktop app runs independently on macOS and Windows.
-- [Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator/)
+- [Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator-Web/)
   has its own [source, issue tracker and releases](https://github.com/lpts1011/Integral-Calculator-Web).
   Bookmarks for the previous address continue to open the calculator.
 

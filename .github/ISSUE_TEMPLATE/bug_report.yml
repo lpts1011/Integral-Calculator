@@ -20,7 +20,7 @@ body:
     attributes:
       label: Version
       description: The release you downloaded (its zip name ends with the version), or "main" for source.
-      placeholder: "8.0"
+      placeholder: "8.1"
     validations:
       required: true
   - type: dropdown

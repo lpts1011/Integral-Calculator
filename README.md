@@ -1,6 +1,6 @@
 # Integral Calculator Desktop
 
-[Open the web calculator](https://lpts1011.github.io/Integral-Calculator/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
+[Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
 [![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
@@ -9,7 +9,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**v8.0 · Universal Edition** for macOS and Windows calculates definite,
+**v8.1 · Universal Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -25,11 +25,11 @@ workspace and nine languages. It is available from
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v8.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.0/Integral-Calculator-Python-macOS-arm64-v8.0.zip).
+  [Integral-Calculator-Python-macOS-arm64-v8.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.1/Integral-Calculator-Python-macOS-arm64-v8.1.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v8.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.0/Integral-Calculator-Python-Windows-x64-v8.0.zip).
+  [Integral-Calculator-Python-Windows-x64-v8.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.1/Integral-Calculator-Python-Windows-x64-v8.1.zip).
   Unzip it and run `Integral_Calculator_Python.exe`.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
