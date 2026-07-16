@@ -7,7 +7,7 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "8.3").strip()
+app_version = os.environ.get("APP_VERSION", "8.4").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
 hiddenimports = [

@@ -21,6 +21,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.4] - 2026-12-15
+
 ### Fixed
 
 - Evaluate nested real powers from the inside out before combining exponents. On [−8, 0], the integral of √(x^(2/3)) is 12 and the integral of (x^(2/3))^(3/2) is 32. Bounds, parameter values, numerical methods and graphs follow the same convention.
