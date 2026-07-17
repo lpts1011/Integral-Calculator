@@ -107,7 +107,11 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     else:
         try:
             exact_expr = _parse_expression(record.get("raw"))
-            if numeric is not None and is_complicated(exact_expr):
+            if (
+                record.get("raw_type") != "recognized"
+                and numeric is not None
+                and is_complicated(exact_expr)
+            ):
                 exact = {"text_key": "exact_too_complex"}
             else:
                 exact_latex = latex(exact_expr)
@@ -116,6 +120,9 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 exact = {"latex": exact_latex}
         except Exception:
             exact = {"text": str(record.get("raw") or record.get("display", ""))}
+
+    if record.get("raw_type") == "recognized":
+        exact["note_key"] = "recognized_note"
 
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
@@ -258,6 +265,32 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
         return []
     record_type = str(record.get("type", ""))
     try:
+        if record.get("raw_type") == "recognized":
+            return [
+                _step("step_recognized", latex(_parse_expression(record["raw"])), "recognized_note")
+            ]
+        sub = record.get("substitution")
+        if sub:
+            steps = [
+                _step("step_substitution", sub["change"]),
+                _step(
+                    "step_transformed",
+                    sub["integral"]
+                    + "="
+                    + sub["value"]
+                    + (r" + C" if record_type == "indefinite" else ""),
+                ),
+            ]
+            extra = sub.get("expansion")
+            if extra:
+                steps[1]["latex"] = sub["integral"]
+                steps.append(_step("step_substitution", extra["change"]))
+                steps.append(_step("step_simplify", extra["terms"] + "=" + sub["value"]))
+            if record_type == "indefinite":
+                steps.append(
+                    _step("step_simplify", latex(_parse_expression(record["raw"])) + r" + C")
+                )
+            return steps
         if record_type == "definite":
             return _definite_steps(record)
         if record_type == "indefinite":

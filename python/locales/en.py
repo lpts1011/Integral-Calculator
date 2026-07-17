@@ -128,6 +128,10 @@ UI = {
     "step_bounds": "Apply the bounds",
     "step_substitute": "Substitute and evaluate",
     "step_simplify": "Simplify the result",
+    "recognized_note": "Recognised from the numerical value (30 digits). No symbolic derivation is available.",
+    "step_recognized": "Numerical recognition",
+    "step_substitution": "Change variables",
+    "step_transformed": "Integrate with respect to t",
     "step_verify": "Differentiate to verify",
     "step_improper_limit": "Rewrite as a limit",
 }

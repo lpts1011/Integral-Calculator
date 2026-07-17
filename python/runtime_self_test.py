@@ -45,6 +45,15 @@ def run():
     result = auto_result("exact", context, timeout=8)
     if not math.isclose(result["numeric_value"], -81 / 140, rel_tol=1e-8):
         raise AssertionError("Nested cube root result mismatch")
+    if result["raw_type"] != "exact" or result["raw_result"] != "-81/140":
+        raise AssertionError("Missing root substitution")
+    checks["root_substitution"] = result["raw_result"]
+    from value_recognition import recognize_value
+
+    form = recognize_value(read_context("1/(1+x^2)", "", "0", "1"), math.pi / 4)
+    if form != "pi/4":
+        raise AssertionError("Missing numerical recognition")
+    checks["recognized"] = form
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)

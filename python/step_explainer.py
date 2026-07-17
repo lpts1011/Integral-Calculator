@@ -44,6 +44,23 @@ def _build_steps(record):
     if not record:
         return "No calculation result is available. Run a calculation first."
 
+    if record.get("raw_type") == "recognized":
+        from locales.en import UI
+
+        return f"{record['raw']}\n{UI['recognized_note']}"
+    if record.get("substitution"):
+        text = record["substitution"]["text"]
+        if record["substitution"].get("expansion"):
+            text = (
+                text.rsplit(" = ", 1)[0]
+                + "\n"
+                + record["substitution"]["expansion"]["text"]
+                + "\n"
+                + str(record["raw"])
+            )
+        if record["type"] == "indefinite":
+            text += f" + C\n{record['raw']} + C"
+        return text
     record_type = record.get("type", "")
     if record_type == "definite":
         return _definite_steps(record)

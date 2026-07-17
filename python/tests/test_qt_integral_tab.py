@@ -232,6 +232,18 @@ class IntegralTabTests(unittest.TestCase):
         # The animation needs a finite end, so it stays hidden.
         self.assertIsNone(self.tab.animation_total)
 
+    def test_recognized_history_labels_the_source(self):
+        from symbolic_methods import SymbolicTimeoutError
+
+        self.fill("1/(1+x^2)", "0", "1")
+        with (
+            patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            patch("value_recognition.recognize_value", return_value="pi/4"),
+        ):
+            self.tab.calculate()
+        self.assertIn("Recognised from", self.records[-1]["display"])
+        self.assertIn("pi/4", self.records[-1]["display"])
+
     def test_auto_reports_a_divergent_definite_integral(self):
         self.fill("1/x", "-1", "1")
         with self.exact("compute_tab1_result"):

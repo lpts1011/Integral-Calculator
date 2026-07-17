@@ -178,6 +178,10 @@ class ResultWorkspace(_MathPage):
             "step_bounds",
             "step_substitute",
             "step_simplify",
+            "recognized_note",
+            "step_recognized",
+            "step_substitution",
+            "step_transformed",
             "step_verify",
             "step_improper_limit",
         )

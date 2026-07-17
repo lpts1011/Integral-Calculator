@@ -129,8 +129,18 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
     except SymbolicTimeoutError:
         if not falls_back_on_timeout(path, context):
             raise
-        return numerical_fallback_result(context, path, cancel=cancel)
-    return finish_exact(path, context, out, cancel=cancel)
+        result = numerical_fallback_result(context, path, cancel=cancel)
+    else:
+        result = finish_exact(path, context, out, cancel=cancel)
+    if result.get("raw_type", result.get("type")) != "unevaluated" or not context["lower"]:
+        return result
+    from value_recognition import recognize_value
+
+    value = result["numeric"][0] if path == "improper" else result["numeric_value"]
+    form = recognize_value(context, value, cancel)
+    if form:
+        result = {**result, "recognized": form}
+    return result
 
 
 def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
@@ -162,8 +172,14 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     if path == "numerical":
         return _numerical_record(result)
     if path == "improper":
-        return _improper_record(result, context)
-    return _exact_record(result, context)
+        record = _improper_record(result, context)
+    else:
+        record = _exact_record(result, context)
+    if result.get("recognized"):
+        record.update(raw_type="recognized", raw=result["recognized"])
+    elif result.get("substitution"):
+        record["substitution"] = result["substitution"]
+    return record
 
 
 def _exact_record(result: dict, context: dict[str, str]) -> dict[str, object]:

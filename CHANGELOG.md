@@ -21,6 +21,11 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- Auto can now change variables to evaluate integrals containing roots of a linear expression. For example, the integral of ∛(∛x − 1) from 0 to 1 gives −81/140 with the substitutions shown in Steps.
+- When a definite integral has only a numerical answer, Auto can look for a simple formula using two independent high-precision integration methods. The results panel, Steps and History label recognised formulas as numerical inferences. If verification fails or takes too long, the numerical result remains available.
+
 ## [8.2] - 2026-12-14
 
 ### Fixed

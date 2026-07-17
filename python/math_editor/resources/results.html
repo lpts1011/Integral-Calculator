@@ -113,10 +113,10 @@
         field.setAttribute('tabindex', '-1');
         field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
         container.appendChild(field);
-        if (item.detail) {
+        if (item.detail || item.note_key) {
           const detail = document.createElement('div');
           detail.className = 'step-detail';
-          detail.textContent = item.detail;
+          detail.textContent = item.note_key ? labels[item.note_key] : item.detail;
           container.appendChild(detail);
         }
         return;
