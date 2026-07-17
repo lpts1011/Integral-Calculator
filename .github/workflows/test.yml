@@ -40,6 +40,17 @@ jobs:
         # Only the giac program and its libraries are used, so the other
         # passagemath packages it lists are not needed.
         run: python3 -m pip install --no-deps passagemath-giac==10.8.16
+      - name: Install FriCAS
+        # The FriCAS program, its Lisp runtime and their libraries only.
+        run: python3 -m pip install --no-deps passagemath-fricas==10.8.16 passagemath-ecl==10.8.16
+      - name: Load the FriCAS modules once
+        # macOS examines each compiled FriCAS module the first time it loads
+        # (about 7 minutes in all); afterwards FriCAS answers within its limits.
+        working-directory: python
+        timeout-minutes: 30
+        run: >-
+          python3 -c "import pathlib, tempfile, fricas_session;
+          print(fricas_session.preload_modules(pathlib.Path(tempfile.mkdtemp())))"
       - name: Run Python tests
         working-directory: python
         run: python3 run_tests.py

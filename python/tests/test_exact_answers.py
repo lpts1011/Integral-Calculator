@@ -215,7 +215,9 @@ def setUpModule():
 class GiacFallback(unittest.TestCase):
     def test_cube_root_indefinite_now_exact(self):
         context = calculation.read_context(ROOT, "", "", "")
-        result = calculation.auto_result("exact", context, timeout=None)
+        # Option B asks FriCAS before Giac; this test is about the Giac step.
+        with patch("fricas_engine.fricas_integrate", return_value=None):
+            result = calculation.auto_result("exact", context, timeout=None)
         self.assertEqual(result["raw_type"], "exact")
         self.assertEqual(result.get("exact_source"), "giac")
         record = calculation.build_record("exact", result, context)

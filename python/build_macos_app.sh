@@ -100,6 +100,34 @@ if [[ -d "$WEBENGINE_VERSIONS" ]]; then
     chmod 0555 "$WEBENGINE_VERSIONS"
 fi
 
+# FriCAS answers indefinite integrals and checks definite ones. Its runtime is
+# copied in as plain files: PyInstaller would try to relink its ~1,400 compiled
+# modules. Set INTEGRAL_CALCULATOR_BUNDLE_FRICAS=0 to build without FriCAS.
+if [[ "${INTEGRAL_CALCULATOR_BUNDLE_FRICAS:-1}" != "0" ]]; then
+    FRICAS_SOURCE="${INTEGRAL_CALCULATOR_FRICAS_RUNTIME:-build/fricas-wheel/runtime}"
+    if ! compgen -G "$FRICAS_SOURCE/sage_wheels/lib/fricas/target/*/bin/FRICASsys" >/dev/null; then
+        echo "Missing the FriCAS runtime: $FRICAS_SOURCE"
+        echo "Install it with: $PYTHON_BIN -m pip install --no-deps --target build/fricas-wheel/runtime passagemath-fricas==10.8.16 passagemath-ecl==10.8.16"
+        echo "or set INTEGRAL_CALCULATOR_BUNDLE_FRICAS=0 to build without FriCAS."
+        exit 1
+    fi
+    FRICAS_APP_RUNTIME="$APP_PATH/Contents/Resources/fricas-runtime"
+    rm -rf "$FRICAS_APP_RUNTIME"
+    mkdir -p "$FRICAS_APP_RUNTIME"
+    # Maxima, the FriCAS sources, its help and graphics files and the wheel
+    # metadata are never used by the calculator.
+    rsync -a \
+        --exclude 'sage_wheels/lib/maxima' \
+        --exclude 'sage_wheels/lib/fricas/target/*/src' \
+        --exclude 'sage_wheels/lib/fricas/target/*/share/hypertex' \
+        --exclude 'sage_wheels/lib/fricas/target/*/share/spadhelp' \
+        --exclude 'sage_wheels/lib/fricas/target/*/share/texmf' \
+        --exclude 'sage_wheels/lib/fricas/target/*/share/viewports' \
+        --exclude 'sage/' \
+        --exclude '*.dist-info' \
+        "$FRICAS_SOURCE/" "$FRICAS_APP_RUNTIME/"
+fi
+
 if command -v dot_clean >/dev/null 2>&1; then
     dot_clean -m "$APP_PATH" 2>/dev/null || true
 fi

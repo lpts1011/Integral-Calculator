@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QThreadPool, QTimer, QUrl
+import fricas_check
+from PySide6.QtCore import QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_async import run_in_background
@@ -102,11 +103,18 @@ class ResultWorkspace(_MathPage):
     main window places under the graph.
     """
 
+    # (record, verdict) once FriCAS's value for a definite result is compared.
+    fricas_checked = Signal(object, object)
+
     def __init__(self, parent: QWidget | None = None, *, thread_pool=None) -> None:
         super().__init__("results.html", parent)
         self.steps_view = ResultStepsView()
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         self._generation = 0
+        self._record: dict[str, Any] | None = None
+        # FriCAS's answer for the calculation now running, kept until its record arrives.
+        self._live_calc_id: int | None = None
+        self._fricas_answers: dict[int, Any] = {}
         self._text: dict[str, object] = {}
         self._model = build_result_summary(None)
         self.setObjectName("resultWorkspace")
@@ -121,8 +129,16 @@ class ResultWorkspace(_MathPage):
     def set_record(self, record: dict[str, Any] | None) -> None:
         self._generation += 1
         generation = self._generation
+        self._record = record
         self._model = build_result_summary(record)
+        if record and isinstance(record.get("fricas_check"), dict):
+            self._model["fricas_check"] = dict(record["fricas_check"])
+        elif (
+            record and record.get("fricas_pending") and record.get("calc_id") == self._live_calc_id
+        ):
+            self._model["fricas_check"] = {"state": "checking"}
         self._render()
+        self._compare_fricas()
         if not supports_symbolic_steps(record):
             return
         record_copy = dict(record or {})
@@ -135,6 +151,40 @@ class ResultWorkspace(_MathPage):
 
     def clear(self) -> None:
         self.set_record(None)
+
+    def expect_fricas_answer(self, calc_id: int) -> None:
+        """A new calculation started a FriCAS check; older answers no longer count."""
+        self._live_calc_id = calc_id
+        self._fricas_answers.clear()
+
+    def set_fricas_answer(self, calc_id: int, answer: Any) -> None:
+        if calc_id != self._live_calc_id:
+            return
+        self._fricas_answers[calc_id] = answer
+        self._compare_fricas()
+
+    def _compare_fricas(self) -> None:
+        record = self._record
+        if not record or self._model.get("fricas_check") != {"state": "checking"}:
+            return
+        answer = self._fricas_answers.pop(record.get("calc_id"), None)
+        if answer is None:
+            return
+        generation = self._generation
+        snapshot = dict(record)
+        run_in_background(
+            self._thread_pool,
+            lambda: fricas_check.compare(answer, snapshot),
+            on_result=lambda check: self._finish_fricas(generation, record, check),
+            on_error=lambda _error: self._finish_fricas(generation, record, {"state": "no_form"}),
+        )
+
+    def _finish_fricas(self, generation: int, record: dict[str, Any], check: dict) -> None:
+        if generation == self._generation:
+            self._model["fricas_check"] = dict(check)
+            self._render()
+        # The history keeps the verdict even if another record is shown now.
+        self.fricas_checked.emit(record, check)
 
     def set_text(self, text: dict[str, object]) -> None:
         self._text = dict(text)
@@ -193,6 +243,14 @@ class ResultWorkspace(_MathPage):
             "step_parts_formula",
             "step_linearity",
             "step_constant_factor",
+            "step_rubi_binomial",
+            "step_rubi_trig_substitution",
+            "step_rubi_product_to_sum",
+            "step_rubi_trig_identity",
+            "step_rubi_reduce_trig",
+            "step_rubi_reduce_quadratic",
+            "step_rubi_log_substitution",
+            "step_rubi_reduce_log",
             "step_power_rule",
             "step_standard_integral",
             "step_cycle_returns",
@@ -204,6 +262,7 @@ class ResultWorkspace(_MathPage):
             "step_complete_square",
             "step_reduce_radical",
             "step_rewrite_primitive",
+            "step_compare_primitives",
             "step_equivalent_primitive",
             "step_evaluate_limits",
             "step_calculated_value",
@@ -211,6 +270,26 @@ class ResultWorkspace(_MathPage):
             "external_derivation_unavailable",
             "step_verify",
             "step_improper_limit",
+            "fricas_verification",
+            "fricas_checking",
+            "fricas_agrees",
+            "fricas_found",
+            "fricas_differs",
+            "fricas_no_form",
+            "fricas_timeout",
+            "fricas_agrees_diverges",
+            "fricas_says_diverges",
+            "fricas_diverges",
+            "fricas_no_finite",
+            "exact_searching",
+            "engine_note",
+            "engine_divergent",
+            "engine_check_failed",
+            "engine_check_unavailable",
+            "engine_no_form",
+            "engine_not_covered",
+            "engine_timeout",
+            "engine_unavailable",
         )
         return {key: str(self._text.get(key, key.replace("_", " ").title())) for key in keys}
 

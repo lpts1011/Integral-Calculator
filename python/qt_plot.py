@@ -37,6 +37,10 @@ class _PlotCanvas(FigureCanvasQTAgg):
             super().set_cursor(cursor)
 
 
+# Artists of the rule overlay, removed and redrawn with the graph.
+RULE_GIDS = ("rule_shape", "rule_points", "rule_note")
+
+
 class QtPlotWidget(QWidget):
     """Embed the existing calculator plot in a Qt widget."""
 
@@ -53,6 +57,8 @@ class QtPlotWidget(QWidget):
         self.theme = theme
         self.labels: dict[str, object] | None = None
         self._last_plot = None
+        # Complex mode: the pieces a fixed rule integrated (complex_mode_info.Shapes).
+        self._rule_overlay = None
         self._plotted = False
         self._rendering = False
         self.animation_state = "idle"
@@ -108,6 +114,7 @@ class QtPlotWidget(QWidget):
         """Plot through the shared sampling and rendering helper."""
 
         self._last_plot = (str(func), lower, upper, split_points)
+        self._rule_overlay = None
         self._render_plot()
 
     def _render_plot(self, visible_limits=None):
@@ -129,6 +136,7 @@ class QtPlotWidget(QWidget):
                 labels=self.labels,
             )
             self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
+            self._draw_rule_overlay()
         finally:
             self._rendering = False
             self._zoom_timer.stop()
@@ -144,8 +152,45 @@ class QtPlotWidget(QWidget):
         self.axes.set_ylim(*y_limits)
         self.canvas.draw_idle()
 
+    def set_rule_overlay(self, shapes) -> None:
+        """Show the rectangles, trapezoids or curved pieces a fixed rule used, over the graph."""
+        self._rule_overlay = shapes
+        self._draw_rule_overlay()
+        self.canvas.draw_idle()
+
+    def _draw_rule_overlay(self) -> None:
+        for artist in [*self.axes.patches, *self.axes.lines, *self.axes.texts]:
+            if artist.get_gid() in RULE_GIDS:
+                artist.remove()
+        shapes = self._rule_overlay
+        if shapes is None or self._last_plot is None:
+            return
+        edge = (self.theme or {}).get("accent", "#000080")
+        for xs, ys in shapes.polygons:
+            for patch in self.axes.fill(
+                xs, ys, facecolor="#f2c200", edgecolor=edge, alpha=0.35, linewidth=0.9, zorder=1.5
+            ):
+                patch.set_gid("rule_shape")
+        point_x, point_y = shapes.points
+        if point_x:
+            self.axes.plot(
+                point_x, point_y, "o", markersize=3.5, color=edge, zorder=3, gid="rule_points"
+            )
+        if shapes.note:
+            self.axes.text(
+                0.02,
+                0.97,
+                shapes.note,
+                transform=self.axes.transAxes,
+                va="top",
+                fontsize=8,
+                color="#404040",
+                gid="rule_note",
+            )
+
     def clear(self) -> None:
         self.stop_area_animation(redraw=False)
+        self._rule_overlay = None
         self._last_plot = None
         self._plotted = False
         self._zoom_timer.stop()

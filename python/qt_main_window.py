@@ -7,7 +7,7 @@ from typing import Any
 
 from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
-from PySide6.QtCore import QSize, Qt, QThreadPool
+from PySide6.QtCore import QSettings, QSize, Qt, QThreadPool
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -96,8 +96,11 @@ class IntegralCalculatorWindow(QMainWindow):
         panel_factory: Callable[..., Any] | None = None,
         plot_factory: Callable[[QWidget], QWidget] = QtPlotWidget,
         result_workspace_factory: Callable[[QWidget], QWidget] = ResultWorkspace,
+        settings: QSettings | None = None,
     ) -> None:
         super().__init__(parent)
+        # Where the Simple/Complex choice is kept; None keeps it for this window only.
+        self.settings = settings
         self.history: list[dict[str, Any]] = []
         self.last_record: dict[str, Any] | None = None
         self.theme_name = CLASSIC
@@ -123,6 +126,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self._build_status_bar()
         self._connect_workflows()
         self.change_language(self.language)  # Also applies the theme.
+        if self.settings is not None and self.settings.value("mode") == "complex":
+            self.mode_action.setChecked(True)
 
     def _new_action(
         self,
@@ -154,6 +159,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.usage_action = self._new_action(shortcuts=(keyStd.HelpContents,))
         self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
         self.help_action = self._new_action()
+        # Simple mode is Auto; complex mode lets the user pick the engine or method.
+        self.mode_action = self._new_action(checkable=True, shortcuts=("Ctrl+Shift+M",))
         # Calculate has a button already; the shortcut works from any field.
         self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
         self.addAction(self.calculate_action)
@@ -169,6 +176,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.addActions(
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
+        self.view_menu.addSeparator()
+        self.view_menu.addAction(self.mode_action)
 
         self.tools_menu = mnuBar.addMenu("")
         self.tools_menu.addActions([self.math_tools_action, self.examples_action])
@@ -192,6 +201,7 @@ class IntegralCalculatorWindow(QMainWindow):
                 self.history_action,
                 self.math_tools_action,
                 self.examples_action,
+                self.mode_action,
             ]
         )
         wndSpacer = QWidget(self.toolbar)
@@ -210,6 +220,7 @@ class IntegralCalculatorWindow(QMainWindow):
             "tools": self.math_tools_action,
             "examples": self.examples_action,
             "help": self.help_action,
+            "mode": self.mode_action,
         }
         for szIcon, actItem in self._icon_actions.items():
             actItem.setIcon(toolbar_icon(szIcon))
@@ -312,6 +323,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_action.triggered.connect(self.show_steps)
         self.history_action.triggered.connect(self.show_history)
         self.math_tools_action.triggered.connect(self.show_math_tools)
+        self.mode_action.toggled.connect(self.set_complex_mode)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
@@ -320,14 +332,43 @@ class IntegralCalculatorWindow(QMainWindow):
             lambda item: self.refill_and_compute_history_row(self.history_list.row(item))
         )
         self.calculator.history_record.connect(self.add_history)
+        # Auto's number, shown while the exact search goes on; not a history row.
+        provisional = getattr(self.calculator, "provisional_record", None)
+        if provisional is not None:
+            provisional.connect(self._show_record)
+        # The FriCAS verification box: started with the calculation, filled later.
+        for signal_name, slot_name in (
+            ("fricas_check_started", "expect_fricas_answer"),
+            ("fricas_answer_ready", "set_fricas_answer"),
+        ):
+            signal = getattr(self.calculator, signal_name, None)
+            slot = getattr(self.result_workspace, slot_name, None)
+            if signal is not None and slot is not None:
+                signal.connect(slot)
+        checked = getattr(self.result_workspace, "fricas_checked", None)
+        if checked is not None:
+            checked.connect(self._note_fricas_check)
         self.calculator.plot_requested.connect(self.plot_function)
         self.calculator.plot_clear_requested.connect(self.clear_plot)
+        # Complex mode: the pieces a fixed rule used, drawn over the graph.
+        shapes = getattr(self.calculator, "rule_shapes_requested", None)
+        overlay = getattr(self.plot_widget, "set_rule_overlay", None)
+        if shapes is not None and overlay is not None:
+            shapes.connect(overlay)
         self.calculator.reset_requested.connect(self.reset_inputs)
         self.calculator.animation_requested.connect(self.toggle_area_animation)
         self.calculator.animation_stop_requested.connect(self.plot_widget.stop_area_animation)
         self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
         self.calculator.animation_speed_changed.connect(self.plot_widget.set_animation_speed)
         self.plot_widget.set_animation_speed(self.calculator.animation_speed)
+
+    def set_complex_mode(self, complex_mode: bool) -> None:
+        mode = "complex" if complex_mode else "simple"
+        setter = getattr(self.calculator, "set_mode", None)
+        if setter is not None:
+            setter(mode)
+        if self.settings is not None:
+            self.settings.setValue("mode", mode)
 
     def add_history(self, record: dict[str, Any]) -> None:
         self.history.append(record)
@@ -337,6 +378,23 @@ class IntegralCalculatorWindow(QMainWindow):
             self.history.pop(0)
             self.history_list.takeItem(0)
         self._show_record(record)
+
+    def _note_fricas_check(self, record: dict[str, Any], check: dict[str, Any]) -> None:
+        """Keep FriCAS's verdict with its record; note it in the newest history row."""
+        record["fricas_check"] = dict(check)
+        if not self.history or self.history[-1] is not record:
+            return
+        state = check.get("state")
+        if state == "checking":
+            return
+        label = str(self.text.get(f"fricas_{state}", f"FriCAS: {state}"))
+        note = f"  [{label} {check['text']}]" if check.get("text") else f"  [{label}]"
+        record["display"] = str(record.get("display", "")) + note
+        if "display_template" in record:
+            record["display_template"] = str(record["display_template"]) + note
+        item = self.history_list.item(self.history_list.count() - 1)
+        if item is not None:
+            item.setText(record["display"])
 
     def _show_record(self, record: dict[str, Any] | None) -> None:
         self.last_record = record
@@ -526,6 +584,13 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_action.setText(label("show_steps", "Show Steps"))
         self.history_action.setText(label("history", "History"))
         self.math_tools_action.setText(label("math_tools", "Math Tools"))
+        self.mode_action.setText(label("complex_mode", "Complex Mode"))
+        self.mode_action.setToolTip(
+            label(
+                "complex_mode_tip",
+                "Choose the symbolic engine or the numerical method and step yourself",
+            )
+        )
         self.calculate_action.setText(label("calculate", "Calculate"))
         self.plot_widget.set_labels(self.text)
         self.history_dialog.set_text(

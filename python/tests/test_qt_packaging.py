@@ -73,8 +73,25 @@ class QtPackagingTests(unittest.TestCase):
         engine = (PROJECT_ROOT / "giac_engine.py").read_text(encoding="utf-8")
         self.assertIn('"giac" / "sage_wheels" / "bin" / "giac"', engine)
 
+    def test_macos_app_and_ci_bundle_fricas(self):
+        build = (PROJECT_ROOT / "build_macos_app.sh").read_text(encoding="utf-8")
+        self.assertIn("INTEGRAL_CALCULATOR_BUNDLE_FRICAS", build)
+        self.assertIn("Contents/Resources/fricas-runtime", build)
+        for excluded in ("sage_wheels/lib/maxima", "/src", "hypertex", "spadhelp", "viewports"):
+            with self.subTest(excluded=excluded):
+                self.assertIn(excluded, build)
+        workflow = (PROJECT_ROOT.parent / ".github" / "workflows" / "test.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "pip install --no-deps passagemath-fricas==10.8.16 passagemath-ecl==10.8.16", workflow
+        )
+        self.assertIn("preload_modules", workflow)
+        app = (PROJECT_ROOT / "qt_app.py").read_text(encoding="utf-8")
+        self.assertIn("preload_modules", app)
+
     def test_specs_bundle_live_editor_and_qt_webengine(self):
-        for filename in ("macos_app.spec",):
+        for filename in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(filename=filename):
                 source = (PROJECT_ROOT / filename).read_text(encoding="utf-8")
                 self.assertIn(
@@ -143,7 +160,7 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn('"CFBundleVersion": app_version', source)
 
     def test_specs_exclude_inactive_tk_runtime(self):
-        for filename in ("macos_app.spec",):
+        for filename in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(filename=filename):
                 source = (PROJECT_ROOT / filename).read_text(encoding="utf-8")
                 self.assertIn('"_tkinter"', source)

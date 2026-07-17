@@ -116,7 +116,7 @@ class ResultPresenterTests(unittest.TestCase):
                 steps = build_symbolic_steps(record)
                 self.assertIn(key, [step["key"] for step in steps])
                 self.assertIn(title, build_steps_for_record(record))
-                self.assertEqual(steps[-1]["latex"].split("=")[-1], "0")
+                self.assertTrue(steps[-1]["latex"].endswith("+ C"))
 
     def test_cyclic_parts_reaches_the_original_integral_and_solves_for_it(self):
         import calculation
@@ -135,7 +135,10 @@ class ResultPresenterTests(unittest.TestCase):
                 self.assertLess(
                     keys.index("step_cycle_returns"), keys.index("step_isolate_integral")
                 )
-                self.assertIn("step_verify" if not lower else "step_bounds", keys)
+                if lower:
+                    self.assertIn("step_bounds", keys)
+                else:
+                    self.assertNotIn("step_verify", keys)
 
     def test_rules_for_radicals_trig_and_piecewise_integrands(self):
         cases = [
@@ -180,18 +183,77 @@ class ResultPresenterTests(unittest.TestCase):
                     complete,
                 )
 
-    def test_indefinite_steps_include_derivative_verification(self):
-        steps = build_symbolic_steps(
+    def test_derived_indefinite_steps_end_at_the_answer(self):
+        record = {
+            "type": "indefinite",
+            "raw": "-cos(x)",
+            "raw_type": "exact",
+            "func": "sin(x)",
+            "resolved_func": "sin(x)",
+        }
+        for _ in range(2):  # Showing the steps again must not add a second "+ C".
+            steps = build_symbolic_steps(record)
+            keys = [step["key"] for step in steps]
+            self.assertNotIn("step_verify", keys)
+            self.assertNotIn("step_antiderivative", keys)
+            self.assertTrue(steps[-1]["latex"].endswith(r"\cos{\left(x \right)} + C"))
+            self.assertEqual(steps[-1]["latex"].count("+ C"), 1)
+
+    def test_cached_derivation_is_not_changed_by_showing_steps(self):
+        lesson = [
             {
-                "type": "indefinite",
-                "raw": "-cos(x)",
-                "raw_type": "exact",
-                "func": "sin(x)",
-                "resolved_func": "sin(x)",
+                "key": "step_standard_integral",
+                "latex": r"\int \sin{\left(x \right)}\, dx=- \cos{\left(x \right)}",
             }
+        ]
+        record = {
+            "type": "indefinite",
+            "raw": "-cos(x)",
+            "raw_type": "exact",
+            "func": "sin(x)",
+            "resolved_func": "sin(x)",
+            "teaching_steps": lesson,
+        }
+        build_symbolic_steps(record)
+        build_symbolic_steps(record)
+        self.assertNotIn("+ C", lesson[0]["latex"])
+
+    def test_steps_with_an_equivalence_line_still_state_the_answer(self):
+        record = {
+            "type": "indefinite",
+            "raw_type": "exact",
+            "raw": "log(x+sqrt(x^2-4))",
+            "func": "1/sqrt(x^2-4)",
+        }
+        keys = [step["key"] for step in build_symbolic_steps(record)]
+        self.assertIn("step_equivalent_primitive", keys)
+        self.assertEqual(keys[-1], "step_antiderivative")
+        self.assertNotIn("step_verify", keys)
+
+    def test_underived_indefinite_steps_state_the_answer_without_a_check(self):
+        from unittest import mock
+
+        record = {
+            "type": "indefinite",
+            "raw": "-cos(x)",
+            "raw_type": "exact",
+            "func": "sin(x)",
+            "resolved_func": "sin(x)",
+        }
+        with mock.patch("teaching_steps.derive_antiderivative", return_value=None):
+            steps = build_symbolic_steps(record)
+        self.assertEqual([s["key"] for s in steps], ["step_setup", "step_antiderivative"])
+        self.assertTrue(steps[-1]["latex"].endswith("+ C"))
+
+    def test_plain_text_indefinite_steps_have_no_derivative_check(self):
+        from step_explainer import build_steps_for_record
+
+        text = build_steps_for_record(
+            {"type": "indefinite", "raw": "-cos(x)", "raw_type": "exact", "func": "sin(x)"}
         )
-        self.assertEqual(steps[-1]["key"], "step_verify")
-        self.assertTrue(steps[-1]["latex"].endswith("=0"))
+        self.assertIn("Antiderivative: F(x)", text)
+        self.assertNotIn("Differentiate to verify", text)
+        self.assertNotIn("Verification:", text)
 
     def test_no_closed_form_does_not_request_steps(self):
         record = {

@@ -21,6 +21,29 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- The macOS app includes FriCAS. It stays running in the background, so a request takes a fraction of a second.
+- A FriCAS verification row for definite integrals in Auto. FriCAS computes the value beside the main calculation, which never waits for it, and the row says whether it agrees, found an exact value, gives a different value, found no closed form, or ran out of time. The verdict is added to the history.
+- FriCAS answers with Fresnel, exponential, logarithmic, sine and cosine integrals, the error function, dilogarithms, Gamma and Bessel functions are accepted after checking.
+- Complex Mode (View menu, toolbar, Ctrl+Shift+M). It replaces the More options row with two tabs; the app remembers the mode, and simple mode works as before.
+  - **Symbolic** runs one engine you choose: SymPy, the Rubi rules, FriCAS or Giac (KhiCAS). It never falls back to another engine or to a number. The answer is checked as in Auto, and an answer that fails the check is shown with a red warning. If the engine gives nothing, the result says why: no closed form, the Rubi rules do not cover the integral, or it ran out of time.
+  - **Numerical** runs one method you choose with an optional step size Δx. Rectangle, Trapezoidal, Simpson, Simpson 3/8 and Monte Carlo use it; the adaptive methods choose their own steps. Compare Methods uses it too, and the result shows n and Δx.
+- Complex mode explains its choices:
+  - The Symbolic tab shows one card per engine with what it is good at; engines that are not installed are greyed out. The result says whether the answer was checked numerically (green), could not be checked, or failed the check (red).
+  - The Numerical tab shows the chosen method's formula and how fast its error falls, and previews what Δx does before you calculate (n, Simpson's even n, Monte Carlo's samples).
+  - After Rectangle (midpoint), Trapezoidal, Simpson or Simpson 3/8, the graph shows the rectangles, trapezoids, parabolas or cubic pieces actually used, up to 60 subintervals.
+  - Compare Methods lists the most accurate method first and marks the most accurate and the fastest.
+- The Windows build is back. It has no Giac or FriCAS, which have no Windows packages; it uses SymPy and the Rubi rules.
+
+### Changed
+
+- Indefinite integrals come from the checked teaching rules when they apply, so the answer is the last line of the steps; otherwise from FriCAS, then SymPy and Giac.
+- Odd roots such as x^(1/5)/(1+x) and tan(x)^(1/3) are sent to FriCAS; every indefinite answer for an odd root, whichever engine found it, must be right for negative x too.
+- On the first launch after installing, the app loads FriCAS's compiled modules once in the background (several minutes, at low priority). Until then FriCAS can run out of time; the other engines still answer.
+- When Auto's exact search for a definite or improper integral takes more than half a second, the numerical value is shown at once with "Looking for an exact form…", and the exact result replaces it when the search ends. ∫₀^2π sin(x²)eˣ dx now shows its value in about 0.5 s instead of 6–7 s. Cancelling keeps the value.
+- Show Steps for an indefinite integral ends at the answer. The repeated "Find an antiderivative" line and the "Differentiate to verify" line are gone; every answer is still checked before it is shown.
+
 ## [8.5] - 2026-12-15
 
 ### Added

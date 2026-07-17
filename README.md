@@ -3,12 +3,13 @@
 [Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
+[![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![Python 3.13 | 3.14](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)](https://www.python.org/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.5 · Universal Edition** for macOS calculates definite,
+**v8.5 · Universal Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -30,11 +31,15 @@ the result, history and steps. These suggestions still need independent proof.
 Show Steps explains the rules it can verify, including repeated integration by
 parts, trigonometric substitution, partial fractions and piecewise integration.
 
-Auto can also check candidates from optional local
-[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html) and
-[FriCAS](https://fricas.github.io/) runtimes. Their results are labelled by source.
-See [Optional symbolic engines](python/PACKAGING.md#optional-symbolic-engines)
-for setup beside the downloaded app.
+The macOS app includes [FriCAS](https://fricas.github.io/) and
+[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html).
+Indefinite integrals come from the checked teaching rules when they apply and
+otherwise from FriCAS, whose integrator solves more antiderivatives than the
+other engines here. For a definite integral, FriCAS computes the value beside
+the main calculation, and a FriCAS verification row says whether it agrees,
+found an exact value the main result lacks, or gives a different value. FriCAS
+and Giac answers, and every indefinite answer for an odd root, are checked
+before they are shown, and answers are labelled by source.
 
 ## Download
 
@@ -42,10 +47,15 @@ for setup beside the downloaded app.
   [Integral-Calculator-Python-macOS-arm64-v8.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.5/Integral-Calculator-Python-macOS-arm64-v8.5.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
+- **Windows** (x64): build it with the root **Build Windows EXE** workflow or
+  `python/build_windows_app.bat`, then run `Integral_Calculator_Python.exe`.
+  The last published Windows build is
+  [v8.4](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
+  The Windows build has no Giac or FriCAS, because neither has a Windows
+  package; it uses SymPy and the Rubi teaching rules, and those two engines
+  appear greyed out in complex mode.
 - **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)
   runs on any device.
-
-The desktop app is made for macOS only.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
@@ -61,6 +71,10 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
   numerical methods (adaptive Gauss–Kronrod, oscillatory quadrature, adaptive
   Simpson, Romberg, Gaussian quadrature, fixed rules, and seeded Monte Carlo)
   and a side-by-side method comparison.
+- **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its
+  **Symbolic** tab runs one engine (SymPy, the Rubi rules, FriCAS or Giac) with
+  no fallback, checks the answer and warns when the check fails. Its
+  **Numerical** tab runs one method with an optional step size Δx.
 - Numerical results report the method, evaluation count, convergence status, and
   a clearly labeled error estimate.
 - Structural narrow-peak detection, bounded periodic singularity search,
@@ -97,12 +111,10 @@ compatible macOS Python ABIs; other source environments use the installed NumPy.
 Desktop dependencies and builds are documented in
 [python/PACKAGING.md](python/PACKAGING.md).
 
-Auto can also use a local [FriCAS](https://fricas.github.io/) installation after
-Giac. Install it with `brew install fricas`, or use a compatible FriCAS and ECL
-wheel runtime by setting `INTEGRAL_CALCULATOR_FRICAS_RUNTIME` to the directory
-containing `sage_wheels` and `passagemath_fricas`. A packaged app can also use
-the same runtime in a directory named `fricas-runtime` next to its bundle.
-The app checks candidates and labels accepted FriCAS results.
+From source, FriCAS is found in `python/build/fricas-wheel/runtime`, in a
+directory named by `INTEGRAL_CALCULATOR_FRICAS_RUNTIME`, in an installed
+`passagemath-fricas` wheel, or from Homebrew (`brew install fricas`). See
+[python/PACKAGING.md](python/PACKAGING.md#fricas).
 
 The Python suite includes integration, symbolic, editor bridge, UI,
 worker cancellation/recovery, and packaging tests.
@@ -117,12 +129,14 @@ Bug reports, ideas and pull requests are welcome. See
 [GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) record
 each version with its changes and source code; see [CHANGELOG.md](CHANGELOG.md)
 for the full history. Built apps are linked under [Download](#download) and are
-not attached to every release. Qt 6.11 requires macOS 13+. Generated binary
+not attached to every release. Qt 6.11 requires macOS 13+. Windows builds are
+available through the root Build Windows EXE workflow. Generated binary
 artifacts stay outside Git history.
 
 ## License
 
 The project is released under the [GNU General Public License v3](LICENSE),
-because the macOS app includes Giac, which is GPL software. Vendored
+because the macOS app includes Giac, which is GPL software. It also includes
+FriCAS (BSD-3-Clause) and ECL (LGPL-2.1-or-later). Vendored
 dependencies keep their own licenses in [LICENSES](LICENSES), and the app
 includes them.
