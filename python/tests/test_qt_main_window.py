@@ -61,9 +61,12 @@ class _FakeCalculator(QWidget):
     animation_requested = Signal()
     animation_stop_requested = Signal()
     animation_speed_changed = Signal(float)
+    parameters_text_changed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.preview_requests = []
+        self.recalculate_calls = 0
         self.math_panel = _FakeMathPanel()
         self.animation_total = None
         self.animation_speed = 1.0
@@ -116,6 +119,16 @@ class _FakeCalculator(QWidget):
     def calculate(self):
         self.calculate_calls += 1
 
+    def apply_dragged_limits(self, lower, upper, span=None):
+        self.dragged = (lower, upper, span)
+
+    def preview_request(self, params_text):
+        self.preview_requests.append(params_text)
+        return ("sin(2*x)", 0.0, 3.14)
+
+    def recalculate(self):
+        self.recalculate_calls += 1
+
     def reset(self):
         self.reset_calls += 1
         self.function_text = ""
@@ -129,9 +142,11 @@ class _FakeCalculator(QWidget):
 
 class _FakePlot(QWidget):
     animation_state_changed = Signal(str)
+    limits_dragged = Signal(float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.previews = []
         self.theme = None
         self.plot_calls = []
         self.clear_calls = 0
@@ -161,6 +176,9 @@ class _FakePlot(QWidget):
 
     def plot_function(self, *args):
         self.plot_calls.append(args)
+
+    def preview(self, *args):
+        self.previews.append(args)
 
     def clear(self):
         self.clear_calls += 1
@@ -411,6 +429,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.close()
         self.window.deleteLater()
         QApplication.processEvents()
+
+    def test_dragged_limits_reach_the_calculator(self):
+        self.window.plot_widget.limits_dragged.emit(0.0, 0.5)
+        self.assertEqual(self.calculator.dragged, (0.0, 0.5, None))
 
     def test_workspace_has_one_toolbar_one_calculator_and_history(self):
         self.assertEqual(len(self.window.findChildren(type(self.window.toolbar))), 1)
@@ -709,7 +731,9 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIs(self.window.steps_view.parent(), self.window.right_panel)
         layout = self.window.right_panel.layout()
         self.assertIs(layout.itemAt(0).widget(), self.window.plot_widget)
-        self.assertIs(layout.itemAt(1).widget(), self.window.steps_view)
+        # The parameter sliders sit between the graph and the steps.
+        self.assertIs(layout.itemAt(1).widget(), self.window.parameter_sliders)
+        self.assertIs(layout.itemAt(2).widget(), self.window.steps_view)
         self.assertFalse(hasattr(self.window, "history_label"))
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):

@@ -560,6 +560,43 @@ class MathEditorBridgeTests(unittest.TestCase):
             )
         )
 
+    def test_principal_value_line_is_rendered(self):
+        workspace = ResultWorkspace()
+        workspace.resize(760, 360)
+        workspace.set_text(ui_text("English"))
+        record = {
+            "type": "definite",
+            "raw": "",
+            "raw_type": "divergent",
+            "display": "Divergent",
+            "numeric_value": None,
+            "elapsed": 0.2,
+            "func": "1/x",
+            "resolved_func": "1/x",
+            "lower": "-1",
+            "upper": "1",
+        }
+        workspace.set_record(
+            {**record, "principal_value": {"raw": "0", "value": 0.0, "source": "exact"}}
+        )
+        workspace.show()
+        self.addCleanup(self._delete_panel, workspace)
+        self.assertTrue(self._wait_until(workspace.is_ready))
+        query = (
+            "JSON.stringify([...document.querySelectorAll('.principal-value')]"
+            ".filter(el => !el.hidden).map(el => el.textContent))"
+        )
+        self.assertTrue(
+            self._wait_until(lambda: json.loads(self._run_javascript(workspace, query)))
+        )
+        shown = json.loads(self._run_javascript(workspace, query))
+        self.assertIn("Cauchy principal value", shown[0])
+        self.assertIn("symmetric gap", shown[0])
+        workspace.set_record(record)
+        self.assertTrue(
+            self._wait_until(lambda: json.loads(self._run_javascript(workspace, query)) == [])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

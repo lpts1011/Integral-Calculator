@@ -94,5 +94,50 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(note, "analysis_divergent_note")
 
 
+PV_RECORD = {
+    "type": "definite",
+    "raw": "",
+    "raw_type": "divergent",
+    "display": "Divergent",
+    "numeric_value": None,
+    "func": "1/x",
+    "resolved_func": "1/x",
+    "lower": "-1",
+    "upper": "1",
+    "analysis": {"kind": "definite", "points": [{"text": "0", "x": 0.0, "kind": "pole"}]},
+}
+
+
+class PrincipalValuePresentationTests(unittest.TestCase):
+    def test_summary_shows_principal_value(self):
+        from result_presenter import build_result_summary
+
+        record = {**PV_RECORD, "principal_value": {"raw": "0", "value": 0.0, "source": "exact"}}
+        pv = build_result_summary(record)["principal_value"]
+        self.assertEqual(pv["latex"], "0")
+        self.assertEqual(pv["note_key"], "principal_value_note")
+        numerical = {"raw": None, "value": 0.0450612381233, "source": "numerical"}
+        pv = build_result_summary({**PV_RECORD, "principal_value": numerical})["principal_value"]
+        self.assertEqual(pv["latex"], r"\approx 0.04506123812")
+
+    def test_summary_without_principal_value_has_no_key(self):
+        from result_presenter import build_result_summary
+
+        self.assertNotIn("principal_value", build_result_summary(PV_RECORD))
+
+    def test_pv_steps(self):
+        from result_presenter import build_symbolic_steps, supports_symbolic_steps
+
+        record = {**PV_RECORD, "principal_value": {"raw": "0", "value": 0.0, "source": "exact"}}
+        self.assertTrue(supports_symbolic_steps(record))
+        steps = build_symbolic_steps(record)
+        self.assertEqual(
+            [step["key"] for step in steps], ["step_setup", "step_pv_definition", "step_pv_result"]
+        )
+        self.assertIn(r"\lim_{\varepsilon \to 0^{+}}", steps[1]["latex"])
+        self.assertTrue(steps[2]["latex"].endswith("=0"))
+        self.assertFalse(supports_symbolic_steps(PV_RECORD))
+
+
 if __name__ == "__main__":
     unittest.main()
