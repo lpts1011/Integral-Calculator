@@ -20,7 +20,10 @@ PLOT_LABELS = {
 def format_plot_expression(func_str: str) -> str:
     """Return readable mathematical notation without changing evaluation input."""
     try:
-        display = pretty_math_str(evaluate_symbolic_function(func_str))
+        from real_roots import power_form
+
+        # Real odd roots are evaluated as Abs(x)**(1/3)*sign(x); show them as typed.
+        display = pretty_math_str(power_form(evaluate_symbolic_function(func_str)))
     except Exception:
         display = str(func_str).replace("**", "^").replace("pi", "π")
     display = re.sub(

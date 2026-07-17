@@ -139,6 +139,27 @@ def indefinite_integral(func_str):
     return safe_integrate(evaluate_symbolic_function(func_str), x_sym)
 
 
+def real_antiderivative(func_str, lower=None, upper=None):
+    """``(shown, real)``: an antiderivative to show, and the same one to evaluate.
+
+    An odd root on an interval through 0 is written Abs(x)**(1/3)*sign(x) so it
+    takes real values, and SymPy finds no antiderivative for that form. The
+    function is then integrated as the user wrote it, x**(1/3), and the result
+    is evaluated with real roots. Callers still check F(b) - F(a) numerically.
+    """
+    from real_roots import power_form, real_odd_roots
+
+    expr = evaluate_symbolic_function(func_str)
+    found = safe_integrate(expr, x_sym)
+    readable = power_form(expr)
+    if not found.has(Integral) or readable == expr:
+        return found, found
+    shown = safe_integrate(readable, x_sym)
+    if shown.has(Integral):
+        return found, found
+    return shown, real_odd_roots(shown, lower, upper)
+
+
 def _diverges(result):
     # sin(x) on (-oo, oo) gives AccumBounds(-2, 2): the values it swings between,
     # not a value of the integral.

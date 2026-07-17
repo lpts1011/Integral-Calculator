@@ -1,0 +1,37 @@
+Giac (the computer algebra system behind Xcas and KhiCAS)
+Copyright (c) 2002-2023 B. Parisse and others.
+Released under the GNU General Public License, version 3 or (at your option)
+any later version (GPL-3.0-or-later).
+
+The macOS app runs the giac program and the libraries it loads from the
+passagemath-giac 10.8.16 wheel (https://pypi.org/project/passagemath-giac/),
+which is released under the GNU General Public License, version 2 or later.
+Giac's sources are at https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html
+and the wheel's sources, including the build of every library below, are at
+https://github.com/passagemath/passagemath.
+
+Because the app includes Giac, the app as a whole is distributed under the
+GNU General Public License, version 3. The full text is in the LICENSE file.
+
+The bundled libraries and their licenses:
+
+- Giac (libgiac): GPL-3.0-or-later
+- PARI/GP (libpari): GPL-2.0-or-later
+- GNU Scientific Library, GSL (libgsl, libgslcblas): GPL-3.0-or-later
+- GNU Linear Programming Kit, GLPK (libglpk): GPL-3.0-or-later
+- GNU readline (libreadline): GPL-3.0-or-later
+- GNU Multiple Precision Arithmetic Library, GMP (libgmp): LGPL-3.0-or-later or GPL-2.0-or-later
+- GNU MPFR (libmpfr): LGPL-3.0-or-later
+- MPFI (libmpfi): LGPL-2.1-or-later
+- GMP-ECM (libecm): LGPL-3.0-or-later
+- GNU gettext runtime (libintl): LGPL-2.1-or-later
+- GCC runtime libraries libgfortran and libquadmath: GPL-3.0-or-later with the
+  GCC Runtime Library Exception 3.1
+- curl (libcurl): the curl license (MIT/X style)
+- OpenSSL 3 (libssl, libcrypto): Apache-2.0
+- OpenBLAS (libopenblas): BSD-3-Clause
+- primesieve (libprimesieve): BSD-2-Clause
+- cliquer (libcliquer): GPL-2.0-or-later
+- zlib (libz): the zlib license
+
+Giac's own sources also include BSD-licensed parts (LAPACK, TinyMT).

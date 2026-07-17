@@ -3,3 +3,4 @@ matplotlib
 mpmath
 scipy
 PySide6==6.11.1
+# Giac is installed by its own CI step with --no-deps: passagemath-giac==10.8.16

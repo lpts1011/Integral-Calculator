@@ -14,6 +14,11 @@ def _warm_up_calculations() -> None:
     from symbolic_service import warm_up
 
     warm_up()
+    from giac_engine import warm_up_giac
+
+    # The first Giac run loads about 60 MB of libraries; do it before the
+    # first calculation needs it.
+    warm_up_giac()
     import scipy.integrate  # noqa: F401
     import scipy.optimize  # noqa: F401
 

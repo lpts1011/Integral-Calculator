@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from solving import Abs, I, Pow, sign
+from solving import Abs, I, Integer, Mul, Pow, Rational, sign
 from solving.abc import x as x_sym
 from solving.calculus.accumulationbounds import AccumBounds
 
@@ -35,6 +35,57 @@ def _base_sign(base, interval):
     return 0
 
 
+def _odd_root_factor(factor):
+    """(u, p, q) for a factor Abs(u)**(p/q) with odd q > 1, else None."""
+    if factor.is_Pow and isinstance(factor.base, Abs):
+        exp = factor.exp
+        if exp.is_Rational and exp.q > 1 and exp.q % 2:
+            return factor.base.args[0], exp.p, exp.q
+    return None
+
+
+def _fold_real_root(product, root):
+    factors = list(product.args)
+    for factor in factors:
+        found = _odd_root_factor(factor)
+        if found is None:
+            continue
+        base, p, q = found
+        if p % 2 == 0:
+            factors.remove(factor)
+            return Mul(*factors, root(base, q) ** p)
+        for partner in (sign(base), Pow(sign(base), -1)):
+            if partner in factors:
+                factors.remove(factor)
+                factors.remove(partner)
+                return Mul(*factors, root(base, q) ** p)
+    return product
+
+
+def fold_real_roots(expr, root):
+    """Undo real_odd_roots: Abs(u)**(p/q)*sign(u) becomes root(u, q)**p.
+
+    ``root(u, q)`` builds the odd root, for example Giac's surd.
+    """
+    expr = expr.replace(
+        lambda e: _odd_root_factor(e) is not None and e.exp.p % 2 == 0,
+        lambda e: root(e.base.args[0], e.exp.q) ** e.exp.p,
+    )
+    previous = None
+    while previous != expr:
+        previous = expr
+        expr = expr.replace(lambda e: e.is_Mul and e.has(sign), lambda e: _fold_real_root(e, root))
+    return expr
+
+
+def power_form(expr):
+    """The real-root form written the way the user types it: x^(1/3), not Abs and sign.
+
+    The app reads u^(p/q) with odd q as the real root, so this is the same function.
+    """
+    return fold_real_roots(expr, lambda base, q: Pow(base, Rational(1, q)))
+
+
 def real_odd_roots(expr, lower=None, upper=None):
     """Use the reduced denominator to choose the real branch of each odd root.
 
@@ -56,9 +107,37 @@ def real_odd_roots(expr, lower=None, upper=None):
     return expr.replace(_odd_power, rewrite)
 
 
+def _signed_root(base):
+    """``(u, a)`` when ``base`` is the real power Abs(u)**a*sign(u), else None."""
+    if not isinstance(base, Mul) or len(base.args) != 2:
+        return None
+    first, second = base.args
+    if isinstance(first, sign):
+        first, second = second, first
+    if not isinstance(second, sign):
+        return None
+    inner = second.args[0]
+    if first == Abs(inner):
+        return inner, Integer(1)
+    if isinstance(first, Pow) and first.base == Abs(inner):
+        power = first.exp
+        if power.is_Rational and power > 0:
+            return inner, power
+    return None
+
+
 def _real_power(base, exp, interval):
     if not exp.is_Rational or exp.q % 2 == 0 or exp.q == 1:
         return Pow(base, exp)
+    signed = _signed_root(base)
+    if signed is not None:
+        # A real odd root of a real power of u is one real power of u:
+        # (x^(1/3))^(1/3) is x^(1/9), not Abs(x)**(1/9)*Abs(sign(x))**(1/3)*...
+        inner, power = signed
+        magnitude = Abs(inner) ** (power * abs(exp))
+        if exp.p % 2:
+            magnitude *= sign(inner)
+        return 1 / magnitude if exp.p < 0 else magnitude
     if base.has(I) or base.is_extended_real is False:
         return Pow(base, exp)
     direction = _base_sign(base, interval)

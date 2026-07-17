@@ -238,11 +238,26 @@ class IntegralTabTests(unittest.TestCase):
         self.fill("1/(1+x^2)", "0", "1")
         with (
             patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            patch("giac_engine.giac_integrate", return_value=None),
+            patch("fricas_engine.fricas_integrate", return_value=None),
             patch("value_recognition.recognize_value", return_value="pi/4"),
         ):
             self.tab.calculate()
         self.assertIn("Recognised from", self.records[-1]["display"])
         self.assertIn("pi/4", self.records[-1]["display"])
+
+    def test_giac_history_labels_the_source(self):
+        from symbolic_methods import SymbolicTimeoutError
+
+        self.fill("1/(1+x^2)", "0", "1")
+        with (
+            patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            patch("giac_engine.giac_integrate", return_value="pi/4"),
+        ):
+            self.tab.calculate()
+        self.assertIn("Exact result from Giac", self.records[-1]["display"])
+        self.assertIn("π/4", self.records[-1]["display"])
+        self.assertEqual(self.records[-1]["exact_source"], "giac")
 
     def test_auto_reports_a_divergent_definite_integral(self):
         self.fill("1/x", "-1", "1")
@@ -258,8 +273,15 @@ class IntegralTabTests(unittest.TestCase):
         self.fill("abs(sin(x))", "0", "10")
         with self.exact("compute_tab1_result"):
             self.tab.calculate()
-        self.assertIn("dx ≈ 6.160928474", self.records[-1]["display"])
-        self.assertEqual(self.records[-1]["raw_type"], "unevaluated")
+        from giac_engine import giac_available
+
+        if giac_available():
+            # SymPy's cos(10) + 3 is rejected; Giac finds the right closed form.
+            self.assertIn("cos(10) + 7", self.records[-1]["display"])
+            self.assertEqual(self.records[-1]["exact_source"], "giac")
+        else:
+            self.assertIn("dx ≈ 6.160928474", self.records[-1]["display"])
+            self.assertEqual(self.records[-1]["raw_type"], "unevaluated")
 
     def test_auto_simplifies_special_function_results(self):
         self.fill("sin(x^2)")
