@@ -118,6 +118,46 @@ def number_result(context: dict[str, str], path: str, value: float, error) -> di
     }
 
 
+def written_with_i(path: str, result: dict) -> bool:
+    """Whether an exact definite value is real but written with i.
+
+    log(x)^2/(1+x^2) on [0, inf) gives 2*I*(polylog(3, -I) - polylog(3, I)),
+    which is pi^3/8: right, but a real form is worth looking for.
+    """
+    from solving import I
+
+    if path == "improper":
+        form = result.get("expr") if result.get("type") == "exact" else None
+    else:
+        form = _parse_answer(result["raw_result"]) if result.get("raw_type") == "exact" else None
+    if form is None or not form.has(I):
+        return False
+    from verification import real_number
+
+    return real_number(form) is not None
+
+
+def no_antiderivative_wanted(context: dict[str, str]) -> bool:
+    """floor(x) without limits: x*floor(x) differentiates back but jumps, so F(b) - F(a) is wrong."""
+    from solving import ceiling, floor
+
+    if context["lower"]:
+        return False
+    return evaluate_symbolic_function(context["resolved_func"]).has(floor, ceiling)
+
+
+def no_closed_form(context: dict[str, str]) -> dict:
+    return {
+        "kind": "indefinite",
+        "shown_func": context["resolved_func"],
+        "display_str": NO_CLOSED_FORM,
+        "raw_result": "",
+        "raw_type": "unevaluated",
+        "numeric_value": None,
+        "closed_form": False,
+    }
+
+
 def falls_back_on_timeout(path: str, context: dict[str, str]) -> bool:
     """Whether a timed-out exact attempt gives the numerical value (else the timeout error)."""
     return path != "exact" or has_complete_limits(context["lower"], context["upper"])
@@ -256,8 +296,10 @@ def zero_by_symmetry(path, context) -> dict:
 
 def analysis_decision(path, context, analysis) -> dict | None:
     """The result the analysis alone decides: a pole in the interval, or odd symmetry."""
-    if path not in ("exact", "improper") or not context["lower"]:
+    if path not in ("exact", "improper"):
         return None
+    if not context["lower"]:
+        return no_closed_form(context) if no_antiderivative_wanted(context) else None
     if analysis is None:
         # Without a report (it ran out of time), poles of rational functions are still found.
         return divergent_result(path, context) if has_rational_pole(context) else None
@@ -363,6 +405,7 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         "by_symmetry",
         "decided_by",
         "principal_value",
+        "rule",
     ):
         if key in result:
             record[key] = result[key]

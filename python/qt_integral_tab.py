@@ -992,7 +992,7 @@ class IntegralTab(QWidget):
             template += f"  [{record['raw']}] " + history_word(
                 "recognized_note", str(self.text["recognized_note"])
             )
-        elif (source := record.get("exact_source")) in ("giac", "fricas"):
+        elif (source := record.get("exact_source")) in ("giac", "fricas", "rules"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
         if pv := record.get("principal_value"):

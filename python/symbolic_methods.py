@@ -111,7 +111,15 @@ def safe_integrate(expr, *limits, substitution=None):
     1/(1 - x^2)^0.5 raised "expr not of form a*x**b", while ^(1/2) works. On
     an error the integral is tried again with fraction exponents; if that
     fails too, it is returned unevaluated, so the numerical engine answers.
+    Formulas with floor or ceil are integrated between their jumps.
     """
+    if len(limits) == 1 and limits[0] != x_sym:
+        from step_functions import integrate_steps
+
+        with contextlib.suppress(Exception):
+            pieces = integrate_steps(expr, *limits[0][1:], safe_integrate)
+            if pieces is not None:
+                return pieces
     try:
         result = integrate(expr, *limits)
     except Exception:
@@ -256,87 +264,81 @@ def _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
     return gaps[-1] > 1e-3 * max(1.0, abs(exact_value))
 
 
-# More bounded jumps than this are not split; the check then gives no verdict.
-_MAX_JUMPS = 64
-
-
-def _bounded_jumps(expr, f_num, lower, upper):
-    """Interior points the symbolic engine calls singular where f stays bounded.
-
-    atan(tan(x)) is singular at π/2 for the symbolic engine because tan is,
-    but the function only jumps there, from π/2 to −π/2. Returns the sorted
-    points, or None when f grows without bound near any of them (a real pole),
-    is not finite near one, or there are too many to split at.
-    """
-    from numeric_methods import find_symbolic_singularities, numeric_values
-
-    import calengine as np
-
-    points = [p for p in find_symbolic_singularities(expr, lower, upper) if p not in (lower, upper)]
-    if len(points) > _MAX_JUMPS:
-        return None
-    width = abs(upper - lower)
-    for point in points:
-        offsets = [width * 10.0**-k for k in (3, 5, 7, 9)]
-        nodes = np.array([point + side * offset for offset in offsets for side in (-1, 1)])
-        values = np.abs(np.asarray(numeric_values(f_num, nodes), dtype=float))
-        if not np.all(np.isfinite(values)):
-            return None
-        if values[-2:].max() > 10 * max(1.0, values[:2].max()):
-            return None
-    return points
-
-
-def _one_sided(f_num, left, right):
-    """f on [left, right] with each end node moved just inside, so a closed
-    rule uses this piece's side of a jump at that end."""
-    import calengine as np
-
-    def piece(values):
-        nodes = np.asarray(values, dtype=float)
-        nodes = np.where(nodes == left, np.nextafter(left, right), nodes)
-        nodes = np.where(nodes == right, np.nextafter(right, left), nodes)
-        return f_num(nodes)
-
-    return piece
-
-
-def _checked_integral(expr, method, f_num, lower, upper, jumps, cancel):
-    """(value, error, converged) of one quadrature rule, split at bounded jumps."""
-    from interval_utils import build_subintervals
+def _gauss_kronrod(expr, f_num, lower, upper, cancel):
+    """(value, error) of the app's own quadrature, or None when it does not converge."""
     from tab2_logic import compute_segmented_numerical_integral
 
-    if not jumps:
-        value, error, segments = compute_segmented_numerical_integral(
-            expr,
-            method,
-            f_num,
-            lower,
-            upper,
-            options=_check_options(cancel),
-        )
-        return value, error, all(part["diagnostics"]["status"] == "converged" for part in segments)
-    total, total_error, converged = 0.0, 0.0, True
-    for left, right in build_subintervals(lower, upper, jumps):
-        piece = _one_sided(f_num, left, right)
-        piece.expression = expr
-        # The jumps were checked to be bounded, so the pieces skip the
-        # symbolic singularity check, which would reject them.
-        value, error, segments = compute_segmented_numerical_integral(
-            expr,
-            method,
-            piece,
-            left,
-            right,
-            validated_intervals={(left, right)},
-            options=_check_options(cancel),
-        )
-        total += value
-        total_error += abs(error or 0.0)
-        converged = converged and all(
-            part["diagnostics"]["status"] == "converged" for part in segments
-        )
-    return total, total_error, converged
+    value, error, segments = compute_segmented_numerical_integral(
+        expr, "Auto", f_num, lower, upper, options=_check_options(cancel)
+    )
+    if any(part["diagnostics"]["status"] != "converged" for part in segments):
+        return None
+    return value, error
+
+
+def tanh_sinh(expr, lower, upper):
+    """(value, error) by a second, independent rule; None when it cannot decide.
+
+    Tanh-sinh quadrature at 20 digits. It never samples the ends of a piece, so
+    it takes the integrable singularities the closed rules cannot. The interval
+    is split at every kink, jump and singular point; the limits may be infinite.
+    """
+    import time
+
+    import mpmath
+    from special_points import kinks, split_points
+
+    from solving import lambdify
+
+    lo, hi = sorted((lower, upper))
+    if _waves_run_away(expr, lo, hi):
+        return None
+    window = max(lo, -_WINDOW), min(hi, _WINDOW)
+    try:
+        cuts = {*split_points(expr, *window), *kinks(expr, *window)}
+        cuts = sorted(point for point in cuts if lo < point < hi)
+        if len(cuts) > 32:
+            return None
+        if lo == -math.inf and hi == math.inf and not cuts:
+            cuts = [0.0]
+        plain = lambdify(x_sym, expr, "mpmath")
+        deadline = time.monotonic() + _TANH_SINH_SECONDS
+
+        def function(x):
+            if time.monotonic() > deadline:
+                raise TimeoutError
+            return plain(x)
+
+        with mpmath.mp.workdps(20):
+            value, error = mpmath.quad(function, [lo, *cuts, hi], error=True, maxdegree=7)
+            if mpmath.im(value) or not (mpmath.isfinite(value) and mpmath.isfinite(error)):
+                return None
+            value, error = float(value), float(error)
+    except Exception:
+        return None
+    if error > 1e-10 * max(1.0, abs(value)):
+        return None
+    return (value if lower <= upper else -value), error
+
+
+def _waves_run_away(expr, lo, hi):
+    """sin(2^x) towards infinity: one value far out would need millions of digits."""
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    for end in (lo, hi):
+        if math.isfinite(end):
+            continue
+        far = Integer(1000 if end > 0 else -1000)
+        for wave in expr.atoms(TrigonometricFunction):
+            size = abs(wave.args[0].subs(x_sym, far).evalf(5))
+            if size.is_infinite or size > 10**60:
+                return True
+    return False
+
+
+_TANH_SINH_SECONDS = 2.5
+# Special points are looked for this far out on an infinite interval.
+_WINDOW = 100.0
 
 
 def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None):
@@ -345,8 +347,9 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
     The symbolic engine can return a wrong closed form. For |sin(x)| on [0, 10]
     it gives cos(10) + 3, about 2.16; the integral is about 6.16. An exact value
     is rejected only when two different quadrature rules both converge, agree
-    with each other and disagree with it. Both rules split the interval at
-    bounded jumps, so atan(tan(x)) on [0, 4], given as 8 − 4π, is checked too.
+    with each other and disagree with it. Both split the interval at holes,
+    jumps and integrable singularities, so atan(tan(x)) on [0, 4], given as
+    8 − 4π, and exp(-|x|)/sqrt(|x|) on [-2, 1] are checked too.
 
     It can also give a finite value for a divergent integral: 0.847 for
     sqrt(1 + 1/x^4) on [0, 1]. When the first rule does not converge, the
@@ -360,34 +363,55 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         return None
     from integration_engine import CalculationCancelled
 
+    first = None
     try:
         f_num = build_numeric_callable(expr)
-        jumps = _bounded_jumps(expr, f_num, lower, upper)
+        first = _gauss_kronrod(expr, f_num, lower, upper, cancel)
+    except CalculationCancelled:
+        raise
     except Exception:
-        return None
-    estimates = []
-    for method in ("Auto", "Adaptive Simpson"):
+        first = None
+    if first is None:
         try:
-            if jumps is None:
-                raise ValueError("A singular point inside the interval is not a bounded jump.")
-            value, error, converged = _checked_integral(
-                expr, method, f_num, lower, upper, jumps, cancel
-            )
-        except CalculationCancelled:
-            raise
-        except Exception:
-            converged = False
-        if not converged:
-            if not estimates and _grows_without_bound(
-                expr, f_num, lower, upper, exact_value, cancel
-            ):
-                raise DivergenceSuspected()
+            f_num = build_numeric_callable(expr)
+        except ValueError:
             return None
-        if not estimates and _agree(value, exact_value):
-            return None
-        estimates.append((value, error))
-    (value, error), (second, _) = estimates
-    return (value, error) if _agree(value, second) else None
+        if _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
+            raise DivergenceSuspected()
+        return None
+    if _agree(first[0], exact_value):
+        return None
+    second = _second_opinion(expr, f_num, lower, upper, cancel)
+    return first if second is not None and _agree(first[0], second[0]) else None
+
+
+def _was_checked(expr, lower, upper, value):
+    """Whether ``contradicting_numeric_value`` had a number to compare the value with."""
+    if lower == upper or expr.is_polynomial(x_sym):
+        return True
+    try:
+        found = _gauss_kronrod(expr, build_numeric_callable(expr), lower, upper, None)
+    except Exception:
+        found = None
+    return found is not None or tanh_sinh(expr, lower, upper) is not None
+
+
+def _second_opinion(expr, f_num, lower, upper, cancel):
+    """(value, error) by adaptive Simpson, or by tanh-sinh where Simpson cannot go."""
+    from integration_engine import CalculationCancelled
+    from tab2_logic import compute_segmented_numerical_integral
+
+    try:
+        value, error, segments = compute_segmented_numerical_integral(
+            expr, "Adaptive Simpson", f_num, lower, upper, options=_check_options(cancel)
+        )
+        if all(part["diagnostics"]["status"] == "converged" for part in segments):
+            return value, error
+    except CalculationCancelled:
+        raise
+    except Exception:
+        pass
+    return tanh_sinh(expr, lower, upper)
 
 
 def _is_complex_value(expr) -> bool:
@@ -484,6 +508,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 display_str = f"≈ {numeric_value:.10g}"
                 antiderivative = None
 
+        unchecked = False
         if raw_type == "exact" and numeric_value is not None:
             try:
                 checked = contradicting_numeric_value(
@@ -494,6 +519,12 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
+            unchecked = checked is None and not _was_checked(
+                expr,
+                parse_input_to_float(lower_text),
+                parse_input_to_float(upper_text),
+                numeric_value,
+            )
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -513,6 +544,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             "numeric_value": numeric_value,
             "numeric_err": numeric_err,
             "antiderivative": sstr(antiderivative) if antiderivative is not None else None,
+            "unchecked": unchecked,
         }
 
     ind = safe_integrate(expr, x_sym, substitution=substitution)
@@ -590,7 +622,32 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
             res = _checked_real_part(res, number[0])
             if res is None:
                 return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
+    else:
+        wrong = _improper_value_is_wrong(func_str, f, lower_text, upper_text, res)
+        if wrong:
+            return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
+        if wrong is None:
+            return {"type": "exact", "expr": tidy_result(res), "unchecked": True}
     return {"type": "exact", "expr": tidy_result(res)}
+
+
+def _improper_value_is_wrong(func_str, expr, lower_text, upper_text, form):
+    """Whether two independent rules agree on a number that ``form`` does not equal.
+
+    None when no number could be found to compare it with.
+    """
+    try:
+        exact = float(form.evalf(30))
+    except Exception:
+        return False
+    try:
+        number, _error = numerical_fallback(func_str, lower_text, upper_text)
+    except Exception:
+        return None
+    if not math.isfinite(exact) or _agree(number, exact):
+        return False
+    second = tanh_sinh(expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text))
+    return second is not None and _agree(number, second[0])
 
 
 def compute_general_integral(
@@ -612,7 +669,48 @@ NOT_CONVERGED_MESSAGE = (
 
 
 def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
-    """Value and error estimate when no exact form is found, or not found in time."""
+    """Value and error estimate when no exact form is found, or not found in time.
+
+    Where ordinary floating point fails, as exp(x) does on [0, inf) and x^2022
+    beyond 1, two tanh-sinh sums at 20 digits that agree give the value.
+    """
+    from integration_engine import CalculationCancelled
+
+    try:
+        return _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        found = _high_precision_number(func_str, lower_text, upper_text)
+        if found is None:
+            raise
+        return found
+
+
+def _high_precision_number(func_str, lower_text, upper_text):
+    expr = evaluate_symbolic_function(func_str)
+    lower, upper = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    first = tanh_sinh(expr, lower, upper)
+    if first is None:
+        return None
+    lo, hi = sorted((lower, upper))
+    if math.isfinite(lo) and math.isfinite(hi):
+        middle = lo + 0.37 * (hi - lo)
+    elif math.isfinite(lo):
+        middle = lo + 1.37
+    else:
+        middle = (hi if math.isfinite(hi) else 0.0) - 1.37
+    parts = [tanh_sinh(expr, lo, middle), tanh_sinh(expr, middle, hi)]
+    if None in parts:
+        return None
+    second = (parts[0][0] + parts[1][0]) * (1 if lower <= upper else -1)
+    gap = abs(first[0] - second)
+    if gap > 1e-9 * max(1e-3, abs(first[0])):
+        return None
+    return first[0], max(gap, first[1])
+
+
+def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
     from integration_engine import (
         EvaluationBudget,
         NumericalConvergenceError,
@@ -644,7 +742,11 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel))
     budget.check()
     validate_numeric_integrand(expr, f_num, lower, upper, allow_endpoint_singularities=True)
-    points = structural_points(expr, lower, upper)
+    from special_points import split_points
+
+    window = max(lower, -_WINDOW), min(upper, _WINDOW)
+    inner = split_points(expr, *window) if window[0] < window[1] else []
+    points = sorted({*structural_points(expr, lower, upper), *inner})
     try:
         if points:
             return quad_with_breakpoints(budget, lower, upper, points)

@@ -68,8 +68,9 @@ class ExactAnswers(unittest.TestCase):
             ("sin(x^2+x)", 0.4567123456),
         ]:
             self.assertIsNone(_identify(f, "0", "1", v))
-        with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)]):
-            self.assertIsNone(_identify("1", "0", "1", 1))
+        # The two sums disagree, and still do on the second try with more nodes.
+        with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)] * 2):
+            self.assertIsNone(_identify("x", "0", "1", 1))
 
     def test_fallback_preserves_value_and_provenance(self):
         # Match desktop startup. On Windows a cold spawn and the initial
@@ -86,6 +87,7 @@ class ExactAnswers(unittest.TestCase):
                 patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
                 patch("giac_engine.giac_integrate", return_value=None),
                 patch("fricas_engine.fricas_integrate", return_value=None),
+                patch("rule_answers.ask", return_value=None),
             ):
                 out = calculation.auto_result(path, context, timeout=None)
             record = calculation.build_record(path, out, context)

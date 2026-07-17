@@ -23,6 +23,49 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
+## [Unreleased]
+
+## [10.3] - 2026-12-23
+
+### Added
+
+- The calculator's own rules now answer integrals of the kind set in the MIT Integration Bee. They cover symmetry of the interval, x → 1/x, whole periods, endless sums over floor and ceil, Glasser's theorem on the whole line, residues, the beta function, and antiderivatives with roots or powers in the thousands. For example, ∫ dx/((x − 1)·∜(x³ + x)) has a closed form, x(1 − x)²⁰¹⁴ is integrated at once, and the integral of 1/(1 + tan²⁰¹⁷ x) from 0 to π/2 is π/4. Every antiderivative is differentiated back, and the result names the method used.
+- More constants are recognised from a number, such as 2π²/3 − 73/12, Catalan's constant and ζ(3), in a fraction of the time.
+- Well-known hard definite integrals get an exact value: ln²(sin x), ln Γ(x), ln(ln(tan x)) (Vardi), x/((e^(2πx) − 1)(1 + x²)) (Binet), ln(1 + x^(2+√3))/(1 + x) (Herglotz) and others. More combinations of π, logarithms, ζ(3), Γ(1/4), Γ(1/3) and Euler's constant are recognised, and so are logarithms and arctangents of roots, such as 4π·arctan(1/√φ).
+- Two more rules: Frullani's theorem, as in ∫ (arctan(πx) − arctan x)/x dx = (π/2)·ln π on [0, ∞), and waves that fade by the same factor every period, such as e^(−2x)·|sin x|.
+- More short answers come from the calculator's own rules: √(1 ± sin u) and √(1 ± cos u), products with ln|u| such as tan(x)·ln|sec x|, and roots of quotients such as √(x/(1 − x³)). The Bessel values J₀, J₁, I₀ and I₁ are recognised, so the integral of e^(sin x) from 0 to 2π is 2π·I₀(1).
+- Rational functions of x and the root of a quadratic are integrated with Euler's substitutions. Nested roots such as √(x² + 1 + √(x⁴ + x² + 1)) are split into two simple roots, and x/√(x⁴ + 10x² − 96x − 71) has its known logarithm.
+- Answers with thousands of digits are written as powers or factorials. The integral of x²⁰²⁴·log₂₀₂₄(x) from 0 to 2024 is 2024²⁰²⁵/2025 − 2024²⁰²⁵/(4100625·ln 2024), and the integral of (x − ⌊x⌋)/x from 1 to 2022 is 2021 − 2021·ln 2022 + ln(2021!).
+- Glaisher's constant and Li₃(1 + i) are recognised, as in the integrals of x·ln Γ(x) and arctan(x)·ln(1 + x²)/x from 0 to 1. Glaisher can be typed.
+- Catalan, EulerGamma and zeta(…) can be typed.
+- floor, ceil, mod, max and min. A definite integral is worked out exactly between the jumps: the integral of floor(x) from 0 to 7/2 is 9/2.
+
+### Fixed
+
+- Typing an exponent with more than one digit works. x^10 was read as x¹·0, which is 0, and x^12 as 2x, although the field showed x¹⁰ and x¹².
+- After Reset or loading an example, typing x no longer brings back an old formula that ended in x.
+- The integral of |sin(2018x)| from 0 to 2018π is 4036; it was shown as exactly 2/1009. An exact value that no numerical check could confirm is now compared with the calculator's own rules.
+- A convergent integral is no longer called divergent when SymPy returns no number, as for e⁻ˣ·√(1 + cot²(arccos e⁻ˣ)) on [0, 1].
+- Integrals over an infinite interval with fast-growing exponentials get their value instead of an error.
+- Powers and rates in the thousands no longer stop the calculator for a minute or more.
+- An answer with thousands of digits that has no short form gives a clear message.
+- A root of a sum of waves, such as √(3 − 3·sin 4x), no longer keeps the calculator's own rules busy without end.
+- Integrals with ln|u|, such as tan(x)·ln|sec x|, are answered at once instead of after about ten seconds.
+- Some integrals of |x| and √|x| showed a wrong "exact" value. The integral of 1/√|x − 1| from 0 to 2 is 4, not 2, and the integral of cos(x)/√|x| from −1 to −1/2 no longer has the wrong sign. An exact value is now also checked across such points.
+- Integrals across a hole, a jump or an integrable singularity are calculated instead of refused, such as x/sin(x), atan(x)/x, 1/(1 + e^(1/x)) and ln|x|·cos(x) on [−1, 1]. The numerical methods split the interval there.
+- The window no longer freezes while it reads an input such as sin(64x)².
+- Products with sign(…) no longer give the error "Unknown function: Eq".
+- Typing log(x) works; the editor turned it into a logarithm with base x. Typing / after sin(x)² puts the whole function in the numerator, not only (x)², which was read as sin(x²).
+- The integral of Γ(x) across 0 is reported as divergent.
+- The fixed-step rules no longer claim a tiny error when every sample falls on the same phase of a wave or misses a narrow peak, and Romberg finds such a peak.
+- The integral of ln²(x)/(1 + x²) from 0 to ∞ is shown as π³/8 instead of a form with i.
+- The integral of ln(sin x) from 0 to π is recognised as −π·ln 2, and simple products such as π⁴/15 are recognised in a fraction of the time.
+
+### Changed
+
+- The calculator's own rules run in a second process while SymPy is still busy, instead of waiting for SymPy and Giac to give up. On 1/(1 + √((2012 − x)/x)) from 1 to 2011 the answer takes 0.7 s instead of 6. Simple integrals never start the second process.
+- Sums over thousands of steps of floor and ceil are added about three times as fast.
+
 ## [10.2] - 2026-12-22
 
 Correct exact values and limits, and faster answers for some definite integrals.

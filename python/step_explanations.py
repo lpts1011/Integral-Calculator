@@ -16,6 +16,7 @@ WHY = {
     "step_simplify": "Collect like terms and simplify.",
     "step_recognized": "The value matches a known constant to 30 digits; no derivation produced it.",
     "step_giac": "Giac found this form; it was checked against the numerical value.",
+    "step_rules": "One of the calculator's own rules gives this result.",
     "step_fricas": "FriCAS found this form; it was checked against the numerical value.",
     "step_substitution": "A substitution u = g(x) turns f(g(x))·g′(x) dx into f(u) du.",
     "step_transformed": "After the substitution the integral is in the new variable only.",

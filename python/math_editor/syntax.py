@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -130,6 +131,38 @@ def _rejoin_function_names(tokens: list[_Token]) -> list[_Token]:
     return result
 
 
+def _read_logarithm_bases(tokens: list[_Token]) -> list[_Token]:
+    """``log 10(x)`` is log10(x), and ``log _(2)(x)`` or ``log _2(x)`` is log(x,2)."""
+    result: list[_Token] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        after = [item.text for item in tokens[index + 1 : index + 3]]
+        if token.text == "log" and after == ["10", "("]:
+            result.append(_Token("identifier", "log10"))
+            index += 2
+            continue
+        # The tokenizer reads "_2" and "_" as names.
+        mark = after[0] if token.text == "log" and after else ""
+        if re.fullmatch(r"_\w*", mark):
+            base_end = index + 1 if len(mark) > 1 else _closing_bracket(tokens, index + 2)
+            end = None if base_end is None else _closing_bracket(tokens, base_end + 1)
+            if end is not None:
+                base = (
+                    [_Token("number" if mark[1:].isdigit() else "identifier", mark[1:])]
+                    if len(mark) > 1
+                    else _read_logarithm_bases(tokens[index + 3 : base_end])
+                )
+                result += [token, tokens[base_end + 1]]
+                result += _read_logarithm_bases(tokens[base_end + 2 : end])
+                result += [_Token("delimiter", ","), *base, tokens[end]]
+                index = end + 1
+                continue
+        result.append(token)
+        index += 1
+    return result
+
+
 def _closing_bracket(tokens: list[_Token], start: int) -> int | None:
     """Index of the bracket that closes the one at ``start``, if there is one."""
     if start >= len(tokens) or tokens[start].text != "(":
@@ -246,6 +279,7 @@ def _join_tokens(tokens: list[_Token]) -> str:
 def _normalize_tokens(value: str) -> str:
     tokens = [token for token in _tokenize(value) if token.kind != "whitespace"]
     tokens = _rejoin_function_names(tokens)
+    tokens = _read_logarithm_bases(tokens)
     tokens = _replace_roots(tokens)
     tokens = _replace_aliases(tokens)
     tokens = _replace_absolute_values(tokens)

@@ -68,6 +68,7 @@ def plot_embedded(
         bound_lower, bound_upper = sorted((lower, upper))
         from integration_engine import oscillatory_factor, structural_points
         from interval_utils import find_piecewise_breakpoints
+        from step_functions import jump_points
 
         expr = evaluate_symbolic_function(func_str)
         function = build_numeric_callable(expr)
@@ -83,6 +84,7 @@ def plot_embedded(
             set(
                 find_symbolic_singularities(expr, plot_lower, plot_upper)
                 + find_piecewise_breakpoints(expr, plot_lower, plot_upper)
+                + [float(point) for point in jump_points(expr, plot_lower, plot_upper)]
                 + list(split_points or [])
             )
         )

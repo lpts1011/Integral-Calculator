@@ -12,10 +12,13 @@ from parser_utils import (
     x_sym,
 )
 
+from solving.core.numbers import Float
+from solving.core.power import Pow
 from solving.core.symbol import Symbol
 from solving.parsing.solving_parser import parse_expr
+from solving.polys.polyerrors import PolynomialError
+from solving.polys.polytools import cancel
 from solving.printing.str import sstr
-from solving.simplify.simplify import simplify
 
 PARAMETER_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_NAMES = set(SAFE_LOCALS) | {"x"}
@@ -47,6 +50,40 @@ def _parse_parameter_assignments_cached(params_text):
 
 def parse_parameter_assignments(params_text):
     return dict(_parse_parameter_assignments_cached(params_text))
+
+
+# Larger rational functions are read as written: expanding them can take seconds.
+_CANCEL_OPERATIONS = 60
+_CANCEL_POWER = 12
+
+
+def _cancel_common_factors(expr):
+    """(x^2 - 1)/(x - 1) becomes x + 1; everything else stays as the user wrote it.
+
+    A general simplify() is not safe here. It turns 1/sqrt(Abs(x)) into
+    1/Abs(sqrt(x)), which has no real value for x < 0, and products with sign()
+    into conditions the parser does not read. It can also run for minutes, on
+    sin(64*x)^2 for example, while the window waits for it.
+    """
+    if (
+        not expr.is_rational_function(x_sym)
+        or not expr.as_numer_denom()[1].has(x_sym)
+        or expr.has(Float)
+        or expr.count_ops() > _CANCEL_OPERATIONS
+        or any(not p.exp.is_Integer or abs(p.exp) > _CANCEL_POWER for p in expr.atoms(Pow))
+    ):
+        return expr
+    try:
+        reduced = cancel(expr)
+    except (PolynomialError, NotImplementedError):
+        return expr
+    # Without a common factor, cancel() only expands what the user wrote.
+    before, after = (e.as_numer_denom()[1].as_poly(x_sym) for e in (expr, reduced))
+    if before is None or after is None:
+        return expr
+    if after.degree() >= before.degree() or reduced.count_ops() > 1.5 * expr.count_ops():
+        return expr
+    return reduced
 
 
 @lru_cache(maxsize=256)
@@ -89,7 +126,7 @@ def evaluate_function_with_parameters(func_str, params_text="", bounds=None):
     )
     if nested is not None:
         return nested
-    expr = simplify(expr.subs(substitutions))
+    expr = _cancel_common_factors(expr.subs(substitutions))
     remaining = expr.free_symbols - {x_sym}
     if remaining:
         names = ", ".join(sorted(str(symbol) for symbol in remaining))

@@ -2,10 +2,13 @@ import re
 import unicodedata
 from functools import lru_cache
 
+import solving_additions  # noqa: F401 - Glaisher's constant, and huge numbers as powers
+
 import calengine as np
 from solving.core.expr import Expr
 from solving.core.function import AppliedUndef, Function
 from solving.core.numbers import E, Float, I, Integer, Rational, oo, pi
+from solving.core.singleton import S
 from solving.core.symbol import Symbol, symbols
 from solving.functions import (
     Abs,
@@ -22,6 +25,7 @@ from solving.functions import (
     asinh,
     atan,
     atanh,
+    ceiling,
     cos,
     cosh,
     cot,
@@ -31,6 +35,7 @@ from solving.functions import (
     erf,
     erfc,
     exp,
+    floor,
     gamma,
     log,
     sec,
@@ -41,6 +46,7 @@ from solving.functions import (
     sqrt,
     tan,
     tanh,
+    zeta,
 )
 from solving.parsing.solving_parser import (
     convert_xor,
@@ -54,6 +60,9 @@ SAFE_LOCALS = {
     "E": E,
     "e": E,
     "I": I,
+    "Catalan": S.Catalan,
+    "EulerGamma": S.EulerGamma,
+    "Glaisher": S.Glaisher,
     "inf": oo,
     "-inf": -oo,
     "oo": oo,
@@ -92,6 +101,7 @@ SAFE_LOCALS = {
     "log10": lambda z: log(z, 10),
     "exp": exp,
     "gamma": gamma,
+    "zeta": zeta,
     "erf": erf,
     "erfc": erfc,
     "abs": Abs,
@@ -100,6 +110,13 @@ SAFE_LOCALS = {
     "Piecewise": Piecewise,
     "Min": Min,
     "Max": Max,
+    "min": Min,
+    "max": Max,
+    "floor": floor,
+    "ceil": ceiling,
+    "ceiling": ceiling,
+    # Written with floor, so that every engine and check needs to know only floor.
+    "mod": lambda a, b: a - b * floor(a / b),
     "True": True,
     "False": False,
 }

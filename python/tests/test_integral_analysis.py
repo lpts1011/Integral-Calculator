@@ -97,9 +97,8 @@ class SymmetryTests(unittest.TestCase):
 
     def test_whole_periods(self):
         report = analyze_bounds("sin(x)**2", "0", "4*pi")
-        # SymPy names 2*pi as the period of sin(x)**2; 4*pi still covers whole periods.
-        self.assertEqual(report["period"], "2*pi")
-        self.assertEqual(report["periods"], 2)
+        self.assertEqual(report["period"], "pi")
+        self.assertEqual(report["periods"], 4)
 
 
 class IndefiniteTests(unittest.TestCase):

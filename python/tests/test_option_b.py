@@ -92,6 +92,7 @@ class OptionBTests(unittest.TestCase):
             patch("calculation._derive_lesson", return_value=None),
             patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError),
             patch("giac_engine.giac_integrate", return_value=None),
+            patch("rule_answers.ask", return_value=None),
         ):
             result = calculation.auto_result("exact", context, timeout=8)
         self.assertEqual(result.get("exact_source"), "fricas")
@@ -109,7 +110,8 @@ class OptionBTests(unittest.TestCase):
         for text in FRICAS_ONLY:
             with self.subTest(text=text):
                 record = _record(text)
-                self.assertEqual(record.get("exact_source"), "fricas")
+                # The calculator's own rules know some of these by now.
+                self.assertIn(record.get("exact_source"), ("fricas", "rules"))
                 self.assertTrue(_real_answer(record["resolved_func"], record["raw"]))
 
     def test_odd_root_answers_are_real_on_both_sides(self):
@@ -142,6 +144,7 @@ class OptionBTests(unittest.TestCase):
             patch("calculation.exact_attempt", return_value=wrong),
             patch("fricas_engine.fricas_integrate", return_value=None),
             patch("giac_engine.giac_integrate", return_value=None),
+            patch("rule_answers.ask", return_value=None),
         ):
             result = calculation.auto_result("exact", context, timeout=8)
         self.assertNotEqual(result.get("raw_result"), wrong_text)
