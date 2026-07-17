@@ -9,7 +9,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.5 · Universal Edition** for macOS and Windows calculates definite,
+**v9.0 · Expert Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -44,13 +44,13 @@ before they are shown, and answers are labelled by source.
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v8.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.5/Integral-Calculator-Python-macOS-arm64-v8.5.zip).
+  [Integral-Calculator-Python-macOS-arm64-v9.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v9.0/Integral-Calculator-Python-macOS-arm64-v9.0.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64): build it with the root **Build Windows EXE** workflow or
-  `python/build_windows_app.bat`, then run `Integral_Calculator_Python.exe`.
-  The last published Windows build is
-  [v8.4](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
+- **Windows** (x64):
+  [Integral-Calculator-Python-Windows-x64-v9.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v9.0/Integral-Calculator-Python-Windows-x64-v9.0.zip).
+  Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with
+  the **Build Windows EXE** workflow or `python/build_windows_app.bat`.
   The Windows build has no Giac or FriCAS, because neither has a Windows
   package; it uses SymPy and the Rubi teaching rules, and those two engines
   appear greyed out in complex mode.

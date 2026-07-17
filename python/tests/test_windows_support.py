@@ -36,8 +36,10 @@ class WindowsEnginesTests(unittest.TestCase):
             patch.object(fricas_session, "_wheel_runtime", return_value=installed),
             patch.object(fricas_session.shutil, "which", return_value="C:/fricas/fricas.exe"),
         ):
-            # Without the platform guard a runtime would be found.
-            self.assertIsNotNone(fricas_session.fricas_command())
+            # Without the platform guard a runtime would be found. On a Windows
+            # runner sys.platform is win32 already, so name another platform.
+            with patch.object(sys, "platform", "darwin"):
+                self.assertIsNotNone(fricas_session.fricas_command())
             with patch.object(sys, "platform", "win32"):
                 self.assertIsNone(fricas_session.fricas_command())
         with patch.object(sys, "platform", "win32"):
