@@ -252,6 +252,8 @@ class IntegralTabTests(unittest.TestCase):
         self.fill("1/(1+x^2)", "0", "1")
         with (
             patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            # Auto leaves out engines that are not installed (Giac is not on Windows).
+            patch("giac_engine.giac_available", return_value=True),
             patch("giac_engine.giac_integrate", return_value="pi/4"),
         ):
             self.tab.calculate()
