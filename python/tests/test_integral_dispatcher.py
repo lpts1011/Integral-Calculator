@@ -6,6 +6,7 @@ from unittest.mock import patch
 import calculation
 import integral_dispatcher as dispatcher
 from integral_dispatcher import Stage
+from symbolic_methods import SymbolicTimeoutError
 
 
 def context(func, lower="", upper=""):
@@ -53,7 +54,7 @@ class PlanTests(unittest.TestCase):
 
     def test_a_definite_integral(self):
         plan = dispatcher.auto_plan("exact", context("x^2", "0", "1"))
-        self.assertEqual(engines(plan), ["sympy", "giac", "recognition"])
+        self.assertEqual(engines(plan), ["sympy", "giac", "recognition", "sympy"])
         self.assertTrue(dispatcher.runs_beside("exact", context("x^2", "0", "1")))
         self.assertFalse(dispatcher.runs_beside("exact", context("x^2")))
         self.assertFalse(dispatcher.runs_beside("numerical", context("x^2", "0", "1")))
@@ -171,6 +172,48 @@ class PrincipalValueTests(unittest.TestCase):
         with mock_patch("principal_value.principal_value", return_value=None) as pv:
             dispatcher.run_compare("exact", context("1/x", "-1", "1"), timeout=8)
         self.assertLessEqual(pv.call_count, 1)
+
+
+class DefinitePlanTests(unittest.TestCase):
+    """A definite integral asks the fast engines before giving SymPy all its time."""
+
+    def test_sympy_gets_a_short_turn_and_the_rest_at_the_end(self):
+        with all_engines()[0], all_engines()[1]:
+            plan = dispatcher.auto_plan("exact", context("x^2", "0", "1"))
+        self.assertEqual(engines(plan), ["sympy", "giac", "recognition", "sympy"])
+        self.assertEqual(plan[0].seconds, calculation.DEFINITE_SYMPY_SECONDS)
+        self.assertTrue(plan[-1].after_timeout)
+
+    def _run(self, attempts, giac=None, recognized=None):
+        ctx = context("sin(x^2)*exp(-x)", "0", "1")
+        number = calculation.number_result(ctx, "exact", 0.1509125672, 1e-12)
+        with (
+            all_engines()[0],
+            all_engines()[1],
+            patch("integral_analysis.analyze", return_value=None),
+            patch("calculation.exact_attempt", side_effect=attempts) as attempt,
+            patch("calculation.numerical_fallback_result", return_value=number) as fallback,
+            patch("giac_engine.giac_integrate", return_value=giac),
+            patch("value_recognition.recognize_value", return_value=recognized),
+        ):
+            result = dispatcher.run_auto("exact", ctx, timeout=8)
+        return result, attempt, fallback
+
+    def test_recognition_answers_without_waiting_for_the_rest(self):
+        result, attempt, _ = self._run([SymbolicTimeoutError()], recognized="pi/20")
+        self.assertEqual(result["recognized"], "pi/20")
+        self.assertEqual(attempt.call_count, 1)
+
+    def test_a_slow_exact_form_is_still_found(self):
+        exact = {"kind": "definite", "raw_type": "exact", "raw_result": "1", "numeric_value": 1.0}
+        result, attempt, _ = self._run([SymbolicTimeoutError(), exact])
+        self.assertEqual(result["raw_result"], "1")
+        self.assertEqual([c.kwargs["timeout"] for c in attempt.call_args_list], [2.0, 6.0])
+
+    def test_the_number_is_calculated_once(self):
+        result, _, fallback = self._run([SymbolicTimeoutError(), SymbolicTimeoutError()])
+        self.assertAlmostEqual(result["numeric_value"], 0.1509125672)
+        self.assertEqual(fallback.call_count, 1)
 
 
 if __name__ == "__main__":

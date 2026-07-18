@@ -134,6 +134,9 @@ TEACHING_SECONDS = 1.5
 QUICK_SYMPY_SECONDS = 1.0
 # FriCAS's share of an indefinite calculation; SymPy keeps the rest of its time.
 INDEFINITE_FRICAS_SECONDS = 4.0
+# SymPy's first turn on a definite integral. Most answers need far less; past it,
+# Giac and recognition are asked before SymPy gets the rest of its time.
+DEFINITE_SYMPY_SECONDS = 2.0
 
 
 def _derive_lesson(func_text: str):

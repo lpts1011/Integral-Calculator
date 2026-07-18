@@ -106,7 +106,12 @@ def auto_plan(path: str, context: dict[str, str], kinds: frozenset[str] | None =
                 Stage("giac"),
             ]
     else:
-        plan = [Stage("sympy"), Stage("giac"), Stage(RECOGNITION)]
+        plan = [
+            Stage("sympy", calculation.DEFINITE_SYMPY_SECONDS),
+            Stage("giac"),
+            Stage(RECOGNITION),
+            Stage("sympy", REST, after_timeout=True),
+        ]
     return [stage for stage in plan if _available(stage.engine)]
 
 
@@ -270,24 +275,34 @@ def _trusted(context, form_text: str) -> bool:
 def _definite(plan, path, context, timeout, cancel, route):
     result = None
     timeout_error = None
+    sympy_spent = 0.0
     for stage in plan:
+        if stage.after_timeout and timeout_error is None:
+            continue
         if stage.engine == "sympy":
+            seconds = _seconds(stage, timeout, sympy_spent)
+            if seconds is not None and seconds <= 0:
+                continue
+            # SymPy's stages share one limit: each uses up the time it was given.
+            sympy_spent += seconds or 0.0
             try:
-                out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
+                out = calculation.exact_attempt(context, timeout=seconds, cancel=cancel)
             except SymbolicTimeoutError as exc:
-                if calculation.falls_back_on_timeout(path, context):
+                timeout_error = exc
+                # The number is calculated once, after the first timeout.
+                if result is None and calculation.falls_back_on_timeout(path, context):
                     result = calculation.numerical_fallback_result(context, path, cancel=cancel)
-                else:
-                    timeout_error = exc
-                    result = {"kind": "indefinite", "raw_type": "unevaluated"}
                 route.append("sympy:timeout")
-            else:
-                # SymPy's definite value has already been compared with an
-                # independent quadrature inside compute_tab1_result.
-                result = calculation.finish_exact(path, context, out, cancel=cancel)
-                route.append("sympy:" + ("none" if _unevaluated(result) else "answer"))
+                continue
+            timeout_error = None
+            # SymPy's definite value has already been compared with an
+            # independent quadrature inside compute_tab1_result.
+            result = calculation.finish_exact(path, context, out, cancel=cancel)
+            route.append("sympy:" + ("none" if _unevaluated(result) else "answer"))
             if not _unevaluated(result):
                 return result
+        elif result is None:
+            continue  # Timed out with no number to compare an answer with.
         elif stage.engine == "giac":
             import giac_engine
 
@@ -296,8 +311,6 @@ def _definite(plan, path, context, timeout, cancel, route):
                 route.append("giac:answer")
                 return calculation._with_external_answer(path, result, form, "giac")
             route.append("giac:none")
-            if timeout_error is not None:
-                raise timeout_error
         elif stage.engine == RECOGNITION:
             if not context["lower"]:
                 continue
@@ -308,7 +321,7 @@ def _definite(plan, path, context, timeout, cancel, route):
             route.append(f"recognition:{'answer' if form else 'none'}")
             if form:
                 return {**result, "recognized": form}
-    if timeout_error is not None:
+    if result is None and timeout_error is not None:
         raise timeout_error
     return result
 
