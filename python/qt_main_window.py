@@ -534,7 +534,9 @@ class IntegralCalculatorWindow(QMainWindow):
         from app_version import app_version
 
         template = str(self.text.get("about_text", "Version {version}"))
-        content = template.format(version=app_version() or "?")
+        content = template.format(
+            version=app_version() or "?", edition=self.text.get("edition", "")
+        )
         QMessageBox.about(self, str(self.text.get("about", "About")), content)
         return content
 
