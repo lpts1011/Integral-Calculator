@@ -74,7 +74,7 @@ class WebPageColourTests(unittest.TestCase):
         resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
         classic = THEMES[CLASSIC]
         colours = (classic["fg"], classic["field_border"], classic["accent"])
-        for page in ("results.html", "tool_results.html", "editor.html"):
+        for page in ("results.html", "editor.html"):
             source = (resources / page).read_text(encoding="utf-8")
             for colour in colours:
                 with self.subTest(page=page, colour=colour):
@@ -86,7 +86,7 @@ class WebPageColourTests(unittest.TestCase):
         from pathlib import Path
 
         resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
-        for page in ("editor.html", "results.html", "tool_results.html"):
+        for page in ("editor.html", "results.html"):
             with self.subTest(page=page):
                 source = (resources / page).read_text(encoding="utf-8")
                 self.assertNotIn('data-theme="Dark"', source)

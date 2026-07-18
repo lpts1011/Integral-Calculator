@@ -12,8 +12,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_async import run_in_background
 from result_presenter import (
+    build_methods,
     build_result_summary,
-    build_symbolic_steps,
     supports_symbolic_steps,
 )
 from theme_utils import CLASSIC
@@ -144,7 +144,7 @@ class ResultWorkspace(_MathPage):
         record_copy = dict(record or {})
         run_in_background(
             self._thread_pool,
-            lambda: build_symbolic_steps(record_copy),
+            lambda: build_methods(record_copy),
             on_result=lambda steps: self._finish_steps(generation, steps),
             on_error=lambda _error: self._finish_steps(generation, []),
         )
@@ -170,17 +170,31 @@ class ResultWorkspace(_MathPage):
         answer = self._fricas_answers.pop(record.get("calc_id"), None)
         if answer is None:
             return
-        generation = self._generation
         snapshot = dict(record)
         run_in_background(
             self._thread_pool,
             lambda: fricas_check.compare(answer, snapshot),
-            on_result=lambda check: self._finish_fricas(generation, record, check),
-            on_error=lambda _error: self._finish_fricas(generation, record, {"state": "no_form"}),
+            on_result=lambda check: self._finish_fricas(record, check),
+            on_error=lambda _error: self._finish_fricas(record, {"state": "no_form"}),
         )
 
-    def _finish_fricas(self, generation: int, record: dict[str, Any], check: dict) -> None:
-        if generation == self._generation:
+    def _finish_fricas(self, record: dict[str, Any], check: dict) -> None:
+        record["fricas_check"] = dict(check)
+        if (
+            check.get("state") == "found"
+            and check.get("text")
+            and record.get("raw_type") == "unevaluated"
+            and record.get("numeric_value") is not None
+        ):
+            record.update(
+                raw_type="exact",
+                raw=check["text"],
+                exact_source="fricas",
+                display_value=check["text"],
+            )
+            if self._record is record:
+                self.set_record(record)
+        elif self._record is record:
             self._model["fricas_check"] = dict(check)
             self._render()
         # The history keeps the verdict even if another record is shown now.
@@ -196,7 +210,13 @@ class ResultWorkspace(_MathPage):
     def _finish_steps(self, generation: int, steps: object) -> None:
         if generation != self._generation:
             return
-        self._model["steps"] = list(steps) if isinstance(steps, list) else []
+        methods = (
+            [m for m in steps if isinstance(m, dict) and m.get("steps")]
+            if isinstance(steps, list)
+            else []
+        )
+        self._model["methods"] = methods
+        self._model["steps"] = list(methods[0]["steps"]) if methods else []
         self._model["steps_state"] = "available" if self._model["steps"] else "unavailable"
         # The summary page does not show the steps, so only the steps page changes.
         self.steps_view.set_payload(self._payload())
@@ -291,7 +311,10 @@ class ResultWorkspace(_MathPage):
             "engine_timeout",
             "engine_unavailable",
         )
-        return {key: str(self._text.get(key, key.replace("_", " ").title())) for key in keys}
+        labels = {key: str(value) for key, value in self._text.items() if isinstance(value, str)}
+        for key in keys:
+            labels.setdefault(key, key.replace("_", " ").title())
+        return labels
 
     def _render(self) -> None:
         payload = self._payload()
@@ -332,28 +355,4 @@ class ResultWorkspace(_MathPage):
             self._schedule_fit()
 
 
-class ToolResultView(_MathPage):
-    """Typeset rows of Math Tools output: headings, formulas and plain notes."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__("tool_results.html", parent)
-        self._rows: list[dict[str, str]] = []
-        self.setObjectName("toolResultView")
-        self.setMinimumHeight(170)
-
-    @property
-    def rows(self) -> list[dict[str, str]]:
-        return list(self._rows)
-
-    def set_rows(self, rows) -> None:
-        self._rows = [dict(row) for row in rows]
-        self._render()
-
-    def _render(self) -> None:
-        payload = {"rows": self._rows, "theme": self._theme_name}
-        self._queue_script(
-            f"window.toolResults.setData({json.dumps(payload, ensure_ascii=False)});"
-        )
-
-
-__all__ = ["ResultStepsView", "ResultWorkspace", "ToolResultView"]
+__all__ = ["ResultStepsView", "ResultWorkspace"]

@@ -96,6 +96,15 @@ class WorkspaceBoxTests(unittest.TestCase):
         self.workspace.set_record(unfinished)
         self.assertNotIn("fricas_check", self.workspace.model)
 
+    def test_verified_fricas_value_completes_a_numeric_record(self):
+        self.workspace.expect_fricas_answer(4)
+        record = self.record(calc_id=4, raw_type="unevaluated", raw="")
+        self.workspace.set_record(record)
+        self.workspace.set_fricas_answer(4, {"form": "1/3", "number": 1 / 3})
+        self.assertEqual(record["raw"], "1/3")
+        self.assertEqual(record["exact_source"], "fricas")
+        self.assertIn("latex", self.workspace.model["exact"])
+
     def test_no_box_without_a_pending_check(self):
         self.workspace.set_record(dict(RECORD))
         self.assertNotIn("fricas_check", self.workspace.model)

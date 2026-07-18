@@ -143,6 +143,7 @@ class RankingTests(unittest.TestCase):
             "result": 1.0,
             "error": error,
             "actual_error": actual,
+            "reference": 1.0,
             "time": time,
             "status": status,
         }
@@ -168,7 +169,12 @@ class RankingTests(unittest.TestCase):
     def test_error_estimate_when_no_exact_value_is_known(self):
         rows = [self.row("A", 1e-3, 0.002), self.row("B", 1e-6, 0.001)]
         ranked = info.rank_comparison(rows)
-        self.assertEqual(ranked[0], (rows[1], "★ Most accurate · ⚡ Fastest"))
+        self.assertEqual(ranked, [(rows[0], ""), (rows[1], "⚡ Fastest")])
+        rows[0]["actual_error"] = 0.01
+        self.assertEqual(info.rank_comparison(rows), ranked)
+        rows[1]["actual_error"] = 0.001
+        rows[1]["reference"] = 2
+        self.assertEqual(info.rank_comparison(rows), ranked)
 
 
 PIECEWISE = "Piecewise((x, x < 0), (x**2 + 1, True))"

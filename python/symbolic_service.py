@@ -21,6 +21,8 @@ def _serve(connection):
             break
         try:
             connection.send(("ok", function(*args)))
+        except TimeoutError as exc:
+            connection.send(("timeout", str(exc)))
         except Exception as exc:
             connection.send(("error", str(exc)))
     connection.close()
@@ -97,6 +99,8 @@ def run_isolated(function, args, timeout=8, cancel=None, *, deadline=None):
         raise
     finally:
         _LOCK.release()
+    if status == "timeout":
+        raise TimeoutError(value)
     if status != "ok":
         # The worker caught this error itself and is ready for the next request.
         raise ValueError(value)

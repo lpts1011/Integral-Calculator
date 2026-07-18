@@ -6,7 +6,6 @@ input takes the same path and gives the same record on either.
 
 from __future__ import annotations
 
-import math
 from contextlib import suppress
 
 from formatting import format_result_for_display
@@ -19,7 +18,6 @@ from parser_utils import (
 )
 from real_roots import real_odd_roots
 from symbolic_methods import (
-    SymbolicTimeoutError,
     compute_general_integral,
     compute_tab1_result,
     numerical_fallback,
@@ -186,142 +184,98 @@ def _exact(out: dict | None, func: str) -> bool:
     return bool(out) and out.get("raw_type") == "exact" and _real_branch_ok(func, out["raw_result"])
 
 
-def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    """Option B: teaching rules, a quick SymPy try, FriCAS, full SymPy, then Giac.
+def has_rational_pole(context):
+    """After cancellation every real denominator zero is a nonintegrable pole."""
+    if not context.get("lower") or not context.get("upper"):
+        return False
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 
-    Every exact answer must be right on the real branch when the integrand has
-    an odd root, whichever engine found it.
-    """
-    from formatting import pretty_math_str
-    from integration_engine import CalculationCancelled
-    from symbolic_service import run_isolated
+    from solving import cancel
+    from solving.polys.polyerrors import BasePolynomialError
 
-    func = context["resolved_func"]
     try:
-        if timeout is None:
-            lesson = _derive_lesson(func)
-        else:
-            lesson = run_isolated(_derive_lesson, (func,), TEACHING_SECONDS, cancel)
-    except CalculationCancelled:
-        raise
-    except Exception:
-        lesson = None
-    if lesson is not None and _real_branch_ok(func, lesson[0]):
-        text, steps = lesson
-        return {
-            "kind": "indefinite",
-            "shown_func": func,
-            "display_str": pretty_math_str(_parse_answer(text)),
-            "raw_result": text,
-            "raw_type": "exact",
-            "numeric_value": None,
-            "closed_form": True,
-            "teaching_steps": steps,
-        }
-    unevaluated = {
-        "kind": "indefinite",
-        "shown_func": func,
-        "display_str": "(no closed-form)",
+        expr = evaluate_symbolic_function(context["resolved_func"])
+        from solving import Pow
+
+        if any(power.exp.is_Integer and abs(power.exp) > 32 for power in expr.atoms(Pow)):
+            return False
+        if (
+            expr.count_ops() > 80
+            or not expr.is_rational_function(x_sym)
+            or not expr.as_numer_denom()[1].has(x_sym)
+        ):
+            return False
+        denominator = expr.as_numer_denom()[1].as_poly(x_sym)
+        if denominator is None or denominator.degree() > 32:
+            return False
+        reduced = cancel(expr).as_numer_denom()[1].as_poly(x_sym)
+        if (
+            reduced is None
+            or not reduced.degree()
+            or not (reduced.domain.is_ZZ or reduced.domain.is_QQ)
+        ):
+            return False
+        a, b = sorted(parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+        return a != b and bool(reduced.count_roots(a, b))
+    except (BasePolynomialError, ValueError, TypeError, NotImplementedError):
+        return False
+
+
+def divergent_result(path, context) -> dict:
+    if path == "improper":
+        return {"type": "divergent", "expr": None, "numeric": None}
+    return {
+        "kind": "definite",
+        "lower_text": context["lower"],
+        "upper_text": context["upper"],
+        "display_str": DIVERGENT,
         "raw_result": "",
-        "raw_type": "unevaluated",
+        "raw_type": "divergent",
         "numeric_value": None,
-        "closed_form": False,
+        "numeric_err": None,
     }
-    timeout_error = None
-    quick = None
-    try:
-        quick = exact_attempt(
-            context, timeout=None if timeout is None else QUICK_SYMPY_SECONDS, cancel=cancel
-        )
-    except SymbolicTimeoutError as exc:
-        timeout_error = exc
-    if _exact(quick, func):
-        return quick
-    from fricas_engine import fricas_integrate
 
-    form = fricas_integrate(context, cancel, timeout=INDEFINITE_FRICAS_SECONDS)
-    if form and _real_branch_ok(func, form):
-        return _with_external_answer("exact", unevaluated, form, "fricas")
-    if timeout_error is not None and timeout is not None:
-        # SymPy keeps the time it had before FriCAS was asked: a slow FriCAS,
-        # as in the first minutes after an install, must not cost an answer.
-        try:
-            quick = exact_attempt(context, timeout=timeout - QUICK_SYMPY_SECONDS, cancel=cancel)
-            timeout_error = None
-        except SymbolicTimeoutError as exc:
-            timeout_error = exc
-        if _exact(quick, func):
-            return quick
-    from giac_engine import giac_integrate
 
-    form = giac_integrate(context, cancel)
-    if form and _real_branch_ok(func, form):
-        return _with_external_answer("exact", unevaluated, form, "giac")
-    if timeout_error is not None:
-        raise timeout_error
-    if quick and quick.get("raw_type") == "unevaluated":
-        return quick
-    return unevaluated
+def zero_by_symmetry(path, context) -> dict:
+    """An odd integrand on a symmetric interval, with every part convergent: exactly 0."""
+    return {
+        "kind": "definite",
+        "lower_text": context["lower"],
+        "upper_text": context["upper"],
+        "display_str": "0",
+        "raw_result": "0",
+        "raw_type": "exact",
+        "numeric_value": 0.0,
+        "numeric_err": 0.0,
+        "by_symmetry": True,
+    }
+
+
+def analysis_decision(path, context, analysis) -> dict | None:
+    """The result the analysis alone decides: a pole in the interval, or odd symmetry."""
+    if path not in ("exact", "improper") or not context["lower"]:
+        return None
+    if analysis is None:
+        # Without a report (it ran out of time), poles of rational functions are still found.
+        return divergent_result(path, context) if has_rational_pole(context) else None
+    if analysis.get("pole_inside"):
+        return divergent_result(path, context)
+    if analysis.get("zero_by_symmetry") and path == "exact":
+        return zero_by_symmetry(path, context)
+    return None
 
 
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    """The exact attempt, then the numerical value when it times out or finds no form."""
-    if path == "exact" and not context["lower"]:
-        return _indefinite_result(context, timeout=timeout, cancel=cancel)
-    timeout_error = None
-    try:
-        out = exact_attempt(context, timeout=timeout, cancel=cancel)
-    except SymbolicTimeoutError as exc:
-        if falls_back_on_timeout(path, context):
-            result = numerical_fallback_result(context, path, cancel=cancel)
-        else:
-            timeout_error = exc
-            result = {"kind": "indefinite", "raw_type": "unevaluated"}
-    else:
-        result = finish_exact(path, context, out, cancel=cancel)
-    if result.get("raw_type", result.get("type")) != "unevaluated":
-        return result
-    from giac_engine import giac_integrate
+    """Auto's answer, from the one scheduler (integral_dispatcher.run_auto)."""
+    import integral_dispatcher
 
-    # FriCAS is not asked here: it runs beside the calculation and its value
-    # goes to the FriCAS verification box (fricas_check), so this never waits.
-    form = giac_integrate(context, cancel)
-    if form and _matches_the_number(path, result, form):
-        return _with_external_answer(path, result, form, "giac")
-    if timeout_error is not None:
-        raise timeout_error
-    if not context["lower"]:
-        return result
-    from value_recognition import recognize_value
-
-    value = result["numeric"][0] if path == "improper" else result["numeric_value"]
-    form = recognize_value(context, value, cancel)
-    if form:
-        result = {**result, "recognized": form}
-    return result
+    return integral_dispatcher.run_auto(path, context, timeout=timeout, cancel=cancel)
 
 
 def _matches_the_number(path: str, result: dict, form: str) -> bool:
-    """Whether a definite external value agrees with the converged numerical value.
+    from verification import agrees_with_number
 
-    The numerical result is calculated independently of the external engine.
-    """
-    if result.get("kind") == "indefinite":
-        return True
-    number = result["numeric"][0] if path == "improper" else result.get("numeric_value")
-    if number is None:
-        return False
-    from symbolic_methods import _agree
-
-    from solving.parsing.solving_parser import parse_expr
-
-    try:
-        value = complex(parse_expr(form).evalf(30))
-    except (TypeError, ValueError):
-        return False
-    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
-        return False
-    return _agree(value.real, float(number))
+    return agrees_with_number(path, result, form)
 
 
 def _with_external_answer(path: str, result: dict, form: str, source: str) -> dict:
@@ -398,7 +352,14 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]
     # Complex mode: which engine was asked, and its check or why it gave nothing.
-    for key in ("engine", "engine_check", "engine_failure"):
+    for key in (
+        "engine",
+        "engine_check",
+        "engine_failure",
+        "analysis",
+        "by_symmetry",
+        "decided_by",
+    ):
         if key in result:
             record[key] = result[key]
     return record

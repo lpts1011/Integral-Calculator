@@ -98,22 +98,22 @@ class RubiTests(unittest.TestCase):
 
 
 class CheckTests(unittest.TestCase):
-    def test_a_wrong_value_is_shown_with_a_failed_check(self):
+    def test_a_wrong_value_is_rejected(self):
         with (
             patch.object(engine_choice, "_fricas_form", return_value="2"),
             patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
         ):
             result = run("fricas", "1/(1+x^2)", "0", "1")
-        self.assertEqual((result["raw_result"], result["engine_check"]), ("2", "failed"))
-        self.assertAlmostEqual(result["numeric_value"], 2.0)
+        self.assertEqual((result["raw_result"], result["engine_check"]), ("", "failed"))
+        self.assertIsNone(result["numeric_value"])
 
-    def test_a_wrong_antiderivative_is_shown_with_a_failed_check(self):
+    def test_a_wrong_antiderivative_is_rejected(self):
         with (
             patch.object(engine_choice, "_fricas_form", return_value="x**3"),
             patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
         ):
             result = run("fricas", "x")
-        self.assertEqual((result["raw_result"], result["engine_check"]), ("x**3", "failed"))
+        self.assertEqual((result["raw_result"], result["engine_check"]), ("", "failed"))
 
     def test_without_a_number_the_value_is_unchecked(self):
         with patch("symbolic_methods.numerical_fallback", side_effect=ValueError("no")):
@@ -136,17 +136,22 @@ class CheckTests(unittest.TestCase):
 class JumpTests(unittest.TestCase):
     """Review finding 1: an antiderivative that jumps at a pole gives a wrong finite value."""
 
-    def test_rubi_value_across_a_pole_fails_its_check(self):
-        result = run("rubi", "1/x^2", "-1", "1")
-        self.assertEqual(result["engine_check"], "failed")
+    def test_poles_are_divergent_before_endpoint_subtraction(self):
+        for func, lo, hi in [("1/x^2", "-1", "1"), ("1/(x-2)", "3", "0"), ("1/x", "-1", "1")]:
+            for engine in ("sympy", "rubi"):
+                with self.subTest(engine=engine, func=func):
+                    self.assertEqual(run(engine, func, lo, hi)["raw_type"], "divergent")
+            self.assertEqual(
+                calculation.auto_result("exact", context(func, lo, hi), timeout=8)["raw_type"],
+                "divergent",
+            )
+        self.assertFalse(calculation.has_rational_pole(context("(x^2-1)/(x-1)", "0", "2")))
 
-    def test_any_engine_value_across_a_pole_fails_its_check(self):
-        with (
-            patch.object(engine_choice, "_fricas_form", return_value="-2"),
-            patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
-        ):
-            result = run("fricas", "1/x^2", "-1", "1")
-        self.assertEqual(result["engine_check"], "failed")
+    def test_jump_does_not_become_an_answer(self):
+        with patch.object(engine_choice, "_rubi_form", return_value="0"):
+            result = run("rubi", "1/(2+cos(x))", "0", "2*pi")
+        self.assertEqual(result["engine_failure"], "check_failed")
+        self.assertIsNone(result["numeric_value"])
 
     def test_an_integrable_interior_singularity_still_passes(self):
         with (

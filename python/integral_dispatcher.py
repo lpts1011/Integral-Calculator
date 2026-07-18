@@ -1,0 +1,368 @@
+"""The one scheduler every symbolic calculation goes through, without Qt.
+
+    input → analysis → plan → run each stage → verify its answer → choose
+
+1. ``integral_analysis`` looks at the integral first. A pole in the interval
+   decides "divergent" and an odd integrand on a symmetric interval decides 0
+   before any engine runs.
+2. ``auto_plan`` lists the stages for Auto from the kind of integral and the
+   kind of integrand, cheapest likely success first: the teaching rules, SymPy,
+   FriCAS and Giac for an antiderivative (SymPy at once for a rational
+   function, which it always integrates); SymPy, Giac and value recognition for
+   a definite or improper integral. Engines that are not installed are left out.
+   For a definite integral FriCAS runs beside the plan instead (``runs_beside``):
+   its value fills the FriCAS verification row and, once checked, an exact
+   result the plan did not find, so the answer never waits for it.
+3. Every stage's answer is judged by ``verification``: an antiderivative must
+   differentiate back to the integrand on the real branch, a definite value
+   must agree with an independent numerical value. Auto takes the first answer
+   that passes and goes on to the next stage otherwise.
+4. Complex Mode runs a plan of one stage, the engine the user chose
+   (``run_single``), and reports why it gave nothing; Compare Engines runs every
+   engine after one shared analysis (``run_compare``).
+
+The engines themselves live elsewhere: SymPy's attempt and the numerical value
+in ``calculation``, the Rubi, FriCAS and Giac adapters in ``engine_choice``.
+They are looked up when a stage runs, so tests can replace any one of them.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+import calculation
+from integration_engine import CalculationCancelled
+from symbolic_methods import SymbolicTimeoutError
+
+TEACHING = "teaching"
+RECOGNITION = "recognition"
+REST = None  # A stage that takes whatever time is left.
+
+
+@dataclass(frozen=True)
+class Stage:
+    engine: str
+    seconds: float | None = REST
+    # Only run when an earlier SymPy stage ran out of time.
+    after_timeout: bool = False
+
+
+# Classifying the integrand.
+
+
+def features(context: dict[str, str]) -> frozenset[str]:
+    """What kind of integrand this is: rational, odd_root, radical, special."""
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    from solving import Function, Pow
+
+    found = set()
+    try:
+        expr = evaluate_symbolic_function(context["resolved_func"])
+    except Exception:
+        return frozenset()
+    if expr.is_rational_function(x_sym):
+        found.add("rational")
+    for power in expr.atoms(Pow):
+        if power.base.has(x_sym) and not power.exp.is_Integer:
+            found.add("radical")
+            if power.exp.is_Rational and power.exp.q % 2:
+                found.add("odd_root")
+    elementary = {"exp", "log", "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos"}
+    elementary |= {"atan", "acot", "sinh", "cosh", "tanh", "coth", "asinh", "acosh"}
+    elementary |= {"atanh", "Abs", "sign", "Piecewise", "Heaviside"}
+    if any(type(f).__name__ not in elementary for f in expr.atoms(Function)):
+        found.add("special")
+    return frozenset(found)
+
+
+def _available(engine: str) -> bool:
+    if engine in ("sympy", TEACHING, RECOGNITION, "rubi"):
+        return True
+    import engine_choice
+
+    return engine_choice.engine_available(engine)
+
+
+def auto_plan(path: str, context: dict[str, str], kinds: frozenset[str] | None = None):
+    """Auto's stages, in order, for this integral."""
+    if kinds is None:
+        kinds = features(context)
+    if path == "exact" and not context["lower"]:
+        if "rational" in kinds:
+            # SymPy's rational integration always succeeds: no need to wait for FriCAS.
+            plan = [Stage(TEACHING, calculation.TEACHING_SECONDS), Stage("sympy")]
+            plan += [Stage("fricas", calculation.INDEFINITE_FRICAS_SECONDS), Stage("giac")]
+        else:
+            plan = [
+                Stage(TEACHING, calculation.TEACHING_SECONDS),
+                Stage("sympy", calculation.QUICK_SYMPY_SECONDS),
+                Stage("fricas", calculation.INDEFINITE_FRICAS_SECONDS),
+                # SymPy keeps the time it had before FriCAS was asked: a slow
+                # FriCAS, as in the first minutes after an install, must not
+                # cost an answer.
+                Stage("sympy", REST, after_timeout=True),
+                Stage("giac"),
+            ]
+    else:
+        plan = [Stage("sympy"), Stage("giac"), Stage(RECOGNITION)]
+    return [stage for stage in plan if _available(stage.engine)]
+
+
+def runs_beside(path: str, context: dict[str, str]) -> bool:
+    """Whether FriCAS computes this integral beside the plan (definite and improper)."""
+    return (
+        path in ("exact", "improper")
+        and bool(context.get("lower") and context.get("upper"))
+        and _available("fricas")
+    )
+
+
+# Auto.
+
+
+def run_auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+    """Auto's answer: the analysis, then the plan's first verified answer, else the number."""
+    import integral_analysis
+
+    analysis = integral_analysis.analyze(context, cancel=cancel)
+    result = calculation.analysis_decision(path, context, analysis)
+    route = ["analysis"] if result is not None else []
+    if result is None:
+        plan = auto_plan(path, context)
+        if path == "exact" and not context["lower"]:
+            result = _antiderivative(plan, context, timeout, cancel, route)
+        else:
+            result = _definite(plan, path, context, timeout, cancel, route)
+    result = {**result, "route": route}
+    if analysis is not None:
+        result["analysis"] = analysis
+    return result
+
+
+def _antiderivative(plan, context, timeout, cancel, route):
+    func = context["resolved_func"]
+    unevaluated = {
+        "kind": "indefinite",
+        "shown_func": func,
+        "display_str": calculation.NO_CLOSED_FORM,
+        "raw_result": "",
+        "raw_type": "unevaluated",
+        "numeric_value": None,
+        "closed_form": False,
+    }
+    timeout_error = None
+    sympy_spent = 0.0
+    sympy_unevaluated = None
+    for stage in plan:
+        if stage.after_timeout and timeout_error is None:
+            continue
+        if stage.engine == TEACHING:
+            answer = _teaching(context, timeout, stage, cancel)
+        elif stage.engine == "sympy":
+            seconds = _seconds(stage, timeout, sympy_spent)
+            if seconds is not None and seconds <= 0:
+                continue
+            try:
+                out = calculation.exact_attempt(context, timeout=seconds, cancel=cancel)
+                timeout_error = None
+            except SymbolicTimeoutError as exc:
+                timeout_error, out = exc, None
+            # SymPy's stages share one limit: each uses up the time it was given.
+            sympy_spent += seconds or 0.0
+            answer = None
+            if out and out.get("raw_type") == "exact":
+                answer = out if _trusted(context, out["raw_result"]) else None
+            elif out and out.get("raw_type") == "unevaluated":
+                sympy_unevaluated = out
+        else:
+            form = _external_form(stage.engine, context, cancel)
+            answer = None
+            if form and _trusted(context, form):
+                answer = calculation._with_external_answer("exact", unevaluated, form, stage.engine)
+        route.append(f"{stage.engine}:{'answer' if answer else 'none'}")
+        if answer is not None:
+            return answer
+    if timeout_error is not None:
+        raise timeout_error
+    return sympy_unevaluated or unevaluated
+
+
+def _seconds(stage, timeout, spent):
+    if timeout is None:
+        return None
+    if stage.seconds is REST:
+        return timeout - spent
+    return stage.seconds
+
+
+def _teaching(context, timeout, stage, cancel):
+    from formatting import pretty_math_str
+    from symbolic_service import run_isolated
+
+    func = context["resolved_func"]
+    try:
+        if timeout is None:
+            lesson = calculation._derive_lesson(func)
+        else:
+            lesson = run_isolated(calculation._derive_lesson, (func,), stage.seconds, cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        lesson = None
+    # The derivation is checked as it is built; odd roots are checked on their real branch.
+    if lesson is None or not calculation._real_branch_ok(func, lesson[0]):
+        return None
+    text, steps = lesson
+    return {
+        "kind": "indefinite",
+        "shown_func": func,
+        "display_str": pretty_math_str(calculation._parse_answer(text)),
+        "raw_result": text,
+        "raw_type": "exact",
+        "numeric_value": None,
+        "closed_form": True,
+        "teaching_steps": steps,
+    }
+
+
+def _external_form(engine, context, cancel):
+    if engine == "fricas":
+        import fricas_engine
+
+        return fricas_engine.fricas_integrate(
+            context, cancel, timeout=calculation.INDEFINITE_FRICAS_SECONDS
+        )
+    if engine == "giac":
+        import giac_engine
+
+        return giac_engine.giac_integrate(context, cancel)
+    return None
+
+
+def _trusted(context, form_text: str) -> bool:
+    """An antiderivative passes the shared check; one that cannot be checked
+    passes only when no odd root makes its real branch doubtful."""
+    import verification
+
+    verdict = verification.verify(
+        "exact", context, {"kind": "indefinite", "raw_result": str(form_text)}
+    )
+    if verdict == "unchecked":
+        return calculation._real_branch_ok(context["resolved_func"], str(form_text))
+    return verdict == "passed"
+
+
+def _definite(plan, path, context, timeout, cancel, route):
+    result = None
+    timeout_error = None
+    for stage in plan:
+        if stage.engine == "sympy":
+            try:
+                out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
+            except SymbolicTimeoutError as exc:
+                if calculation.falls_back_on_timeout(path, context):
+                    result = calculation.numerical_fallback_result(context, path, cancel=cancel)
+                else:
+                    timeout_error = exc
+                    result = {"kind": "indefinite", "raw_type": "unevaluated"}
+                route.append("sympy:timeout")
+            else:
+                # SymPy's definite value has already been compared with an
+                # independent quadrature inside compute_tab1_result.
+                result = calculation.finish_exact(path, context, out, cancel=cancel)
+                route.append("sympy:" + ("none" if _unevaluated(result) else "answer"))
+            if not _unevaluated(result):
+                return result
+        elif stage.engine == "giac":
+            import giac_engine
+
+            form = giac_engine.giac_integrate(context, cancel)
+            if form and calculation._matches_the_number(path, result, form):
+                route.append("giac:answer")
+                return calculation._with_external_answer(path, result, form, "giac")
+            route.append("giac:none")
+            if timeout_error is not None:
+                raise timeout_error
+        elif stage.engine == RECOGNITION:
+            if not context["lower"]:
+                continue
+            from value_recognition import recognize_value
+
+            value = result["numeric"][0] if path == "improper" else result["numeric_value"]
+            form = recognize_value(context, value, cancel)
+            route.append(f"recognition:{'answer' if form else 'none'}")
+            if form:
+                return {**result, "recognized": form}
+    if timeout_error is not None:
+        raise timeout_error
+    return result
+
+
+def _unevaluated(result) -> bool:
+    return result.get("raw_type", result.get("type")) == "unevaluated"
+
+
+# Complex Mode and Compare Engines.
+
+_ANALYZE = object()
+
+
+def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE) -> dict:
+    """A plan of one stage, the engine the user chose: its verified answer or why it has none."""
+    import engine_choice
+
+    if not engine_choice.engine_available(engine):
+        return engine_choice._failure(engine, path, context, "unavailable")
+    if analysis is _ANALYZE:
+        import integral_analysis
+
+        analysis = integral_analysis.analyze(context, cancel=cancel)
+    decided = calculation.analysis_decision(path, context, analysis)
+    if decided is not None and _divergent(decided):
+        # A pole in the interval: no engine's F(b) − F(a) may stand for this integral.
+        result = {
+            **decided,
+            "engine": engine,
+            "engine_check": "unchecked",
+            "decided_by": "analysis",
+        }
+    else:
+        result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
+    if analysis is not None:
+        result["analysis"] = analysis
+    return result
+
+
+def _divergent(result) -> bool:
+    return result.get("raw_type", result.get("type")) == "divergent"
+
+
+def run_compare(
+    path, context, *, timeout, cancel=None
+) -> tuple[dict, list[tuple[str, dict, float]]]:
+    """Every engine after one shared analysis: (analysis, [(engine, result, seconds)])."""
+    import engine_choice
+    import integral_analysis
+
+    analysis = integral_analysis.analyze(context, cancel=cancel)
+    results = []
+    for engine in engine_choice.SYMBOLIC_ENGINES:
+        started = time.monotonic()
+        result = run_single(
+            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+        )
+        results.append((engine, result, time.monotonic() - started))
+    return analysis, results
+
+
+__all__ = [
+    "Stage",
+    "auto_plan",
+    "features",
+    "run_auto",
+    "run_compare",
+    "run_single",
+    "runs_beside",
+]

@@ -2,10 +2,13 @@
 
 All notable project changes are recorded here. Versions use two-part `MAJOR.MINOR`
 numbers, and release tags are named `vMAJOR.MINOR`. The major number changes only
-when the program changes substantially:
+when the program changes substantially. Minor versions count up without a
+single-digit limit. For example, 10.9 is followed by 10.10 and 10.11.
+Bug fixes and routine updates stay in the same generation.
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 10 | Milestone Edition | Shared validation, verified exact results and a focused integral workspace |
 | 9 | Expert Edition | Complex mode with a chosen engine or numerical method, FriCAS in the macOS app, and Windows again |
 | 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
 | 7 | Visual Edition | An animation of how the area adds up, and a line the mouse moves |
@@ -19,6 +22,68 @@ when the program changes substantially:
 Releases before 4.0 were renumbered on 2026-11-03 so that each major number marks
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
+
+## [10.0] - 2026-12-18
+
+The tenth generation is about trusting the answer: one scheduler analyses every
+integral before any engine runs, every candidate answer passes one shared
+check, and the steps explain themselves.
+
+### Added
+
+- **Analysis** above the steps, for every integral. It names the points where
+  the integrand is not continuous and says how it behaves there (a pole that
+  makes the integral diverge, an integrable singularity, a bounded jump), the
+  parts of the interval where the integrand is not real, how it decays at an
+  infinite limit, and any odd or even symmetry or whole number of periods. For
+  an antiderivative it gives the intervals on which it holds.
+- A pole inside the interval now makes the result divergent in Auto and in
+  every Complex Mode engine before any engine runs, so ∫₋₁¹ 1/x² dx and
+  ∫₀³ tan x dx are divergent and never F(b) − F(a).
+- An odd integrand on an interval symmetric about 0 whose parts converge is
+  exactly 0, labelled "Exact by symmetry".
+- **Several methods** in Show Steps, up to five, chosen with buttons above the
+  steps: other checked derivations (another substitution, integration by
+  parts with another u), the symmetry argument, and the composite Simpson rule
+  beside the exact value.
+- **An explanation for every step.** Substitution and integration by parts
+  name their own u, du, dv and v; every other step says which rule or
+  identity allows it.
+- **Compare Engines** in Complex Mode's Symbolic tab runs SymPy, the Rubi
+  rules, FriCAS and Giac on the same integral and lists each answer, its time
+  and its check, with a line saying whether the checked engines agree. An
+  answer that failed the check is listed there, marked, and nowhere else.
+
+### Changed
+
+- One scheduler (`integral_dispatcher.py`) runs every calculation: Auto,
+  Complex Mode's chosen engine and Compare Engines. It analyses the integral,
+  plans the engines by the kind of integral and integrand and by cost (SymPy at
+  once for a rational antiderivative, FriCAS early for roots and special
+  functions, Giac and value recognition last), checks each answer, and takes
+  the first that passes, going on to the next engine when one fails.
+- Every candidate answer, from any engine and any path, is judged by one check
+  (`verification.py`): an antiderivative must differentiate back to the
+  integrand on the real branch, and a definite value must agree with an
+  independent numerical value, taken across singular points when needed.
+  SymPy's antiderivatives are now checked too.
+- Complex Mode no longer shows an answer that fails the check; the result says
+  that the engine's answer did not pass. A time-out, no closed form, a failed
+  check and divergence are reported as different outcomes.
+- A FriCAS value that passes the check now fills an Auto result that had only a
+  number.
+- Compare Methods marks the most accurate method only when every method was
+  measured against the same reference value, and no longer reads the step box
+  of a method that does not use it.
+- An infinite limit in the Numerical tab now says to use the Symbolic tab.
+- All four symbolic engines stay. Each solves integrals the others do not.
+- The macOS app leaves out the Qt Quick, QML, 3D, charts, multimedia and other
+  Qt frameworks it never uses.
+
+### Removed
+
+- Math Tools (area, area between curves, polar area, arc length and volume, and
+  integration techniques). Examples stay on the toolbar and in Help.
 
 ## [9.0] - 2026-12-18
 

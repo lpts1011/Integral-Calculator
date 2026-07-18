@@ -23,7 +23,6 @@ ICON_COLOURS: dict[str, str] = {
     "keyboard": "#000080",
     "steps": "#008000",
     "history": "#800000",
-    "tools": "#800080",
     "examples": "#ffff00",
     "help": "#000080",
     "mode": "#008080",
@@ -82,13 +81,6 @@ def _history(p: QPainter, colour: QColor) -> None:
     p.drawPath(_path((12, 7), (12, 12), (15.5, 14.5)))
 
 
-def _tools(p: QPainter, colour: QColor) -> None:
-    _style(p, colour)
-    p.drawRect(QRectF(3, 3, 18, 18))
-    _stroke(p, _WHITE, 2)
-    p.drawPath(_path((16.5, 7.5), (7.5, 7.5), (12, 12), (7.5, 16.5), (16.5, 16.5)))
-
-
 def _examples(p: QPainter, colour: QColor) -> None:
     _style(p, _GREY)
     p.drawRoundedRect(QRectF(8.5, 17.5, 7, 3.5), 1, 1)
@@ -131,7 +123,6 @@ _DRAWINGS: dict[str, Callable[[QPainter, QColor], None]] = {
     "keyboard": _keyboard,
     "steps": _steps,
     "history": _history,
-    "tools": _tools,
     "examples": _examples,
     "help": _help,
     "mode": _mode,

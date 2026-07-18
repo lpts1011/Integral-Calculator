@@ -1,0 +1,138 @@
+"""One check for every candidate answer, whichever engine or path produced it.
+
+Auto, Complex Mode, the engine comparison and the FriCAS verification row all
+judge a candidate here: an antiderivative by differentiating it back
+(answer_checks), a definite value against an independent numerical value.
+"""
+
+from __future__ import annotations
+
+import math
+
+from integration_engine import CalculationCancelled
+
+
+def _parse_answer(text):
+    from calculation import _parse_answer as parse
+
+    return parse(text)
+
+
+def agrees_with_number(path: str, result: dict, form: str) -> bool:
+    """Whether a definite external value agrees with the converged numerical value.
+
+    The numerical result is calculated independently of the external engine.
+    """
+    if result.get("kind") == "indefinite":
+        return True
+    number = result["numeric"][0] if path == "improper" else result.get("numeric_value")
+    if number is None:
+        return False
+    from symbolic_methods import _agree
+
+    from solving.parsing.solving_parser import parse_expr
+
+    try:
+        value = complex(parse_expr(form).evalf(30))
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
+        return False
+    return _agree(value.real, float(number))
+
+
+def real_number(expr) -> float | None:
+    try:
+        value = complex(expr.evalf(30))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
+        return None
+    return value.real
+
+
+def verify(path, context, result, cancel=None) -> str:
+    """passed, failed or unchecked: a candidate from any engine, checked one way.
+
+    An antiderivative must differentiate back to the integrand on the real
+    branch. A definite value must agree with an independent quadrature; when the
+    quadrature refuses a singular point inside the interval, the integral is
+    taken up to it from both sides instead, and a divergent one fails.
+    """
+    if result.get("kind") == "indefinite":
+        from answer_checks import CHECK_RANGE, derivative_check
+        from parser_utils import evaluate_symbolic_function
+        from real_roots import real_odd_roots
+
+        try:
+            expr = evaluate_symbolic_function(context["resolved_func"])
+            form = real_odd_roots(_parse_answer(result["raw_result"]), *CHECK_RANGE)
+        except Exception:
+            return "unchecked"
+        return derivative_check(expr, form)
+    if "divergent" in (result.get("type"), result.get("raw_type")):
+        return "unchecked"
+    import symbolic_methods
+
+    exact = result["expr"] if path == "improper" else parsed(result["raw_result"])
+    value = None if exact is None else real_number(exact)
+    try:
+        number, _error = symbolic_methods.numerical_fallback(
+            context["resolved_func"], context["lower"], context["upper"], cancel=cancel
+        )
+    except CalculationCancelled:
+        raise
+    except Exception:
+        number = None
+    if number is None or not math.isfinite(number):
+        # The quadrature refuses a singularity inside the interval. An
+        # antiderivative that jumps there gives a finite but wrong value, so
+        # integrate up to each singular point from both sides instead.
+        across = value_across_singularities(context)
+        if across is None:
+            return "unchecked"
+        number, error = across
+        if not math.isfinite(number) or error > 1e-6 * max(1.0, abs(number)):
+            return "failed"  # The integral does not converge there.
+    if value is None:
+        return "failed"
+    return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
+
+
+def value_across_singularities(context):
+    """Tanh-sinh quadrature split at the singular points inside (a, b): (value, error) or None."""
+    try:
+        from mpmath import mp, quad
+        from parser_utils import evaluate_symbolic_function, parse_input_to_float, x_sym
+
+        from solving import Interval, lambdify, singularities
+
+        lower = parse_input_to_float(context["lower"])
+        upper = parse_input_to_float(context["upper"])
+        if not (math.isfinite(lower) and math.isfinite(upper)) or lower == upper:
+            return None
+        sign = 1 if lower < upper else -1
+        lower, upper = sorted((lower, upper))
+        expr = evaluate_symbolic_function(context["resolved_func"])
+        points = singularities(expr, x_sym, Interval.open(lower, upper))
+        if not points.is_FiniteSet or not points:
+            return None
+        cuts = sorted(float(point) for point in points)
+        function = lambdify(x_sym, expr, "mpmath")
+        with mp.workdps(20):
+            value, error = quad(
+                lambda t: mp.re(function(t)), [lower, *cuts, upper], error=True, maxdegree=8
+            )
+        return sign * float(value), float(error)
+    except Exception:
+        return None
+
+
+def parsed(text):
+    try:
+        return _parse_answer(str(text))
+    except Exception:
+        return None
+
+
+__all__ = ["agrees_with_number", "parsed", "real_number", "value_across_singularities", "verify"]

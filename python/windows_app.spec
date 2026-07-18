@@ -70,6 +70,13 @@ a = Analysis(
     optimize=0,
 )
 
+# The UI uses Qt Widgets and WebEngine, with no QML imports.
+def used_resource(entry):
+    destination = entry[0].replace(chr(92), "/")
+    return not destination.startswith(("PySide6/Qt/qml/", "PySide6/qml/"))
+
+a.datas = [entry for entry in a.datas if used_resource(entry)]
+a.binaries = [entry for entry in a.binaries if used_resource(entry)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

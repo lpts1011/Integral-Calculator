@@ -9,9 +9,9 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v9.0 · Expert Edition** for macOS and Windows calculates definite,
+**v10.0 · Milestone Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
-numerical estimates, steps and interactive graphs. Math Tools, History and
+numerical estimates, steps and interactive graphs. History and
 area animations are included. The desktop app works offline.
 
 The [browser calculator](https://github.com/lpts1011/Integral-Calculator-Web)
@@ -37,18 +37,19 @@ Indefinite integrals come from the checked teaching rules when they apply and
 otherwise from FriCAS, whose integrator solves more antiderivatives than the
 other engines here. For a definite integral, FriCAS computes the value beside
 the main calculation, and a FriCAS verification row says whether it agrees,
-found an exact value the main result lacks, or gives a different value. FriCAS
+found an exact value the main result lacks, or gives a different value. A verified
+FriCAS formula can fill an empty exact result. FriCAS
 and Giac answers, and every indefinite answer for an odd root, are checked
 before they are shown, and answers are labelled by source.
 
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v9.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v9.0/Integral-Calculator-Python-macOS-arm64-v9.0.zip).
+  [Integral-Calculator-Python-macOS-arm64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-macOS-arm64-v10.0.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v9.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v9.0/Integral-Calculator-Python-Windows-x64-v9.0.zip).
+  [Integral-Calculator-Python-Windows-x64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-Windows-x64-v10.0.zip).
   Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with
   the **Build Windows EXE** workflow or `python/build_windows_app.bat`.
   The Windows build has no Giac or FriCAS, because neither has a Windows
@@ -71,17 +72,21 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
   numerical methods (adaptive Gauss–Kronrod, oscillatory quadrature, adaptive
   Simpson, Romberg, Gaussian quadrature, fixed rules, and seeded Monte Carlo)
   and a side-by-side method comparison.
+- **Analysis** of every integral before it is calculated: singular points and
+  how the integrand behaves there, where it is not real, convergence at
+  infinite limits, odd or even symmetry and periods. A pole inside the interval
+  makes the integral divergent at once.
+- **Show Steps** explains why each step is allowed and offers several methods
+  for one integral, including the symmetry argument and a numerical rule.
 - **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its
   **Symbolic** tab runs one engine (SymPy, the Rubi rules, FriCAS or Giac) with
-  no fallback, checks the answer and warns when the check fails. Its
+  no fallback and withholds answers that fail verification; **Compare Engines**
+  runs all four and lists each answer with its check. Its
   **Numerical** tab runs one method with an optional step size Δx.
 - Numerical results report the method, evaluation count, convergence status, and
   a clearly labeled error estimate.
 - Structural narrow-peak detection, bounded periodic singularity search,
   integrable endpoint singularities, and protection against Romberg aliasing.
-- Math Tools: area, area between curves, polar area, arc length and volume, and
-  integration techniques
-  (substitution and integration by parts).
 - The steps of each result appear under the graph; earlier calculations are
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and

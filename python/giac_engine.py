@@ -212,7 +212,7 @@ def _stop_with_worker(process):
     return lambda: signal.signal(signal.SIGTERM, previous)
 
 
-def run_giac(command, timeout=PROGRAM_SECONDS):
+def run_giac(command, timeout=PROGRAM_SECONDS, *, report_timeout=False):
     """The last output line of ``giac '<command>'``, or None if it fails or runs too long."""
     program = giac_program()
     if program is None:
@@ -238,6 +238,8 @@ def run_giac(command, timeout=PROGRAM_SECONDS):
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()
+            if report_timeout:
+                raise TimeoutError("Giac timed out") from None
             return None
         finally:
             restore()
@@ -304,7 +306,7 @@ def giac_integral(func_text, lower, upper, checked=True):
         command = f"integrate({to_giac(expr)},x,{to_giac(lo)},{to_giac(hi)})"
     else:
         command = f"integrate({to_giac(expr)},x)"
-    run_text = run_giac(command)
+    run_text = run_giac(command, report_timeout=not checked)
     form = from_giac(run_text)
     if form is None or form.has(Float):
         return None

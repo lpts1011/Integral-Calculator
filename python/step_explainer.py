@@ -1,8 +1,7 @@
 from error_utils import translate_message
 from formatting import pretty_math_str
-from math_extensions import convergence_report
 from parser_utils import parse_input_to_solving, x_sym
-from symbolic_methods import indefinite_integral, real_antiderivative
+from symbolic_methods import compute_general_integral, indefinite_integral, real_antiderivative
 
 from solving.integrals.integrals import Integral
 from solving.simplify.simplify import simplify
@@ -13,6 +12,24 @@ DISCONTINUOUS_MESSAGE = (
     "The antiderivative found is not continuous on this interval, so F(b) - F(a) "
     "does not give the integral; no steps are shown."
 )
+
+
+def convergence_report(func_str, lower_text, upper_text, timeout=4):
+    result = compute_general_integral(func_str, lower_text, upper_text, timeout=timeout)
+    if result["type"] == "exact":
+        status = "convergent"
+        summary = f"Convergent. Exact value: {pretty_math_str(result['expr'])}"
+    elif result["type"] == "divergent":
+        status = "divergent"
+        summary = f"Divergent. Solving returned: {pretty_math_str(result['expr'])}"
+    else:
+        status = "unknown"
+        summary = "Unable to decide convergence symbolically."
+    return {
+        "status": status,
+        "summary": summary,
+        "raw": result.get("expr"),
+    }
 
 
 def build_steps_for_record(record, table=None):
