@@ -389,7 +389,7 @@ class IntegralCalculatorWindow(QMainWindow):
             value_text = snap_text(value, maximum - minimum)
         else:
             # A key step is exact on purpose: 1 → 1.01 must not snap back.
-            value_text = plain_text(value)
+            value_text = plain_text(value, maximum - minimum)
         text = replace_parameter(self._parameters_text, name, value_text)
         self.calculator.set_parameter_text(text)
         self._parameters_text = text

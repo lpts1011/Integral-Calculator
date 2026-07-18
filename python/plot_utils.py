@@ -363,13 +363,17 @@ def quick_area(function: str, lower: float, upper: float) -> float | None:
     try:
         callable_ = build_numeric_callable(evaluate_symbolic_function(function))
 
+        peak = 0.0
+
         def value(t):
+            nonlocal peak
             result = numeric_scalar(callable_, t)
             if not math.isfinite(result):
                 # A hole such as sin(x)/x at 0 (quad samples the midpoint): look beside it.
                 result = numeric_scalar(callable_, t + 1e-9 * max(1.0, abs(t)))
             if not math.isfinite(result):
                 raise ValueError("not finite")
+            peak = max(peak, abs(result))
             return result
 
         with warnings.catch_warnings():
@@ -380,4 +384,6 @@ def quick_area(function: str, lower: float, upper: float) -> float | None:
         return None
     if not math.isfinite(area) or abs(area) > QUICK_AREA_LIMIT:
         return None
+    if abs(area) <= 1e-13 * peak * abs(upper - lower):
+        return 0.0  # Areas that cancel leave only rounding error.
     return float(area)

@@ -36,6 +36,10 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 - A real integral no longer shows a complex "exact" value. SymPy gave
   ln(x)/(1+x) on [0, 1] a form with an imaginary part, and the numerical check
   skipped it; the value is now −π²/12.
+- Dragged limits and slider values keep enough digits for the visible range. On
+  [100, 101], letting go at 100.5 wrote 100. Values close to a tenth of the
+  range, such as 0.499, now snap to 0.5.
+- The preview shows 0 when positive and negative areas cancel, not 1.1e-16.
 - The macOS build leaves the signed app in `python/dist`, so a release zip made
   from it passes signature verification.
 

@@ -190,6 +190,22 @@ class WindowSliderTests(unittest.TestCase):
         window.parameter_sliders.slider("a").setValue(503)  # 1.03, a key step
         self.assertEqual(window.calculator.parameter_text, "a=1.03")
 
+    def test_a_key_step_on_a_large_value_moves(self):
+        from qt_main_window import IntegralCalculatorWindow
+        from test_qt_main_window import _FakeCalculator, _FakePlot, _FakeResultWorkspace
+
+        window = IntegralCalculatorWindow(
+            tab_factory=_FakeCalculator,
+            plot_factory=_FakePlot,
+            result_workspace_factory=_FakeResultWorkspace,
+        )
+        self.addCleanup(window.deleteLater)
+        window.calculator.parameters_text_changed.emit("a=1234")
+        sliders = window.parameter_sliders
+        self.assertEqual([edit.text() for edit in sliders.range_edits("a")], ["1229", "1239"])
+        sliders.slider("a").setValue(510)
+        self.assertEqual(window.calculator.parameter_text, "a=1234.1")
+
 
 if __name__ == "__main__":
     unittest.main()

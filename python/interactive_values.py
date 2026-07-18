@@ -1,8 +1,9 @@
 """Values the graph hands back to the input fields: limits after a drag, slider values.
 
 A dragged value is written as a round number when it is close to one (within
-SNAP of the visible range): an integer, a multiple of π/4, or the other limit
-mirrored (−a). Otherwise it is written to 3 significant figures.
+SNAP of the visible range): an integer, about a tenth of the range, a multiple
+of π/4, or the other limit mirrored (−a). Otherwise it is written to 3
+significant figures, or more when the range is narrow for its size.
 (The design asked for 2 %; at that width most slider positions snapped.)
 """
 
@@ -16,6 +17,9 @@ from fractions import Fraction
 # enough that a slider step of 1 % (1.0 → 1.1) is not pulled back.
 SNAP = 0.005
 FIGURES = 3
+# A written value is never coarser than this share of the range: on [100, 101]
+# three figures would turn 100.5 into 100.
+RESOLUTION = 1 / 200
 
 
 def snap_text(
@@ -26,13 +30,17 @@ def snap_text(
         return "oo" if value > 0 else ("-oo" if value < 0 else "0")
     tolerance = SNAP * abs(span)
     candidates = [(float(round(value)), str(int(round(value))))]
+    if span and math.isfinite(span):
+        places = -math.floor(math.log10(abs(span) / 5))
+        tenth = round(value, places)
+        candidates.append((tenth, _decimal(tenth, places)))
     quarter = round(value / (math.pi / 4))
     if quarter:
         candidates.append((quarter * math.pi / 4, _pi_text(Fraction(quarter, 4))))
     if mirror is not None and math.isfinite(mirror):
-        candidates.append((mirror, mirror_text or plain_text(mirror)))
+        candidates.append((mirror, mirror_text or plain_text(mirror, span)))
     distance, text = min((abs(value - target), text) for target, text in candidates)
-    return text if distance <= tolerance else plain_text(value)
+    return text if distance <= tolerance else plain_text(value, span)
 
 
 def _pi_text(multiple: Fraction) -> str:
@@ -42,18 +50,27 @@ def _pi_text(multiple: Fraction) -> str:
     return f"{sign}{head}" if q == 1 else f"{sign}{head}/{q}"
 
 
-def plain_text(value: float) -> str:
-    """3 significant figures, without an exponent for 0.001 ≤ |value| < 10000."""
-    if value == 0 or not math.isfinite(value):
-        return "0" if value == 0 else str(value)
-    if not 1e-3 <= abs(value) < 1e4:
-        return f"{value:.{FIGURES - 1}e}"
-    digits = FIGURES - 1 - math.floor(math.log10(abs(value)))
-    rounded = round(value, digits)
-    text = f"{rounded:.{max(digits, 0)}f}"
+def _decimal(value: float, places: int) -> str:
+    text = f"{round(value, places):.{max(places, 0)}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return text
+    return "0" if text == "-0" else text
+
+
+def plain_text(value: float, span: float | None = None) -> str:
+    """3 significant figures, more when ``span`` is narrow for the value's size.
+
+    No exponent for 0.001 ≤ |value| < 10000, or when the span asks for more figures.
+    """
+    if value == 0 or not math.isfinite(value):
+        return "0" if value == 0 else str(value)
+    places = FIGURES - 1 - math.floor(math.log10(abs(value)))
+    finer = places
+    if span and math.isfinite(span):
+        finer = max(places, math.ceil(-math.log10(abs(span) * RESOLUTION)))
+    if finer == places and not 1e-3 <= abs(value) < 1e4:
+        return f"{value:.{FIGURES - 1}e}"
+    return _decimal(value, finer)
 
 
 def numeric_parameters(params_text: str) -> dict[str, float]:
