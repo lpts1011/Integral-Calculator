@@ -47,11 +47,10 @@
     math-field::part(menu-toggle) { display: none; }
     body.integral-layout {
       display: grid;
-      grid-template-columns: 58px minmax(82px, 112px) auto 38px minmax(0, 1fr);
+      grid-template-columns: 58px minmax(82px, 112px) auto max-content minmax(0, 1fr);
       grid-template-areas:
         "integral upper integrand differential empty"
         "integral lower integrand differential empty"
-        "parameters parameters parameters parameters parameters"
         "split split split split split";
       align-items: start;
       column-gap: 8px;
@@ -65,17 +64,35 @@
       color: var(--editor-focus);
       font: 72px/1 serif;
     }
-    body.integral-layout::after {
-      content: "dx";
+    /* d, and a small box for the letter to integrate over. */
+    body.integral-layout [data-slot="variable"] {
       grid-area: differential;
       align-self: center;
+      flex-direction: row;
+      align-items: center;
+      gap: 2px;
+      /* The function's box starts below its label; so does this one. */
+      margin-top: 19px;
+    }
+    body.integral-layout [data-slot="variable"]::before {
+      content: "d";
       color: var(--editor-fg);
       font: 24px/1 "Courier New", Courier, monospace;
+    }
+    body.integral-layout [data-slot="variable"] label {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+    body.integral-layout [data-slot="variable"] math-field {
+      width: 40px;
+      min-height: 38px;
+      padding: 4px 5px;
+      text-align: center;
     }
     body.integral-layout [data-slot="upper-bound"] { grid-area: upper; }
     body.integral-layout [data-slot="lower-bound"] { grid-area: lower; }
     body.integral-layout [data-slot="integrand"] { grid-area: integrand; }
-    body.integral-layout [data-slot="parameters"] { grid-area: parameters; }
+    /* Each letter in the function has its own row under the integral instead. */
+    body.integral-layout [data-slot="parameters"] { display: none; }
     body.integral-layout [data-slot="split-points"] { grid-area: split; }
     body.integral-layout [data-slot="integrand"] {
       align-self: center;
@@ -130,7 +147,7 @@
     const ascii = field.getValue('ascii-math') || '';
     const latex = field.getValue('latex') || '';
     const complexity = Math.max(ascii.length, Math.ceil(latex.length * 0.72));
-    const available = Math.max(190, window.innerWidth - 256);
+    const available = Math.max(190, window.innerWidth - 284);
     const width = Math.max(190, Math.min(560, available, 112 + complexity * 11));
     container.style.width = `${width}px`;
   }
@@ -170,7 +187,18 @@
     field.addEventListener('input', () => notifyInput(field));
     field.addEventListener('focusin', () => {
       if (bridge) bridge.focused(id);
+      // Typing replaces the letter after d.
+      // MathLive places the cursor after this event, so the selection waits for it.
+      if (slot === 'variable') setTimeout(() => field.executeCommand('selectAll'), 0);
     });
+    if (slot === 'variable') {
+      container.title = visibleLabel.textContent;
+      field.addEventListener('focusout', () => {
+        if (field.getValue('ascii-math').trim()) return;
+        field.setValue('x', {silenceNotifications: true});
+        notifyInput(field);
+      });
+    }
     field.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();

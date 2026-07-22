@@ -150,7 +150,6 @@ class UsabilityWorkspaceTests(unittest.TestCase):
         self.assertFalse(self.window.plot_widget.isHidden())
         self.assertFalse(self.window.steps_view.isHidden())
         toolbar = self.window.toolbar
-        self.assertFalse(toolbar.widgetForAction(self.window.steps_action).isHidden())
         self.assertFalse(toolbar.widgetForAction(self.window.history_action).isHidden())
         self.assertTrue(self.window.history_dialog.isHidden())
         self.assertFalse(hasattr(self.window, "suggest_button"))

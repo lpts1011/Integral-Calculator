@@ -24,6 +24,8 @@ from complex_mode_info import (
 from engine_choice import ENGINE_NAMES, SYMBOLIC_ENGINES
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
+from interactive_values import numeric_parameters
+from parameter_utils import assignment_texts, parameter_names
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -49,6 +51,7 @@ from qt_async import run_in_background
 from qt_dialogs import show_error_dialog, show_information_dialog
 from symbolic_methods import SYMBOLIC_TIMEOUT_SECONDS
 from tab2_logic import compare_numerical_methods, prepare_tab2_inputs
+from variable_names import swap_math, swap_prose, variable_from
 
 import calengine as np
 from math_editor.panel import MathEditorPanel
@@ -62,12 +65,15 @@ FIELDS = (
     ("upper", FieldRole.BOUND, "upper-bound", "upper", "Upper limit:"),
     ("lower", FieldRole.BOUND, "lower-bound", "lower", "Lower limit:"),
     ("function", FieldRole.EXPRESSION, "integrand", "func", "Enter target function:"),
+    ("variable", FieldRole.EXPRESSION, "variable", "variable", "Integrate over this letter"),
     ("parameters", FieldRole.PARAMETERS, "parameters", "parameters", "Parameters:"),
 )
 
 
 # Auto shows the numerical value when the exact search takes longer than this, and
 # keeps looking; quick exact answers appear without a number first.
+# A pause this long in typing the function turns its new letters into parameters.
+LETTERS_DELAY_MS = 500
 NUMBER_FIRST_DELAY_MS = 500
 
 # The methods whose subintervals (or samples) come from complex mode's step size Δx;
@@ -146,11 +152,13 @@ class IntegralTab(QWidget):
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
-    # The Parameters field's text, whenever it changes (the sliders follow it).
+    # "a=2, b=pi", whenever it changes; the window shows a row for each.
     parameters_text_changed = Signal(str)
     # Complex mode: the pieces a fixed rule integrated (complex_mode_info.Shapes).
     rule_shapes_requested = Signal(object)
     reset_requested = Signal()
+    # True when the inputs were edited after the shown result was calculated.
+    stale_changed = Signal(bool)
     # Show Animation was pressed: play (or stop) the area sweep on the graph.
     animation_requested = Signal()
     # A new calculation started: stop the animation of the previous result.
@@ -192,11 +200,23 @@ class IntegralTab(QWidget):
         self.math_panel = panel_factory(self)
         for szName, role, szSlot, szKey, szDefault in FIELDS:
             edtMath = self.math_panel.create_field(
-                szName, role, "", label=self._t(szKey, szDefault), slot=szSlot
+                szName,
+                role,
+                "x" if szName == "variable" else "",
+                label=self._t(szKey, szDefault),
+                slot=szSlot,
             )
             edtMath.submitted.connect(self.calculate)
             setattr(self, szName, edtMath)
-        self.math_panel.setMinimumHeight(290)
+        self.math_panel.setMinimumHeight(150)
+        # The letters in the function become parameters once typing pauses.
+        self._remembered_values: dict[str, str] = {}
+        self._calculated_inputs: tuple[str, ...] | None = None
+        self._stale = False
+        self._letters_timer = QTimer(self)
+        self._letters_timer.setSingleShot(True)
+        self._letters_timer.setInterval(LETTERS_DELAY_MS)
+        self._letters_timer.timeout.connect(self.follow_letters)
         if hasattr(self.math_panel, "content_height_changed"):
             # Fit the editor to its rendered fields, so no blank band is left
             # under them and nothing is clipped when they wrap.
@@ -242,7 +262,9 @@ class IntegralTab(QWidget):
             btnCard = QPushButton(wndSymbolic)
             btnCard.setObjectName("engineCard")
             btnCard.setCheckable(True)
-            btnCard.setStyleSheet("text-align: left; padding: 5px 10px;")
+            btnCard.setStyleSheet("text-align: left; padding: 5px 8px; font-size: 11px;")
+            # Both columns fit the width there is.
+            btnCard.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             btnCard.setEnabled(engine_choice.engine_available(szEngine))
             self.engine_group.addButton(btnCard)
             gridEngines.addWidget(btnCard, iEngine // 2, iEngine % 2)
@@ -263,6 +285,11 @@ class IntegralTab(QWidget):
         self.numerical_label = QLabel(wndNumerical)
         self.numerical_combo = QComboBox(wndNumerical)
         self.numerical_combo.addItems(NUMERICAL_METHODS)
+        # A long method name must not make the column wider than the window gives it.
+        self.numerical_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.numerical_combo.setMinimumContentsLength(8)
         self.step_label = QLabel(wndNumerical)
         self.step_edit = QLineEdit(wndNumerical)
         self.step_edit.setObjectName("stepSizeField")
@@ -275,7 +302,6 @@ class IntegralTab(QWidget):
         for wndItem in (self.numerical_label, self.numerical_combo, self.step_label):
             hboxNumerical.addWidget(wndItem, stretch=1 if wndItem is self.numerical_combo else 0)
         hboxNumerical.addWidget(self.step_edit)
-        hboxNumerical.addWidget(self.complex_compare_button)
         self.step_note = QLabel(wndNumerical)
         # What the chosen method computes, how its error falls, and what Δx will do.
         self.step_preview = QLabel(wndNumerical)
@@ -291,6 +317,7 @@ class IntegralTab(QWidget):
         vboxNumerical.addWidget(self.step_preview)
         vboxNumerical.addWidget(self.method_formula)
         vboxNumerical.addWidget(self.method_error)
+        vboxNumerical.addWidget(self.complex_compare_button, alignment=Qt.AlignmentFlag.AlignRight)
         self.mode_tabs.addTab(wndSymbolic, "")
         self.mode_tabs.addTab(wndNumerical, "")
         self.mode_tabs.hide()
@@ -301,6 +328,12 @@ class IntegralTab(QWidget):
                 edtField.changed.connect(self._update_step_preview)
         if hasattr(self.parameters, "changed"):
             self.parameters.changed.connect(self.parameters_text_changed.emit)
+            for edtField in (self.function, self.variable):
+                edtField.changed.connect(lambda *_args: self._letters_timer.start())
+        for szName, *_rest in FIELDS:
+            edtField = getattr(self, szName)
+            if hasattr(edtField, "changed"):
+                edtField.changed.connect(lambda *_args: self._check_stale())
         self._update_step_field()
 
         # Shown only while a calculation runs.
@@ -331,7 +364,7 @@ class IntegralTab(QWidget):
         self.speed_slider.setRange(0, len(SPEEDS) - 1)
         self.speed_slider.setPageStep(1)
         self.speed_slider.setValue(SPEEDS.index(1.0))
-        self.speed_slider.setFixedWidth(150)
+        self.speed_slider.setFixedWidth(110)
         self.speed_value = QLabel(format_speed(1.0), self)
         self.speed_value.setMinimumWidth(self.speed_value.fontMetrics().horizontalAdvance("0.25× "))
         self.speed_slider.valueChanged.connect(self._speed_moved)
@@ -342,11 +375,12 @@ class IntegralTab(QWidget):
         hboxSpeed.addWidget(self.speed_slider)
         hboxSpeed.addWidget(self.speed_value)
         self.speed_panel.hide()
-        hboxAnimation = QHBoxLayout()
-        hboxAnimation.addStretch(1)
+        # The window moves these beside the graph's own toolbar.
+        self.animation_panel = QWidget(self)
+        hboxAnimation = QHBoxLayout(self.animation_panel)
+        hboxAnimation.setContentsMargins(0, 0, 0, 0)
         hboxAnimation.addWidget(self.animation_button)
         hboxAnimation.addWidget(self.speed_panel)
-        hboxAnimation.addStretch(1)
 
         hboxActions = QHBoxLayout()
         hboxActions.addStretch(1)
@@ -360,6 +394,10 @@ class IntegralTab(QWidget):
         vboxInput.setContentsMargins(10, 9, 10, 6)
         vboxInput.setSpacing(0)
         vboxInput.addWidget(self.math_panel)
+        # The window puts a row for each parameter here.
+        self.parameter_place = QVBoxLayout()
+        self.parameter_place.setContentsMargins(0, 4, 0, 4)
+        vboxInput.addLayout(self.parameter_place)
         self.m_lblTip = QLabel(self.m_grpIntegral)
         self.m_lblTip.setWordWrap(True)
         vboxInput.addWidget(self.m_lblTip)
@@ -368,7 +406,7 @@ class IntegralTab(QWidget):
         vboxMain.setContentsMargins(0, 0, 0, 0)
         vboxMain.addWidget(self.m_grpIntegral)
         vboxMain.addLayout(hboxActions)
-        vboxMain.addLayout(hboxAnimation)
+        vboxMain.addWidget(self.animation_panel)
         vboxMain.addWidget(self.options_panel)
         vboxMain.addWidget(self.mode_tabs)
         vboxMain.addWidget(self.busy_panel)
@@ -378,7 +416,61 @@ class IntegralTab(QWidget):
         self.set_language(self.text)
 
     def _fit_math_panel(self, content_height: int) -> None:
-        self.math_panel.setFixedHeight(max(160, int(content_height) + 14))
+        self.math_panel.setFixedHeight(max(140, int(content_height) + 10))
+
+    # The letter to integrate over. The engines work in x: see variable_names.
+
+    def variable_name(self) -> str:
+        """The letter after d, or x while the box holds nothing usable."""
+        try:
+            return variable_from(self.variable.get_text())
+        except ValueError:
+            return "x"
+
+    def _inner(self, text: str) -> str:
+        """Text from an input as the engines read it, and theirs as the user reads it."""
+        names = [name for name in self._remembered_values if len(name) > 1]
+        return swap_math(text, self.variable_name(), names)
+
+    def numeric_parameters(self, text: str) -> dict[str, float]:
+        """{"a": 2.0} for "a=2"; x can be a parameter when the integral is over another letter."""
+        values = numeric_parameters(self._inner(text))
+        return {self._inner(name): value for name, value in values.items()}
+
+    # Parameters: one for each other letter in the function.
+
+    def follow_letters(self) -> None:
+        """Give every new letter the value 1, or the one it had; drop those that are gone."""
+        self._letters_timer.stop()
+        names = parameter_names(self._inner(self.function.get_text()))
+        if names is None:
+            return  # Half-typed: keep the rows as they are.
+        names = [self._inner(name) for name in names]
+        current = assignment_texts(self.parameters.get_text())
+        self._remembered_values.update(current)
+        if list(current) == names:
+            return
+        values = {name: self._remembered_values.get(name, "1") for name in names}
+        self.set_parameter_text(", ".join(f"{name}={value}" for name, value in values.items()))
+
+    # Whether the shown result still belongs to the inputs.
+
+    def _current_inputs(self) -> tuple[str, ...]:
+        fields = (self.function, self.lower, self.upper, self.parameters)
+        return (self.variable_name(), *("".join(field.get_text().split()) for field in fields))
+
+    def _mark_calculated(self) -> None:
+        self._calculated_inputs = self._current_inputs()
+        self._check_stale()
+
+    def _check_stale(self) -> None:
+        stale = (
+            self._calculated_inputs is not None
+            and self._calculated_inputs != self._current_inputs()
+        )
+        if stale != self._stale:
+            self._stale = stale
+            self.stale_changed.emit(stale)
 
     def _t(self, key: str, fallback: str) -> str:
         return str(self.text.get(key, fallback))
@@ -393,8 +485,14 @@ class IntegralTab(QWidget):
 
     def set_parameter_text(self, value: object) -> bool:
         self.parameters.set_text(value)
+        self._remembered_values.update(assignment_texts(self.parameters.get_text()))
         self.parameters_text_changed.emit(self.parameters.get_text())
+        self._check_stale()
         return True
+
+    def set_variable_text(self, value: object) -> None:
+        self.variable.set_text(value or "x")
+        self._check_stale()
 
     def preview_request(self, params_text: str) -> tuple[str, float, float] | None:
         """The function with these parameter values and the float limits, for a graph preview.
@@ -407,7 +505,9 @@ class IntegralTab(QWidget):
         if not lower or not upper:
             return None
         try:
-            context = calculation.read_context(self.function.get_text(), params_text, lower, upper)
+            context = calculation.read_context(
+                self._inner(self.function.get_text()), self._inner(params_text), lower, upper
+            )
             low, high = (float(parse_input_to_solving(text)) for text in (lower, upper))
         except Exception:
             return None
@@ -495,16 +595,26 @@ class IntegralTab(QWidget):
     def clear_inputs(self) -> None:
         for name, *_rest in FIELDS:
             getattr(self, name).clear()
+        self.variable.set_text("x")
         # Programmatic changes do not reach the fields' changed signal.
         self._update_step_preview()
+        self._letters_timer.stop()
+        self._remembered_values.clear()
         self.parameters_text_changed.emit("")
+        self._calculated_inputs = None
+        self._check_stale()
 
     def refill(self, record: dict[str, object]) -> None:
-        self.function.set_text(record.get("func", ""))
-        self.parameters.set_text(record.get("params", ""))
+        typed = record.get("typed") or record  # As it was written, before x changed places.
+        self.variable.set_text(record.get("variable") or "x")
+        self.function.set_text(typed.get("func", ""))
+        self.parameters.set_text(typed.get("params", ""))
         self.lower.set_text(record.get("lower", ""))
         self.upper.set_text(record.get("upper", ""))
+        self._letters_timer.stop()
+        self._remembered_values.update(assignment_texts(self.parameters.get_text()))
         self.parameters_text_changed.emit(self.parameters.get_text())
+        self._mark_calculated()  # The record's own result is shown with it.
         if self._mode != "complex":
             self.set_method(record.get("method", AUTO_METHOD))
         elif record.get("method") in NUMERICAL_METHODS:
@@ -532,12 +642,17 @@ class IntegralTab(QWidget):
     # Calculation lifecycle.
 
     def _read_inputs(self) -> dict[str, str]:
-        return calculation.read_context(
-            self.function.get_text(),
-            self.parameters.get_text(),
+        variable = variable_from(self.variable.get_text())  # Says so if it cannot be used.
+        function, parameters = self.function.get_text(), self.parameters.get_text()
+        context = calculation.read_context(
+            self._inner(function),
+            self._inner(parameters),
             self.lower.get_text(),
             self.upper.get_text(),
         )
+        context["variable"] = variable
+        context["typed"] = {"func": function, "params": parameters}
+        return context
 
     def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):
         if self._mode == "complex" and calculation.choose_path(AUTO_METHOD, context) == "improper":
@@ -594,6 +709,7 @@ class IntegralTab(QWidget):
     def calculate(self) -> None:
         if not self._can_start():
             return
+        self.follow_letters()
         self.animation_total = None
         self.set_animation_available(False)
         if self.animation_state != "idle":
@@ -627,6 +743,7 @@ class IntegralTab(QWidget):
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
+        self._mark_calculated()
         # The FriCAS verification box belongs to Auto; complex mode asked one engine.
         self._start_fricas_check(szPath if self._mode == "simple" else "numerical", recRequest)
         self._expect_exact(szPath, recRequest)
@@ -689,6 +806,7 @@ class IntegralTab(QWidget):
         result = calculation.number_result(context, path, value, error)
         record = calculation.build_record(path, result, context)
         record.update(calc_id=calc_id, exact_pending=True, elapsed=self.elapsed_seconds())
+        record["variable"] = context.get("variable", "x")
         self._provisional = record
         self.provisional_record.emit(record)
         request = calculation.plot_request(path, result, context)
@@ -930,6 +1048,7 @@ class IntegralTab(QWidget):
             self.upper.get_text(),
             table=self.text.get("message_text"),
         )
+        message = swap_prose(message, self.variable_name())
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
 
     def _record(self, record: dict[str, object], template: str) -> None:
@@ -953,6 +1072,8 @@ class IntegralTab(QWidget):
         self._provisional = None
         record = calculation.build_record(path, result, context)
         record["calc_id"] = self.calc_id
+        variable = record["variable"] = context.get("variable", "x")
+        record["typed"] = context.get("typed")
         if self._fricas_pending:
             record["fricas_pending"] = True
         if delta:
@@ -962,7 +1083,9 @@ class IntegralTab(QWidget):
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
             value = history_word("divergent", "Divergent")
-        shown = record["shown_func"]
+        value = swap_math(value, variable)
+        shown = swap_math(record["shown_func"], variable)
+        d = f"d{variable}"
         # Complex mode: the engine that was asked, and why it gave nothing if it did not.
         szEngine = record.get("engine")
         szTag = f" [{ENGINE_NAMES.get(szEngine, szEngine)}]" if szEngine else ""
@@ -973,11 +1096,11 @@ class IntegralTab(QWidget):
             szStep = f", Δx = {delta}" if delta else ""
             template = (
                 f"{history_word('history_numerical', 'Numerical')} ({record['method']}{szStep}): "
-                f"∫[{record['lower']}, {record['upper']}] {shown} dx {value}"
+                f"∫[{record['lower']}, {record['upper']}] {shown} {d} {value}"
             )
         elif record["type"] == "indefinite":
             szAnswer = f"— {szWhy}" if failure else f"= {value}"
-            template = f"{history_word('history_indefinite', 'Indefinite')}{szTag}: ∫ {shown} dx {szAnswer}"
+            template = f"{history_word('history_indefinite', 'Indefinite')}{szTag}: ∫ {shown} {d} {szAnswer}"
         else:
             word = (
                 history_word("history_definite", "Definite")
@@ -986,7 +1109,7 @@ class IntegralTab(QWidget):
             )
             szAnswer = f"— {szWhy}" if failure else _equals(value)
             template = (
-                f"{word}{szTag}: ∫[{record['lower']}, {record['upper']}] {shown} dx {szAnswer}"
+                f"{word}{szTag}: ∫[{record['lower']}, {record['upper']}] {shown} {d} {szAnswer}"
             )
         if record.get("raw_type") == "recognized":
             template += f"  [{record['raw']}] " + history_word(

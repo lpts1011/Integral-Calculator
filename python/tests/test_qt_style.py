@@ -49,6 +49,7 @@ class StyleSheetTests(unittest.TestCase):
         configure_application(self.app)
         self.assertEqual(self.app.style().name().lower(), "fusion")
         self.assertEqual(self.app.applicationName(), "Integral Calculator")
+        self.assertFalse(self.app.windowIcon().isNull())
         self.assertEqual(self.app.font().family(), "Courier New")
         from app_version import app_version
 

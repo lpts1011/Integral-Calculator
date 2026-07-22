@@ -11,8 +11,8 @@ from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from plot_utils import AREA_GIDS, clear_plot, draw_area, plot_embedded, quick_area
-from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
 from qt_async import run_in_background
 from theme_utils import apply_plot_theme
@@ -130,10 +130,25 @@ class QtPlotWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.canvas, stretch=1)
-        layout.addWidget(self.toolbar)
+        self.toolbar.setIconSize(QSize(18, 18))
+        # Every button stays visible beside the animation's controls.
+        self.toolbar.setMinimumWidth(self.toolbar.sizeHint().width())
+        self.controls = QHBoxLayout()
+        self.controls.setContentsMargins(0, 0, 0, 0)
+        self.controls.addWidget(self.toolbar)
+        self.controls.addStretch(1)
+        layout.addLayout(self.controls)
         if theme:
             apply_plot_theme(self.figure, self.axes, theme)
         self.clear()
+
+    def add_controls(self, widget: QWidget) -> None:
+        """Put more controls for the graph in the row of its toolbar."""
+        self.controls.addWidget(widget)
+
+    def set_variable(self, variable: str) -> None:
+        """The letter the next graph is drawn over."""
+        self.labels = {**(self.labels or {}), "variable": variable}
 
     def set_theme(self, theme: dict[str, str] | None) -> None:
         self.theme = theme
@@ -144,7 +159,7 @@ class QtPlotWidget(QWidget):
 
     def set_labels(self, text: dict[str, object]) -> None:
         """Use translated graph labels from the interface text."""
-        self.labels = dict(text)
+        self.labels = {**text, "variable": (self.labels or {}).get("variable", "x")}
         if self._last_plot is None:
             self.clear()
         else:
@@ -381,7 +396,7 @@ class QtPlotWidget(QWidget):
         """
         if function != self._drawn_function:
             return False
-        curves = [line for line in self.axes.lines if str(line.get_label()).startswith("f(x)")]
+        curves = [line for line in self.axes.lines if str(line.get_label()).startswith("f(")]
         if len(curves) != 1:
             return False
         for artist in [

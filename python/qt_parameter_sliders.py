@@ -1,11 +1,12 @@
-"""A slider for each numeric parameter, under the graph.
+"""One row for each parameter, under the integral: a box for its value and a slider.
 
-Dragging a slider asks for a live preview (``value_changing``, at most about
-30 a second); letting go, or a keyboard step, commits the value
-(``value_committed``), which the window writes into the Parameters field before
-recalculating. Each slider's range starts at the value ± 5 and can be typed in
-the two small boxes; a name kept across edits of the Parameters field keeps
-its range.
+The box and the slider hold the same value. A typed value may be exact
+(``value_typed``: pi, sqrt(2), 1/3). Dragging the slider asks for a live preview
+(``value_changing``, at most about 30 a second); letting go, or a keyboard
+step, commits the value (``value_committed``). The window writes both into the
+calculator's parameter text and recalculates. Each slider's range starts at the
+value ± 5 and can be typed in the two small boxes; a name kept across edits of
+the function keeps its range.
 """
 
 from __future__ import annotations
@@ -27,21 +28,29 @@ class _Row:
         self.name = name
         self.minimum = value - DEFAULT_REACH
         self.maximum = value + DEFAULT_REACH
-        self.label = QLabel(name, parent)
+        self.label = QLabel(f"{name} =", parent)
+        self.label.setObjectName("parameterName")
+        self.edit = QLineEdit(parent)
+        self.edit.setFixedWidth(84)
+        self.edit.setAccessibleName(name)
+        self.text = ""
         self.slider = QSlider(Qt.Orientation.Horizontal, parent)
         self.slider.setRange(0, STEPS)
         self.slider.setPageStep(STEPS // 10)
         self.slider.setSingleStep(STEPS // 100)
-        self.value_label = QLabel(parent)
-        self.value_label.setMinimumWidth(56)
         self.low = QLineEdit(parent)
         self.high = QLineEdit(parent)
         for edit in (self.low, self.high):
-            edit.setFixedWidth(52)
-            edit.setAlignment(Qt.AlignmentFlag.AlignRight)
+            edit.setObjectName("parameterRange")
+            edit.setFixedWidth(46)
+        self.low.setAlignment(Qt.AlignmentFlag.AlignRight)
 
     def value_at(self, position: int) -> float:
         return self.minimum + (self.maximum - self.minimum) * position / STEPS
+
+    def show_text(self, text: str) -> None:
+        self.text = text
+        self.edit.setText(text)
 
     def place(self, value: float) -> None:
         """Move the slider to ``value`` without announcing it."""
@@ -50,26 +59,26 @@ class _Row:
         self.slider.blockSignals(True)
         self.slider.setValue(max(0, min(STEPS, position)))
         self.slider.blockSignals(False)
-        self.value_label.setText(plain_text(value, span))
         self.low.setText(plain_text(self.minimum, span))
         self.high.setText(plain_text(self.maximum, span))
 
     def widgets(self):
-        return (self.label, self.slider, self.value_label, self.low, self.high)
+        return (self.label, self.edit, self.low, self.slider, self.high)
 
 
 class ParameterSliders(QWidget):
     value_changing = Signal(str, float)
     value_committed = Signal(str, float)
+    value_typed = Signal(str, str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._rows: dict[str, _Row] = {}
         self._layout = QGridLayout(self)
-        self._layout.setContentsMargins(6, 2, 6, 2)
+        self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setHorizontalSpacing(6)
-        self._layout.setVerticalSpacing(2)
-        self._layout.setColumnStretch(1, 1)
+        self._layout.setVerticalSpacing(4)
+        self._layout.setColumnStretch(3, 1)
         self._range_tip = "Slider range"
         self._pending: tuple[str, float] | None = None
         self._last_emit = -math.inf
@@ -86,12 +95,16 @@ class ParameterSliders(QWidget):
         for row in self._rows.values():
             self._tip(row)
 
-    def set_parameters(self, values: dict[str, float]) -> None:
-        """One row per name, in order; a kept name keeps its range."""
+    def set_parameters(self, values: dict[str, float], texts: dict[str, str] | None = None) -> None:
+        """One row per name, in order; a kept name keeps its range.
+
+        ``texts`` holds the values as written, so that pi stays pi in its box.
+        """
         for name in [name for name in self._rows if name not in values]:
             row = self._rows.pop(name)
             for widget in row.widgets():
                 self._layout.removeWidget(widget)
+                widget.hide()
                 widget.deleteLater()
         for name, value in values.items():
             row = self._rows.get(name)
@@ -100,6 +113,7 @@ class ParameterSliders(QWidget):
             row.minimum = min(row.minimum, value)
             row.maximum = max(row.maximum, value)
             row.place(value)
+            row.show_text((texts or {}).get(name) or plain_text(value, row.maximum - row.minimum))
         self._rows = {name: self._rows[name] for name in values}
         for index, row in enumerate(self._rows.values()):
             for column, widget in enumerate(row.widgets()):
@@ -111,6 +125,7 @@ class ParameterSliders(QWidget):
         self._tip(row)
         row.slider.valueChanged.connect(lambda position, row=row: self._moved(row, position))
         row.slider.sliderReleased.connect(lambda row=row: self._released(row))
+        row.edit.editingFinished.connect(lambda row=row: self._typed(row))
         row.low.editingFinished.connect(lambda row=row: self._range_edited(row))
         row.high.editingFinished.connect(lambda row=row: self._range_edited(row))
         return row
@@ -126,6 +141,9 @@ class ParameterSliders(QWidget):
 
     def slider(self, name: str) -> QSlider:
         return self._rows[name].slider
+
+    def value_edit(self, name: str) -> QLineEdit:
+        return self._rows[name].edit
 
     def range_edits(self, name: str) -> tuple[QLineEdit, QLineEdit]:
         return self._rows[name].low, self._rows[name].high
@@ -151,7 +169,7 @@ class ParameterSliders(QWidget):
 
     def _moved(self, row: _Row, position: int) -> None:
         value = row.value_at(position)
-        row.value_label.setText(plain_text(value, row.maximum - row.minimum))
+        row.show_text(plain_text(value, row.maximum - row.minimum))
         if row.slider.isSliderDown():
             self._queue(row.name, value)
         else:
@@ -168,6 +186,14 @@ class ParameterSliders(QWidget):
     def committed_by_drag(self) -> bool:
         """True when the latest commit ended a drag (it may snap); False for a key step."""
         return self._by_drag
+
+    def _typed(self, row: _Row) -> None:
+        text = row.edit.text().strip()
+        if not text:
+            row.show_text(row.text)
+        elif text != row.text:
+            row.text = text
+            self.value_typed.emit(row.name, text)
 
     def _range_edited(self, row: _Row) -> None:
         try:

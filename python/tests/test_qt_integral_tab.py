@@ -118,10 +118,10 @@ class IntegralTabTests(unittest.TestCase):
         tab = IntegralTab(panel_factory=ReportingPanel)
         self.addCleanup(tab.deleteLater)
         tab.math_panel.content_height_changed.emit(200)
-        self.assertEqual(tab.math_panel.minimumHeight(), 214)
-        self.assertEqual(tab.math_panel.maximumHeight(), 214)
+        self.assertEqual(tab.math_panel.minimumHeight(), 210)
+        self.assertEqual(tab.math_panel.maximumHeight(), 210)
         tab.math_panel.content_height_changed.emit(20)
-        self.assertEqual(tab.math_panel.maximumHeight(), 160)
+        self.assertEqual(tab.math_panel.maximumHeight(), 140)
 
     def fill(self, function, lower="", upper="", parameters=""):
         self.tab.set_function_text(function)
@@ -146,10 +146,48 @@ class IntegralTabTests(unittest.TestCase):
                 ("upper", "Upper limit:", "upper-bound"),
                 ("lower", "Lower limit:", "lower-bound"),
                 ("function", "Enter target function:", "integrand"),
+                ("variable", "Integrate over this letter (x if empty)", "variable"),
                 ("parameters", "Parameters:", "parameters"),
             ],
         )
-        self.assertGreaterEqual(self.tab.math_panel.minimumHeight(), 290)
+        self.assertGreaterEqual(self.tab.math_panel.minimumHeight(), 150)
+
+    def test_the_letter_after_d_can_be_changed(self):
+        records, plots = [], []
+        self.tab.history_record.connect(records.append)
+        self.tab.plot_requested.connect(lambda *request: plots.append(request))
+        self.assertEqual(self.tab.variable.get_text(), "x")
+        self.fill("x*t^2", "0", "1", "x=3")
+        self.tab.set_variable_text("t")
+        with self.exact("compute_tab1_result"):
+            self.tab.calculate()
+        record = records[-1]
+        self.assertEqual((record["raw"], record["variable"]), ("1", "t"))
+        self.assertIn("x*t^2", record["display"])
+        self.assertIn(" dt ", record["display"])
+        # The graph is computed in x; the window names its axis t.
+        self.assertEqual(plots[-1][0].replace(" ", ""), "3*x**2")
+        self.tab.reset()
+        self.assertEqual(self.tab.variable.get_text(), "x")
+        self.tab.refill(record)
+        shown = [field.get_text() for field in (self.tab.function, self.tab.variable)]
+        self.assertEqual(shown, ["x*t^2", "t"])
+        self.assertEqual(self.tab.parameters.get_text(), "x=3")
+
+    def test_other_letters_become_parameters_when_the_variable_changes(self):
+        self.fill("a*x*t", "0", "1", "")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=1, t=1")
+        self.tab.set_variable_text("t")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=1, x=1")
+        self.assertEqual(self.tab.numeric_parameters("a=1, x=2"), {"a": 1.0, "x": 2.0})
+
+    def test_a_letter_that_cannot_be_the_variable_gets_a_message(self):
+        self.fill("x^2", "0", "1")
+        self.tab.set_variable_text("e")
+        self.tab.calculate()
+        self.assertIn("Write one letter after d", self.errors[-1])
 
     def test_only_the_essential_controls_are_visible_until_requested(self):
         self.assertTrue(self.tab.options_panel.isHidden())
@@ -166,7 +204,7 @@ class IntegralTabTests(unittest.TestCase):
             self.addCleanup(tab.deleteLater)
             for field in tab.math_panel.fields.values():
                 field.submitted.emit()
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
 
     def test_keyboard_input_goes_to_the_live_editor(self):
         self.tab.insert_at_cursor(r"\sin\left(#?\right)")

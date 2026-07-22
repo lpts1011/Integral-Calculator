@@ -26,6 +26,12 @@ SYMBOLIC_RECORD_TYPES = {
 }
 
 
+def _short_number(value: float) -> str:
+    """Three figures in LaTeX: 4.68e-10 as 4.68 times a power of ten."""
+    digits, exponent, power = f"{value:.3g}".partition("e")
+    return rf"{digits} \cdot 10^{{{int(power)}}}" if exponent else digits
+
+
 def _is_unavailable(record: dict[str, Any]) -> bool:
     raw_type = str(record.get("raw_type", "")).lower()
     combined = f"{record.get('raw', '')} {record.get('display', '')}".lower()
@@ -139,7 +145,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         result = {"latex": _number_latex(numeric)}
         estimate = record.get("error")
         if estimate is not None and math.isfinite(float(estimate)):
-            result["latex"] += rf" \quad (\pm {float(estimate):.3g})"
+            result["latex"] += rf" \quad (\pm {_short_number(float(estimate))})"
         diagnostics = record.get("diagnostics") or {}
         if diagnostics:
             result["detail"] = (
