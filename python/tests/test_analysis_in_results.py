@@ -126,17 +126,23 @@ class PrincipalValuePresentationTests(unittest.TestCase):
         self.assertNotIn("principal_value", build_result_summary(PV_RECORD))
 
     def test_pv_steps(self):
-        from result_presenter import build_symbolic_steps, supports_symbolic_steps
+        from result_presenter import build_methods, build_symbolic_steps, supports_symbolic_steps
 
         record = {**PV_RECORD, "principal_value": {"raw": "0", "value": 0.0, "source": "exact"}}
         self.assertTrue(supports_symbolic_steps(record))
-        steps = build_symbolic_steps(record)
+        # First why the integral diverges, then its principal value.
+        self.assertEqual(build_symbolic_steps(record)[-1]["key"], "step_diverges")
+        reason, principal = build_methods(record)
+        self.assertEqual(
+            [m["label"] for m in (reason, principal)], ["Why it diverges", "Principal value"]
+        )
+        steps = principal["steps"]
         self.assertEqual(
             [step["key"] for step in steps], ["step_setup", "step_pv_definition", "step_pv_result"]
         )
         self.assertIn(r"\lim_{\varepsilon \to 0^{+}}", steps[1]["latex"])
         self.assertTrue(steps[2]["latex"].endswith("=0"))
-        self.assertFalse(supports_symbolic_steps(PV_RECORD))
+        self.assertEqual([m["label"] for m in build_methods(PV_RECORD)], ["Why it diverges"])
 
 
 if __name__ == "__main__":

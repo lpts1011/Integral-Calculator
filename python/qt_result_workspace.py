@@ -148,9 +148,23 @@ class ResultWorkspace(_MathPage):
         record_copy = dict(record or {})
         run_in_background(
             self._thread_pool,
-            lambda: build_methods(record_copy),
-            on_result=lambda steps: self._finish_steps(generation, steps),
+            lambda: build_methods(record_copy, alternatives=False),
+            on_result=lambda steps: self._show_first(generation, steps, record_copy),
             on_error=lambda _error: self._finish_steps(generation, []),
+        )
+
+    def _show_first(self, generation: int, steps: object, record: dict[str, Any]) -> None:
+        """Show the first derivation at once and look for other methods behind it."""
+        self._finish_steps(generation, steps)
+        if generation != self._generation or not steps:
+            return
+        run_in_background(
+            self._thread_pool,
+            lambda: build_methods(record),
+            on_result=lambda found: (
+                len(found) > len(steps) and self._finish_steps(generation, found)
+            ),
+            on_error=lambda _error: None,
         )
 
     def clear(self) -> None:
@@ -280,6 +294,15 @@ class ResultWorkspace(_MathPage):
             "step_transformed",
             "step_partial_fractions",
             "step_rewrite",
+            "step_identity",
+            "step_conjugate",
+            "step_product_rule",
+            "step_keep_sign",
+            "step_split_sign",
+            "step_piece_value",
+            "step_split_jump",
+            "step_split_pole",
+            "step_diverges",
             "step_back_substitute",
             "step_parts",
             "step_parts_formula",

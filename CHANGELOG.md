@@ -25,6 +25,26 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [10.5] - 2026-12-24
+
+### Added
+
+- Worked steps for many more integrals of a calculus course. They cover quotients of sin and cos, hyperbolic functions, x = a·sin θ and its relatives, conjugates, inverse functions by parts, eˣ·(f + f′) and roots of hidden squares. Of 436 common integrals tried, 280 had a real derivation before; now all but one have, and that one has no elementary antiderivative.
+- A divergent integral says why it diverges: where it is split, which antiderivative is used and which limit is not finite.
+- An integral with an absolute value is split where the sign changes, and ln x on [0, 1] or 1/(5 + 4 cos x) on [0, 2π] is finished with limits, in pieces when the antiderivative jumps.
+
+### Changed
+
+- Every nested substitution has its own letter. The steps could say u = u + 1.
+- The first derivation appears at once; other methods follow when they are found.
+- Some exact values are plainer: ∫ dx/((x + 1)(x + 3)) from 0 to ∞ is ln(3)/2, not a Meijer G-function, and 1/(1 + sin x) integrates to tan x − sec x.
+
+### Fixed
+
+- A line in the steps could show the wrong integrand, such as ∫ (u − 1)/(u² + 1) du = ln(u² + 1).
+- The steps for eˣ·sin x were missing when it was calculated again.
+- Show Steps in the View menu printed \n instead of new lines.
+
 ## [10.4] - 2026-12-23
 
 ### Added

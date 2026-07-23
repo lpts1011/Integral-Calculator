@@ -6,11 +6,14 @@ import contextlib
 import math
 from typing import Any
 
+from definite_lessons import divergence, evaluated, split_at_signs
 from formatting import display_number, is_complicated
 from integral_analysis import analysis_lines
+from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
+from time_limits import time_limit
 
 from solving.core.numbers import Float, oo
 from solving.core.singleton import S
@@ -248,8 +251,8 @@ def _steps_used(record: dict[str, Any]) -> str:
 def supports_symbolic_steps(record: dict[str, Any] | None) -> bool:
     if not record or str(record.get("type", "")) not in SYMBOLIC_RECORD_TYPES:
         return False
-    if _has_principal_value(record):
-        return True
+    if record.get("raw_type") == "divergent":
+        return bool(record.get("lower") and record.get("upper"))
     return record.get("engine_check") != "failed" and not _is_unavailable(record)
 
 
@@ -280,6 +283,11 @@ def _matches_exact_result(record, value):
         if expected.is_number and not expected.has(Float):
             from teaching_steps import equivalent_expressions
 
+            with contextlib.suppress(Exception):
+                size = abs(complex(expected.evalf(30))) or 1.0
+                gap = abs(complex((value - expected).evalf(30, maxn=60))) / size
+                if gap < 1e-25 or gap > 1e-9:
+                    return gap < 1e-25
             return equivalent_expressions(value, expected)
     from step_explainer import ftc_matches_result
 
@@ -305,6 +313,9 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
         real = real_odd_roots(candidate, lower, upper) if displayed_expr != expr else candidate
         hi = simplify(real.subs(x_sym, upper))
         lo = simplify(real.subs(x_sym, lower))
+        pieces = None if displayed_expr != expr else evaluated(candidate, expr, lower, upper, x_sym)
+        if pieces is not None and _matches_exact_result(record, pieces[0]):
+            return [_definite_setup(displayed_expr, lower, upper), *steps, *pieces[1]]
         if all(value.is_finite is True for value in (hi, lo)) and _matches_exact_result(
             record, hi - lo
         ):
@@ -312,6 +323,11 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
             upper_value, lower_value = hi, lo
             teaching = steps
     if not teaching:
+        parts = split_at_signs(
+            displayed_expr, lower, upper, x_sym, lambda f: derive_antiderivative(f, x_sym)
+        )
+        if parts is not None and _matches_exact_result(record, parts[0]):
+            return [_definite_setup(displayed_expr, lower, upper), *parts[1]]
         if require_derivation:
             return []
         if record.get("antiderivative"):
@@ -328,9 +344,7 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
     if not ftc_matches_result(record, result) or result.is_finite is False:
         return []  # For example, the primitive jumps on the interval.
     return [
-        _step(
-            "step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(displayed_expr)}\,dx"
-        ),
+        _definite_setup(displayed_expr, lower, upper),
         *teaching,
         _step(
             "step_antiderivative",
@@ -347,8 +361,47 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
     ]
 
 
+def _definite_setup(expr, lower, upper):
+    return _step("step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(expr)}\,dx")
+
+
+def _integrand(record):
+    return record.get("resolved_func") or record.get("func", "")
+
+
+def _proof(record):
+    """A derivation that ends at a value found by its digits, or []."""
+    builder = {"definite": _definite_steps, "improper": _improper_steps}.get(record.get("type"))
+    steps = []
+    with time_limit(QUICK_SECONDS), contextlib.suppress(Exception):
+        if builder and (lesson := _quick_lesson(record)):
+            steps = builder(record, require_derivation=True, lesson=lesson)
+    return steps
+
+
+def _quick_lesson(record):
+    """A derivation without SymPy's own search, which the calculator's rules came before."""
+    from teaching_steps import derive_quickly
+
+    return derive_quickly(evaluate_symbolic_function(str(_integrand(record))), x_sym)
+
+
+def _divergence_steps(record):
+    """Why a divergent integral has no finite value."""
+    from teaching_steps import derive_antiderivative
+
+    expr = power_form(evaluate_symbolic_function(str(_integrand(record))))
+    lower, upper = (parse_input_to_solving(str(record[end])) for end in ("lower", "upper"))
+    points = (record.get("analysis") or {}).get("points") or []
+    poles = [parse_input_to_solving(p["text"]) for p in points if p.get("kind") == "pole"]
+    if not poles:  # An older record without its analysis.
+        ends = [end for end in (lower, upper) if end not in (oo, -oo)]
+        poles = [end for end in ends if expr.subs(x_sym, end).is_finite is not True]
+    return divergence(expr, lower, upper, x_sym, poles, lambda f: derive_antiderivative(f, x_sym))
+
+
 def _indefinite_steps(record, *, require_derivation=False, lesson=_DERIVE):
-    from teaching_steps import derive_antiderivative, equivalent_expressions
+    from teaching_steps import derive_antiderivative, equivalent_expressions, is_answer
 
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
@@ -360,7 +413,7 @@ def _indefinite_steps(record, *, require_derivation=False, lesson=_DERIVE):
     teaching = []
     cached = record.get("teaching_steps")
     if lesson is not _DERIVE:
-        lesson = (lesson[0], list(lesson[1]))
+        lesson = lesson and (lesson[0], list(lesson[1]))
     elif cached:
         # The calculation already derived this answer; its steps end at record["raw"].
         lesson = (antiderivative, list(cached))
@@ -399,7 +452,7 @@ def _indefinite_steps(record, *, require_derivation=False, lesson=_DERIVE):
                 )
                 equivalent["text"] = f"{candidate} = {antiderivative}"
                 teaching.append(equivalent)
-        elif equivalent_expressions(antiderivative.diff(x_sym), expr):
+        elif is_answer(antiderivative, expr, x_sym):
             # Different logarithmic or inverse-trigonometric branches can have
             # different constants on different connected intervals.
             teaching = steps
@@ -498,6 +551,9 @@ def _improper_steps(record, *, require_derivation=False, lesson=_DERIVE):
                     ]
         except (ValueError, TypeError, NotImplementedError):
             pass
+    parts = split_at_signs(expr, lower, upper, x_sym, lambda f: derive_antiderivative(f, x_sym))
+    if parts is not None and _matches_exact_result(record, parts[0]):
+        return [setup[0], *parts[1]]
     if require_derivation:
         return []
     return [*setup, _step("step_calculated_value", latex(result), "derivation_unavailable")]
@@ -523,11 +579,14 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
         return []
     record_type = str(record.get("type", ""))
     try:
-        if _has_principal_value(record):
-            return _pv_steps(record)
+        if record.get("raw_type") == "divergent":
+            steps = _divergence_steps(record)
+            return steps or (_pv_steps(record) if _has_principal_value(record) else [])
         if record.get("by_symmetry"):
             return _symmetry_steps(record, "odd")
         if record.get("raw_type") == "recognized":
+            if steps := _proof(record):
+                return steps
             return [
                 _step("step_recognized", latex(_parse_expression(record["raw"])), "recognized_note")
             ]
@@ -562,6 +621,11 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
         if source == "rules":
             from rule_answers import METHODS
 
+            # A textbook derivation, when there is one, says more than the rule's name.
+            if not has_long_power(evaluate_symbolic_function(str(_integrand(record)))) and (
+                steps := builder(record, require_derivation=True, lesson=_quick_lesson(record))
+            ):
+                return steps
             step = _step("step_rules", latex(_parse_expression(record["raw"])))
             if record_type == "indefinite":
                 step["latex"] += r" + C"
@@ -653,6 +717,8 @@ def _symmetry_steps(record, kind):
 
 
 NUMERIC_PANELS = 200
+QUICK_SECONDS = 2.0  # For an answer that already has the name of its rule.
+STEP_SECONDS = 8.0  # For one derivation; without it a hard integral would never show any.
 
 
 def _numeric_steps(record):
@@ -699,7 +765,7 @@ def _numeric_steps(record):
 METHOD_COUNT = 5
 
 
-def build_methods(record: dict[str, Any] | None) -> list[dict[str, Any]]:
+def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[dict[str, Any]]:
     """Every way shown to reach the result, each ``{"label", "steps"}``, explained.
 
     The first is the derivation ``build_symbolic_steps`` gives. Then come other
@@ -710,7 +776,15 @@ def build_methods(record: dict[str, Any] | None) -> list[dict[str, Any]]:
 
     if not supports_symbolic_steps(record):
         return []
-    primary = build_symbolic_steps(record)
+    primary = []
+    quick = record is not None and (
+        record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
+    )
+    with time_limit(QUICK_SECONDS if quick else STEP_SECONDS) as limit:
+        primary = build_symbolic_steps(record)
+    if limit.reached and record.get("type") == "indefinite":
+        with contextlib.suppress(Exception):
+            primary = _indefinite_steps(record, lesson=None)
     methods, seen = [], set()
     # A detour much longer than the shown derivation teaches little.
     longest = max(12, 2 * len(primary))
@@ -725,12 +799,18 @@ def build_methods(record: dict[str, Any] | None) -> list[dict[str, Any]]:
         seen.update((signature, label))
         methods.append({"label": label, "steps": explain_steps(steps)})
 
+    if record.get("raw_type") == "divergent":
+        add(primary, "Why it diverges" if primary[-1:] and _shows_divergence(primary) else None)
+        if _has_principal_value(record):
+            with contextlib.suppress(Exception):
+                add(_pv_steps(record), "Principal value")
+        return methods
     add(primary)
     if not primary or record.get("substitution") or record.get("raw_type") == "recognized":
         return methods
     record_type = str(record.get("type", ""))
     try:
-        for lesson in _alternative_lessons(record):
+        for lesson in _alternative_lessons(record) if alternatives else ():
             builder = {
                 "definite": _definite_steps,
                 "indefinite": _indefinite_steps,
@@ -751,6 +831,10 @@ def build_methods(record: dict[str, Any] | None) -> list[dict[str, Any]]:
         with contextlib.suppress(Exception):
             add(_numeric_steps(record), "Numerical approximation")
     return methods
+
+
+def _shows_divergence(steps):
+    return any(step["key"] == "step_diverges" for step in steps)
 
 
 def _alternative_lessons(record):

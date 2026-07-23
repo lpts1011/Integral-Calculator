@@ -7,7 +7,7 @@ from solving.integrals.integrals import Integral
 from solving.simplify.simplify import simplify
 
 STEPS_UNAVAILABLE_MESSAGE = "Antiderivative not found, N/A"
-DIVERGENT_MESSAGE = "The integral diverges on this interval, so there are no steps to show."
+DIVERGENT_MESSAGE = "The integral diverges on this interval, so it has no value."
 DISCONTINUOUS_MESSAGE = (
     "The antiderivative found is not continuous on this interval, so F(b) - F(a) "
     "does not give the integral; no steps are shown."
@@ -61,9 +61,15 @@ def _build_steps(record):
         return "No calculation result is available. Run a calculation first."
 
     if record.get("raw_type") == "recognized":
+        from result_presenter import build_symbolic_steps
+        from teaching_steps import describe_teaching_steps
+
         from locales.en import UI
 
-        return f"{record['raw']}\n{UI['recognized_note']}"
+        # A derivation can prove what the digits suggested.
+        proof = describe_teaching_steps(build_symbolic_steps(record), UI)
+        note = f"{record['raw']}\n{UI['recognized_note']}"
+        return "\n\n".join([*proof, note])
     if record.get("substitution"):
         text = record["substitution"]["text"]
         if record["substitution"].get("expansion"):
@@ -86,19 +92,21 @@ def _build_steps(record):
 
         lesson = describe_teaching_steps(build_symbolic_steps(record), UI)
         if source := record.get("exact_source"):
-            final = f"{record['raw']}\\n{UI[f'{source}_note']}"
-            return "\\n\\n".join([*lesson, final])
+            final = f"{record['raw']}\n{UI[f'{source}_note']}"
+            return "\n\n".join([*lesson, final])
         explanations = {
             "definite": _definite_steps,
             "indefinite": _indefinite_steps,
             "improper": _improper_steps,
         }
+        if record.get("raw_type") == "divergent":
+            return "\n\n".join([*lesson, DIVERGENT_MESSAGE])
         if lesson and record_type == "improper":
-            return "\\n\\n".join([*lesson, f"Result = {record['raw']}"])
+            return "\n\n".join([*lesson, f"Result = {record['raw']}"])
         explanation = explanations[record_type](record)
         if lesson and explanation in (STEPS_UNAVAILABLE_MESSAGE, DISCONTINUOUS_MESSAGE):
             explanation = f"Result = {record['raw']}"
-        return "\\n\\n".join([*lesson, explanation])
+        return "\n\n".join([*lesson, explanation])
     if record_type == "numerical":
         return _numerical_steps(record)
     if record_type == "comparison":

@@ -81,9 +81,9 @@ def swap_prose(text: str, variable: str) -> str:
         return text
     shown = GREEK.get(variable, variable)
     places = {"x": shown, "dx": f"d{shown}"}
-    if variable in _STEP_LETTERS:
-        places |= {variable: "x", f"d{variable}": "dx"}
-    return re.sub(r"(?<!['’\\])\b[A-Za-z]+\b", lambda m: places.get(m.group(), m.group()), text)
+    if variable in _STEP_LETTERS or variable in GREEK:
+        places |= {shown: "x", f"d{shown}": "dx"}
+    return re.sub(r"(?<!['’\\])\b[A-Za-zα-ω]+\b", lambda m: places.get(m.group(), m.group()), text)
 
 
 # Fields of a result that hold neither a formula nor a sentence.

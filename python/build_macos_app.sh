@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
-APP_VERSION="${APP_VERSION:-10.4}"
+APP_VERSION="${APP_VERSION:-10.5}"
 MACOS_SIGNING_IDENTITY="${MACOS_SIGNING_IDENTITY:--}"
 MACOS_ENTITLEMENTS="${MACOS_ENTITLEMENTS:-macos_distribution.entitlements}"
 

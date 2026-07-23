@@ -75,8 +75,10 @@ class BuildMethodsTests(unittest.TestCase):
                     with self.subTest(label=method["label"], key=step["key"]):
                         self.assertTrue(step.get("why"))
 
-    def test_a_divergent_record_has_no_methods(self):
-        self.assertEqual(build_methods(record_for("1/x^2", "-1", "1")), [])
+    def test_a_divergent_record_says_why(self):
+        (method,) = build_methods(record_for("1/x^2", "-1", "1"))
+        self.assertEqual(method["label"], "Why it diverges")
+        self.assertEqual(method["steps"][-1]["key"], "step_diverges")
 
     def test_methods_have_different_names(self):
         found = labels(record_for("exp(x)*sin(x)"))

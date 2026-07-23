@@ -639,13 +639,13 @@ class MathEditorBridgeTests(unittest.TestCase):
                 self.assertLess(workspace.height(), 200)
 
         state_text = "document.querySelector('#steps .state')?.textContent || ''"
-        # A result without steps (here a divergent one) must not say
+        # A result without steps (here one without a closed form) must not say
         # "calculate an integral" as if nothing had been calculated.
         workspace.set_record(
             {
                 "type": "improper",
                 "raw": "",
-                "raw_type": "divergent",
+                "raw_type": "unevaluated",
                 "numeric_value": None,
                 "elapsed": 0.1,
                 "func": "1/x",
