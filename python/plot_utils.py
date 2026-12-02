@@ -56,11 +56,12 @@ def plot_embedded(
     visible_limits=None,
     labels=None,
 ):
+    """Draw the function and its signed area; True when the graph was drawn."""
     labels = {**PLOT_LABELS, **(labels or {})}
     try:
         if not np.isfinite(lower) or not np.isfinite(upper) or lower == upper:
             clear_plot(ax, canvas, theme)
-            return
+            return False
         bound_lower, bound_upper = sorted((lower, upper))
         plot_lower, plot_upper = sorted(visible_limits or (lower, upper))
         from integration_engine import structural_points, oscillatory_factor
@@ -155,8 +156,10 @@ def plot_embedded(
         if visible_limits is not None:
             ax.set_xlim(*visible_limits)
         canvas.draw_idle()
+        return True
     except Exception:
         clear_plot(ax, canvas, theme, labels)
+        return False
 
 
 def _shading_samples(x_vals, y_vals, lower, upper):

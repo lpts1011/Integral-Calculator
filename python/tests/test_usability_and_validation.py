@@ -31,10 +31,13 @@ class _ExampleCalculator(QWidget):
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
+    animation_requested = Signal()
+    animation_stop_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.math_panel = _MathPanel()
+        self.animation_total = None
         self.function_text = ""
         self.parameter_text = ""
         self.method = "Auto"
@@ -57,12 +60,27 @@ class _ExampleCalculator(QWidget):
     def set_language(self, _text):
         pass
 
+    def set_animation_available(self, _available):
+        pass
+
+    def set_animation_state(self, _state):
+        pass
+
     def reset(self):
         pass
 
 
 class _Plot(QWidget):
+    animation_state_changed = Signal(str)
+    animation_state = "idle"
+
     def set_theme(self, _theme):
+        pass
+
+    def has_plot(self):
+        return False
+
+    def stop_area_animation(self):
         pass
 
     def set_labels(self, _text):

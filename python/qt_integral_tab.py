@@ -74,6 +74,10 @@ class IntegralTab(QWidget):
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
+    # Show Animation was pressed: play (or stop) the area sweep on the graph.
+    animation_requested = Signal()
+    # A new calculation started: stop the animation of the previous result.
+    animation_stop_requested = Signal()
 
     def __init__(
         self,
@@ -133,6 +137,18 @@ class IntegralTab(QWidget):
         busy.addWidget(self.cancel_button)
         self.busy_panel.hide()
 
+        # Shown only when a definite integral has a value and its graph is drawn.
+        self.animation_total: float | None = None
+        self.animation_state = "idle"
+        self.animation_button = QPushButton(self)
+        self.animation_button.setObjectName("areaAnimationButton")
+        self.animation_button.clicked.connect(self.animation_requested.emit)
+        self.animation_button.hide()
+        animation_row = QHBoxLayout()
+        animation_row.addStretch(1)
+        animation_row.addWidget(self.animation_button)
+        animation_row.addStretch(1)
+
         actions = QHBoxLayout()
         actions.addStretch(1)
         for button in (self.calculate_button, self.options_button, self.reset_button):
@@ -142,6 +158,7 @@ class IntegralTab(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.math_panel)
         layout.addLayout(actions)
+        layout.addLayout(animation_row)
         layout.addWidget(self.options_panel)
         layout.addWidget(self.busy_panel)
         layout.addStretch(1)
@@ -220,9 +237,38 @@ class IntegralTab(QWidget):
             options={"cancel": self.cancel_event},
         )
 
+    # Area animation.
+
+    def set_animation_available(self, available: bool) -> None:
+        """Show the button when the graph is drawn and the result has a value."""
+        self.animation_button.setVisible(bool(available) and self.animation_total is not None)
+
+    def set_animation_state(self, state: str) -> None:
+        self.animation_state = state
+        self._update_animation_text()
+
+    def _update_animation_text(self) -> None:
+        keys = {
+            "playing": ("animation_stop", "■ Stop"),
+            "finished": ("animation_replay", "↻ Replay"),
+        }
+        key, fallback = keys.get(self.animation_state, ("animation_show", "▶ Show Animation"))
+        self.animation_button.setText(self._t(key, fallback))
+
+    def _set_animation_total(self, value: object) -> None:
+        try:
+            total = float(value)
+        except (TypeError, ValueError):
+            total = None
+        self.animation_total = total if total is not None and np.isfinite(total) else None
+
     def calculate(self) -> None:
         if not self._can_start():
             return
+        self.animation_total = None
+        self.set_animation_available(False)
+        if self.animation_state != "idle":
+            self.animation_stop_requested.emit()
         try:
             context = self._read_inputs()
             method = self.selected_method()
@@ -360,6 +406,7 @@ class IntegralTab(QWidget):
                 antiderivative=result.get("antiderivative"),
                 **common,
             )
+            self._set_animation_total(result["numeric_value"])
             try:
                 self.plot_requested.emit(
                     context["resolved_func"], parse_input_to_float(lower), parse_input_to_float(upper), None
@@ -426,6 +473,7 @@ class IntegralTab(QWidget):
             segments=segments,
         )
         points = [segment["upper"] for segment in segments[:-1]]
+        self._set_animation_total(value)
         self.plot_requested.emit(inputs.func_str, float(inputs.lower), float(inputs.upper), points)
 
     def _finish_comparison(self, rows: list[dict], inputs) -> None:
@@ -496,6 +544,7 @@ class IntegralTab(QWidget):
         self.method_combo.setItemText(0, self._t("method_auto", "Auto (exact when possible)"))
         self.compare_button.setText(self._t("compare_methods", "Compare Methods"))
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
+        self._update_animation_text()
         setter = getattr(self.math_panel, "set_field_label", None)
         if setter is not None:
             for name, _role, _slot, key, fallback in FIELDS:
