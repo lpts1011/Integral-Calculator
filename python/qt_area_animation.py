@@ -24,9 +24,11 @@ from numeric_methods import build_numeric_callable, find_symbolic_singularities,
 from parser_utils import evaluate_symbolic_function
 from plot_utils import _shading_samples
 
-# About five seconds: FRAMES steps of FRAME_MS milliseconds.
+# At normal speed, about five seconds: FRAMES steps of FRAME_MS milliseconds.
 FRAMES = 150
 FRAME_MS = 33
+# The speeds the slider offers, as multiples of normal speed.
+SPEEDS = (0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0)
 # Curve samples for the filled area.
 SAMPLES = 3001
 # Text shown on the graph; the interface language replaces it.
@@ -161,6 +163,10 @@ def format_total(value: float) -> str:
     return f"{value:.10g}"
 
 
+def format_speed(speed: float) -> str:
+    return f"{speed:g}×"
+
+
 def format_position(value: float) -> str:
     if abs(value) < 5e-13:
         value = 0.0
@@ -190,7 +196,10 @@ class AreaSweepAnimator(QObject):
         self.timer.setInterval(frame_ms)
         self.timer.timeout.connect(self.step)
         self.data: dict[str, Any] | None = None
-        self.frame = 0
+        # How far the sweep has gone, from 0 to 1, and how fast it goes.
+        self.progress = 0.0
+        self._speed = 1.0
+        self._area = 0.0
         self._artists: list[Any] = []
         self._line = None
         self._total_text = None
@@ -205,11 +214,24 @@ class AreaSweepAnimator(QObject):
     def playing(self) -> bool:
         return self.timer.isActive()
 
+    @property
+    def speed(self) -> float:
+        return self._speed
+
+    @speed.setter
+    def speed(self, value: float) -> None:
+        """A multiple of normal speed, from the slowest to the fastest in SPEEDS.
+
+        It takes effect at once, also during a sweep.
+        """
+        self._speed = min(max(float(value), SPEEDS[0]), SPEEDS[-1])
+
     def start(self, data: dict[str, Any]) -> None:
         """Start a sweep on a graph that shows the curve without its shading."""
         self.stop()
         self.data = data
-        self.frame = 0
+        self.progress = 0.0
+        self._area = 0.0
         start = data["positions"][0]
         accent = self.theme.get("accent", "tab:blue")
         text_color = self.theme.get("fg", "black")
@@ -261,21 +283,23 @@ class AreaSweepAnimator(QObject):
         if self.data is None:
             self.timer.stop()
             return
-        positions, running = self.data["positions"], self.data["running"]
-        self.frame += 1
-        frame = self.frame
-        left, right = positions[frame - 1], positions[frame]
-        added = running[frame] - running[frame - 1]
-        self._fill(positions[0], right)
-        self._line.set_xdata([right, right])
-        self._total_text.set_text(self._running_text(running[frame]))
-        if abs(added) > 1e-15:
-            self._set_hint(added > 0, right >= left)
-        if frame >= len(positions) - 1:
+        positions = self.data["positions"]
+        start, end = positions[0], positions[-1]
+        # At normal speed one step moves the line by one frame of the sweep data.
+        self.progress = min(1.0, self.progress + self._speed / (len(positions) - 1))
+        if self.progress >= 1.0 - 1e-9:
             self.timer.stop()
             self.show_total()
             self.finished.emit()
             return
+        position = start + (end - start) * self.progress
+        _, area = area_at(self.data, position)
+        added, self._area = area - self._area, area
+        self._fill(start, position)
+        self._line.set_xdata([position, position])
+        self._total_text.set_text(self._running_text(area))
+        if abs(added) > 1e-15:
+            self._set_hint(added > 0, end >= start)
         self.canvas.draw_idle()
 
     # After the sweep: the line follows the mouse.
@@ -371,9 +395,11 @@ __all__ = [
     "AreaSweepAnimator",
     "FRAMES",
     "FRAME_MS",
+    "SPEEDS",
     "area_at",
     "format_position",
     "format_running",
+    "format_speed",
     "format_total",
     "labels_from",
     "sweep_data",

@@ -177,6 +177,10 @@ class QtPlotWidget(QWidget):
             on_error=lambda _error: self._sweep_failed(generation),
         )
 
+    def set_animation_speed(self, speed: float) -> None:
+        """A multiple of normal speed; it also changes a sweep that is playing."""
+        self._animator.speed = speed
+
     def stop_area_animation(self, redraw: bool = True) -> None:
         """Stop the animation; with ``redraw``, show the usual shaded graph again."""
         self._animation_generation += 1

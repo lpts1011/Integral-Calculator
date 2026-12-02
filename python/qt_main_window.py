@@ -238,6 +238,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.calculator.animation_requested.connect(self.toggle_area_animation)
         self.calculator.animation_stop_requested.connect(self.plot_widget.stop_area_animation)
         self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
+        self.calculator.animation_speed_changed.connect(self.plot_widget.set_animation_speed)
+        self.plot_widget.set_animation_speed(self.calculator.animation_speed)
 
     def add_history(self, record: dict[str, Any]) -> None:
         self.history.append(record)

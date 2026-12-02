@@ -10,7 +10,7 @@ from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication
 
 from i18n import ui_text
-from qt_area_animation import FRAMES, area_at, format_running, sweep_data
+from qt_area_animation import FRAMES, SPEEDS, area_at, format_running, format_speed, sweep_data
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from test_qt_integral_tab import FakeMathEditorPanel, run_synchronously
@@ -100,6 +100,8 @@ class PlotAnimationTests(unittest.TestCase):
         self.addCleanup(self.plot.deleteLater)
         self.states = []
         self.plot.animation_state_changed.connect(self.states.append)
+        # The tests step the sweep themselves; the real timer must not add steps.
+        self.plot._animator.timer.setInterval(10**6)
 
     def _texts(self):
         return [text.get_text() for text in self.plot.axes.texts]
@@ -218,6 +220,54 @@ class PlotAnimationTests(unittest.TestCase):
         self.assertIsNone(animator._line)
         self.assertEqual(self.plot.animation_state, "idle")
 
+    def _steps_to_the_end(self):
+        animator, steps = self.plot._animator, 0
+        while animator.playing:
+            animator.step()
+            steps += 1
+        return steps
+
+    def test_speed_sets_how_long_the_sweep_takes(self):
+        self.plot.set_labels(ui_text("English"))
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        for speed, steps in ((0.2, 750), (1.0, 150), (2.5, 60), (10.0, 15)):
+            with self.subTest(speed=speed):
+                self.plot.set_animation_speed(speed)
+                self.plot.play_area_animation(1/3)
+                _wait_for_workers()
+                self.assertEqual(self._steps_to_the_end(), steps)
+                self.assertIn("Total: 0.3333333333", self._texts())
+        # The slider's range is the limit.
+        self.plot.set_animation_speed(50)
+        self.assertEqual(self.plot._animator.speed, 10.0)
+        self.plot.set_animation_speed(0.01)
+        self.assertEqual(self.plot._animator.speed, 0.2)
+
+    def test_a_slow_sweep_still_counts_the_right_area(self):
+        self.plot.set_labels(ui_text("English"))
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self.plot.set_animation_speed(0.2)
+        self.plot.play_area_animation(1/3)
+        _wait_for_workers()
+        animator = self.plot._animator
+        for _ in range(375):
+            animator.step()
+        self.assertAlmostEqual(animator._line.get_xdata()[0], 0.5)
+        self.assertEqual(animator._total_text.get_text(), "Area so far: +0.0416667")
+
+    def test_speed_can_change_during_a_sweep(self):
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self.plot.play_area_animation(1/3)
+        _wait_for_workers()
+        animator = self.plot._animator
+        for _ in range(75):
+            animator.step()
+        self.assertAlmostEqual(animator.progress, 0.5)
+        self.plot.set_animation_speed(10)
+        # The other half at ten times the speed: 75 / 10 steps.
+        self.assertEqual(self._steps_to_the_end(), 8)
+        self.assertEqual(self.plot.animation_state, "finished")
+
     def test_chinese_labels_are_used(self):
         self.plot.set_labels(ui_text("中文（简体）"))
         self.plot.plot_function("x", 0.0, 2.0)
@@ -303,6 +353,35 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.tab.calculate()
         self.assertFalse(self.tab.animation_button.isHidden())
         self.assertAlmostEqual(self.tab.animation_total, 2.0, places=8)
+
+    def test_speed_slider_shows_with_the_button_and_runs_from_0_2_to_10(self):
+        speeds = []
+        self.tab.animation_speed_changed.connect(speeds.append)
+        self.assertTrue(self.tab.speed_panel.isHidden())
+        self.calculate("x^2", "0", "1")
+        self.assertFalse(self.tab.speed_panel.isHidden())
+        self.assertEqual(self.tab.animation_speed, 1.0)
+        self.assertEqual(self.tab.speed_value.text(), "1×")
+        slider = self.tab.speed_slider
+        slider.setValue(slider.minimum())
+        self.assertEqual((self.tab.animation_speed, self.tab.speed_value.text()), (0.2, "0.2×"))
+        slider.setValue(slider.maximum())
+        self.assertEqual((self.tab.animation_speed, self.tab.speed_value.text()), (10.0, "10×"))
+        self.tab.set_animation_speed(3.2)
+        self.assertEqual(self.tab.animation_speed, 3.0)
+        self.assertEqual(speeds, [0.2, 10.0, 3.0])
+        self.assertEqual(self.tab.speed_label.text(), "Speed:")
+        self.tab.set_language(ui_text("中文（简体）"))
+        self.assertEqual(self.tab.speed_label.text(), "速度：")
+        # Results without a value hide the slider with the button.
+        self.calculate("sin(x)")
+        self.assertTrue(self.tab.speed_panel.isHidden())
+
+    def test_offered_speeds_run_from_a_fifth_to_ten_times(self):
+        self.assertEqual((SPEEDS[0], SPEEDS[-1]), (0.2, 10.0))
+        self.assertIn(1.0, SPEEDS)
+        self.assertEqual(list(SPEEDS), sorted(SPEEDS))
+        self.assertEqual([format_speed(s) for s in (0.2, 1.0, 1.25, 10.0)], ["0.2×", "1×", "1.25×", "10×"])
 
     def test_button_follows_the_animation_and_the_language(self):
         requests, stops = [], []

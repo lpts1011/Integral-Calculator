@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
+    QSlider,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -29,6 +30,7 @@ from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
 from parameter_utils import display_function_with_parameters, resolve_function_text
 from parser_utils import has_complete_limits, parse_input_to_float
+from qt_area_animation import SPEEDS, format_speed
 from qt_async import run_in_background
 from qt_dialogs import show_error_dialog, show_information_dialog
 from symbolic_methods import (
@@ -78,6 +80,8 @@ class IntegralTab(QWidget):
     animation_requested = Signal()
     # A new calculation started: stop the animation of the previous result.
     animation_stop_requested = Signal()
+    # The speed slider moved: a multiple of normal speed, 0.2 to 10.
+    animation_speed_changed = Signal(float)
 
     def __init__(
         self,
@@ -144,9 +148,29 @@ class IntegralTab(QWidget):
         self.animation_button.setObjectName("areaAnimationButton")
         self.animation_button.clicked.connect(self.animation_requested.emit)
         self.animation_button.hide()
+        # The animation's speed, beside the button and shown with it.
+        self.animation_speed = 1.0
+        self.speed_label = QLabel(self)
+        self.speed_slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.speed_slider.setObjectName("animationSpeedSlider")
+        self.speed_slider.setRange(0, len(SPEEDS) - 1)
+        self.speed_slider.setPageStep(1)
+        self.speed_slider.setValue(SPEEDS.index(1.0))
+        self.speed_slider.setFixedWidth(150)
+        self.speed_value = QLabel(format_speed(1.0), self)
+        self.speed_value.setMinimumWidth(self.speed_value.fontMetrics().horizontalAdvance("0.25× "))
+        self.speed_slider.valueChanged.connect(self._speed_moved)
+        self.speed_panel = QWidget(self)
+        speed = QHBoxLayout(self.speed_panel)
+        speed.setContentsMargins(12, 0, 0, 0)
+        speed.addWidget(self.speed_label)
+        speed.addWidget(self.speed_slider)
+        speed.addWidget(self.speed_value)
+        self.speed_panel.hide()
         animation_row = QHBoxLayout()
         animation_row.addStretch(1)
         animation_row.addWidget(self.animation_button)
+        animation_row.addWidget(self.speed_panel)
         animation_row.addStretch(1)
 
         actions = QHBoxLayout()
@@ -241,7 +265,19 @@ class IntegralTab(QWidget):
 
     def set_animation_available(self, available: bool) -> None:
         """Show the button when the graph is drawn and the result has a value."""
-        self.animation_button.setVisible(bool(available) and self.animation_total is not None)
+        visible = bool(available) and self.animation_total is not None
+        self.animation_button.setVisible(visible)
+        self.speed_panel.setVisible(visible)
+
+    def set_animation_speed(self, speed: float) -> None:
+        """Move the slider to the offered speed nearest to ``speed``."""
+        nearest = min(range(len(SPEEDS)), key=lambda index: abs(SPEEDS[index] - float(speed)))
+        self.speed_slider.setValue(nearest)
+
+    def _speed_moved(self, index: int) -> None:
+        self.animation_speed = SPEEDS[index]
+        self.speed_value.setText(format_speed(self.animation_speed))
+        self.animation_speed_changed.emit(self.animation_speed)
 
     def set_animation_state(self, state: str) -> None:
         self.animation_state = state
@@ -545,6 +581,8 @@ class IntegralTab(QWidget):
         self.compare_button.setText(self._t("compare_methods", "Compare Methods"))
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
         self._update_animation_text()
+        self.speed_label.setText(self._t("animation_speed", "Speed:"))
+        self.speed_slider.setToolTip(self._t("animation_speed_tip", "Animation speed, from 0.2× to 10×"))
         setter = getattr(self.math_panel, "set_field_label", None)
         if setter is not None:
             for name, _role, _slot, key, fallback in FIELDS:

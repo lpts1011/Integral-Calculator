@@ -52,11 +52,13 @@ class _FakeCalculator(QWidget):
     reset_requested = Signal()
     animation_requested = Signal()
     animation_stop_requested = Signal()
+    animation_speed_changed = Signal(float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.math_panel = _FakeMathPanel()
         self.animation_total = None
+        self.animation_speed = 1.0
         self.animation_available = None
         self.animation_states = []
         self.lower = _FakeField()
@@ -121,6 +123,7 @@ class _FakePlot(QWidget):
         self.clear_calls = 0
         self.animation_state = "idle"
         self.animation_calls = []
+        self.animation_speeds = []
 
     def has_plot(self):
         return bool(self.plot_calls)
@@ -132,6 +135,9 @@ class _FakePlot(QWidget):
     def stop_area_animation(self):
         self.animation_calls.append(("stop",))
         self.animation_state = "idle"
+
+    def set_animation_speed(self, speed):
+        self.animation_speeds.append(speed)
 
     def set_theme(self, theme):
         self.theme = theme
@@ -470,6 +476,19 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.calculator.reset_requested.emit()
         self.assertEqual(self.window.history, [])
         self.assertGreaterEqual(self.window.plot_widget.clear_calls, 1)
+
+    def test_show_animation_and_its_speed_reach_the_graph(self):
+        plot = self.window.plot_widget
+        self.assertEqual(plot.animation_speeds, [1.0])
+        self.calculator.animation_speed_changed.emit(2.5)
+        self.assertEqual(plot.animation_speeds[-1], 2.5)
+        self.calculator.animation_total = 0.5
+        self.calculator.plot_requested.emit("x", 0.0, 1.0, None)
+        self.assertTrue(self.calculator.animation_available)
+        self.calculator.animation_requested.emit()
+        self.assertEqual(plot.animation_calls[-1], ("play", 0.5))
+        self.calculator.animation_requested.emit()
+        self.assertEqual(plot.animation_calls[-1], ("stop",))
 
     def test_history_keeps_the_latest_records(self):
         with patch("qt_main_window.HISTORY_LIMIT", 3):
