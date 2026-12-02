@@ -1,3 +1,5 @@
+import re
+
 from solving.core.function import Function, count_ops
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
@@ -14,6 +16,8 @@ ELEMENTARY_FUNCTIONS = frozenset({
 COMPLICATED_OPS = 20
 # Larger results are left as they are so simplification stays quick.
 SIMPLIFY_MAX_OPS = 150
+# The constant only: "expint" and "elliptic_pi" keep their letters.
+_PI_NAME = re.compile(r"\bpi\b")
 
 
 def tidy_result(expr):
@@ -45,8 +49,7 @@ def pretty_math_str(expr):
     pi -> π
     """
     try:
-        s = sstr(expr)
-        s = s.replace("**", "^").replace("pi", "π")
+        s = _PI_NAME.sub("π", sstr(expr).replace("**", "^"))
 
         def replace_exp(text):
             max_iterations = 100
@@ -79,7 +82,7 @@ def pretty_math_str(expr):
 
         return replace_exp(s)
     except Exception:
-        return sstr(expr).replace("**", "^").replace("pi", "π")
+        return _PI_NAME.sub("π", sstr(expr).replace("**", "^"))
 
 
 def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50):

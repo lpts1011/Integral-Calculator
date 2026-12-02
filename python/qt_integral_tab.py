@@ -343,9 +343,12 @@ class IntegralTab(QWidget):
         common = {"raw": result["raw_result"], "raw_type": str(result["raw_type"])}
         if result["kind"] == "definite":
             lower, upper = result["lower_text"], result["upper_text"]
+            display = result["display_str"]
+            if result["raw_type"] == "divergent":
+                display = self._t("divergent", "Divergent")
             self._record(
                 "definite",
-                f"{self._t('history_definite', 'Definite')}: ∫[{lower}, {upper}] {shown} dx {_equals(result['display_str'])}",
+                f"{self._t('history_definite', 'Definite')}: ∫[{lower}, {upper}] {shown} dx {_equals(display)}",
                 context,
                 lower=lower,
                 upper=upper,

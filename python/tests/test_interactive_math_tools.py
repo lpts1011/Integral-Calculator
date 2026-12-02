@@ -11,7 +11,7 @@ from math_extensions import (
     substitution_integral_helper,
     verify_antiderivative,
 )
-from step_explainer import STEPS_UNAVAILABLE_MESSAGE, build_steps_for_record
+from step_explainer import DIVERGENT_MESSAGE, STEPS_UNAVAILABLE_MESSAGE, build_steps_for_record
 
 
 class InteractiveMathToolsTests(unittest.TestCase):
@@ -116,6 +116,35 @@ class InteractiveMathToolsTests(unittest.TestCase):
         self.assertIsNone(arc["exact"])
         self.assertIsNone(arc["latex"]["exact"])
         self.assertAlmostEqual(arc["numeric"], 3.8201977890, places=8)
+
+    def test_wrong_closed_forms_are_replaced_by_checked_numbers(self):
+        # The symbolic engine mishandles |sin| over several periods: the y-axis
+        # volume of sin(x) on [0, 10] came out as -9.82 and this polar area as 6.80.
+        volume = compute_revolution_volume("sin(x)", "0", "10", "y")
+        self.assertIsNone(volume["exact"])
+        self.assertAlmostEqual(volume["numeric"], 2*math.pi*29.8524176659, places=5)
+
+        polar = compute_polar_area("abs(sin(2*theta))+1", "0", "7")
+        self.assertIsNone(polar["exact"])
+        self.assertAlmostEqual(polar["numeric"], 9.6646997794, places=7)
+
+        # Correct closed forms are kept.
+        self.assertEqual(compute_polar_area("1+abs(cos(theta))", "0", "2*pi")["exact"], "4 + 3*π/2")
+        self.assertEqual(compute_revolution_volume("x-1", "0", "3", "y")["exact"], "29*π/3")
+
+    def test_arc_length_of_a_folded_curve(self):
+        # |sin(x)| is as long as sin(x); its derivative used to stop the tool.
+        folded = compute_arc_length("abs(sin(x))", "0", "10")
+        plain = compute_arc_length("sin(x)", "0", "10")
+        self.assertAlmostEqual(folded["numeric"], plain["numeric"], places=6)
+        self.assertAlmostEqual(compute_arc_length("abs(x)", "-1", "2")["numeric"], 3*math.sqrt(2))
+
+    def test_steps_say_when_a_definite_integral_diverges(self):
+        steps = build_steps_for_record({
+            "type": "definite", "func": "1/x", "resolved_func": "1/x", "shown_func": "1/x",
+            "lower": "0", "upper": "1", "raw": "oo", "raw_type": "divergent",
+        })
+        self.assertEqual(steps, DIVERGENT_MESSAGE)
 
     def test_convergence_report_handles_improper_integral(self):
         report = convergence_report("exp(-x)", "0", "inf", timeout=0)

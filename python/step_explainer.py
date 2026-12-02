@@ -1,13 +1,15 @@
-from solving.integrals.integrals import Integral, integrate
+from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
 
 from formatting import pretty_math_str
 from math_extensions import convergence_report, verify_antiderivative
-from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+from parser_utils import parse_input_to_solving, x_sym
+from symbolic_methods import indefinite_integral
 
 
 STEPS_UNAVAILABLE_MESSAGE = "Antiderivative not found, N/A"
+DIVERGENT_MESSAGE = "The integral diverges on this interval, so there are no steps to show."
 
 
 def build_steps_for_record(record):
@@ -41,6 +43,8 @@ def _steps_not_available(record):
 
 
 def _definite_steps(record):
+    if str(record.get("raw_type", "")).lower() == "divergent":
+        return DIVERGENT_MESSAGE
     if _steps_not_available(record):
         return STEPS_UNAVAILABLE_MESSAGE
     func = record.get("resolved_func") or record.get("func", "")
@@ -52,10 +56,9 @@ def _definite_steps(record):
         f"2. Interval: [{lower}, {upper}]",
     ]
     try:
-        expr = evaluate_symbolic_function(func)
         lower_expr = parse_input_to_solving(str(lower))
         upper_expr = parse_input_to_solving(str(upper))
-        antiderivative = integrate(expr, x_sym)
+        antiderivative = indefinite_integral(func)
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
         upper_value = simplify(antiderivative.subs(x_sym, upper_expr))
@@ -82,8 +85,7 @@ def _indefinite_steps(record):
         f"1. Function: f(x) = {record.get('shown_func') or record.get('func')}",
     ]
     try:
-        expr = evaluate_symbolic_function(func)
-        antiderivative = integrate(expr, x_sym)
+        antiderivative = indefinite_integral(func)
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
         verification = verify_antiderivative(func, sstr(antiderivative))

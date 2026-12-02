@@ -19,6 +19,13 @@ class IntegrationReliabilityTests(unittest.TestCase):
         function=build_numeric_callable(expression)
         return compute_segmented_numerical_integral(expression,method,function,a,b,delta,options=options or {})
 
+    def test_plain_float_errors_become_the_non_finite_message(self):
+        from integration_engine import integrate_numerically
+        # Plain floats raise where arrays return inf; the middle node here is 0.0.
+        for function in (lambda value: 1/value, lambda value: math.exp(1000) if value == 0 else 1.0):
+            with self.assertRaisesRegex(ValueError, "non-finite values"):
+                integrate_numerically("Adaptive Gauss-Kronrod", function, -1.0, 1.0)
+
     def test_periodic_singularities_are_bounded(self):
         started=time.monotonic()
         self.assertEqual(find_symbolic_singularities(evaluate_symbolic_function("tan(x)"),-1,1),[])

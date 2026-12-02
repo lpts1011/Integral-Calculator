@@ -11,6 +11,8 @@ from parser_utils import (
     SAFE_GLOBALS,
     SAFE_LOCALS,
     parse_input_to_solving,
+    reject_unknown_functions,
+    unknown_function_names,
     x_sym,
 )
 
@@ -63,12 +65,19 @@ def evaluate_function_with_parameters(func_str, params_text=""):
             transformations=PARSER_TRANSFORMATIONS,
             evaluate=True,
         )
+        reject_unknown_functions(expr)
     except Exception as exc:
+        unknown = unknown_function_names(func_str, assignments)
+        if unknown:
+            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}")
         raise ValueError(f"Invalid input: {exc}")
 
     allowed_symbols = {x_sym, *parameter_symbols.values()}
     unknown_symbols = expr.free_symbols - allowed_symbols
     if unknown_symbols:
+        unknown = unknown_function_names(func_str, assignments)
+        if unknown:
+            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}")
         names = ", ".join(sorted(str(symbol) for symbol in unknown_symbols))
         raise ValueError(f"Missing parameter values for: {names}")
 

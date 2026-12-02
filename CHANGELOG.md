@@ -19,8 +19,53 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- `sec`, `csc`, `cot`, `sech`, `csch`, `coth`, `asec`, `acsc`, `acot` and `acoth`
+  can be used in functions, and `arcsin`, `arccos` and `arctan` are accepted as
+  other names for `asin`, `acos` and `atan`.
+
+### Changed
+
+- An exact result is reused whatever time limit or cancel button it was first
+  computed with, so Show Steps and Compare Methods no longer repeat the symbolic
+  work for an integral the calculator has just solved.
+- The result panel and Show Steps share one antiderivative instead of each
+  integrating again.
+- The background worker loads the numerical engine at start, so the first
+  numerical fallback is not delayed.
+- Romberg no longer runs its extra Gaussian check for a recognized oscillation,
+  where the check's result was not used.
+
 ### Fixed
 
+- Exact definite results are checked against the numerical engine. The symbolic
+  engine returns a wrong closed form for some integrands, mostly |f|, sign, Min
+  and Max of a periodic function over more than one period: ∫₀¹⁰ |sin x| dx was
+  shown as cos(10) + 3 ≈ 2.16, and is ≈ 6.160928474. An exact result is replaced
+  by the checked number only when two different numerical rules agree with each
+  other and disagree with it. Polar area, arc length and volume in Math Tools
+  use the same check; the y-axis volume of sin(x) on [0, 10] was −9.82 and is
+  ≈ 187.57.
+- A definite integral that diverges, such as 1/x on [0, 1] or [−1, 1], is
+  reported as divergent. It was shown as the exact value `oo` or `nan`.
+- The Math Keyboard keys asin, acos, atan, asinh, acosh, atanh, sign, Min, Max
+  and ⁿ√x now give input the calculator accepts. The editor returns these names
+  letter by letter ("a s i n (x)") and roots as `root(n)(x)`, which was rejected.
+  A refilled function such as asin(x) also stays valid after it is edited.
+- An unknown variable or function gets a clear message ("Only variable x is
+  allowed", "Missing parameter values for: a", "Unknown function: floor"). Every
+  such input used to show "name 'Symbol' is not defined".
+- Arc length works for functions with |f| or sign, such as |sin x|. The tool used
+  to stop with a printing error. Arc length without a closed form now uses the
+  checked numerical engine.
+- The limit shown in the steps of an improper integral follows the end and sign
+  of the infinite limit; reversed limits such as ∫ from 1 to −∞ were written with
+  b → ∞.
+- Text results keep function names that contain "pi": `expint` was printed as
+  `exπnt`.
+- A division by zero or an overflow at a single sample point gives the usual
+  "non-finite values" message instead of a raw Python error.
 - Volume of revolution about the y-axis is never negative. It turns the region
   between the curve and the x-axis, so rotating y = −x on [0, 1] gives 2π/3
   instead of −2π/3.

@@ -1,9 +1,11 @@
+import re
 from functools import lru_cache
 
 import calengine as np
 from solving.core.expr import Expr
+from solving.core.function import AppliedUndef, Function
 from solving.core.numbers import E, I, Float, Integer, Rational, oo, pi
-from solving.core.symbol import symbols
+from solving.core.symbol import Symbol, symbols
 from solving.functions import (
     Abs,
     Max,
@@ -11,14 +13,24 @@ from solving.functions import (
     Piecewise,
     acos,
     acosh,
+    acot,
+    acoth,
+    acsc,
+    asec,
     asin,
     asinh,
     atan,
     atanh,
     cos,
     cosh,
+    cot,
+    coth,
+    csc,
+    csch,
     exp,
     log,
+    sec,
+    sech,
     sign,
     sin,
     sinh,
@@ -38,9 +50,15 @@ SAFE_LOCALS = {
     "pi": pi, "E": E, "e": E, "I": I,
     "inf": oo, "-inf": -oo,
     "sin": sin, "cos": cos, "tan": tan,
+    "sec": sec, "csc": csc, "cot": cot,
     "asin": asin, "acos": acos, "atan": atan,
+    "asec": asec, "acsc": acsc, "acot": acot,
+    # The editor's own commands for the inverse functions.
+    "arcsin": asin, "arccos": acos, "arctan": atan,
+    "arcsec": asec, "arccsc": acsc, "arccot": acot,
     "sinh": sinh, "cosh": cosh, "tanh": tanh,
-    "asinh": asinh, "acosh": acosh, "atanh": atanh,
+    "sech": sech, "csch": csch, "coth": coth,
+    "asinh": asinh, "acosh": acosh, "atanh": atanh, "acoth": acoth,
     "sqrt": sqrt, "log": log, "ln": log,
     "log10": lambda z: log(z, 10),
     "exp": exp,
@@ -49,11 +67,15 @@ SAFE_LOCALS = {
     "True": True, "False": False,
 }
 
+# The parser writes unknown names as Symbol(...) or Function(...) calls. With both
+# names defined, an unknown name reaches the checks below and gets a clear message.
 SAFE_GLOBALS = {
     "__builtins__": {},
     "Integer": Integer,
     "Float": Float,
     "Rational": Rational,
+    "Symbol": Symbol,
+    "Function": Function,
 }
 
 x_sym = symbols("x")
@@ -61,6 +83,24 @@ PARSER_TRANSFORMATIONS = standard_transformations + (
     implicit_multiplication_application,
     convert_xor,
 )
+
+
+_CALLED_NAME = re.compile(r"([A-Za-z_]\w*)\s*\(")
+
+
+def unknown_function_names(text, known=()):
+    """Names written as calls, such as floor in floor(x), that the calculator lacks."""
+    return sorted({
+        name for name in _CALLED_NAME.findall(text)
+        if name != "x" and name not in SAFE_LOCALS and name not in known
+    })
+
+
+def reject_unknown_functions(expr):
+    """Raise for an undefined function that parsing left in the expression."""
+    unknown = sorted({str(applied.func) for applied in expr.atoms(AppliedUndef)})
+    if unknown:
+        raise ValueError(f"Unknown function: {', '.join(unknown)}")
 
 
 @lru_cache(maxsize=512)
@@ -84,12 +124,17 @@ def parse_expr_str(expr_str: str, *, allow_x: bool):
             transformations=PARSER_TRANSFORMATIONS,
             evaluate=True,
         )
+        reject_unknown_functions(expr)
         if not allow_x and expr.free_symbols:
             raise ValueError("This field does not allow variables.")
         if allow_x and (expr.free_symbols - {x_sym}):
             raise ValueError("Only variable x is allowed.")
         return expr
     except Exception as e:
+        # The parser reads an unknown name letter by letter, so name it here.
+        unknown = unknown_function_names(s)
+        if unknown:
+            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}")
         raise ValueError(f"Invalid input: {e}")
 
 

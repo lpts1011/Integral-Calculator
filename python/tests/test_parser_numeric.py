@@ -1,7 +1,9 @@
 import math
 import unittest
 
+from formatting import pretty_math_str
 from numeric_methods import build_numeric_callable, compute_numerical_integral
+from parameter_utils import resolve_function_text
 from parser_utils import evaluate_symbolic_function, parse_input_to_float, parse_input_to_solving
 
 
@@ -13,6 +15,36 @@ class ParserNumericTests(unittest.TestCase):
     def test_reject_unknown_variables_in_function(self):
         with self.assertRaises(ValueError):
             evaluate_symbolic_function("x + y")
+
+    def test_unknown_names_are_named_in_the_error(self):
+        # These all used to say "name 'Symbol' is not defined".
+        for call, message in (
+            (lambda: evaluate_symbolic_function("sin(t)"), "Only variable x is allowed"),
+            (lambda: parse_input_to_solving("2*y"), "does not allow variables"),
+            (lambda: resolve_function_text("a*x", ""), "Missing parameter values for: a"),
+            (lambda: evaluate_symbolic_function("floor(x)"), "Unknown function: floor"),
+            (lambda: resolve_function_text("2*f(x)", ""), "Unknown function: f"),
+            (lambda: resolve_function_text("a*g(x)", "a=2"), "Unknown function: g"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                call()
+        self.assertEqual(resolve_function_text("a(x+1)", "a=2"), "2*x + 2")
+
+    def test_reciprocal_and_arc_named_functions_are_accepted(self):
+        expr = evaluate_symbolic_function("sec(x)^2 + cot(x)*csc(x) + coth(x)")
+        func = build_numeric_callable(expr)
+        expected = 1/math.cos(1)**2 + math.cos(1)/math.sin(1)**2 + 1/math.tanh(1)
+        self.assertAlmostEqual(float(func(1.0)), expected, places=12)
+        self.assertEqual(evaluate_symbolic_function("arctan(x)"), evaluate_symbolic_function("atan(x)"))
+        self.assertEqual(evaluate_symbolic_function("arcsin(x)"), evaluate_symbolic_function("asin(x)"))
+
+    def test_only_the_constant_pi_is_written_as_a_symbol(self):
+        from solving import elliptic_pi, expint, pi
+
+        x = evaluate_symbolic_function("x")
+        self.assertEqual(pretty_math_str(pi*x), "π*x")
+        self.assertEqual(pretty_math_str(expint(1, x)), "expint(1, x)")
+        self.assertEqual(pretty_math_str(elliptic_pi(x, 2)), "elliptic_pi(x, 2)")
 
     def test_simpson_integrates_quadratic(self):
         expr = evaluate_symbolic_function("x^2")

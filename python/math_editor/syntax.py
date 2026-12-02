@@ -107,6 +107,70 @@ def _tokenize(value: str) -> list[_Token]:
     return tokens
 
 
+def _rejoin_function_names(tokens: list[_Token]) -> list[_Token]:
+    """Put back names that MathLive spells out letter by letter.
+
+    The editor has no command for asin, sign or Min, so it returns
+    ``\\operatorname{asin}(x)`` and a refilled ``asin(x)`` as ``a s i n (x)``.
+    Letters that end at a bracket and spell a known function are that function;
+    the longest such name wins, so ``x a s i n (x)`` is ``x*asin(x)``.
+    """
+    result: list[_Token] = []
+    for token in tokens:
+        result.append(token)
+        if token.text != "(":
+            continue
+        start = len(result) - 1
+        while start and result[start - 1].kind == "identifier" and len(result[start - 1].text) == 1:
+            start -= 1
+        letters = [letter.text for letter in result[start:-1]]
+        for first in range(len(letters) - 1):
+            name = "".join(letters[first:])
+            if name in _FUNCTION_NAMES:
+                result[start + first:-1] = [_Token("identifier", name)]
+                break
+    return result
+
+
+def _closing_bracket(tokens: list[_Token], start: int) -> int | None:
+    """Index of the bracket that closes the one at ``start``, if there is one."""
+    if start >= len(tokens) or tokens[start].text != "(":
+        return None
+    depth = 0
+    for index in range(start, len(tokens)):
+        if tokens[index].text == "(":
+            depth += 1
+        elif tokens[index].text == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def _replace_roots(tokens: list[_Token]) -> list[_Token]:
+    """Write the editor's nth root, ``root(n)(x)``, as ``((x)^(1/(n)))``."""
+    result: list[_Token] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        degree_end = radicand_end = None
+        if token.kind == "identifier" and token.text == "root":
+            degree_end = _closing_bracket(tokens, index + 1)
+            if degree_end is not None:
+                radicand_end = _closing_bracket(tokens, degree_end + 1)
+        if radicand_end is None:
+            result.append(token)
+            index += 1
+            continue
+        result.append(_Token("delimiter", "("))
+        result.extend(_replace_roots(tokens[degree_end + 1:radicand_end + 1]))
+        result.extend((_Token("operator", "^"), _Token("delimiter", "("), _Token("number", "1"), _Token("operator", "/")))
+        result.extend(_replace_roots(tokens[index + 1:degree_end + 1]))
+        result.extend((_Token("delimiter", ")"), _Token("delimiter", ")")))
+        index = radicand_end + 1
+    return result
+
+
 def _replace_aliases(tokens: list[_Token]) -> list[_Token]:
     for token in tokens:
         if token.kind == "identifier" and token.text == "oo":
@@ -178,6 +242,8 @@ def _join_tokens(tokens: list[_Token]) -> str:
 
 def _normalize_tokens(value: str) -> str:
     tokens = [token for token in _tokenize(value) if token.kind != "whitespace"]
+    tokens = _rejoin_function_names(tokens)
+    tokens = _replace_roots(tokens)
     tokens = _replace_aliases(tokens)
     tokens = _replace_absolute_values(tokens)
     return _join_tokens(tokens)

@@ -1,5 +1,4 @@
-from scipy.integrate import quad
-from solving.core.function import diff
+from solving.core.function import Derivative, diff
 from solving.core.numbers import Integer, Rational, pi
 from solving.core.relational import Eq
 from solving.core.symbol import Symbol, symbols
@@ -9,7 +8,6 @@ from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
 from solving.simplify.simplify import simplify
 from solving.solvers.solvers import solve
-from solving.utilities.lambdify import lambdify
 
 from formatting import is_complicated, pretty_math_str
 from numeric_methods import build_numeric_callable
@@ -19,9 +17,10 @@ from parser_utils import (
     SAFE_LOCALS,
     evaluate_symbolic_function,
     parse_input_to_solving,
+    reject_unknown_functions,
     x_sym,
 )
-from symbolic_methods import compute_general_integral
+from symbolic_methods import compute_general_integral, contradicting_numeric_value
 from tab2_logic import compute_segmented_numerical_integral
 
 
@@ -39,6 +38,7 @@ def _parse_with_symbols(expr_text, symbols_by_name):
         transformations=PARSER_TRANSFORMATIONS,
         evaluate=True,
     )
+    reject_unknown_functions(expr)
     allowed_symbols = set(symbols_by_name.values())
     unknown = expr.free_symbols - allowed_symbols
     if unknown:
@@ -72,8 +72,7 @@ def compute_polar_area(radius_expr, lower_text, upper_text):
     lower, upper = _geometric_bounds(lower_text, upper_text)
     area_expr = Rational(1, 2) * radius**2
     exact = integrate(area_expr, (theta_sym, lower, upper))
-    numeric = float(exact.evalf())
-    closed = _closed_form(exact)
+    closed, numeric, _ = _definite_value(area_expr, theta_sym, lower, upper, exact)
     return {
         "integrand": pretty_math_str(area_expr),
         "exact": None if closed is None else pretty_math_str(closed),
@@ -171,15 +170,17 @@ def compute_area_breakdown(func_str, lower_text, upper_text):
 def compute_arc_length(func_str, lower_text, upper_text):
     expr = evaluate_symbolic_function(func_str)
     lower, upper = _geometric_bounds(lower_text, upper_text)
-    integrand = sqrt(1 + diff(expr, x_sym) ** 2)
-    exact = integrate(integrand, (x_sym, lower, upper))
-    closed = _closed_form(exact)
-    if closed is None:
-        f_num = lambdify(x_sym, integrand, modules="numpy")
-        numeric, error = quad(lambda t: float(f_num(t)), float(lower.evalf()), float(upper.evalf()))
-    else:
-        numeric = float(exact.evalf())
-        error = None
+    slope = diff(expr, x_sym)
+    if slope.has(Derivative):
+        # |f| and sign(f) have no derivative for a complex x; on the real line they do.
+        real_x = Symbol("x", real=True)
+        slope = diff(expr.subs(x_sym, real_x), real_x).subs(real_x, x_sym)
+    integrand = sqrt(1 + slope ** 2)
+    try:
+        exact = integrate(integrand, (x_sym, lower, upper))
+    except Exception:  # SymPy raises many types when it cannot split |f|.
+        exact = None
+    closed, numeric, error = _definite_value(integrand, x_sym, lower, upper, exact)
     return {
         "integrand": pretty_math_str(integrand),
         "exact": None if closed is None else pretty_math_str(closed),
@@ -231,6 +232,29 @@ def _definite_number(exact):
     return closed
 
 
+def _definite_value(integrand, variable, lower, upper, exact):
+    """Closed form (or None), number and error estimate of a definite integral.
+
+    ``exact`` is what integrate returned. Its closed form is dropped when the
+    checked numerical engine contradicts it (see contradicting_numeric_value).
+    """
+    closed = _definite_number(exact)
+    finite = bool(lower.is_finite and upper.is_finite)
+    as_x = integrand.subs(variable, x_sym)
+    if closed is not None:
+        numeric = float(closed.evalf())
+        checked = contradicting_numeric_value(as_x, float(lower), float(upper), numeric) if finite else None
+        if checked is None:
+            return closed, numeric, None
+        return None, checked[0], checked[1]
+    if finite:
+        numeric, error, _ = compute_segmented_numerical_integral(
+            as_x, "Auto", build_numeric_callable(as_x), float(lower), float(upper),
+        )
+        return None, numeric, error
+    return None, float(Integral(integrand, (variable, lower, upper)).evalf()), None
+
+
 def compute_revolution_volume(func_str, lower_text, upper_text, axis="x"):
     expr = evaluate_symbolic_function(func_str)
     lower, upper = _geometric_bounds(lower_text, upper_text)
@@ -248,16 +272,7 @@ def compute_revolution_volume(func_str, lower_text, upper_text, axis="x"):
             exact = None
     else:
         raise ValueError("Axis must be x or y.")
-    closed = _definite_number(exact)
-    if closed is not None:
-        numeric = float(closed.evalf())
-    elif lo.is_finite and hi.is_finite:
-        as_x = integrand.subs(variable, x_sym)
-        numeric, _, _ = compute_segmented_numerical_integral(
-            as_x, "Auto", build_numeric_callable(as_x), float(lo), float(hi),
-        )
-    else:
-        numeric = float(Integral(integrand, (variable, lo, hi)).evalf())
+    closed, numeric, _ = _definite_value(integrand, variable, lo, hi, exact)
     return {
         "integrand": pretty_math_str(integrand),
         "exact": None if closed is None else pretty_math_str(closed),

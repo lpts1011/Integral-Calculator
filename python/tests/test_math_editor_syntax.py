@@ -45,6 +45,36 @@ class MathEditorSyntaxTests(unittest.TestCase):
         self.assertEqual(state.status, "valid")
         self.assertEqual(state.calculator_text, "Abs(Abs(x))")
 
+    def test_rejoins_function_names_the_editor_spells_out(self):
+        # MathLive returns \\operatorname{asin}(x), and a refilled asin(x), letter by letter.
+        fixtures = {
+            "a s i n (x)": "asin(x)",
+            "a s i n(x)+1": "asin(x)+1",
+            "a t a n h (2x)": "atanh(2*x)",
+            "x a t a n (x)": "x*atan(x)",
+            "M a x (x,s i g n (x))": "Max(x,sign(x))",
+            "s i n (x)": "sin(x)",
+            "a sin (x)": "a*sin(x)",
+            "x y (x)": "x*y*(x)",
+        }
+        for source, expected in fixtures.items():
+            with self.subTest(source=source):
+                self.assertEqual(math_syntax._normalize_tokens(source), expected)
+        for source in ("a s i n (x)", "M i n (x,x^2)", "arctan (x)", "sec (x)^2"):
+            with self.subTest(source=source):
+                self.assertEqual(normalize_mathlive_text(source, FieldRole.EXPRESSION).status, "valid")
+
+    def test_converts_nth_roots_to_powers(self):
+        fixtures = {
+            "root(3)(x)": "((x)^(1/(3)))",
+            "2root(3)(x+1)^2": "2*((x+1)^(1/(3)))^2",
+            "root(root(2)(4))(x)": "((x)^(1/(((4)^(1/(2))))))",
+        }
+        for source, expected in fixtures.items():
+            with self.subTest(source=source):
+                self.assertEqual(math_syntax._normalize_tokens(source), expected)
+        self.assertEqual(normalize_mathlive_text("root(3)(x)", FieldRole.EXPRESSION).status, "valid")
+
     def test_keeps_unmatched_absolute_value_bar_incomplete(self):
         state = normalize_mathlive_text("|x", FieldRole.EXPRESSION)
         self.assertEqual(state.status, "incomplete")
