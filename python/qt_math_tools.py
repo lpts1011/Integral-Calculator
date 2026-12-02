@@ -20,9 +20,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from error_utils import friendly_error_message, is_cancellation
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
 from math_extensions import (
+    compute_area_between,
     compute_area_breakdown,
     compute_geometry_bundle,
     compute_polar_area,
@@ -104,6 +106,7 @@ class MathToolsDialog(QDialog):
 
         for build in (
             self._build_area,
+            self._build_between,
             self._build_polar,
             self._build_geometry,
             self._build_techniques,
@@ -220,8 +223,13 @@ class MathToolsDialog(QDialog):
             self._job_title = title
             return callback()
         except Exception as exc:
-            show_error_dialog(self, title, str(exc))
+            self._show_error(title, exc)
             return None
+
+    def _show_error(self, title: str, error) -> None:
+        if is_cancellation(error):
+            return  # The user stopped the job; there is nothing to report.
+        show_error_dialog(self, title, friendly_error_message(error, table=self.text.get("message_text")))
 
     def _set_job_busy(self, busy):
         for field in self.math_fields.values():
@@ -235,7 +243,7 @@ class MathToolsDialog(QDialog):
     def _submit_job(self, function, arguments, present):
         title = self._job_title
         return self.job_runner.submit(function, arguments, present,
-            lambda error: show_error_dialog(self, title, str(error)))
+            lambda error: self._show_error(title, error))
 
     def _native_form(self, layout: QVBoxLayout) -> QFormLayout:
         form = QFormLayout()
@@ -277,6 +285,46 @@ class MathToolsDialog(QDialog):
             return self._submit_job(compute_area_breakdown, arguments, present)
 
         self._button(page, layout, "area.compute", "Compute Area", compute)
+
+    def _build_between(self) -> None:
+        page, layout = self._page("Area Between Curves", (
+            FieldSpec("between.f", "f(x):", FieldRole.EXPRESSION, "x+2"),
+            FieldSpec("between.g", "g(x):", FieldRole.EXPRESSION, "x^2"),
+            FieldSpec("between.lower", "Lower limit (optional):", FieldRole.BOUND, ""),
+            FieldSpec("between.upper", "Upper limit (optional):", FieldRole.BOUND, ""),
+        ))
+        tr = self._tr
+
+        def compute():
+            arguments = tuple(self._field(f"between.{name}") for name in ("f", "g", "lower", "upper"))
+
+            def present(result):
+                tex = result["latex"]
+                rows = [{"heading": tr("Area between curves")}]
+                if result["limits_from_meetings"]:
+                    rows.append({"label": tr("Note:"), "text": tr(
+                        "No limits were given, so the region runs between the outermost points where the curves meet."
+                    )})
+                if result["meetings"]:
+                    rows.append(self._math(
+                        tr("Curves meet at:"), rf"x = {tex['meetings']}", "x = " + ", ".join(result["meetings"]),
+                    ))
+                else:
+                    rows.append({"label": tr("Curves meet at:"), "text": tr("The curves do not meet in this interval.")})
+                # One integral per line; a long sum would run off the page.
+                for index, piece in enumerate(result["pieces"]):
+                    label = tr("Upper curve minus lower curve:") if index == 0 else ""
+                    plus = "" if index == 0 else "+ "
+                    rows.append(self._math(label, plus + piece["latex"], plus + piece["text"]))
+                rows += [
+                    self._exact_row(tr("Exact area:"), result),
+                    self._math(tr("Numeric area:"), _number(result["numeric"]), f"{result['numeric']:.10g}"),
+                ]
+                self._set_result("area_between_curves", rows)
+                return result
+            return self._submit_job(compute_area_between, arguments, present)
+
+        self._button(page, layout, "between.compute", "Compute Area Between Curves", compute)
 
     def _build_polar(self) -> None:
         page, layout = self._page("Polar Area", (

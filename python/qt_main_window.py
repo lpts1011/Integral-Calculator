@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -24,6 +24,7 @@ from qt_dialogs import (
     show_steps_dialog,
     show_usage_dialog,
 )
+from qt_async import run_in_background
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
@@ -44,12 +45,16 @@ EXAMPLES = (
     {"label": "∫₁^∞ 1/x² dx", "function": "1/x^2", "lower": "1", "upper": "inf"},
 )
 
+HISTORY_LIMIT = 500
 
-def build_steps_for_record(record: dict[str, Any] | None) -> str:
+
+def build_steps_for_record(
+    record: dict[str, Any] | None, table: dict[str, str] | None = None
+) -> str:
     """Load the optional textual step builder only when it is requested."""
     from step_explainer import build_steps_for_record as build_steps
 
-    return build_steps(record)
+    return build_steps(record, table)
 
 
 class ExampleDialog(QDialog):
@@ -125,8 +130,7 @@ class IntegralCalculatorWindow(QMainWindow):
             result_workspace_factory,
         )
         self._connect_workflows()
-        self.change_language(self.language)
-        self.apply_theme(self.theme_name)
+        self.change_language(self.language)  # Also applies the theme.
 
     def _build_toolbars(self) -> None:
         self.toolbar = QToolBar("Calculator Actions", self)
@@ -235,6 +239,10 @@ class IntegralCalculatorWindow(QMainWindow):
     def add_history(self, record: dict[str, Any]) -> None:
         self.history.append(record)
         self.history_list.addItem(str(record.get("display", "")))
+        # Records can hold method-comparison tables; keep a long session bounded.
+        while len(self.history) > HISTORY_LIMIT:
+            self.history.pop(0)
+            self.history_list.takeItem(0)
         self.last_record = record
         self.result_workspace.set_record(record)
 
@@ -301,16 +309,29 @@ class IntegralCalculatorWindow(QMainWindow):
     def dispatch_math_command(self, command: str) -> None:
         self.calculator.dispatch_editor_command(str(command))
 
-    def show_steps(self) -> str:
-        content = build_steps_for_record(self.last_record)
+    def show_steps(self):
+        """Build the steps in the background (symbolic work can take a while)
+        and open them in a dialog when they are ready."""
+        record = self.last_record
+        table = self.text.get("message_text")
+        title = str(self.text.get("show_steps", "Show Steps"))
+        copy_label = str(self.text.get("copy", "Copy"))
         self.result_workspace.scroll_to_steps()
-        show_steps_dialog(
-            self,
-            str(self.text.get("show_steps", "Show Steps")),
-            content,
-            str(self.text.get("copy", "Copy")),
+
+        def present(content: object) -> None:
+            show_steps_dialog(self, title, str(content), copy_label)
+
+        def failed(error: Exception) -> None:
+            from error_utils import translate_message
+
+            present(translate_message(str(error), table))
+
+        return run_in_background(
+            QThreadPool.globalInstance(),
+            lambda: build_steps_for_record(record, table),
+            on_result=present,
+            on_error=failed,
         )
-        return content
 
     def show_examples(self) -> ExampleDialog:
         dialog = ExampleDialog(

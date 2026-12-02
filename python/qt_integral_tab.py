@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 import calengine as np
 
-from error_utils import friendly_error_message
+from error_utils import friendly_error_message, is_cancellation
 from formatting import format_result_for_display
 from i18n import ui_text
 from math_editor.panel import MathEditorPanel
@@ -319,8 +319,11 @@ class IntegralTab(QWidget):
         return None if self.start_time is None else time.perf_counter() - self.start_time
 
     def _show_error(self, key: str, fallback: str, error) -> None:
+        if is_cancellation(error):
+            return  # The user stopped the calculation; there is nothing to report.
         message = friendly_error_message(
-            error, self.function.get_text(), self.lower.get_text(), self.upper.get_text()
+            error, self.function.get_text(), self.lower.get_text(), self.upper.get_text(),
+            table=self.text.get("message_text"),
         )
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
 

@@ -86,3 +86,7 @@ UI = {
 
 # Math Tools phrases are written in English in qt_math_tools.py and translated by lookup.
 TOOL_TEXT = {}
+
+# Messages (errors, hints and Show Steps lines) are written in English where they
+# are raised and translated by matching these templates; {} stands for any text.
+MESSAGE_TEXT = {}

@@ -38,11 +38,17 @@ def _stop():
     _PROCESS = _CONNECTION = None
 
 
+def _cancelled():
+    # Imported here: the worker process does not need the numerical engine to start.
+    from integration_engine import CalculationCancelled
+    return CalculationCancelled("Calculation cancelled.")
+
+
 def run_isolated(function, args, timeout=8, cancel=None):
     global _PROCESS, _CONNECTION
     while not _LOCK.acquire(timeout=.05):
         if cancel is not None and cancel.is_set():
-            raise ValueError("Calculation cancelled.")
+            raise _cancelled()
     try:
         if _PROCESS is None or not _PROCESS.is_alive():
             _stop()
@@ -56,26 +62,28 @@ def run_isolated(function, args, timeout=8, cancel=None):
                 if time.monotonic()-started > 8:
                     raise TimeoutError("Symbolic worker initialization timed out.")
                 if cancel is not None and cancel.is_set():
-                    raise ValueError("Calculation cancelled.")
+                    raise _cancelled()
             _CONNECTION.recv()
         _CONNECTION.send((function,args))
         started = time.monotonic()
         while not _CONNECTION.poll(.025):
             if cancel is not None and cancel.is_set():
-                raise ValueError("Calculation cancelled.")
+                raise _cancelled()
             if time.monotonic()-started > timeout:
                 raise TimeoutError(f"Symbolic integration exceeded {timeout} seconds. Try numerical integration or simplify the input.")
             if not _PROCESS.is_alive():
                 raise RuntimeError("Symbolic worker exited without returning a result.")
         status, value = _CONNECTION.recv()
-        if status != "ok":
-            raise ValueError(value)
-        return value
     except BaseException:
+        # A timeout, cancel or broken pipe leaves the worker busy or unusable.
         _stop()
         raise
     finally:
         _LOCK.release()
+    if status != "ok":
+        # The worker caught this error itself and is ready for the next request.
+        raise ValueError(value)
+    return value
 
 
 def _preload(module_names):

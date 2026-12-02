@@ -41,21 +41,19 @@ dist/Integral_Calculator_Python.app
 
 On macOS, Desktop folders managed by a file provider can immediately attach
 Finder metadata that prevents code signing. The build script therefore signs a
-metadata-free staging copy, installs the verified app at:
+metadata-free staging copy and installs the verified app at the top of the
+project folder, next to `README.md`:
 
 ```text
-~/Applications/Integral_Calculator_Python.app
+Integral_Calculator_Python.app
 ```
 
-and creates this clickable launcher beside the Python entry point:
-
-```text
-Main/Integral_Calculator_Python.app
-```
-
-The local launcher is a symbolic link to the complete signed app in
-`~/Applications`. Set `INTEGRAL_CALCULATOR_APP_PATH` before building to choose a
-different stable installation path.
+Set `INTEGRAL_CALCULATOR_APP_PATH` before building to install it somewhere else,
+for example `~/Applications/Integral_Calculator_Python.app`. The script then also
+creates a clickable link to it beside the Python entry point. If the project
+folder syncs to iCloud, the file provider re-adds Finder metadata to the
+installed app and the final signature check fails, so install it outside
+iCloud in that case.
 
 If PyInstaller is missing, install it first:
 
@@ -162,7 +160,7 @@ minimum OS are set by `macos_app.spec`. Verify the actual installed runtime,
 including its numerical engine, symbolic worker, and offline editor:
 
 ```sh
-~/Applications/Integral_Calculator_Python.app/Contents/MacOS/Integral_Calculator_Python \
+../Integral_Calculator_Python.app/Contents/MacOS/Integral_Calculator_Python \
   --self-test --self-test-output /tmp/integral-runtime-check.json
 ```
 

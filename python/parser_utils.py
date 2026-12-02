@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from functools import lru_cache
 
 import calengine as np
@@ -24,10 +25,13 @@ from solving.functions import (
     cos,
     cosh,
     cot,
+    erf,
+    erfc,
     coth,
     csc,
     csch,
     exp,
+    gamma,
     log,
     sec,
     sech,
@@ -48,7 +52,7 @@ from solving.parsing.solving_parser import (
 
 SAFE_LOCALS = {
     "pi": pi, "E": E, "e": E, "I": I,
-    "inf": oo, "-inf": -oo,
+    "inf": oo, "-inf": -oo, "oo": oo,
     "sin": sin, "cos": cos, "tan": tan,
     "sec": sec, "csc": csc, "cot": cot,
     "asin": asin, "acos": acos, "atan": atan,
@@ -62,6 +66,7 @@ SAFE_LOCALS = {
     "sqrt": sqrt, "log": log, "ln": log,
     "log10": lambda z: log(z, 10),
     "exp": exp,
+    "gamma": gamma, "erf": erf, "erfc": erfc,
     "abs": Abs, "Abs": Abs, "sign": sign,
     "Piecewise": Piecewise, "Min": Min, "Max": Max,
     "True": True, "False": False,
@@ -83,6 +88,50 @@ PARSER_TRANSFORMATIONS = standard_transformations + (
     implicit_multiplication_application,
     convert_xor,
 )
+
+
+_SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+_SUPERSCRIPT_RUN = re.compile("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+")
+_SYMBOLS = str.maketrans({
+    "−": "-", "–": "-", "—": "-",
+    "×": "*", "·": "*", "⋅": "*", "÷": "/",
+    "π": "pi", "∞": "oo",
+})
+_OPENS_ABSOLUTE = set("(+-*/^,=|[")
+
+
+def _absolute_bars(text):
+    """Write |f| as Abs(f). A bar opens after an operator or at the start and
+    closes otherwise, so |x-1|+|x| and ||x|-1| are read as written."""
+    if "|" not in text:
+        return text
+    out, depth, previous = [], 0, ""
+    for char in text:
+        if char == "|":
+            if depth and previous not in _OPENS_ABSOLUTE:
+                out.append(")")
+                depth -= 1
+            else:
+                # A space lets sin|x| and 2|x| read as sin(|x|) and 2*|x|.
+                out.append(" Abs(" if previous.isalnum() or previous == ")" else "Abs(")
+                depth += 1
+        else:
+            out.append(char)
+        if not char.isspace():
+            previous = char
+    return "".join(out) if depth == 0 else text
+
+
+def normalize_input_text(text):
+    """Plain ASCII input from what people type or paste.
+
+    Full-width characters from a Chinese keyboard (，（）＝), typographic signs
+    (− × ÷ π ∞), superscript powers (x²) and absolute-value bars (|x|) are
+    rewritten in the calculator's own syntax.
+    """
+    text = _SUPERSCRIPT_RUN.sub(lambda match: "^(" + match.group().translate(_SUPERSCRIPTS) + ")", text)
+    text = unicodedata.normalize("NFKC", text).translate(_SYMBOLS)
+    return _absolute_bars(text)
 
 
 _CALLED_NAME = re.compile(r"([A-Za-z_]\w*)\s*\(")
@@ -110,7 +159,7 @@ def parse_expr_str(expr_str: str, *, allow_x: bool):
     - allow_x=True: expression may contain variable x (functions)
     - allow_x=False: expression must be constant (limits)
     """
-    s = expr_str.strip()
+    s = normalize_input_text(expr_str).strip()
     if s == "":
         raise ValueError("Empty input.")
     try:
@@ -127,6 +176,9 @@ def parse_expr_str(expr_str: str, *, allow_x: bool):
         reject_unknown_functions(expr)
         if not allow_x and expr.free_symbols:
             raise ValueError("This field does not allow variables.")
+        if not allow_x and expr.is_extended_real is not True:
+            # 1/0 gives zoo and sqrt(-1) gives I; neither is a limit or a parameter value.
+            raise ValueError("Enter a real number, inf or -inf.")
         if allow_x and (expr.free_symbols - {x_sym}):
             raise ValueError("Only variable x is allowed.")
         return expr

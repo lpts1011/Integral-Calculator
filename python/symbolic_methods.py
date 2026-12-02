@@ -5,6 +5,7 @@ import warnings
 from collections import OrderedDict
 from functools import lru_cache
 
+from solving.calculus.accumulationbounds import AccumBounds
 from solving.core.numbers import Integer, nan, oo, zoo
 from solving.integrals.integrals import Integral, integrate
 from solving.printing.str import sstr
@@ -71,7 +72,8 @@ def _run_symbolic_cached(target, args, timeout, cancel=None):
             _result_cache.move_to_end(key)
             return _result_cache[key]
     if cancel is not None and cancel.is_set():
-        raise ValueError("Calculation cancelled.")
+        from integration_engine import CalculationCancelled
+        raise CalculationCancelled("Calculation cancelled.")
     result = _run_symbolic_with_timeout(target, args, timeout, cancel)
     with _result_cache_lock:
         _result_cache[key] = result
@@ -87,11 +89,139 @@ def indefinite_integral(func_str):
 
 
 def _diverges(result):
-    return result in (oo, -oo, zoo, nan) or result.has(oo, -oo, zoo, nan)
+    # sin(x) on (-oo, oo) gives AccumBounds(-2, 2): the values it swings between,
+    # not a value of the integral.
+    return result in (oo, -oo, zoo, nan) or result.has(oo, -oo, zoo, nan, AccumBounds)
 
 
 def _agree(first, second):
     return abs(first - second) <= CHECK_TOLERANCE * max(1.0, abs(first), abs(second))
+
+
+DIVERGENT_MESSAGE = "The integral diverges: its value grows without bound near the limits."
+
+
+class DivergenceSuspected(ValueError):
+    """The checked numerical engine shows that an integral the symbolic engine
+    gave a finite value for grows without bound."""
+
+    def __init__(self, message=DIVERGENT_MESSAGE):
+        super().__init__(message)
+
+
+# Integrals over [a + δ, b − δ] for these δ, as fractions of b − a. Going
+# further makes quadrature itself give up on integrands that grow like 1/x².
+_TRUNCATIONS = (1e-2, 1e-4, 1e-6)
+
+
+def _check_options(cancel):
+    return {"cancel": cancel, "max_seconds": 1.0, "max_evaluations": 50000}
+
+
+def _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
+    """True when the integral moves steadily away from ``exact_value`` as the
+    interval is widened toward its limits.
+
+    For a divergent integral such as sqrt(1 + 1/x^4) on [0, 1] the integrals
+    over [a + δ, b − δ] grow like 1/δ, or like log(1/δ) for 1/x. For a
+    convergent one they settle on the integral's value, so their distance from
+    a wrong exact value stops growing: each step adds less than half as much as
+    the step before. Any numerical failure counts as no evidence.
+    """
+    from integration_engine import CalculationCancelled
+    from tab2_logic import compute_segmented_numerical_integral
+
+    width = upper - lower
+    gaps = []
+    try:
+        for fraction in _TRUNCATIONS:
+            delta = width * fraction
+            value, _, segments = compute_segmented_numerical_integral(
+                expr, "Auto", f_num, lower + delta, upper - delta, options=_check_options(cancel),
+            )
+            if any(part["diagnostics"]["status"] != "converged" for part in segments):
+                return False
+            gaps.append(abs(value - exact_value))
+    except CalculationCancelled:
+        raise
+    except Exception:
+        return False
+    steps = [later - earlier for earlier, later in zip(gaps, gaps[1:])]
+    if any(step <= 0 for step in steps):
+        return False
+    if any(later < earlier / 2 for earlier, later in zip(steps, steps[1:])):
+        return False
+    return gaps[-1] > 1e-3 * max(1.0, abs(exact_value))
+
+
+# More bounded jumps than this are not split; the check then gives no verdict.
+_MAX_JUMPS = 64
+
+
+def _bounded_jumps(expr, f_num, lower, upper):
+    """Interior points the symbolic engine calls singular where f stays bounded.
+
+    atan(tan(x)) is singular at π/2 for the symbolic engine because tan is,
+    but the function only jumps there, from π/2 to −π/2. Returns the sorted
+    points, or None when f grows without bound near any of them (a real pole),
+    is not finite near one, or there are too many to split at.
+    """
+    import calengine as np
+
+    from numeric_methods import find_symbolic_singularities, numeric_values
+
+    points = [p for p in find_symbolic_singularities(expr, lower, upper) if p not in (lower, upper)]
+    if len(points) > _MAX_JUMPS:
+        return None
+    width = abs(upper - lower)
+    for point in points:
+        offsets = [width * 10.0**-k for k in (3, 5, 7, 9)]
+        nodes = np.array([point + side*offset for offset in offsets for side in (-1, 1)])
+        values = np.abs(np.asarray(numeric_values(f_num, nodes), dtype=float))
+        if not np.all(np.isfinite(values)):
+            return None
+        if values[-2:].max() > 10 * max(1.0, values[:2].max()):
+            return None
+    return points
+
+
+def _one_sided(f_num, left, right):
+    """f on [left, right] with each end node moved just inside, so a closed
+    rule uses this piece's side of a jump at that end."""
+    import calengine as np
+
+    def piece(values):
+        nodes = np.asarray(values, dtype=float)
+        nodes = np.where(nodes == left, np.nextafter(left, right), nodes)
+        nodes = np.where(nodes == right, np.nextafter(right, left), nodes)
+        return f_num(nodes)
+    return piece
+
+
+def _checked_integral(expr, method, f_num, lower, upper, jumps, cancel):
+    """(value, error, converged) of one quadrature rule, split at bounded jumps."""
+    from interval_utils import build_subintervals
+    from tab2_logic import compute_segmented_numerical_integral
+
+    if not jumps:
+        value, error, segments = compute_segmented_numerical_integral(
+            expr, method, f_num, lower, upper, options=_check_options(cancel),
+        )
+        return value, error, all(part["diagnostics"]["status"] == "converged" for part in segments)
+    total, total_error, converged = 0.0, 0.0, True
+    for left, right in build_subintervals(lower, upper, jumps):
+        piece = _one_sided(f_num, left, right)
+        piece.expression = expr
+        # The jumps were checked to be bounded, so the pieces skip the
+        # symbolic singularity check, which would reject them.
+        value, error, segments = compute_segmented_numerical_integral(
+            expr, method, piece, left, right, validated_intervals={(left, right)},
+            options=_check_options(cancel),
+        )
+        total += value
+        total_error += abs(error or 0.0)
+        converged = converged and all(part["diagnostics"]["status"] == "converged" for part in segments)
+    return total, total_error, converged
 
 
 def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None):
@@ -100,33 +230,43 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
     The symbolic engine can return a wrong closed form. For |sin(x)| on [0, 10]
     it gives cos(10) + 3, about 2.16; the integral is about 6.16. An exact value
     is rejected only when two different quadrature rules both converge, agree
-    with each other and disagree with it. If either rule fails, the exact value
-    stands.
+    with each other and disagree with it. Both rules split the interval at
+    bounded jumps, so atan(tan(x)) on [0, 4], given as 8 − 4π, is checked too.
+
+    It can also give a finite value for a divergent integral: 0.847 for
+    sqrt(1 + 1/x^4) on [0, 1]. When the first rule does not converge, the
+    integral is checked for growing without bound near the limits, and
+    DivergenceSuspected is raised if it does. Otherwise, if either rule fails,
+    the exact value stands.
     """
     if not all(math.isfinite(value) for value in (lower, upper, exact_value)) or lower == upper:
         return None
     if expr.is_polynomial(x_sym):
         return None
     from integration_engine import CalculationCancelled
-    from tab2_logic import compute_segmented_numerical_integral
 
-    estimates = []
     try:
         f_num = build_numeric_callable(expr)
-        for method in ("Auto", "Adaptive Simpson"):
-            value, error, segments = compute_segmented_numerical_integral(
-                expr, method, f_num, lower, upper,
-                options={"cancel": cancel, "max_seconds": 1.0, "max_evaluations": 50000},
-            )
-            if any(part["diagnostics"]["status"] != "converged" for part in segments):
-                return None
-            if not estimates and _agree(value, exact_value):
-                return None
-            estimates.append((value, error))
-    except CalculationCancelled:
-        raise
+        jumps = _bounded_jumps(expr, f_num, lower, upper)
     except Exception:
         return None
+    estimates = []
+    for method in ("Auto", "Adaptive Simpson"):
+        try:
+            if jumps is None:
+                raise ValueError("A singular point inside the interval is not a bounded jump.")
+            value, error, converged = _checked_integral(expr, method, f_num, lower, upper, jumps, cancel)
+        except CalculationCancelled:
+            raise
+        except Exception:
+            converged = False
+        if not converged:
+            if not estimates and _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
+                raise DivergenceSuspected()
+            return None
+        if not estimates and _agree(value, exact_value):
+            return None
+        estimates.append((value, error))
     (value, error), (second, _) = estimates
     return (value, error) if _agree(value, second) else None
 
@@ -139,20 +279,24 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
         lower = parse_input_to_solving(lower_text)
         upper = parse_input_to_solving(upper_text)
         res = integrate(expr, (x_sym, lower, upper))
-        if not res.has(Integral) and _diverges(res):
-            # 1/x on [0, 1] gives oo and on [-1, 1] gives nan; neither is a value.
+
+        def divergent(raw):
             return {
                 "kind": "definite",
                 "shown_func": shown_func,
                 "lower_text": lower_text,
                 "upper_text": upper_text,
                 "display_str": "Divergent",
-                "raw_result": sstr(res),
+                "raw_result": raw,
                 "raw_type": "divergent",
                 "numeric_value": None,
                 "numeric_err": None,
                 "antiderivative": None,
             }
+
+        if not res.has(Integral) and _diverges(res):
+            # 1/x on [0, 1] gives oo and on [-1, 1] gives nan; neither is a value.
+            return divergent(sstr(res))
         if not res.has(Integral):
             res = tidy_result(res)
         antiderivative = integrate(expr, x_sym) if expr.is_polynomial(x_sym) else None
@@ -174,9 +318,12 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 pass
 
         if raw_type == "exact" and numeric_value is not None:
-            checked = contradicting_numeric_value(
-                expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text), numeric_value,
-            )
+            try:
+                checked = contradicting_numeric_value(
+                    expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text), numeric_value,
+                )
+            except DivergenceSuspected:
+                return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -241,7 +388,7 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
     res = integrate(f, (x_sym, L, U))
     if isinstance(res, Integral) or res.has(Integral):
         return {"type": "unevaluated", "expr": res}
-    if res in (oo, -oo, zoo, nan) or res.has(oo, -oo, zoo, nan):
+    if _diverges(res):
         return {"type": "divergent", "expr": res}
     try:
         if not bool(res.is_finite):

@@ -19,6 +19,24 @@ class IntegrationReliabilityTests(unittest.TestCase):
         function=build_numeric_callable(expression)
         return compute_segmented_numerical_integral(expression,method,function,a,b,delta,options=options or {})
 
+    def test_fixed_rules_reuse_samples_for_their_error_estimate(self):
+        # The coarse rule's nodes are every second fine node; they used to be
+        # sampled again (3002 samples for the default trapezoidal rule).
+        for method, samples in (("Trapezoidal", 2001), ("Simpson", 2001), ("Simpson 3/8", 301)):
+            with self.subTest(method=method):
+                value, error, segments = self.calculate("exp(x)", method)
+                self.assertEqual(segments[0]["diagnostics"]["evaluations"], samples)
+                self.assertAlmostEqual(value, math.e - 1, places=7)
+                self.assertLess(error, 1e-7)
+        # An odd panel count has no shared grid and still gets its estimate.
+        _, error, segments = self.calculate("exp(x)", "Trapezoidal", options={"intervals": 999})
+        self.assertGreater(error, 0)
+
+    def test_adaptive_simpson_evaluates_shared_panel_ends_once(self):
+        _, _, segments = self.calculate("x^2", "Adaptive Simpson")
+        # 16 starting panels: 17 ends, 16 midpoints and 32 quarter points.
+        self.assertEqual(segments[0]["diagnostics"]["evaluations"], 65)
+
     def test_plain_float_errors_become_the_non_finite_message(self):
         from integration_engine import integrate_numerically
         # Plain floats raise where arrays return inf; the middle node here is 0.0.

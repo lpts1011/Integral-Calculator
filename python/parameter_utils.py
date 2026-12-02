@@ -8,6 +8,7 @@ from solving.simplify.simplify import simplify
 
 from parser_utils import (
     PARSER_TRANSFORMATIONS,
+    normalize_input_text,
     SAFE_GLOBALS,
     SAFE_LOCALS,
     parse_input_to_solving,
@@ -23,7 +24,7 @@ RESERVED_NAMES = set(SAFE_LOCALS) | {"x"}
 
 @lru_cache(maxsize=256)
 def _parse_parameter_assignments_cached(params_text):
-    text = params_text.strip()
+    text = normalize_input_text(params_text).strip()
     if not text:
         return ()
 
@@ -59,7 +60,7 @@ def evaluate_function_with_parameters(func_str, params_text=""):
 
     try:
         expr = parse_expr(
-            func_str.strip(),
+            normalize_input_text(func_str).strip(),
             local_dict=local_dict,
             global_dict=SAFE_GLOBALS,
             transformations=PARSER_TRANSFORMATIONS,

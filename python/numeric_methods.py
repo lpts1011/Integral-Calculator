@@ -3,6 +3,7 @@ from functools import lru_cache
 import calengine as np
 from solving.calculus.util import singularities
 from solving.core.expr import Expr
+from solving.core.function import Function
 from solving.utilities.lambdify import lambdify
 
 from parser_utils import x_sym
@@ -33,9 +34,23 @@ def numeric_scalar(func, x_value) -> float:
     return float(np.asarray(func(x_value), dtype=float).reshape(-1)[0])
 
 
+def _modules_for(expr: Expr):
+    """NumPy, plus SciPy's vectorized gamma and error functions when used.
+
+    SciPy loads only for an expression that needs it; it is a large share of
+    application startup.
+    """
+    names = {type(item).__name__ for item in expr.atoms(Function)} & {"gamma", "erf", "erfc"}
+    if not names:
+        return "numpy"
+    import scipy.special
+
+    return [{name: getattr(scipy.special, name) for name in names}, "numpy"]
+
+
 def _build_numeric_callable_uncached(expr: Expr):
     try:
-        raw_func = lambdify(x_sym, expr, modules="numpy", cse=True, docstring_limit=0)
+        raw_func = lambdify(x_sym, expr, modules=_modules_for(expr), cse=True, docstring_limit=0)
         def function(z):
             raw = raw_func(z)
             # Scalar quadrature nodes need no shape normalization.

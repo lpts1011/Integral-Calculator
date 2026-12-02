@@ -69,7 +69,10 @@ WEBENGINE_FRAMEWORK="$APP_PATH/Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCor
 WEBENGINE_VERSIONS="$WEBENGINE_FRAMEWORK/Versions"
 EXTRA_WEBENGINE_VERSION="$WEBENGINE_FRAMEWORK/Versions/Resources"
 CURRENT_WEBENGINE_VERSION="$WEBENGINE_FRAMEWORK/Versions/A"
-INSTALLED_APP="${INTEGRAL_CALCULATOR_APP_PATH:-$HOME/Applications/Integral_Calculator_Python.app}"
+# The signed app is installed at the top of the project folder, next to
+# README.md. Set INTEGRAL_CALCULATOR_APP_PATH to install it somewhere else.
+PROJECT_APP="$(cd .. && pwd)/Integral_Calculator_Python.app"
+INSTALLED_APP="${INTEGRAL_CALCULATOR_APP_PATH:-$PROJECT_APP}"
 LOCAL_APP_LINK="Integral_Calculator_Python.app"
 
 # PySide6 6.11 wheels can contain an empty Versions/Resources directory.
@@ -177,7 +180,13 @@ if command -v codesign >/dev/null 2>&1; then
         echo "Cannot create local app link because $LOCAL_APP_LINK already exists."
         exit 1
     fi
-    ln -s "$INSTALLED_APP" "$LOCAL_APP_LINK"
+    # A launcher beside the Python entry point is only needed when the app
+    # is installed outside the project folder.
+    if [[ "$INSTALLED_APP" != "$PROJECT_APP" ]]; then
+        ln -s "$INSTALLED_APP" "$LOCAL_APP_LINK"
+    else
+        LOCAL_APP_LINK="$INSTALLED_APP"
+    fi
 fi
 
 echo
