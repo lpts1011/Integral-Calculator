@@ -19,6 +19,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [6.3] - 2026-12-03 — Integrated Edition
+
 ### Fixed
 
 - Divergent integrals with a steep pole are reported as divergent.
