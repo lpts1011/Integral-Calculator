@@ -3,16 +3,13 @@
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
-**v7.0 beta Visual Edition — See how an integral adds up.** After a definite
-integral is calculated, **Show Animation** sweeps a line across the graph while
-the area fills in and a running total counts up to the answer; then the line
-follows the mouse. Definite, indefinite, and improper integrals share one screen
-that gives the exact answer when one exists and a number otherwise. Math Tools is
-a short list of five tools, and the interface is available in English and
-Simplified Chinese.
-
-The latest stable release is
-[v6.3 Integrated Edition](https://github.com/lpts1011/Integral-Calculator/releases/tag/v6.3).
+**v7.0 Visual Edition — See how an integral adds up.** After a definite
+integral is calculated, **Show Animation** sweeps a line across the graph, at a
+speed from 0.2× to 10×, while the area fills in and a running total counts up to
+the answer; then the line follows the mouse. Definite, indefinite, and improper
+integrals share one screen that gives the exact answer when one exists and a
+number otherwise. Math Tools is a short list of five tools, and the interface is
+available in English and Simplified Chinese.
 
 The previous generation, **v5.1 Detailed Edition**, keeps every advanced option,
 the signal-analysis workspace, and nine languages; it is available from
@@ -37,7 +34,8 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
   such as `a=2`.
 - **Show Animation** explains a definite integral without calculus: area above
   the x-axis is added (green), area below it is subtracted (red), and the total
-  is the integral. Afterwards, move the mouse to see the area up to any point.
+  is the integral. A slider sets the speed from 0.2× to 10×. Afterwards, move
+  the mouse to see the area up to any point.
 - **Auto** gives the exact result when possible; **More options** offers ten
   numerical methods (adaptive Gauss–Kronrod, oscillatory quadrature, adaptive
   Simpson, Romberg, Gaussian quadrature, fixed rules, and seeded Monte Carlo)
