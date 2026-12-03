@@ -150,7 +150,15 @@ class ResultWorkspace(_MathPage):
             return
         self._model["steps"] = list(steps) if isinstance(steps, list) else []
         self._model["steps_state"] = "available" if self._model["steps"] else "unavailable"
-        self._render()
+        # The summary page does not show the steps, so only the steps page changes.
+        self.steps_view.set_payload(self._payload())
+
+    def _payload(self) -> dict[str, Any]:
+        return {
+            "model": self._model,
+            "labels": self._labels(),
+            "theme": self._theme_name,
+        }
 
     def _labels(self) -> dict[str, str]:
         keys = (
@@ -178,11 +186,7 @@ class ResultWorkspace(_MathPage):
         return {key: str(self._text.get(key, key.replace("_", " ").title())) for key in keys}
 
     def _render(self) -> None:
-        payload = {
-            "model": self._model,
-            "labels": self._labels(),
-            "theme": self._theme_name,
-        }
+        payload = self._payload()
         self.steps_view.set_payload(payload)
         self._queue_script(
             "window.resultWorkspace.setData(%s);"

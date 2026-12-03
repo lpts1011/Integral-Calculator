@@ -76,6 +76,7 @@ UI = {
     "animation_reverse_subtracting": "从右往左，曲线在 x 轴上方：减去",
     "animation_mouse_range": "从 x = {} 到 x = {}",
     "animation_mouse_tip": "把鼠标移到图上，就能移动这条线",
+    "animation_failed": "这个积分无法播放动画。",
     "animation_speed": "速度：",
     "animation_speed_tip": "演示速度：0.2× 到 10×",
     # Result panel

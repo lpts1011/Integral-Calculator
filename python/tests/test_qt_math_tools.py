@@ -7,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
 
 from i18n import ui_text
 from math_editor.adapter import MathFieldAdapter
@@ -52,6 +52,9 @@ class FakeMathEditorPanel(QWidget):
     def set_theme(self, name):
         self.operations.append(("theme", name))
 
+    def set_field_label(self, field_id, label):
+        self.operations.append(("label", field_id, label))
+
     def dispatch_command(self, field_id, command):
         self.operations.append(("command", field_id, command))
 
@@ -67,6 +70,13 @@ class FakeResultView(QWidget):
 
     def set_theme(self, name):
         self.theme = name
+
+
+def _open_every_page(dialog):
+    """Click through every tool, as a user would, then go back to the first."""
+    for row in range(dialog.tool_list.count()):
+        dialog.tool_list.setCurrentRow(row)
+    dialog.tool_list.setCurrentRow(0)
 
 
 class _MissingRecorder(dict):
@@ -92,12 +102,68 @@ class QtMathToolsTests(unittest.TestCase):
         self.dialog = self.make_dialog()
         self.dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
 
-    def make_dialog(self, **options):
+    def make_dialog(self, open_every_page=True, **options):
         dialog = MathToolsDialog(
             panel_factory=FakeMathEditorPanel, result_view_factory=FakeResultView, **options
         )
         self.addCleanup(dialog.deleteLater)
+        if open_every_page:
+            _open_every_page(dialog)
         return dialog
+
+    def test_a_tool_page_is_built_the_first_time_it_is_shown(self):
+        FakeMathEditorPanel.instances.clear()
+        dialog = self.make_dialog(open_every_page=False)
+        # All five tools are listed, but only the first page has an editor.
+        self.assertEqual(dialog.tool_list.count(), len(TOOLS))
+        self.assertEqual(dialog.stack.count(), len(TOOLS))
+        self.assertEqual(len(FakeMathEditorPanel.instances), 1)
+        self.assertEqual([dialog.is_page_built(row) for row in range(len(TOOLS))],
+                         [True, False, False, False, False])
+        self.assertNotIn("polar.radius", dialog.math_fields)
+        dialog.tool_list.setCurrentRow(2)
+        self.assertTrue(dialog.is_page_built(2))
+        self.assertEqual(dialog.math_fields["polar.radius"].get_text(), "2*cos(theta)")
+        self.assertEqual(len(FakeMathEditorPanel.instances), 2)
+        # Going back and forth reuses the pages.
+        dialog.tool_list.setCurrentRow(0)
+        dialog.tool_list.setCurrentRow(2)
+        self.assertEqual(len(FakeMathEditorPanel.instances), 2)
+        self.assertEqual(dialog.stack.currentIndex(), 2)
+
+    def test_a_page_opened_during_a_calculation_waits_for_it(self):
+        dialog = self.make_dialog(open_every_page=False)
+        dialog._set_job_busy(True)
+        dialog.tool_list.setCurrentRow(3)
+        self.assertFalse(dialog.actions["geometry.compute"].isEnabled())
+        self.assertFalse(dialog.native_controls["geometry.axis"].isEnabled())
+        self.assertIn(("enabled", "geometry.function", False), dialog.math_panels["arc_length_volume"].operations)
+        dialog._set_job_busy(False)
+        self.assertTrue(dialog.actions["geometry.compute"].isEnabled())
+
+    def test_an_open_dialog_follows_the_language_and_theme(self):
+        dialog = self.make_dialog(open_every_page=False)
+        dialog.tool_list.setCurrentRow(3)
+        dialog.set_text(ui_text("中文（简体）"))
+        self.assertEqual(dialog.windowTitle(), "数学工具")
+        self.assertEqual(dialog.tool_list.item(0).text(), "面积")
+        self.assertEqual(dialog.actions["area.compute"].text(), "计算面积")
+        self.assertEqual(dialog.cancel_button.text(), "取消计算")
+        chinese = ui_text("中文（简体）")["tool_text"]
+        panel = dialog.math_panels["arc_length_volume"]
+        self.assertIn(("label", "geometry.lower", chinese["Lower limit:"]), panel.operations)
+        axis = dialog.native_controls["geometry.axis"]
+        axis_label = next(form.labelForField(axis) for form, control, _ in dialog._form_labels if control is axis)
+        self.assertIsInstance(axis_label, QLabel)
+        self.assertEqual(axis_label.text(), chinese["Rotation axis:"])
+        # A page opened later is built in the new language.
+        dialog.tool_list.setCurrentRow(2)
+        self.assertEqual(dialog.actions["polar.compute"].text(), chinese["Compute Polar Area"])
+
+        dialog.set_theme("Dark")
+        self.assertEqual(dialog.result_view.theme, "Dark")
+        for panel in dialog.math_panels.values():
+            self.assertEqual(panel.operations[-1], ("theme", "Dark"))
 
     def test_tools_are_one_flat_list_that_switches_pages(self):
         self.assertEqual(
@@ -124,6 +190,7 @@ class QtMathToolsTests(unittest.TestCase):
 
     def test_close_deletes_dialog_and_all_math_panels(self):
         dialog = MathToolsDialog(panel_factory=FakeMathEditorPanel, result_view_factory=FakeResultView)
+        _open_every_page(dialog)
         destroyed_dialogs = []
         destroyed_panels = []
         dialog.destroyed.connect(lambda *_args: destroyed_dialogs.append(True))

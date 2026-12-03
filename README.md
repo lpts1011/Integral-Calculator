@@ -3,7 +3,7 @@
 A desktop integral calculator with exact (symbolic) answers, reliable numerical
 integration, interactive graphs, and step-by-step explanations.
 
-**v7.0 Visual Edition — See how an integral adds up.** After a definite
+**v7.5 · Visual Edition — See how an integral adds up.** After a definite
 integral is calculated, **Show Animation** sweeps a line across the graph, at a
 speed from 0.2× to 10×, while the area fills in and a running total counts up to
 the answer; then the line follows the mouse. Definite, indefinite, and improper

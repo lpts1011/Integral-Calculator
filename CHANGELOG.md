@@ -20,6 +20,34 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.5] - 2026-12-03
+
+### Fixed
+
+- The Windows build works again. From 7.0-beta to 7.4 its tests stopped at the
+  first test file that loaded matplotlib before the calculator's own NumPy
+  setup, so Windows picked up the bundled macOS-only NumPy and no Windows app
+  was made. The test runner now sets NumPy up before loading any test.
+- History rows follow the language setting. Switching to 中文 used to leave
+  earlier rows in English.
+- An open Math Tools window follows language and theme changes.
+- When the area animation cannot start, the graph says so instead of the button
+  just flicking back.
+- After a result without steps (such as a divergent integral), the steps under
+  the graph say that steps are not available, instead of "Calculate an
+  integral, and its steps appear here."
+
+### Changed
+
+- Math Tools builds each tool's page the first time it is opened, so opening the
+  window creates one math editor instead of five (about 155 ms instead of 360 ms).
+- When the steps of a result arrive, only the steps under the graph are
+  redrawn; the result values above are no longer sent again.
+- After the animation, quick mouse moves over the graph are drawn at most about
+  30 times a second, which keeps the line smooth on slower computers.
+- The front page names the current version, and a test keeps it in step with
+  `VERSION`. The Windows download is the v7.5 build.
+
 ## [7.4] - 2026-12-03
 
 ### Fixed

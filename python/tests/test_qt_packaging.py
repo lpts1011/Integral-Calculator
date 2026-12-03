@@ -20,6 +20,12 @@ EXPECTED_MATHLIVE_VERSION = "0.110.0"
 
 
 class QtPackagingTests(unittest.TestCase):
+    def test_readme_headline_names_the_current_version(self):
+        # The front page once said v7.0 while the program was at 7.4.
+        version = (PROJECT_ROOT.parent / "VERSION").read_text(encoding="utf-8").strip()
+        readme = (PROJECT_ROOT.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"**v{version} · Visual Edition", readme)
+
     def test_entry_point_uses_qt_app(self):
         source = (PROJECT_ROOT / "Integral_Calculator.py").read_text(encoding="utf-8")
         self.assertIn("from qt_app import main as run_app", source)
@@ -126,7 +132,7 @@ class QtPackagingTests(unittest.TestCase):
 
     def test_macos_bundle_version_and_display_name_are_release_ready(self):
         source = (PROJECT_ROOT / "macos_app.spec").read_text(encoding="utf-8")
-        self.assertIn('os.environ.get("APP_VERSION", "7.4")', source)
+        self.assertIn('os.environ.get("APP_VERSION", "7.5")', source)
         self.assertIn('"CFBundleName": "Integral Calculator"', source)
         self.assertIn('"CFBundleDisplayName": "Integral Calculator"', source)
         self.assertIn('"CFBundleShortVersionString": app_version', source)
