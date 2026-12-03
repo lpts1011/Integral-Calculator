@@ -20,6 +20,22 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.6] - 2026-12-03
+
+### Added
+
+- Both desktop apps include the license texts: the project's MIT license and
+  the licenses of MathLive, NumPy and Solving, in a `LICENSES` folder inside
+  the app.
+
+### Changed
+
+- The vendored libraries' licenses moved from `python/THIRD_PARTY_NOTICES` to
+  a top-level `LICENSES` folder next to `LICENSE`.
+- The app builds take the license files from git when a local checkout hides
+  them.
+- Changes now reach `main` through pull requests with the tests as a check.
+
 ## [7.5] - 2026-12-03
 
 ### Fixed
