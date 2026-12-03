@@ -189,6 +189,9 @@
     container.appendChild(visibleLabel);
     container.appendChild(field);
     document.body.appendChild(container);
+    // MathLive turns "in" into the "element of" sign, so "inf" became "∈ f".
+    // Here "inf" means infinity; the defaults are only readable once attached.
+    field.inlineShortcuts = {...field.inlineShortcuts, inf: '\\infty'};
     contentResizeObserver.observe(container);
     updateAdaptiveWidth(field);
     reportContentHeight();
