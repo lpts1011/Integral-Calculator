@@ -207,6 +207,18 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw_type"], "divergent")
         self.assertIn("Divergent", self.records[-1]["display"])
 
+    def test_infinite_limits_still_draw_the_graph(self):
+        self.fill("sin(x)/x", "-inf", "inf")
+        with self.exact("compute_general_integral"):
+            self.tab.calculate()
+        self.assertEqual(self.records[-1]["type"], "improper")
+        self.assertEqual(self.cleared, [])
+        function, lower, upper, _points = self.plots[-1]
+        self.assertEqual((lower, upper), (float("-inf"), float("inf")))
+        self.assertIn("sin", function)
+        # The animation needs a finite end, so it stays hidden.
+        self.assertIsNone(self.tab.animation_total)
+
     def test_auto_reports_a_divergent_definite_integral(self):
         self.fill("1/x", "-1", "1")
         with self.exact("compute_tab1_result"):

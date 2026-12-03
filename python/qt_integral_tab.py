@@ -490,7 +490,14 @@ class IntegralTab(QWidget):
             numeric_value=value,
             error=error,
         )
-        self.plot_clear_requested.emit()
+        # The graph shows the part of the curve near the finite limit (or 0);
+        # the area animation needs a finite end, so animation_total stays None.
+        try:
+            self.plot_requested.emit(
+                context["resolved_func"], parse_input_to_float(lower), parse_input_to_float(upper), None
+            )
+        except Exception:
+            self.plot_clear_requested.emit()
 
     def _finish_numerical(self, result, inputs) -> None:
         value, error_estimate, segments = result

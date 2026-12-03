@@ -129,7 +129,9 @@ class PlotAnimationTests(unittest.TestCase):
         self.assertFalse(self.plot.has_plot())
         self.plot.plot_function("x**2", 0.0, 1.0)
         self.assertTrue(self.plot.has_plot())
-        self.plot.plot_function("x**2", 0.0, math.inf)
+        self.plot.plot_function("exp(-x)", 0.0, math.inf)
+        # The graph is drawn, but an infinite limit cannot be swept to the end.
+        self.assertTrue(self.plot.axes.lines)
         self.assertFalse(self.plot.has_plot())
         self.plot.play_area_animation(1.0)
         self.assertEqual(self.plot.animation_state, "idle")

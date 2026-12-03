@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from matplotlib import font_manager, rcParams
@@ -159,8 +160,15 @@ class QtPlotWidget(QWidget):
     # the area fills in and a running total counts up to ``total``.
 
     def has_plot(self) -> bool:
-        """True when a definite integral's graph is shown."""
-        return self._last_plot is not None and self._plotted
+        """True when a definite integral's graph with finite limits is shown.
+
+        A graph with an infinite limit is drawn too, but the area animation
+        needs a finite end, so it does not count here.
+        """
+        if self._last_plot is None or not self._plotted:
+            return False
+        _function, lower, upper, _points = self._last_plot
+        return math.isfinite(lower) and math.isfinite(upper)
 
     def play_area_animation(self, total: float) -> None:
         if not self.has_plot():

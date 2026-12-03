@@ -59,15 +59,17 @@ def plot_embedded(
     """Draw the function and its signed area; True when the graph was drawn."""
     labels = {**PLOT_LABELS, **(labels or {})}
     try:
-        if not np.isfinite(lower) or not np.isfinite(upper) or lower == upper:
+        if np.isnan(lower) or np.isnan(upper) or lower == upper:
             clear_plot(ax, canvas, theme)
             return False
         bound_lower, bound_upper = sorted((lower, upper))
-        plot_lower, plot_upper = sorted(visible_limits or (lower, upper))
         from integration_engine import structural_points, oscillatory_factor
         from interval_utils import find_piecewise_breakpoints
         expr = evaluate_symbolic_function(func_str)
         function = build_numeric_callable(expr)
+        # An infinite limit cannot be drawn to the end, so the graph shows the
+        # stretch where the function still matters (see improper_view_window).
+        plot_lower, plot_upper = sorted(visible_limits or improper_view_window(function, lower, upper))
         factor = oscillatory_factor(expr)
         cycles = abs(factor[2]*(plot_upper-plot_lower))/(2*np.pi) if factor else 0
         count = min(20001,max(257,int(np.ceil(cycles*12))+1))
@@ -93,7 +95,14 @@ def plot_embedded(
         y_vals[~np.isfinite(y_vals)] = np.nan
         for point in breaks:
             position = np.searchsorted(x_vals,float(point))
-            y_vals[max(0,position-1):min(len(y_vals),position+1)] = np.nan
+            window = slice(max(0,position-1),min(len(y_vals),position+1))
+            value = _removable_value(function, float(point))
+            if value is None:
+                y_vals[window] = np.nan
+            else:
+                # A hole such as sin(x)/x at 0: fill it so the line goes through.
+                hole = window.start + np.flatnonzero(np.isnan(y_vals[window]))
+                y_vals[hole] = value
 
         ax.clear()
         if theme:
@@ -131,7 +140,14 @@ def plot_embedded(
         ax.axhline(0, linewidth=0.8, linestyle="--", color=guide_color)
         ax.axvline(0, linewidth=0.8, linestyle="--", color=guide_color)
         for bound in (bound_lower, bound_upper):
-            ax.axvline(bound, linewidth=0.9, linestyle="-.", color=guide_color, alpha=0.75)
+            if np.isfinite(bound):
+                ax.axvline(bound, linewidth=0.9, linestyle="-.", color=guide_color, alpha=0.75)
+        # Say that the area goes on past the edge of an infinite limit. The
+        # marks sit under the axis, beside the "x" label, clear of the curve.
+        if not np.isfinite(bound_lower):
+            ax.text(0.0, -0.08, "−∞ ←", transform=ax.transAxes, ha="left", va="top", color=guide_color)
+        if not np.isfinite(bound_upper):
+            ax.text(1.0, -0.08, "→ ∞", transform=ax.transAxes, ha="right", va="top", color=guide_color)
         for point in split_points or []:
             if plot_lower < float(point) < plot_upper:
                 ax.axvline(float(point), linewidth=0.8, linestyle=":", color=guide_color, alpha=0.8)
@@ -160,6 +176,69 @@ def plot_embedded(
     except Exception:
         clear_plot(ax, canvas, theme, labels)
         return False
+
+
+def _removable_value(function, point):
+    """The value the curve tends to at ``point`` from both sides, or None.
+
+    None means a real break (a jump or a vertical asymptote). A number means
+    only a hole, as sin(x)/x has at 0, which the line should pass through.
+    """
+    # Two distances on each side: near a hole all four values agree, while
+    # near a blow-up such as 1/x^2 they grow as the distance shrinks.
+    step = 1e-6*max(1.0, abs(point))
+    offsets = np.asarray([-10*step, -step, step, 10*step])
+    with np.errstate(all="ignore"):
+        try:
+            values = np.asarray(numeric_values(function, point+offsets), dtype=float)
+        except Exception:
+            return None
+    if values.shape != (4,) or not np.isfinite(values).all():
+        return None
+    middle = float(np.mean(values[1:3]))
+    if float(np.max(np.abs(values-middle))) > 1e-3*max(1.0, abs(middle)):
+        return None
+    return middle
+
+
+VIEW_DISTANCES = (1, 2, 5, 10, 20, 50, 100)
+VIEW_FADE = 0.05
+VIEW_DEFAULT_DISTANCE = 10
+
+
+def improper_view_window(function, lower, upper):
+    """Return a finite x range for drawing the integral between lower and upper.
+
+    Finite limits are returned as they are. For an infinite limit the range
+    reaches out from the finite limit (or from 0 when both are infinite) until
+    the function has faded to a few percent of its largest size, so a fast
+    fading curve such as exp(-x^2) fills the graph and a slow one such as
+    sin(x)/x shows its waves. A function that never fades gets a fixed reach.
+    """
+    if np.isfinite(lower) and np.isfinite(upper):
+        return tuple(sorted((float(lower), float(upper))))
+    left, right = sorted((float(lower), float(upper)))
+    anchor = 0.0 if not (np.isfinite(left) or np.isfinite(right)) else (left if np.isfinite(left) else right)
+    directions = [side for side, bound in ((-1, left), (1, right)) if not np.isfinite(bound)]
+    distances = np.concatenate(([0.0], np.geomspace(1e-3, 1000, 600)))
+    reach = VIEW_DEFAULT_DISTANCE
+    with np.errstate(all="ignore"):
+        sizes = {}
+        for side in directions:
+            values = np.abs(np.asarray(numeric_values(function, anchor + side*distances), dtype=float))
+            sizes[side] = np.where(np.isfinite(values), values, np.nan)
+        stacked = np.vstack(list(sizes.values()))
+        largest = np.nanmax(stacked) if np.isfinite(stacked).any() else np.nan
+        if np.isfinite(largest) and largest > 0:
+            for distance in VIEW_DISTANCES:
+                tail = stacked[:, distances >= distance]
+                if np.isfinite(tail).any() and np.nanmax(tail) <= VIEW_FADE*largest:
+                    reach = distance
+                    break
+    span = 1.25*reach
+    low = anchor - span if -1 in directions else left
+    high = anchor + span if 1 in directions else right
+    return float(low), float(high)
 
 
 def _shading_samples(x_vals, y_vals, lower, upper):
