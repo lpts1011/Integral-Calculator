@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QThreadPool, QUrl
+from PySide6.QtCore import QThreadPool, QTimer, QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -68,17 +68,53 @@ class _MathPage(QWidget):
                 self._render()
 
 
+class ResultStepsView(_MathPage):
+    """The Integration Steps section of the results page, shown on its own.
+
+    ResultWorkspace owns the data and sends this view the same payload it
+    renders itself, so the two parts always show the same result.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__("results.html", parent)
+        self._payload: dict[str, Any] | None = None
+        self.setObjectName("resultStepsView")
+        self.setMinimumHeight(160)
+
+    def set_payload(self, payload: dict[str, Any]) -> None:
+        self._payload = dict(payload, part="steps")
+        self._render()
+
+    def scroll_to_steps(self) -> None:
+        self._queue_script("window.resultWorkspace.scrollToSteps();")
+
+    def _render(self) -> None:
+        if self._payload is None:
+            return
+        self._queue_script(
+            "window.resultWorkspace.setData(%s);"
+            % json.dumps(self._payload, ensure_ascii=False)
+        )
+
+
 class ResultWorkspace(_MathPage):
-    """Display result values immediately and derive symbolic steps off-thread."""
+    """Display result values immediately and derive symbolic steps off-thread.
+
+    The values stay in this view; the steps go to ``steps_view``, which the
+    main window places under the graph.
+    """
 
     def __init__(self, parent: QWidget | None = None, *, thread_pool=None) -> None:
         super().__init__("results.html", parent)
+        self.steps_view = ResultStepsView()
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         self._generation = 0
         self._text: dict[str, object] = {}
         self._model = build_result_summary(None)
         self.setObjectName("resultWorkspace")
-        self.setMinimumHeight(200)
+        # The summary is short; the view fits it once the page reports its height.
+        self.setFixedHeight(96)
+        self._fitted_width = -1
 
     @property
     def model(self) -> dict[str, Any]:
@@ -107,7 +143,7 @@ class ResultWorkspace(_MathPage):
         self._render()
 
     def scroll_to_steps(self) -> None:
-        self._queue_script("window.resultWorkspace.scrollToSteps();")
+        self.steps_view.scroll_to_steps()
 
     def _finish_steps(self, generation: int, steps: object) -> None:
         if generation != self._generation:
@@ -127,6 +163,7 @@ class ResultWorkspace(_MathPage):
             "exact_too_complex",
             "divergent",
             "comparison_complete",
+            "steps_empty",
             "steps_loading",
             "steps_unavailable",
             "fundamental_theorem",
@@ -146,9 +183,34 @@ class ResultWorkspace(_MathPage):
             "labels": self._labels(),
             "theme": self._theme_name,
         }
+        self.steps_view.set_payload(payload)
         self._queue_script(
-            "window.resultWorkspace.setData(%s);" % json.dumps(payload, ensure_ascii=False)
+            "window.resultWorkspace.setData(%s);"
+            % json.dumps(dict(payload, part="summary"), ensure_ascii=False)
         )
+        self._schedule_fit()
+
+    def _schedule_fit(self) -> None:
+        # Typeset math can settle a moment after the data arrives.
+        for delay in (0, 150, 600):
+            QTimer.singleShot(delay, self._measure)
+
+    def _measure(self) -> None:
+        if self._ready:
+            self.view.page().runJavaScript(
+                "window.resultWorkspace && window.resultWorkspace.contentHeight()",
+                self._fit_height,
+            )
+
+    def _fit_height(self, height: object) -> None:
+        if isinstance(height, (int, float)) and height > 0 and int(height) != self.height():
+            self.setFixedHeight(int(height))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        if event.size().width() != self._fitted_width:
+            self._fitted_width = event.size().width()
+            self._schedule_fit()
 
 
 
@@ -176,4 +238,4 @@ class ToolResultView(_MathPage):
         )
 
 
-__all__ = ["ResultWorkspace", "ToolResultView"]
+__all__ = ["ResultStepsView", "ResultWorkspace", "ToolResultView"]

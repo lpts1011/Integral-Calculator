@@ -20,6 +20,23 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.3] - 2026-12-03
+
+### Changed
+
+- The **Integration Steps** section of the results (and everything below it)
+  now sits under the graph, in place of the plain-text steps panel from 7.2.
+  The results above it (exact result, integral result and total time) stay
+  where they were.
+- The **Show Steps** button is back in the toolbar, next to History.
+- The left side has no blank band any more. The calculator takes only the
+  height its fields and buttons need, the results sit right under the buttons
+  and fit their content, and spare height goes below them. The editor box also
+  fits its fields.
+- In a narrow window the results show one row per value (label, then value),
+  so long values are not cut off; a wide window keeps three columns. A missing
+  time is shown as a small note instead of being cut off in large type.
+
 ## [7.2] - 2026-12-03
 
 ### Changed

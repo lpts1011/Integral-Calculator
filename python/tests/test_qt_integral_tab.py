@@ -5,7 +5,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from error_utils import friendly_error_message, translate_message
 from i18n import ui_text
@@ -96,6 +96,31 @@ class IntegralTabTests(unittest.TestCase):
         self.tab.history_record.connect(self.records.append)
         self.tab.plot_requested.connect(lambda *args: self.plots.append(args))
         self.tab.plot_clear_requested.connect(lambda: self.cleared.append(True))
+
+    def test_calculator_takes_only_the_height_its_content_needs(self):
+        # A stretch here once left a blank band between the buttons and the
+        # results; the window places spare height under the results instead.
+        layout = self.tab.layout()
+        spacers = [
+            index for index in range(layout.count())
+            if layout.itemAt(index).spacerItem() is not None
+        ]
+        self.assertEqual(spacers, [])
+        self.assertEqual(
+            self.tab.sizePolicy().verticalPolicy(), QSizePolicy.Policy.Maximum
+        )
+
+    def test_editor_fits_the_height_it_reports(self):
+        class ReportingPanel(FakeMathEditorPanel):
+            content_height_changed = Signal(int)
+
+        tab = IntegralTab(panel_factory=ReportingPanel)
+        self.addCleanup(tab.deleteLater)
+        tab.math_panel.content_height_changed.emit(200)
+        self.assertEqual(tab.math_panel.minimumHeight(), 214)
+        self.assertEqual(tab.math_panel.maximumHeight(), 214)
+        tab.math_panel.content_height_changed.emit(20)
+        self.assertEqual(tab.math_panel.maximumHeight(), 160)
 
     def fill(self, function, lower="", upper="", parameters=""):
         self.tab.set_function_text(function)

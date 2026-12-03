@@ -155,6 +155,7 @@ class _FakePlot(QWidget):
 class _FakeResultWorkspace(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.steps_view = QWidget()
         self.records = []
         self.text = {}
         self.theme_name = "Light"
@@ -394,7 +395,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window, "tabs"))
         self.assertIsInstance(self.calculator, _FakeCalculator)
         self.assertEqual(self.window.workspace.count(), 2)
-        self.assertEqual(self.window.left_workspace.count(), 2)
+        left = self.window.left_workspace.layout()
+        self.assertIs(left.itemAt(0).widget(), self.calculator)
+        self.assertIs(left.itemAt(1).widget(), self.window.result_workspace)
+        self.assertIsNotNone(left.itemAt(2).spacerItem())
         self.assertIsNotNone(self.window.history_list)
 
     def test_keyboard_and_history_refill_target_the_calculator(self):
@@ -507,58 +511,21 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertGreaterEqual(self.window.result_workspace.clear_calls, 1)
         self.assertEqual(self.calculator.reset_calls, 1)
 
-    def test_usage_reuses_its_content_generator(self):
+    def test_usage_and_steps_reuse_existing_content_generators(self):
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()
         self.assertIn("sin(x)", usage)
         usage_dialog.assert_called_once()
 
-    def test_steps_panel_under_the_graph_follows_the_latest_result(self):
-        panel = self.window.steps_panel
-        self.assertIs(panel.parent(), self.window.right_panel)
-        self.assertFalse(hasattr(self.window, "steps_button"))
-        self.assertEqual(panel.content(), self.window.text["steps_empty"])
-
-        record = {"type": "definite", "display": "row"}
-        with patch(
-            "qt_main_window.build_steps_for_record", return_value="the steps"
-        ) as builder:
-            self.window.add_history(record)
-            self.assertEqual(panel.content(), self.window.text["steps_building"])
+        self.window.last_record = {"type": "definite", "display": "row"}
+        with patch("qt_main_window.build_steps_for_record", return_value="steps") as builder, patch(
+            "qt_main_window.show_steps_dialog"
+        ) as steps_dialog:
+            self.window.show_steps()
             _wait_for_workers()
-        builder.assert_called_once_with(record, self.window.text["message_text"])
-        self.assertEqual(panel.content(), "the steps")
-
-        with patch("qt_main_window.build_steps_for_record", return_value="中文步骤"):
-            self.window.change_language("中文（简体）")
-            _wait_for_workers()
-        self.assertEqual(panel.title_label.text(), "解题步骤")
-        self.assertEqual(panel.content(), "中文步骤")
-
-        self.window.reset_inputs()
-        self.assertEqual(panel.content(), self.window.text["steps_empty"])
-
-    def test_steps_panel_drops_an_older_result_and_shows_errors(self):
-        panel = self.window.steps_panel
-        with patch(
-            "qt_main_window.build_steps_for_record",
-            side_effect=lambda record, _table: record["display"],
-        ):
-            self.window.add_history({"type": "definite", "display": "first"})
-            stale = panel._generation
-            self.window.add_history({"type": "definite", "display": "second"})
-            _wait_for_workers()
-        self.assertEqual(panel.content(), "second")
-        panel._finish((stale, "first"))
-        self.assertEqual(panel.content(), "second")
-
-        with patch(
-            "qt_main_window.build_steps_for_record",
-            side_effect=ValueError("No calculation result is available. Run a calculation first."),
-        ):
-            self.window.change_language("中文（简体）")
-            _wait_for_workers()
-        self.assertEqual(panel.content(), "还没有计算结果。请先进行一次计算。")
+        builder.assert_called_once_with(self.window.last_record, self.window.text["message_text"])
+        steps_dialog.assert_called_once()
+        self.assertEqual(self.window.result_workspace.scroll_calls, 1)
 
     def test_history_button_opens_the_history_window(self):
         self.assertIsNone(self.window.findChild(QLabel, "historyLabel"))
@@ -582,16 +549,41 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
         dialog.close()
 
+    def test_results_sit_right_under_the_calculator_at_any_height(self):
+        self.window.show()
+        for height in (700, 820, 1100):
+            with self.subTest(height=height):
+                self.window.resize(1280, height)
+                QApplication.processEvents()
+                gap = (
+                    self.window.result_workspace.geometry().top()
+                    - self.window.calculator.geometry().bottom()
+                    - 1
+                )
+                self.assertLessEqual(gap, self.window.left_workspace.layout().spacing())
+
+    def test_steps_view_sits_under_the_graph(self):
+        self.assertIs(self.window.steps_view, self.window.result_workspace.steps_view)
+        self.assertIs(self.window.steps_view.parent(), self.window.right_panel)
+        layout = self.window.right_panel.layout()
+        self.assertIs(layout.itemAt(0).widget(), self.window.plot_widget)
+        self.assertIs(layout.itemAt(1).widget(), self.window.steps_view)
+        self.assertFalse(hasattr(self.window, "history_label"))
+
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
         self.window.change_language("中文（简体）")
         copy_label = self.window.text["copy"]
-        panel = self.window.steps_panel
-        self.assertEqual(panel.copy_button.text(), copy_label)
-        with patch("qt_main_window.build_steps_for_record", return_value="steps"):
-            self.window.add_history({"type": "definite", "display": "row"})
+        with patch("qt_main_window.build_steps_for_record", return_value="steps"), patch(
+            "qt_main_window.show_steps_dialog"
+        ) as steps_dialog:
+            self.window.show_steps()
             _wait_for_workers()
-        panel.copy_button.click()
-        self.assertEqual(QApplication.clipboard().text(), "steps")
+        steps_dialog.assert_called_once_with(
+            self.window,
+            self.window.text["show_steps"],
+            "steps",
+            copy_label,
+        )
 
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()

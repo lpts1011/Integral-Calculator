@@ -398,38 +398,73 @@ class MathEditorBridgeTests(unittest.TestCase):
             "upper": "1",
         })
         workspace.show()
+        steps_view = workspace.steps_view
+        steps_view.resize(760, 360)
+        steps_view.show()
         self.addCleanup(self._delete_panel, workspace)
+        self.addCleanup(self._delete_panel, steps_view)
 
         self.assertTrue(self._wait_until(workspace.is_ready))
+        self.assertTrue(self._wait_until(steps_view.is_ready))
         self.assertTrue(self._wait_until(
             lambda: workspace.model["steps_state"] == "available"
         ))
-        rendered = json.loads(self._run_javascript(
-            workspace,
+        query = (
             "JSON.stringify({"
             " exactLabel: document.getElementById('exact-label').textContent,"
             " resultLabel: document.getElementById('result-label').textContent,"
             " timeLabel: document.getElementById('time-label').textContent,"
             " stepsLabel: document.getElementById('steps-label').textContent,"
             " elapsed: document.getElementById('elapsed').textContent,"
-            " mathFields: document.querySelectorAll('math-field').length,"
+            " summaryShown: getComputedStyle(document.querySelector('.summary')).display !== 'none',"
+            " stepsShown: getComputedStyle(document.getElementById('steps')).display !== 'none',"
             " steps: document.querySelectorAll('.step').length,"
-            " hidden: document.getElementById('steps').hidden"
-            " })",
-        ))
-        self.assertEqual(
-            [
-                rendered["exactLabel"],
-                rendered["resultLabel"],
-                rendered["timeLabel"],
-                rendered["stepsLabel"],
-            ],
-            ["精确结果", "积分结果", "积分所用总时间", "积分步骤"],
+            " stepFields: document.querySelectorAll('.step math-field').length"
+            " })"
         )
-        self.assertEqual(rendered["elapsed"], "0.125 s")
-        self.assertGreaterEqual(rendered["mathFields"], 7)
-        self.assertEqual(rendered["steps"], 5)
-        self.assertFalse(rendered["hidden"])
+
+        def rendered(view):
+            return json.loads(self._run_javascript(view, query))
+
+        self.assertTrue(self._wait_until(lambda: rendered(steps_view)["steps"] == 5))
+        summary, steps = rendered(workspace), rendered(steps_view)
+        # The values stay beside the calculator ...
+        self.assertEqual(
+            [summary["exactLabel"], summary["resultLabel"], summary["timeLabel"]],
+            ["精确结果", "积分结果", "积分所用总时间"],
+        )
+        self.assertEqual(summary["elapsed"], "0.125 s")
+        self.assertTrue(summary["summaryShown"])
+        self.assertFalse(summary["stepsShown"])
+        # ... and Integration Steps go to the view under the graph.
+        self.assertEqual(steps["stepsLabel"], "积分步骤")
+        self.assertFalse(steps["summaryShown"])
+        self.assertTrue(steps["stepsShown"])
+        self.assertGreaterEqual(steps["stepFields"], 5)
+
+        # The summary view fits what it shows, with each value on its own row.
+        def fitted():
+            return workspace.height() == self._run_javascript(
+                workspace, "window.resultWorkspace.contentHeight()"
+            )
+
+        columns_script = (
+            "getComputedStyle(document.querySelector('.summary'))"
+            ".gridTemplateColumns.split(' ').length"
+        )
+        for width, columns in ((480, 1), (900, 3)):
+            with self.subTest(width=width):
+                workspace.resize(width, workspace.height())
+                self.assertTrue(self._wait_until(
+                    lambda: self._run_javascript(workspace, columns_script) == columns
+                ))
+                self.assertTrue(self._wait_until(fitted))
+                self.assertLess(workspace.height(), 200)
+
+        workspace.clear()
+        self.assertTrue(self._wait_until(lambda: self._run_javascript(
+            steps_view, "document.querySelector('#steps .state')?.textContent || ''"
+        ) == "计算一个积分后，这里会显示它的步骤。"))
 
     def test_tool_result_view_typesets_rows(self):
         view = ToolResultView()
