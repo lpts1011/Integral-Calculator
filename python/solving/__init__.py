@@ -2,7 +2,7 @@
 Solving is the Integral Calculator symbolic mathematics library.
 
 It is kept inside this project as a project-owned library. Upstream BSD
-license attribution is stored outside the runtime package in THIRD_PARTY_NOTICES.
+license attribution is kept in the top-level LICENSES folder.
 """
 
 

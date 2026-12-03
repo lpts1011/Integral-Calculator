@@ -89,4 +89,4 @@ artifacts stay outside Git history.
 ## License
 
 Original project code uses the [MIT License](LICENSE). Vendored dependencies retain
-their licenses in `python/THIRD_PARTY_NOTICES`.
+their licenses in [LICENSES](LICENSES), and both desktop apps include them.
