@@ -7,7 +7,7 @@ name = "integral-calculator"
 dynamic = ["version"]
 description = "Desktop integral calculator with exact results, steps, graphs and an area animation"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE", "LICENSES/*"]
 authors = [{name = "Peichi Li"}]
@@ -40,7 +40,7 @@ version = {file = "VERSION"}
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py313"
 # Vendored libraries keep their upstream style.
 extend-exclude = ["python/solving", "python/numpy"]
 

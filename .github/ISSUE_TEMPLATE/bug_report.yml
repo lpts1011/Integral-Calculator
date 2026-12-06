@@ -1,0 +1,40 @@
+name: Bug report
+description: A wrong result, a crash, or something that does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: integral
+    attributes:
+      label: Integral
+      description: The function and limits exactly as you typed them, if the bug is about a result.
+      placeholder: "sin(x)/x from 0 to inf"
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded (its zip name ends with the version), or "main" for source.
+      placeholder: "7.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS app
+        - Windows app
+        - From source
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or error text
+      description: Paste any error message, or drag a screenshot here.
