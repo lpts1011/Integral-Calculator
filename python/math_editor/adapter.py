@@ -32,9 +32,7 @@ class MathFieldAdapter(QObject):
     def set_text(self, value):
         self._text = str(value)
         self._state = normalize_mathlive_text(self._text, self.role)
-        self._panel.set_field_value(
-            self.field_id, calculator_to_asciimath(self._text)
-        )
+        self._panel.set_field_value(self.field_id, calculator_to_asciimath(self._text))
 
     def clear(self):
         self.set_text("")
@@ -59,10 +57,7 @@ class MathFieldAdapter(QObject):
         next_state = normalize_mathlive_text(self._text, self.role)
         previous_state = self._state
         self._state = next_state
-        if (
-            next_state.status != previous_state.status
-            or next_state.error != previous_state.error
-        ):
+        if next_state.status != previous_state.status or next_state.error != previous_state.error:
             self.validity_changed.emit(next_state.status, next_state.error)
         self.changed.emit(self.get_text())
 

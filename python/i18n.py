@@ -1,4 +1,5 @@
 """Interface text for the supported languages (English and Simplified Chinese)."""
+
 from locales import LOCALE_MODULES
 
 INSTRUCTIONS = {language: module.INSTRUCTIONS for language, module in LOCALE_MODULES.items()}

@@ -1,6 +1,7 @@
-import unittest
 import math
+import unittest
 
+from i18n import ui_text
 from math_extensions import (
     compute_arc_length,
     compute_area_between,
@@ -12,7 +13,6 @@ from math_extensions import (
     substitution_integral_helper,
     verify_antiderivative,
 )
-from i18n import ui_text
 from result_presenter import build_symbolic_steps
 from step_explainer import (
     DISCONTINUOUS_MESSAGE,
@@ -35,17 +35,19 @@ class InteractiveMathToolsTests(unittest.TestCase):
         self.assertEqual(math.copysign(1, compute_area_breakdown("x", "1", "-1")["signed"]), 1)
         self.assertAlmostEqual(compute_arc_length("x", "1", "0")["numeric"], math.sqrt(2))
         self.assertAlmostEqual(compute_polar_area("1", "2*pi", "0")["numeric"], math.pi)
-        self.assertAlmostEqual(compute_revolution_volume("x", "1", "0")["numeric"], math.pi/3)
-        self.assertAlmostEqual(compute_revolution_volume("x", "1", "0", "y")["numeric"], 2*math.pi/3)
+        self.assertAlmostEqual(compute_revolution_volume("x", "1", "0")["numeric"], math.pi / 3)
+        self.assertAlmostEqual(
+            compute_revolution_volume("x", "1", "0", "y")["numeric"], 2 * math.pi / 3
+        )
 
     def test_y_axis_shells_are_never_negative(self):
         # The region between y = f(x) and the x-axis; shells below the axis
         # used to subtract volume (rotating y = -x on [0, 1] gave -2π/3).
         cases = (
-            ("-x", "0", "1", "2*π/3", 2*math.pi/3),
-            ("x", "-1", "0", "2*π/3", 2*math.pi/3),
-            ("x-1", "0", "2", "2*π", 2*math.pi),
-            ("sin(x)", "0", "2*pi", "8*π^2", 8*math.pi**2),
+            ("-x", "0", "1", "2*π/3", 2 * math.pi / 3),
+            ("x", "-1", "0", "2*π/3", 2 * math.pi / 3),
+            ("x-1", "0", "2", "2*π", 2 * math.pi),
+            ("sin(x)", "0", "2*pi", "8*π^2", 8 * math.pi**2),
         )
         for function, lower, upper, exact, value in cases:
             with self.subTest(function=function, lower=lower, upper=upper):
@@ -58,11 +60,11 @@ class InteractiveMathToolsTests(unittest.TestCase):
         # Both sides of the y-axis sweep the same shells; the old formula
         # cancelled them (x^2 on [-1, 1] gave 0) or added them twice.
         cases = (
-            ("x^2", "-1", "1", "π/2", math.pi/2),
-            ("x^2", "-1", "2", "8*π", 8*math.pi),
-            ("x^3", "-1", "1", "4*π/5", 4*math.pi/5),
-            ("x-1", "-1", "2", "10*π/3", 10*math.pi/3),
-            ("sin(x)", "-pi", "pi", "4*π^2", 4*math.pi**2),
+            ("x^2", "-1", "1", "π/2", math.pi / 2),
+            ("x^2", "-1", "2", "8*π", 8 * math.pi),
+            ("x^3", "-1", "1", "4*π/5", 4 * math.pi / 5),
+            ("x-1", "-1", "2", "10*π/3", 10 * math.pi / 3),
+            ("sin(x)", "-pi", "pi", "4*π^2", 4 * math.pi**2),
         )
         for function, lower, upper, exact, value in cases:
             with self.subTest(function=function, lower=lower, upper=upper):
@@ -79,7 +81,7 @@ class InteractiveMathToolsTests(unittest.TestCase):
 
     def test_area_resolves_narrow_peaks(self):
         area = compute_area_breakdown("exp(-1000000*(x-0.12345)^2)", "0", "1")
-        expected = math.sqrt(math.pi)/1000
+        expected = math.sqrt(math.pi) / 1000
         self.assertAlmostEqual(area["signed"], expected, places=11)
         self.assertAlmostEqual(area["absolute"], expected, places=11)
 
@@ -130,7 +132,7 @@ class InteractiveMathToolsTests(unittest.TestCase):
         # volume of sin(x) on [0, 10] came out as -9.82 and this polar area as 6.80.
         volume = compute_revolution_volume("sin(x)", "0", "10", "y")
         self.assertIsNone(volume["exact"])
-        self.assertAlmostEqual(volume["numeric"], 2*math.pi*29.8524176659, places=5)
+        self.assertAlmostEqual(volume["numeric"], 2 * math.pi * 29.8524176659, places=5)
 
         polar = compute_polar_area("abs(sin(2*theta))+1", "0", "7")
         self.assertIsNone(polar["exact"])
@@ -150,13 +152,21 @@ class InteractiveMathToolsTests(unittest.TestCase):
         folded = compute_arc_length("abs(sin(x))", "0", "10")
         plain = compute_arc_length("sin(x)", "0", "10")
         self.assertAlmostEqual(folded["numeric"], plain["numeric"], places=6)
-        self.assertAlmostEqual(compute_arc_length("abs(x)", "-1", "2")["numeric"], 3*math.sqrt(2))
+        self.assertAlmostEqual(compute_arc_length("abs(x)", "-1", "2")["numeric"], 3 * math.sqrt(2))
 
     def test_steps_say_when_a_definite_integral_diverges(self):
-        steps = build_steps_for_record({
-            "type": "definite", "func": "1/x", "resolved_func": "1/x", "shown_func": "1/x",
-            "lower": "0", "upper": "1", "raw": "oo", "raw_type": "divergent",
-        })
+        steps = build_steps_for_record(
+            {
+                "type": "definite",
+                "func": "1/x",
+                "resolved_func": "1/x",
+                "shown_func": "1/x",
+                "lower": "0",
+                "upper": "1",
+                "raw": "oo",
+                "raw_type": "divergent",
+            }
+        )
         self.assertEqual(steps, DIVERGENT_MESSAGE)
 
     def test_area_shows_zero_where_the_parts_cancel(self):
@@ -172,26 +182,47 @@ class InteractiveMathToolsTests(unittest.TestCase):
         # The antiderivative of atan(tan x) jumps at x = pi/2, so F(4) - F(0) is
         # 8 - 4*pi while the integral the calculator found is about 0.368.
         record = {
-            "type": "definite", "func": "atan(tan(x))", "resolved_func": "atan(tan(x))",
-            "lower": "0", "upper": "4", "raw": "0.3684315862", "raw_type": "exact",
+            "type": "definite",
+            "func": "atan(tan(x))",
+            "resolved_func": "atan(tan(x))",
+            "lower": "0",
+            "upper": "4",
+            "raw": "0.3684315862",
+            "raw_type": "exact",
             "numeric_value": 0.3684315862,
         }
         self.assertEqual(build_steps_for_record(record), DISCONTINUOUS_MESSAGE)
         self.assertEqual(build_symbolic_steps(record), [])
         # An antiderivative SymPy corrects with floor terms still gets steps.
-        corrected = build_steps_for_record({
-            "type": "definite", "func": "1/(2+cos(x))", "resolved_func": "1/(cos(x) + 2)",
-            "lower": "0", "upper": "2*pi", "raw": "2*sqrt(3)*pi/3", "raw_type": "exact",
-            "numeric_value": 2*math.pi/math.sqrt(3),
-        })
+        corrected = build_steps_for_record(
+            {
+                "type": "definite",
+                "func": "1/(2+cos(x))",
+                "resolved_func": "1/(cos(x) + 2)",
+                "lower": "0",
+                "upper": "2*pi",
+                "raw": "2*sqrt(3)*pi/3",
+                "raw_type": "exact",
+                "numeric_value": 2 * math.pi / math.sqrt(3),
+            }
+        )
         self.assertIn("6. Difference", corrected)
 
     def test_steps_are_translated(self):
         table = ui_text("中文（简体）")["message_text"]
-        steps = build_steps_for_record({
-            "type": "definite", "func": "x^2", "resolved_func": "x**2", "shown_func": "x^2",
-            "lower": "0", "upper": "1", "raw": "1/3", "numeric_value": 1/3,
-        }, table)
+        steps = build_steps_for_record(
+            {
+                "type": "definite",
+                "func": "x^2",
+                "resolved_func": "x**2",
+                "shown_func": "x^2",
+                "lower": "0",
+                "upper": "1",
+                "raw": "1/3",
+                "numeric_value": 1 / 3,
+            },
+            table,
+        )
         self.assertIn("定积分步骤", steps)
         self.assertIn("1. 函数：f(x) = x^2", steps)
         self.assertIn("4. 代入上限：F(1) = 1/3", steps)
@@ -203,7 +234,7 @@ class InteractiveMathToolsTests(unittest.TestCase):
             ("x+2", "x^2", ["-1", "2"], "9/2", 4.5),
             ("x^2", "x+2", ["-1", "2"], "9/2", 4.5),
             ("x^3", "x", ["-1", "0", "1"], "1/2", 0.5),
-            ("sqrt(x)", "x^2", ["0", "1"], "1/3", 1/3),
+            ("sqrt(x)", "x^2", ["0", "1"], "1/3", 1 / 3),
         ):
             with self.subTest(f=f, g=g):
                 result = compute_area_between(f, g)
@@ -230,7 +261,7 @@ class InteractiveMathToolsTests(unittest.TestCase):
         result = compute_area_between("sin(x)", "cos(x)", "0", "2*pi")
         self.assertEqual(result["meetings"], ["π/4", "5*π/4"])
         self.assertEqual(result["exact"], "4*sqrt(2)")
-        self.assertAlmostEqual(result["numeric"], 4*math.sqrt(2), places=10)
+        self.assertAlmostEqual(result["numeric"], 4 * math.sqrt(2), places=10)
         # A crossing with no exact form is found numerically.
         result = compute_area_between("sin(x)", "x/2", "0", "3")
         self.assertEqual(result["meetings"], ["1.895494267"])
@@ -257,42 +288,48 @@ class InteractiveMathToolsTests(unittest.TestCase):
         self.assertIn("Exact value", report["summary"])
 
     def test_steps_for_definite_record_are_click_generated(self):
-        steps = build_steps_for_record({
-            "type": "definite",
-            "func": "x^2",
-            "resolved_func": "x**2",
-            "shown_func": "x^2",
-            "lower": "0",
-            "upper": "1",
-            "raw": "1/3",
-        })
+        steps = build_steps_for_record(
+            {
+                "type": "definite",
+                "func": "x^2",
+                "resolved_func": "x**2",
+                "shown_func": "x^2",
+                "lower": "0",
+                "upper": "1",
+                "raw": "1/3",
+            }
+        )
 
         self.assertIn("Definite Integral Steps", steps)
         self.assertIn("Antiderivative", steps)
 
     def test_steps_show_na_for_unevaluated_symbolic_results(self):
-        steps = build_steps_for_record({
-            "type": "definite",
-            "func": "sin(x^2)*exp(x)",
-            "resolved_func": "exp(x)*sin(x**2)",
-            "shown_func": "sin(x^2)*e^x",
-            "lower": "-0.35",
-            "upper": "2*pi",
-            "raw": "Integral(exp(x)*sin(x**2), (x, -0.35, 2*pi))",
-            "raw_type": "unevaluated",
-        })
+        steps = build_steps_for_record(
+            {
+                "type": "definite",
+                "func": "sin(x^2)*exp(x)",
+                "resolved_func": "exp(x)*sin(x**2)",
+                "shown_func": "sin(x^2)*e^x",
+                "lower": "-0.35",
+                "upper": "2*pi",
+                "raw": "Integral(exp(x)*sin(x**2), (x, -0.35, 2*pi))",
+                "raw_type": "unevaluated",
+            }
+        )
 
         self.assertEqual(steps, STEPS_UNAVAILABLE_MESSAGE)
 
     def test_steps_show_na_for_no_closed_form_records(self):
-        steps = build_steps_for_record({
-            "type": "indefinite",
-            "func": "exp(x)*sin(x^2)",
-            "resolved_func": "exp(x)*sin(x**2)",
-            "shown_func": "exp(x)*sin(x^2)",
-            "raw": "Integral(exp(x)*sin(x**2), x)",
-            "raw_type": "unevaluated",
-        })
+        steps = build_steps_for_record(
+            {
+                "type": "indefinite",
+                "func": "exp(x)*sin(x^2)",
+                "resolved_func": "exp(x)*sin(x**2)",
+                "shown_func": "exp(x)*sin(x^2)",
+                "raw": "Integral(exp(x)*sin(x**2), x)",
+                "raw_type": "unevaluated",
+            }
+        )
 
         self.assertEqual(steps, STEPS_UNAVAILABLE_MESSAGE)
 

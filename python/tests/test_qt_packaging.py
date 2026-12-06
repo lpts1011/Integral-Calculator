@@ -14,7 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-
 PROJECT_ROOT = Path(__file__).parents[1]
 EXPECTED_MATHLIVE_VERSION = "0.110.0"
 
@@ -83,10 +82,10 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn("math_editor/resources/results.html", source)
         self.assertIn("math_editor/resources/mathlive.min.js", source)
         self.assertIn("math_editor/resources/fonts", source)
-        self.assertIn('WEBENGINE_FRAMEWORK=', source)
-        self.assertIn('Versions/Resources', source)
-        self.assertIn('EXTRA_WEBENGINE_VERSION/Resources', source)
-        self.assertIn('EXTRA_WEBENGINE_VERSION/Helpers', source)
+        self.assertIn("WEBENGINE_FRAMEWORK=", source)
+        self.assertIn("Versions/Resources", source)
+        self.assertIn("EXTRA_WEBENGINE_VERSION/Resources", source)
+        self.assertIn("EXTRA_WEBENGINE_VERSION/Helpers", source)
         self.assertIn('chmod 0555 "$WEBENGINE_VERSIONS"', source)
         self.assertIn('chmod u+w "$INSTALLED_WEBENGINE_VERSIONS"', source)
         self.assertIn('chmod 0555 "$INSTALLED_WEBENGINE_VERSIONS"', source)
@@ -94,23 +93,19 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn('codesign --verify --deep --strict "$SIGNING_APP"', source)
         self.assertIn('codesign --verify --deep --strict "$INSTALLED_APP"', source)
         self.assertIn('LOCAL_APP_LINK="Integral_Calculator_Python.app"', source)
-        self.assertIn('Unsafe application install path', source)
+        self.assertIn("Unsafe application install path", source)
         self.assertIn('PYTHON_BIN="${PYTHON_BIN:-python3}"', source)
         self.assertIn("import PySide6, PySide6.QtWebEngineWidgets", source)
         self.assertIn('"$PYTHON_BIN" -m PyInstaller', source)
 
     def test_macos_public_release_requires_signing_and_notarization(self):
-        build_source = (PROJECT_ROOT / "build_macos_app.sh").read_text(
-            encoding="utf-8"
-        )
+        build_source = (PROJECT_ROOT / "build_macos_app.sh").read_text(encoding="utf-8")
         self.assertIn('MACOS_SIGNING_IDENTITY="${MACOS_SIGNING_IDENTITY:--}"', build_source)
         self.assertIn("--options runtime", build_source)
         self.assertIn("--timestamp", build_source)
         self.assertIn('--entitlements "$MACOS_ENTITLEMENTS"', build_source)
 
-        release_source = (PROJECT_ROOT / "build_macos_release.sh").read_text(
-            encoding="utf-8"
-        )
+        release_source = (PROJECT_ROOT / "build_macos_release.sh").read_text(encoding="utf-8")
         self.assertIn("DEVELOPER_ID_APPLICATION", release_source)
         self.assertIn("NOTARY_PROFILE", release_source)
         self.assertIn("hdiutil create", release_source)
@@ -125,9 +120,7 @@ class QtPackagingTests(unittest.TestCase):
             (PROJECT_ROOT / "macos_distribution.entitlements").read_bytes()
         )
         self.assertTrue(entitlements["com.apple.security.cs.allow-jit"])
-        self.assertTrue(
-            entitlements["com.apple.security.cs.allow-unsigned-executable-memory"]
-        )
+        self.assertTrue(entitlements["com.apple.security.cs.allow-unsigned-executable-memory"])
         self.assertNotIn("com.apple.security.app-sandbox", entitlements)
 
     def test_macos_bundle_version_and_display_name_are_release_ready(self):
@@ -241,9 +234,11 @@ class QtPackagingTests(unittest.TestCase):
             linked_cache = temporary_root / "linked-cache"
             linked_cache.symlink_to(real_cache, target_is_directory=True)
 
-            with patch.object(resource_paths, "resource_root", return_value=source):
-                with self.assertRaises(RuntimeError):
-                    resource_paths.runtime_resource_root(linked_cache)
+            with (
+                patch.object(resource_paths, "resource_root", return_value=source),
+                self.assertRaises(RuntimeError),
+            ):
+                resource_paths.runtime_resource_root(linked_cache)
 
     def test_runtime_resource_root_is_reused_safely_across_threads(self):
         import math_editor.resource_paths as resource_paths
@@ -256,14 +251,16 @@ class QtPackagingTests(unittest.TestCase):
             (source / "mathlive.version").write_text("0.110.0", encoding="utf-8")
             cache_root = temporary_root / "safe-cache"
 
-            with patch.object(resource_paths, "resource_root", return_value=source):
-                with ThreadPoolExecutor(max_workers=8) as executor:
-                    staged = list(
-                        executor.map(
-                            lambda _: resource_paths.runtime_resource_root(cache_root),
-                            range(24),
-                        )
+            with (
+                patch.object(resource_paths, "resource_root", return_value=source),
+                ThreadPoolExecutor(max_workers=8) as executor,
+            ):
+                staged = list(
+                    executor.map(
+                        lambda _: resource_paths.runtime_resource_root(cache_root),
+                        range(24),
                     )
+                )
 
             self.assertEqual(1, len(set(staged)))
             self.assertEqual("trusted", (staged[0] / "editor.html").read_text())
@@ -354,9 +351,15 @@ class QtPackagingTests(unittest.TestCase):
             os.chmod(script, 0o755)
             destination = temporary_root / "isolated-resources"
             notice_destination = temporary_root / "isolated-notices"
-            project_bundle_before = (PROJECT_ROOT / "math_editor/resources/mathlive.min.js").read_bytes()
-            project_version_before = (PROJECT_ROOT / "math_editor/resources/mathlive.version").read_bytes()
-            project_checksum_before = (PROJECT_ROOT / "math_editor/resources/mathlive.min.js.sha256").read_bytes()
+            project_bundle_before = (
+                PROJECT_ROOT / "math_editor/resources/mathlive.min.js"
+            ).read_bytes()
+            project_version_before = (
+                PROJECT_ROOT / "math_editor/resources/mathlive.version"
+            ).read_bytes()
+            project_checksum_before = (
+                PROJECT_ROOT / "math_editor/resources/mathlive.min.js.sha256"
+            ).read_bytes()
 
             result = subprocess.run(
                 [str(script)],
@@ -377,9 +380,9 @@ class QtPackagingTests(unittest.TestCase):
                 EXPECTED_MATHLIVE_VERSION,
                 (destination / "mathlive.version").read_text(encoding="utf-8").strip(),
             )
-            checksum_record = (destination / "mathlive.min.js.sha256").read_text(
-                encoding="utf-8"
-            ).split()
+            checksum_record = (
+                (destination / "mathlive.min.js.sha256").read_text(encoding="utf-8").split()
+            )
             self.assertEqual(hashlib.sha256(bundle).hexdigest(), checksum_record[0])
             self.assertEqual(["mathlive.min.js"], checksum_record[1:])
             self.assertTrue((destination / "fonts").is_dir())
@@ -388,6 +391,15 @@ class QtPackagingTests(unittest.TestCase):
                 license_text,
                 (notice_destination / "mathlive_mit_license.txt").read_bytes(),
             )
-            self.assertEqual(project_bundle_before, (PROJECT_ROOT / "math_editor/resources/mathlive.min.js").read_bytes())
-            self.assertEqual(project_version_before, (PROJECT_ROOT / "math_editor/resources/mathlive.version").read_bytes())
-            self.assertEqual(project_checksum_before, (PROJECT_ROOT / "math_editor/resources/mathlive.min.js.sha256").read_bytes())
+            self.assertEqual(
+                project_bundle_before,
+                (PROJECT_ROOT / "math_editor/resources/mathlive.min.js").read_bytes(),
+            )
+            self.assertEqual(
+                project_version_before,
+                (PROJECT_ROOT / "math_editor/resources/mathlive.version").read_bytes(),
+            )
+            self.assertEqual(
+                project_checksum_before,
+                (PROJECT_ROOT / "math_editor/resources/mathlive.min.js.sha256").read_bytes(),
+            )

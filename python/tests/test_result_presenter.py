@@ -9,13 +9,15 @@ from result_presenter import (
 
 class ResultPresenterTests(unittest.TestCase):
     def test_definite_summary_separates_exact_numeric_and_time(self):
-        summary = build_result_summary({
-            "type": "definite",
-            "raw": "1/3",
-            "raw_type": "exact",
-            "numeric_value": 1 / 3,
-            "elapsed": 0.125,
-        })
+        summary = build_result_summary(
+            {
+                "type": "definite",
+                "raw": "1/3",
+                "raw_type": "exact",
+                "numeric_value": 1 / 3,
+                "elapsed": 0.125,
+            }
+        )
         self.assertEqual(summary["exact"]["latex"], r"\frac{1}{3}")
         self.assertIn("0.333333", summary["result"]["latex"])
         self.assertEqual(summary["elapsed"], 0.125)
@@ -24,7 +26,12 @@ class ResultPresenterTests(unittest.TestCase):
     def test_divergent_definite_integral_is_reported_as_divergent(self):
         for raw in ("oo", "nan"):
             with self.subTest(raw=raw):
-                record = {"type": "definite", "raw": raw, "raw_type": "divergent", "numeric_value": None}
+                record = {
+                    "type": "definite",
+                    "raw": raw,
+                    "raw_type": "divergent",
+                    "numeric_value": None,
+                }
                 summary = build_result_summary(record)
                 self.assertEqual(summary["exact"], {"text_key": "not_available"})
                 self.assertEqual(summary["result"], {"text_key": "divergent"})
@@ -32,10 +39,17 @@ class ResultPresenterTests(unittest.TestCase):
 
     def test_improper_limit_follows_the_side_and_sign_of_infinity(self):
         def limit_step(lower, upper):
-            steps = build_symbolic_steps({
-                "type": "improper", "raw": "1", "raw_type": "exact",
-                "func": "1/x^2", "resolved_func": "1/x**2", "lower": lower, "upper": upper,
-            })
+            steps = build_symbolic_steps(
+                {
+                    "type": "improper",
+                    "raw": "1",
+                    "raw_type": "exact",
+                    "func": "1/x^2",
+                    "resolved_func": "1/x**2",
+                    "lower": lower,
+                    "upper": upper,
+                }
+            )
             return steps[1]["latex"]
 
         self.assertIn(r"\lim_{b\to\infty}\int_{1}^b", limit_step("1", "inf"))
@@ -58,15 +72,17 @@ class ResultPresenterTests(unittest.TestCase):
         self.assertFalse(supports_symbolic_steps(record))
 
     def test_definite_symbolic_steps_are_renderable_formulas(self):
-        steps = build_symbolic_steps({
-            "type": "definite",
-            "raw": "1/3",
-            "raw_type": "exact",
-            "func": "x^2",
-            "resolved_func": "x^2",
-            "lower": "0",
-            "upper": "1",
-        })
+        steps = build_symbolic_steps(
+            {
+                "type": "definite",
+                "raw": "1/3",
+                "raw_type": "exact",
+                "func": "x^2",
+                "resolved_func": "x^2",
+                "lower": "0",
+                "upper": "1",
+            }
+        )
         self.assertEqual(
             [step["key"] for step in steps],
             [
@@ -81,13 +97,15 @@ class ResultPresenterTests(unittest.TestCase):
         self.assertEqual(steps[-1]["latex"], r"= \frac{1}{3}")
 
     def test_indefinite_steps_include_derivative_verification(self):
-        steps = build_symbolic_steps({
-            "type": "indefinite",
-            "raw": "-cos(x)",
-            "raw_type": "exact",
-            "func": "sin(x)",
-            "resolved_func": "sin(x)",
-        })
+        steps = build_symbolic_steps(
+            {
+                "type": "indefinite",
+                "raw": "-cos(x)",
+                "raw_type": "exact",
+                "func": "sin(x)",
+                "resolved_func": "sin(x)",
+            }
+        )
         self.assertEqual(steps[-1]["key"], "step_verify")
         self.assertTrue(steps[-1]["latex"].endswith("=0"))
 
@@ -101,28 +119,37 @@ class ResultPresenterTests(unittest.TestCase):
         self.assertEqual(build_symbolic_steps(record), [])
 
     def test_special_function_results_render_as_formulas(self):
-        summary = build_result_summary({
-            "type": "indefinite",
-            "raw": "sqrt(2)*sqrt(pi)*fresnels(sqrt(2)*x/sqrt(pi))/2",
-            "raw_type": "exact",
-        })
+        summary = build_result_summary(
+            {
+                "type": "indefinite",
+                "raw": "sqrt(2)*sqrt(pi)*fresnels(sqrt(2)*x/sqrt(pi))/2",
+                "raw_type": "exact",
+            }
+        )
         self.assertIn(r"\frac{\sqrt{2} \sqrt{\pi} S\left(", summary["exact"]["latex"])
         self.assertTrue(summary["exact"]["latex"].endswith("+ C"))
 
     def test_complicated_definite_value_is_shown_as_a_number(self):
-        summary = build_result_summary({
-            "type": "definite",
-            "raw": "sqrt(2)*sqrt(pi)*fresnels(sqrt(2)/sqrt(pi))/2",
-            "raw_type": "exact",
-            "numeric_value": 0.3102683017233811,
-        })
+        summary = build_result_summary(
+            {
+                "type": "definite",
+                "raw": "sqrt(2)*sqrt(pi)*fresnels(sqrt(2)/sqrt(pi))/2",
+                "raw_type": "exact",
+                "numeric_value": 0.3102683017233811,
+            }
+        )
         self.assertEqual(summary["exact"], {"text_key": "exact_too_complex"})
         self.assertIn("0.310268301723", summary["result"]["latex"])
 
     def test_simple_definite_value_keeps_its_exact_form(self):
-        summary = build_result_summary({
-            "type": "definite", "raw": "pi/4", "raw_type": "exact", "numeric_value": 0.785398,
-        })
+        summary = build_result_summary(
+            {
+                "type": "definite",
+                "raw": "pi/4",
+                "raw_type": "exact",
+                "numeric_value": 0.785398,
+            }
+        )
         self.assertEqual(summary["exact"]["latex"], r"\frac{\pi}{4}")
 
 

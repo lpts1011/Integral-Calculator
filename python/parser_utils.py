@@ -5,7 +5,7 @@ from functools import lru_cache
 import calengine as np
 from solving.core.expr import Expr
 from solving.core.function import AppliedUndef, Function
-from solving.core.numbers import E, I, Float, Integer, Rational, oo, pi
+from solving.core.numbers import E, Float, I, Integer, Rational, oo, pi
 from solving.core.symbol import Symbol, symbols
 from solving.functions import (
     Abs,
@@ -25,11 +25,11 @@ from solving.functions import (
     cos,
     cosh,
     cot,
-    erf,
-    erfc,
     coth,
     csc,
     csch,
+    erf,
+    erfc,
     exp,
     gamma,
     log,
@@ -43,33 +43,65 @@ from solving.functions import (
     tanh,
 )
 from solving.parsing.solving_parser import (
+    convert_xor,
+    implicit_multiplication_application,
     parse_expr,
     standard_transformations,
-    implicit_multiplication_application,
-    convert_xor,
 )
 
-
 SAFE_LOCALS = {
-    "pi": pi, "E": E, "e": E, "I": I,
-    "inf": oo, "-inf": -oo, "oo": oo,
-    "sin": sin, "cos": cos, "tan": tan,
-    "sec": sec, "csc": csc, "cot": cot,
-    "asin": asin, "acos": acos, "atan": atan,
-    "asec": asec, "acsc": acsc, "acot": acot,
+    "pi": pi,
+    "E": E,
+    "e": E,
+    "I": I,
+    "inf": oo,
+    "-inf": -oo,
+    "oo": oo,
+    "sin": sin,
+    "cos": cos,
+    "tan": tan,
+    "sec": sec,
+    "csc": csc,
+    "cot": cot,
+    "asin": asin,
+    "acos": acos,
+    "atan": atan,
+    "asec": asec,
+    "acsc": acsc,
+    "acot": acot,
     # The editor's own commands for the inverse functions.
-    "arcsin": asin, "arccos": acos, "arctan": atan,
-    "arcsec": asec, "arccsc": acsc, "arccot": acot,
-    "sinh": sinh, "cosh": cosh, "tanh": tanh,
-    "sech": sech, "csch": csch, "coth": coth,
-    "asinh": asinh, "acosh": acosh, "atanh": atanh, "acoth": acoth,
-    "sqrt": sqrt, "log": log, "ln": log,
+    "arcsin": asin,
+    "arccos": acos,
+    "arctan": atan,
+    "arcsec": asec,
+    "arccsc": acsc,
+    "arccot": acot,
+    "sinh": sinh,
+    "cosh": cosh,
+    "tanh": tanh,
+    "sech": sech,
+    "csch": csch,
+    "coth": coth,
+    "asinh": asinh,
+    "acosh": acosh,
+    "atanh": atanh,
+    "acoth": acoth,
+    "sqrt": sqrt,
+    "log": log,
+    "ln": log,
     "log10": lambda z: log(z, 10),
     "exp": exp,
-    "gamma": gamma, "erf": erf, "erfc": erfc,
-    "abs": Abs, "Abs": Abs, "sign": sign,
-    "Piecewise": Piecewise, "Min": Min, "Max": Max,
-    "True": True, "False": False,
+    "gamma": gamma,
+    "erf": erf,
+    "erfc": erfc,
+    "abs": Abs,
+    "Abs": Abs,
+    "sign": sign,
+    "Piecewise": Piecewise,
+    "Min": Min,
+    "Max": Max,
+    "True": True,
+    "False": False,
 }
 
 # The parser writes unknown names as Symbol(...) or Function(...) calls. With both
@@ -92,11 +124,19 @@ PARSER_TRANSFORMATIONS = standard_transformations + (
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 _SUPERSCRIPT_RUN = re.compile("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+")
-_SYMBOLS = str.maketrans({
-    "−": "-", "–": "-", "—": "-",
-    "×": "*", "·": "*", "⋅": "*", "÷": "/",
-    "π": "pi", "∞": "oo",
-})
+_SYMBOLS = str.maketrans(
+    {
+        "−": "-",
+        "–": "-",
+        "—": "-",
+        "×": "*",
+        "·": "*",
+        "⋅": "*",
+        "÷": "/",
+        "π": "pi",
+        "∞": "oo",
+    }
+)
 _OPENS_ABSOLUTE = set("(+-*/^,=|[")
 
 
@@ -129,7 +169,9 @@ def normalize_input_text(text):
     (− × ÷ π ∞), superscript powers (x²) and absolute-value bars (|x|) are
     rewritten in the calculator's own syntax.
     """
-    text = _SUPERSCRIPT_RUN.sub(lambda match: "^(" + match.group().translate(_SUPERSCRIPTS) + ")", text)
+    text = _SUPERSCRIPT_RUN.sub(
+        lambda match: "^(" + match.group().translate(_SUPERSCRIPTS) + ")", text
+    )
     text = unicodedata.normalize("NFKC", text).translate(_SYMBOLS)
     return _absolute_bars(text)
 
@@ -139,10 +181,13 @@ _CALLED_NAME = re.compile(r"([A-Za-z_]\w*)\s*\(")
 
 def unknown_function_names(text, known=()):
     """Names written as calls, such as floor in floor(x), that the calculator lacks."""
-    return sorted({
-        name for name in _CALLED_NAME.findall(text)
-        if name != "x" and name not in SAFE_LOCALS and name not in known
-    })
+    return sorted(
+        {
+            name
+            for name in _CALLED_NAME.findall(text)
+            if name != "x" and name not in SAFE_LOCALS and name not in known
+        }
+    )
 
 
 def reject_unknown_functions(expr):
@@ -186,8 +231,8 @@ def parse_expr_str(expr_str: str, *, allow_x: bool):
         # The parser reads an unknown name letter by letter, so name it here.
         unknown = unknown_function_names(s)
         if unknown:
-            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}")
-        raise ValueError(f"Invalid input: {e}")
+            raise ValueError(f"Invalid input: Unknown function: {', '.join(unknown)}") from e
+        raise ValueError(f"Invalid input: {e}") from e
 
 
 def parse_input_to_solving(value: str):

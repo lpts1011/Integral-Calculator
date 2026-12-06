@@ -52,7 +52,10 @@ class ParserNumericTests(unittest.TestCase):
                 function = build_numeric_callable(evaluate_symbolic_function(text))
                 self.assertAlmostEqual(float(function(0.5)), at_half, places=12)
                 values = function([0.5, 2.0])
-                self.assertAlmostEqual(float(values[1]), {"gamma(x)": 1.0, "erf(x)": math.erf(2), "erfc(x)": math.erfc(2)}[text])
+                self.assertAlmostEqual(
+                    float(values[1]),
+                    {"gamma(x)": 1.0, "erf(x)": math.erf(2), "erfc(x)": math.erfc(2)}[text],
+                )
 
     def test_unknown_names_are_named_in_the_error(self):
         # These all used to say "name 'Symbol' is not defined".
@@ -71,16 +74,20 @@ class ParserNumericTests(unittest.TestCase):
     def test_reciprocal_and_arc_named_functions_are_accepted(self):
         expr = evaluate_symbolic_function("sec(x)^2 + cot(x)*csc(x) + coth(x)")
         func = build_numeric_callable(expr)
-        expected = 1/math.cos(1)**2 + math.cos(1)/math.sin(1)**2 + 1/math.tanh(1)
+        expected = 1 / math.cos(1) ** 2 + math.cos(1) / math.sin(1) ** 2 + 1 / math.tanh(1)
         self.assertAlmostEqual(float(func(1.0)), expected, places=12)
-        self.assertEqual(evaluate_symbolic_function("arctan(x)"), evaluate_symbolic_function("atan(x)"))
-        self.assertEqual(evaluate_symbolic_function("arcsin(x)"), evaluate_symbolic_function("asin(x)"))
+        self.assertEqual(
+            evaluate_symbolic_function("arctan(x)"), evaluate_symbolic_function("atan(x)")
+        )
+        self.assertEqual(
+            evaluate_symbolic_function("arcsin(x)"), evaluate_symbolic_function("asin(x)")
+        )
 
     def test_only_the_constant_pi_is_written_as_a_symbol(self):
         from solving import elliptic_pi, expint, pi
 
         x = evaluate_symbolic_function("x")
-        self.assertEqual(pretty_math_str(pi*x), "π*x")
+        self.assertEqual(pretty_math_str(pi * x), "π*x")
         self.assertEqual(pretty_math_str(expint(1, x)), "expint(1, x)")
         self.assertEqual(pretty_math_str(elliptic_pi(x, 2)), "elliptic_pi(x, 2)")
 

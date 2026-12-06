@@ -62,7 +62,9 @@ class MathEditorSyntaxTests(unittest.TestCase):
                 self.assertEqual(math_syntax._normalize_tokens(source), expected)
         for source in ("a s i n (x)", "M i n (x,x^2)", "arctan (x)", "sec (x)^2"):
             with self.subTest(source=source):
-                self.assertEqual(normalize_mathlive_text(source, FieldRole.EXPRESSION).status, "valid")
+                self.assertEqual(
+                    normalize_mathlive_text(source, FieldRole.EXPRESSION).status, "valid"
+                )
 
     def test_converts_nth_roots_to_powers(self):
         fixtures = {
@@ -73,7 +75,9 @@ class MathEditorSyntaxTests(unittest.TestCase):
         for source, expected in fixtures.items():
             with self.subTest(source=source):
                 self.assertEqual(math_syntax._normalize_tokens(source), expected)
-        self.assertEqual(normalize_mathlive_text("root(3)(x)", FieldRole.EXPRESSION).status, "valid")
+        self.assertEqual(
+            normalize_mathlive_text("root(3)(x)", FieldRole.EXPRESSION).status, "valid"
+        )
 
     def test_keeps_unmatched_absolute_value_bar_incomplete(self):
         state = normalize_mathlive_text("|x", FieldRole.EXPRESSION)

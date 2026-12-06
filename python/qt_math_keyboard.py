@@ -51,15 +51,36 @@ KEY_GROUPS = (
         "Trig / Functions",
         (
             MathKey("asin", r"\operatorname{asin}\left(#?\right)", "Insert inverse sine", width=72),
-            MathKey("acos", r"\operatorname{acos}\left(#?\right)", "Insert inverse cosine", width=72),
-            MathKey("atan", r"\operatorname{atan}\left(#?\right)", "Insert inverse tangent", width=72),
+            MathKey(
+                "acos", r"\operatorname{acos}\left(#?\right)", "Insert inverse cosine", width=72
+            ),
+            MathKey(
+                "atan", r"\operatorname{atan}\left(#?\right)", "Insert inverse tangent", width=72
+            ),
             MathKey("sinh", r"\sinh\left(#?\right)", "Insert hyperbolic sine", width=72),
             MathKey("cosh", r"\cosh\left(#?\right)", "Insert hyperbolic cosine", width=72),
             MathKey("tanh", r"\tanh\left(#?\right)", "Insert hyperbolic tangent", width=72),
-            MathKey("asinh", r"\operatorname{asinh}\left(#?\right)", "Insert inverse hyperbolic sine", width=76),
-            MathKey("acosh", r"\operatorname{acosh}\left(#?\right)", "Insert inverse hyperbolic cosine", width=76),
-            MathKey("atanh", r"\operatorname{atanh}\left(#?\right)", "Insert inverse hyperbolic tangent", width=76),
-            MathKey("sign", r"\operatorname{sign}\left(#?\right)", "Insert sign function", width=72),
+            MathKey(
+                "asinh",
+                r"\operatorname{asinh}\left(#?\right)",
+                "Insert inverse hyperbolic sine",
+                width=76,
+            ),
+            MathKey(
+                "acosh",
+                r"\operatorname{acosh}\left(#?\right)",
+                "Insert inverse hyperbolic cosine",
+                width=76,
+            ),
+            MathKey(
+                "atanh",
+                r"\operatorname{atanh}\left(#?\right)",
+                "Insert inverse hyperbolic tangent",
+                width=76,
+            ),
+            MathKey(
+                "sign", r"\operatorname{sign}\left(#?\right)", "Insert sign function", width=72
+            ),
             MathKey("Min", r"\operatorname{Min}\left(#?,#?\right)", "Insert minimum", width=72),
             MathKey("Max", r"\operatorname{Max}\left(#?,#?\right)", "Insert maximum", width=72),
         ),
@@ -142,15 +163,11 @@ class MathKeyboardWindow(QDialog):
             button.setFixedSize(key.width, 36)
             if key.command:
                 button.clicked.connect(
-                    lambda _checked=False, value=key.payload: (
-                        self.command_requested.emit(value)
-                    )
+                    lambda _checked=False, value=key.payload: self.command_requested.emit(value)
                 )
             else:
                 button.clicked.connect(
-                    lambda _checked=False, value=key.payload: (
-                        self.insert_requested.emit(value)
-                    )
+                    lambda _checked=False, value=key.payload: self.insert_requested.emit(value)
                 )
             self.buttons.append(button)
             grid.addWidget(

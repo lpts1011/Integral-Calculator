@@ -2,13 +2,12 @@ import random
 import unittest
 
 import mpmath
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QApplication, QWidget
-
 from i18n import INSTRUCTIONS, ui_text
 from numeric_methods import build_numeric_callable
 from parameter_utils import resolve_function_text
 from parser_utils import evaluate_symbolic_function, x_sym
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QApplication, QWidget
 from symbolic_methods import compute_general_integral, compute_tab1_result
 from tab2_logic import compute_segmented_numerical_integral
 
@@ -212,15 +211,12 @@ class MathematicalValidationTests(unittest.TestCase):
         for _ in range(12):
             coefficients = [rng.randint(-5, 5) for _ in range(rng.randint(2, 6))]
             expression = " + ".join(
-                f"({coefficient})*x^{power}"
-                for power, coefficient in enumerate(coefficients)
+                f"({coefficient})*x^{power}" for power, coefficient in enumerate(coefficients)
             )
             lower = rng.randint(-3, 0)
             upper = rng.randint(1, 4)
             expected = sum(
-                coefficient
-                * (upper ** (power + 1) - lower ** (power + 1))
-                / (power + 1)
+                coefficient * (upper ** (power + 1) - lower ** (power + 1)) / (power + 1)
                 for power, coefficient in enumerate(coefficients)
             )
             result = compute_tab1_result(

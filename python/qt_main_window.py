@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QThreadPool, Qt
+from i18n import INSTRUCTIONS, ui_text
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -18,19 +19,16 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-from i18n import INSTRUCTIONS, ui_text
+from qt_async import run_in_background
 from qt_dialogs import (
     show_steps_dialog,
     show_usage_dialog,
 )
-from qt_async import run_in_background
 from qt_history_dialog import HistoryDialog
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from theme_utils import THEMES
-
 
 EXAMPLES = (
     {"label": "∫₀¹ x² dx", "function": "x^2", "lower": "0", "upper": "1"},
@@ -42,7 +40,13 @@ EXAMPLES = (
         "upper": "pi",
         "method": "Adaptive Simpson",
     },
-    {"label": "∫₀¹ a·x dx  ·  a=2", "function": "a*x", "parameters": "a=2", "lower": "0", "upper": "1"},
+    {
+        "label": "∫₀¹ a·x dx  ·  a=2",
+        "function": "a*x",
+        "parameters": "a=2",
+        "lower": "0",
+        "upper": "1",
+    },
     {"label": "∫₁^∞ 1/x² dx", "function": "1/x^2", "lower": "1", "upper": "inf"},
 )
 
@@ -75,9 +79,7 @@ class ExampleDialog(QDialog):
         self.examples = tuple(dict(example) for example in EXAMPLES)
 
         self.examples_list = QListWidget(self)
-        self.examples_list.addItems(
-            str(example["label"]) for example in self.examples
-        )
+        self.examples_list.addItems(str(example["label"]) for example in self.examples)
         self.examples_list.setCurrentRow(0)
         self.apply_button = QPushButton(apply_text, self)
 
@@ -93,9 +95,7 @@ class ExampleDialog(QDialog):
             self.accept()
 
         self.apply_button.clicked.connect(apply_current)
-        self.examples_list.itemDoubleClicked.connect(
-            lambda _item: apply_current()
-        )
+        self.examples_list.itemDoubleClicked.connect(lambda _item: apply_current())
 
 
 class IntegralCalculatorWindow(QMainWindow):
@@ -240,9 +240,7 @@ class IntegralCalculatorWindow(QMainWindow):
             lambda item: self.refill_history_row(self.history_list.row(item))
         )
         self.history_list.itemDoubleClicked.connect(
-            lambda item: self.refill_and_compute_history_row(
-                self.history_list.row(item)
-            )
+            lambda item: self.refill_and_compute_history_row(self.history_list.row(item))
         )
         self.calculator.history_record.connect(self.add_history)
         self.calculator.plot_requested.connect(self.plot_function)
@@ -314,9 +312,7 @@ class IntegralCalculatorWindow(QMainWindow):
         from qt_math_keyboard import MathKeyboardWindow
 
         keyboard = MathKeyboardWindow(self)
-        keyboard.close_requested.connect(
-            lambda: self.math_keyboard_button.setChecked(False)
-        )
+        keyboard.close_requested.connect(lambda: self.math_keyboard_button.setChecked(False))
         keyboard.insert_requested.connect(self.insert_math_at_cursor)
         keyboard.command_requested.connect(self.dispatch_math_command)
         keyboard.set_title(str(self.text.get("math_keyboard", "Math Keyboard")))
@@ -413,9 +409,7 @@ class IntegralCalculatorWindow(QMainWindow):
             dialog.show()
         if isinstance(dialog, QDialog):
             self._math_tools_dialogs.add(dialog)
-            dialog.destroyed.connect(
-                lambda: self._math_tools_dialogs.discard(dialog)
-            )
+            dialog.destroyed.connect(lambda: self._math_tools_dialogs.discard(dialog))
         return dialog
 
     def change_language(self, language: str) -> None:
@@ -436,9 +430,7 @@ class IntegralCalculatorWindow(QMainWindow):
             self.math_keyboard.set_title(keyboard_text)
         self.steps_button.setText(str(self.text.get("show_steps", "Show Steps")))
         self.history_button.setText(str(self.text.get("history", "History")))
-        self.math_tools_button.setText(
-            str(self.text.get("math_tools", "Math Tools"))
-        )
+        self.math_tools_button.setText(str(self.text.get("math_tools", "Math Tools")))
         self.language_label.setText(str(self.text["language"]))
         self.theme_label.setText(str(self.text["theme"]))
         for index, name in enumerate(THEMES):
@@ -482,20 +474,20 @@ class IntegralCalculatorWindow(QMainWindow):
         t = self.theme
         self.setStyleSheet(
             f"""
-            QMainWindow, QWidget {{ background: {t['bg']}; color: {t['fg']}; }}
-            QToolBar {{ background: {t['panel']}; border: 0; spacing: 5px; padding: 3px; }}
-            QTabWidget::pane {{ border: 1px solid {t['grid']}; background: {t['panel']}; }}
-            QTabBar::tab {{ background: {t['panel']}; color: {t['fg']}; padding: 7px 12px; }}
-            QTabBar::tab:selected {{ background: {t['entry_bg']}; border-bottom: 2px solid {t['accent']}; }}
-            QPushButton {{ background: {t['button_bg']}; color: {t['button_fg']}; border: 1px solid {t['grid']}; padding: 5px 9px; }}
-            QPushButton:hover {{ border-color: {t['accent']}; }}
-            QPushButton:checked {{ border-color: {t['accent']}; background: {t['entry_bg']}; }}
-            QDialog#mathKeyboardWindow {{ background: {t['panel']}; }}
-            QDialog#mathKeyboardWindow QToolButton {{ background: {t['entry_bg']}; color: {t['entry_fg']}; border: 1px solid {t['grid']}; padding: 4px; }}
-            QDialog#mathKeyboardWindow QToolButton:hover {{ border-color: {t['accent']}; }}
-            QComboBox, QListWidget {{ background: {t['entry_bg']}; color: {t['entry_fg']}; border: 1px solid {t['grid']}; padding: 3px; }}
-            QProgressBar {{ border: 1px solid {t['grid']}; background: {t['panel']}; text-align: center; }}
-            QProgressBar::chunk {{ background: {t['accent']}; }}
+            QMainWindow, QWidget {{ background: {t["bg"]}; color: {t["fg"]}; }}
+            QToolBar {{ background: {t["panel"]}; border: 0; spacing: 5px; padding: 3px; }}
+            QTabWidget::pane {{ border: 1px solid {t["grid"]}; background: {t["panel"]}; }}
+            QTabBar::tab {{ background: {t["panel"]}; color: {t["fg"]}; padding: 7px 12px; }}
+            QTabBar::tab:selected {{ background: {t["entry_bg"]}; border-bottom: 2px solid {t["accent"]}; }}
+            QPushButton {{ background: {t["button_bg"]}; color: {t["button_fg"]}; border: 1px solid {t["grid"]}; padding: 5px 9px; }}
+            QPushButton:hover {{ border-color: {t["accent"]}; }}
+            QPushButton:checked {{ border-color: {t["accent"]}; background: {t["entry_bg"]}; }}
+            QDialog#mathKeyboardWindow {{ background: {t["panel"]}; }}
+            QDialog#mathKeyboardWindow QToolButton {{ background: {t["entry_bg"]}; color: {t["entry_fg"]}; border: 1px solid {t["grid"]}; padding: 4px; }}
+            QDialog#mathKeyboardWindow QToolButton:hover {{ border-color: {t["accent"]}; }}
+            QComboBox, QListWidget {{ background: {t["entry_bg"]}; color: {t["entry_fg"]}; border: 1px solid {t["grid"]}; padding: 3px; }}
+            QProgressBar {{ border: 1px solid {t["grid"]}; background: {t["panel"]}; text-align: center; }}
+            QProgressBar::chunk {{ background: {t["accent"]}; }}
             """
         )
         self.plot_widget.set_theme(self.theme)

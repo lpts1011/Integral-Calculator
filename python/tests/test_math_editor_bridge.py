@@ -7,14 +7,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu")
 
+from i18n import ui_text
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from qt_result_workspace import ResultWorkspace, ToolResultView
 
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole, normalize_mathlive_text
-from i18n import ui_text
-from qt_result_workspace import ResultWorkspace, ToolResultView
 
 
 class MathEditorBridgeTests(unittest.TestCase):
@@ -41,9 +41,7 @@ class MathEditorBridgeTests(unittest.TestCase):
     def _delete_panel(self, panel):
         panel.close()
         panel.deleteLater()
-        QCoreApplication.sendPostedEvents(
-            None, QEvent.Type.DeferredDelete
-        )
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def test_actual_local_page_reaches_qwebchannel_and_round_trips(self):
@@ -58,13 +56,9 @@ class MathEditorBridgeTests(unittest.TestCase):
         )
 
         field.set_text("sin(x)")
-        round_trip = self._run_javascript(
-            panel, "window.mathEditor.value('function')"
-        )
+        round_trip = self._run_javascript(panel, "window.mathEditor.value('function')")
         self.assertEqual(
-            normalize_mathlive_text(
-                round_trip, FieldRole.EXPRESSION
-            ).calculator_text,
+            normalize_mathlive_text(round_trip, FieldRole.EXPRESSION).calculator_text,
             "sin(x)",
         )
 
@@ -98,17 +92,18 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertTrue(self._wait_until(panel.is_ready))
 
         for typed, expected in (
-            ("inf", "inf"), ("-inf", "-inf"), ("oo", "inf"), ("infty", "inf"),
+            ("inf", "inf"),
+            ("-inf", "-inf"),
+            ("oo", "inf"),
+            ("infty", "inf"),
         ):
             with self.subTest(typed=typed):
                 field.set_text("")
                 self._run_javascript(panel, "window.mathEditor.focus('upper'); 1")
                 self._wait_until(lambda: False, 100)
-                QTest.keyClicks(
-                    panel.web_view.focusProxy() or panel.web_view, typed, delay=20
-                )
+                QTest.keyClicks(panel.web_view.focusProxy() or panel.web_view, typed, delay=20)
                 self.assertTrue(
-                    self._wait_until(lambda: field.get_text() == expected, 3000),
+                    self._wait_until(lambda expected=expected: field.get_text() == expected, 3000),
                     f"{typed!r} gave {field.get_text()!r}",
                 )
 
@@ -125,26 +120,29 @@ class MathEditorBridgeTests(unittest.TestCase):
 
         payloads = {
             key.label: key.payload
-            for _group, keys in KEY_GROUPS for key in keys
+            for _group, keys in KEY_GROUPS
+            for key in keys
             if not key.command and "#?" in key.payload
         }
         self.assertIn("asin", payloads)
         self.assertIn("ⁿ√x", payloads)
         for label, payload in payloads.items():
             latex = payload.replace("#0#?", "x").replace("#0", "x").replace("#?", "3")
-            script = """
-                (() => {
+            script = f"""
+                (() => {{
                     const field = document.querySelector('[data-field-id="function"]');
-                    field.setValue(%s, {format: 'latex', silenceNotifications: true});
-                    field.dispatchEvent(new InputEvent('input', {bubbles: true, inputType: 'insertText'}));
+                    field.setValue({json.dumps(latex)}, {{format: 'latex', silenceNotifications: true}});
+                    field.dispatchEvent(new InputEvent('input', {{bubbles: true, inputType: 'insertText'}}));
                     return field.getValue('ascii-math');
-                })()
-            """ % json.dumps(latex)
+                }})()
+            """
             with self.subTest(key=label):
                 ascii_math = self._run_javascript(panel, script)
                 state = normalize_mathlive_text(ascii_math, FieldRole.EXPRESSION)
                 self.assertEqual(state.status, "valid", f"{ascii_math!r}: {state.error}")
-                self.assertTrue(self._wait_until(lambda: field.get_text() == state.calculator_text))
+                self.assertTrue(
+                    self._wait_until(lambda state=state: field.get_text() == state.calculator_text)
+                )
 
     def test_adapter_contract_and_keyboard_policy(self):
         panel = MathEditorPanel()
@@ -164,9 +162,10 @@ class MathEditorBridgeTests(unittest.TestCase):
             ),
             "manual",
         )
-        toggles = json.loads(self._run_javascript(
-            panel,
-            """
+        toggles = json.loads(
+            self._run_javascript(
+                panel,
+                """
             JSON.stringify((() => {
                 const field = document.querySelector('[data-field-id="function"]');
                 const root = field.shadowRoot;
@@ -180,7 +179,8 @@ class MathEditorBridgeTests(unittest.TestCase):
                 };
             })())
             """,
-        ))
+            )
+        )
         self.assertIn(toggles["keyboard"], ("none", "missing"))
         self.assertIn(toggles["menu"], ("none", "missing"))
 
@@ -191,9 +191,10 @@ class MathEditorBridgeTests(unittest.TestCase):
 
         self.assertTrue(self._wait_until(panel.is_ready))
         panel.set_theme("Dark")
-        colors = json.loads(self._run_javascript(
-            panel,
-            """
+        colors = json.loads(
+            self._run_javascript(
+                panel,
+                """
             JSON.stringify((() => {
                 const field = document.querySelector('[data-field-id="function"]');
                 const label = document.querySelector('label');
@@ -206,7 +207,8 @@ class MathEditorBridgeTests(unittest.TestCase):
                 };
             })())
             """,
-        ))
+            )
+        )
         self.assertEqual(colors["theme"], "Dark")
         self.assertEqual(colors["background"], "rgb(17, 24, 39)")
         self.assertEqual(colors["foreground"], "rgb(243, 244, 246)")
@@ -216,15 +218,9 @@ class MathEditorBridgeTests(unittest.TestCase):
         panel = MathEditorPanel()
         reported_heights = []
         panel.content_height_changed.connect(reported_heights.append)
-        panel.create_field(
-            "upper", FieldRole.BOUND, label="Upper limit", slot="upper-bound"
-        )
-        panel.create_field(
-            "lower", FieldRole.BOUND, label="Lower limit", slot="lower-bound"
-        )
-        panel.create_field(
-            "function", FieldRole.EXPRESSION, label="Function", slot="integrand"
-        )
+        panel.create_field("upper", FieldRole.BOUND, label="Upper limit", slot="upper-bound")
+        panel.create_field("lower", FieldRole.BOUND, label="Lower limit", slot="lower-bound")
+        panel.create_field("function", FieldRole.EXPRESSION, label="Function", slot="integrand")
         panel.create_field(
             "parameters", FieldRole.PARAMETERS, label="Parameters", slot="parameters"
         )
@@ -237,9 +233,10 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.addCleanup(self._delete_panel, panel)
 
         self.assertTrue(self._wait_until(panel.is_ready))
-        layout = json.loads(self._run_javascript(
-            panel,
-            """
+        layout = json.loads(
+            self._run_javascript(
+                panel,
+                """
             JSON.stringify((() => {
                 const box = id => document.querySelector(`[data-field-id="${id}"]`)
                     .closest('.math-field-container').getBoundingClientRect();
@@ -262,7 +259,8 @@ class MathEditorBridgeTests(unittest.TestCase):
                 };
             })())
             """,
-        ))
+            )
+        )
         self.assertTrue(layout["integral"])
         self.assertEqual(
             layout["labels"],
@@ -274,7 +272,16 @@ class MathEditorBridgeTests(unittest.TestCase):
         )
         self.assertEqual(
             layout["api"],
-            ["createField", "executeCommand", "focus", "insertLatex", "setEnabled", "setTheme", "setValue", "value"],
+            [
+                "createField",
+                "executeCommand",
+                "focus",
+                "insertLatex",
+                "setEnabled",
+                "setTheme",
+                "setValue",
+                "value",
+            ],
         )
         self.assertTrue(layout["boundsBeforeIntegrand"])
         self.assertTrue(layout["boundOrder"])
@@ -316,14 +323,16 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(field.get_text(), "x^2+1")
 
         field.set_text("sin(x)+cos(x)+exp(x)+log(x)+sqrt(x)")
-        details = json.loads(self._run_javascript(
-            panel,
-            "JSON.stringify((() => {"
-            " const field = document.querySelector('[data-field-id=\"function\"]');"
-            " const container = field.closest('.math-field-container');"
-            " return {value: field.getValue('ascii-math'), style: container.style.width,"
-            " width: container.getBoundingClientRect().width}; })())",
-        ))
+        details = json.loads(
+            self._run_javascript(
+                panel,
+                "JSON.stringify((() => {"
+                " const field = document.querySelector('[data-field-id=\"function\"]');"
+                " const container = field.closest('.math-field-container');"
+                " return {value: field.getValue('ascii-math'), style: container.style.width,"
+                " width: container.getBoundingClientRect().width}; })())",
+            )
+        )
         self.assertEqual(
             details["value"].replace(" ", ""),
             "sin(x)+cos(x)+exp(x)+log(x)+sqrt(x)",
@@ -353,9 +362,10 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.addCleanup(self._delete_panel, panel)
 
         self.assertTrue(self._wait_until(panel.is_ready))
-        layout = json.loads(self._run_javascript(
-            panel,
-            """
+        layout = json.loads(
+            self._run_javascript(
+                panel,
+                """
             JSON.stringify((() => {
                 const fields = Array.from(document.querySelectorAll('.math-field-container'));
                 const first = fields[0].getBoundingClientRect();
@@ -366,12 +376,15 @@ class MathEditorBridgeTests(unittest.TestCase):
                 };
             })())
             """,
-        ))
+            )
+        )
         self.assertFalse(layout["integral"])
         self.assertTrue(layout["vertical"])
 
     def test_startup_failure_is_native_error_state_without_plain_text_fallback(self):
-        panel = MathEditorPanel(editor_url="file:///missing-math-editor.html", startup_timeout_ms=250)
+        panel = MathEditorPanel(
+            editor_url="file:///missing-math-editor.html", startup_timeout_ms=250
+        )
         failures = []
         panel.startup_failed.connect(failures.append)
         self.addCleanup(self._delete_panel, panel)
@@ -386,17 +399,19 @@ class MathEditorBridgeTests(unittest.TestCase):
         workspace = ResultWorkspace()
         workspace.resize(760, 360)
         workspace.set_text(ui_text("中文（简体）"))
-        workspace.set_record({
-            "type": "definite",
-            "raw": "1/3",
-            "raw_type": "exact",
-            "numeric_value": 1 / 3,
-            "elapsed": 0.125,
-            "func": "x^2",
-            "resolved_func": "x^2",
-            "lower": "0",
-            "upper": "1",
-        })
+        workspace.set_record(
+            {
+                "type": "definite",
+                "raw": "1/3",
+                "raw_type": "exact",
+                "numeric_value": 1 / 3,
+                "elapsed": 0.125,
+                "func": "x^2",
+                "resolved_func": "x^2",
+                "lower": "0",
+                "upper": "1",
+            }
+        )
         workspace.show()
         steps_view = workspace.steps_view
         steps_view.resize(760, 360)
@@ -406,9 +421,7 @@ class MathEditorBridgeTests(unittest.TestCase):
 
         self.assertTrue(self._wait_until(workspace.is_ready))
         self.assertTrue(self._wait_until(steps_view.is_ready))
-        self.assertTrue(self._wait_until(
-            lambda: workspace.model["steps_state"] == "available"
-        ))
+        self.assertTrue(self._wait_until(lambda: workspace.model["steps_state"] == "available"))
         query = (
             "JSON.stringify({"
             " exactLabel: document.getElementById('exact-label').textContent,"
@@ -455,50 +468,78 @@ class MathEditorBridgeTests(unittest.TestCase):
         for width, columns in ((480, 1), (900, 3)):
             with self.subTest(width=width):
                 workspace.resize(width, workspace.height())
-                self.assertTrue(self._wait_until(
-                    lambda: self._run_javascript(workspace, columns_script) == columns
-                ))
+                self.assertTrue(
+                    self._wait_until(
+                        lambda columns=columns: (
+                            self._run_javascript(workspace, columns_script) == columns
+                        )
+                    )
+                )
                 self.assertTrue(self._wait_until(fitted))
                 self.assertLess(workspace.height(), 200)
 
         state_text = "document.querySelector('#steps .state')?.textContent || ''"
         # A result without steps (here a divergent one) must not say
         # "calculate an integral" as if nothing had been calculated.
-        workspace.set_record({
-            "type": "improper", "raw": "", "raw_type": "divergent", "numeric_value": None,
-            "elapsed": 0.1, "func": "1/x", "resolved_func": "1/x", "lower": "1", "upper": "oo",
-        })
-        self.assertTrue(self._wait_until(lambda: self._run_javascript(steps_view, state_text)
-                                         == workspace._labels()["steps_unavailable"]))
+        workspace.set_record(
+            {
+                "type": "improper",
+                "raw": "",
+                "raw_type": "divergent",
+                "numeric_value": None,
+                "elapsed": 0.1,
+                "func": "1/x",
+                "resolved_func": "1/x",
+                "lower": "1",
+                "upper": "oo",
+            }
+        )
+        self.assertTrue(
+            self._wait_until(
+                lambda: (
+                    self._run_javascript(steps_view, state_text)
+                    == workspace._labels()["steps_unavailable"]
+                )
+            )
+        )
 
         workspace.clear()
-        self.assertTrue(self._wait_until(lambda: self._run_javascript(
-            steps_view, state_text
-        ) == "计算一个积分后，这里会显示它的步骤。"))
+        self.assertTrue(
+            self._wait_until(
+                lambda: (
+                    self._run_javascript(steps_view, state_text)
+                    == "计算一个积分后，这里会显示它的步骤。"
+                )
+            )
+        )
 
     def test_tool_result_view_typesets_rows(self):
         view = ToolResultView()
         view.resize(640, 260)
         view.set_theme("Dark")
-        view.set_rows([
-            {"heading": "Volume of revolution"},
-            {"label": "Exact:", "latex": r"\frac{\pi}{5}", "text": "π/5"},
-            {"label": "Exact:", "text": "没有闭式解，下方显示数值结果。"},
-        ])
+        view.set_rows(
+            [
+                {"heading": "Volume of revolution"},
+                {"label": "Exact:", "latex": r"\frac{\pi}{5}", "text": "π/5"},
+                {"label": "Exact:", "text": "没有闭式解，下方显示数值结果。"},
+            ]
+        )
         view.show()
         self.addCleanup(self._delete_panel, view)
 
         self.assertTrue(self._wait_until(view.is_ready))
-        rendered = json.loads(self._run_javascript(
-            view,
-            "JSON.stringify({"
-            " headings: document.querySelectorAll('.heading').length,"
-            " mathFields: document.querySelectorAll('math-field').length,"
-            " latex: document.querySelector('math-field').value,"
-            " note: document.querySelector('.note').textContent,"
-            " theme: document.documentElement.dataset.theme"
-            " })",
-        ))
+        rendered = json.loads(
+            self._run_javascript(
+                view,
+                "JSON.stringify({"
+                " headings: document.querySelectorAll('.heading').length,"
+                " mathFields: document.querySelectorAll('math-field').length,"
+                " latex: document.querySelector('math-field').value,"
+                " note: document.querySelector('.note').textContent,"
+                " theme: document.documentElement.dataset.theme"
+                " })",
+            )
+        )
         self.assertEqual(rendered["headings"], 1)
         self.assertEqual(rendered["mathFields"], 1)
         self.assertIn("frac", rendered["latex"])

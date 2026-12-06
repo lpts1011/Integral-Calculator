@@ -1,15 +1,5 @@
 import math
-
-from solving.core.function import Derivative, diff
-from solving.core.numbers import E, Float, Integer, Rational, pi
-from solving.core.relational import Eq
-from solving.core.symbol import Symbol, symbols
-from solving.functions import Abs, Max, Min, Piecewise, cos, cot, csc, sec, sin, sqrt, tan
-from solving.integrals.integrals import Integral, integrate
-from solving.parsing.solving_parser import parse_expr
-from solving.printing.latex import latex
-from solving.simplify.simplify import simplify
-from solving.solvers.solvers import solve
+from itertools import pairwise
 
 from formatting import is_complicated, pretty_math_str
 from numeric_methods import build_numeric_callable
@@ -26,6 +16,16 @@ from parser_utils import (
 from symbolic_methods import compute_general_integral, contradicting_numeric_value
 from tab2_logic import compute_segmented_numerical_integral
 
+from solving.core.function import Derivative, diff
+from solving.core.numbers import E, Float, Integer, Rational, pi
+from solving.core.relational import Eq
+from solving.core.symbol import Symbol, symbols
+from solving.functions import Abs, Max, Min, Piecewise, cos, cot, csc, sec, sin, sqrt, tan
+from solving.integrals.integrals import Integral, integrate
+from solving.parsing.solving_parser import parse_expr
+from solving.printing.latex import latex
+from solving.simplify.simplify import simplify
+from solving.solvers.solvers import solve
 
 theta_sym = symbols("theta")
 u_sym = symbols("u")
@@ -82,10 +82,6 @@ def compute_polar_area(radius_expr, lower_text, upper_text):
         "numeric": numeric,
         "latex": {"integrand": latex(area_expr), "exact": _exact_latex(closed)},
     }
-
-
-
-
 
 
 def substitution_integral_helper(func_str, substitution_text):
@@ -147,21 +143,29 @@ def compute_area_breakdown(func_str, lower_text, upper_text):
     upper = float(parse_input_to_solving(upper_text).evalf())
     lo, hi = sorted((lower, upper))
     signed_forward, signed_error, _ = compute_segmented_numerical_integral(
-        expr, "Auto", build_numeric_callable(expr), lo, hi,
+        expr,
+        "Auto",
+        build_numeric_callable(expr),
+        lo,
+        hi,
     )
     # Keep the original structure: rewriting Abs(exp(...)) with complex-symbol
     # assumptions hides the quadratic peak from structural breakpoint detection.
     absolute_expr = Abs(expr, evaluate=False)
     absolute, absolute_error, _ = compute_segmented_numerical_integral(
-        absolute_expr, "Auto", build_numeric_callable(absolute_expr), lo, hi,
+        absolute_expr,
+        "Auto",
+        build_numeric_callable(absolute_expr),
+        lo,
+        hi,
     )
     # Round-off leaves about 1e-16 of the area where the parts cancel exactly:
     # sin(x) on [0, 2π] gave 2.22e-16. A value inside its own error estimate,
     # or a trillionth of the absolute area, is shown as 0.
     if abs(signed_forward) <= max(1e-12 * absolute, abs(signed_error or 0.0)):
         signed_forward = 0.0
-    positive = max(0.0, (absolute+signed_forward)/2)
-    negative_signed = min(0.0, (signed_forward-absolute)/2)
+    positive = max(0.0, (absolute + signed_forward) / 2)
+    negative_signed = min(0.0, (signed_forward - absolute) / 2)
     # Adding 0.0 turns -0.0 into 0.0, so reversed limits never show "-0".
     signed = (signed_forward if lower <= upper else -signed_forward) + 0.0
     return {
@@ -183,7 +187,7 @@ def compute_arc_length(func_str, lower_text, upper_text):
         # |f| and sign(f) have no derivative for a complex x; on the real line they do.
         real_x = Symbol("x", real=True)
         slope = diff(expr.subs(x_sym, real_x), real_x).subs(real_x, x_sym)
-    integrand = sqrt(1 + slope ** 2)
+    integrand = sqrt(1 + slope**2)
     try:
         exact = integrate(integrand, (x_sym, lower, upper))
     except Exception:  # SymPy raises many types when it cannot split |f|.
@@ -251,13 +255,21 @@ def _definite_value(integrand, variable, lower, upper, exact):
     as_x = integrand.subs(variable, x_sym)
     if closed is not None:
         numeric = float(closed.evalf())
-        checked = contradicting_numeric_value(as_x, float(lower), float(upper), numeric) if finite else None
+        checked = (
+            contradicting_numeric_value(as_x, float(lower), float(upper), numeric)
+            if finite
+            else None
+        )
         if checked is None:
             return closed, numeric, None
         return None, checked[0], checked[1]
     if finite:
         numeric, error, _ = compute_segmented_numerical_integral(
-            as_x, "Auto", build_numeric_callable(as_x), float(lower), float(upper),
+            as_x,
+            "Auto",
+            build_numeric_callable(as_x),
+            float(lower),
+            float(upper),
         )
         return None, numeric, error
     return None, float(Integral(integrand, (variable, lower, upper)).evalf()), None
@@ -290,20 +302,6 @@ def compute_revolution_volume(func_str, lower_text, upper_text, axis="x"):
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def verify_antiderivative(func_str, antiderivative_str):
     expr = evaluate_symbolic_function(func_str)
     antiderivative = evaluate_symbolic_function(antiderivative_str)
@@ -332,16 +330,10 @@ def convergence_report(func_str, lower_text, upper_text, timeout=4):
     }
 
 
-
-
-
-
-
-
-
-
 def compute_geometry_bundle(function, lower, upper, axis):
-    return compute_arc_length(function,lower,upper), compute_revolution_volume(function,lower,upper,axis)
+    return compute_arc_length(function, lower, upper), compute_revolution_volume(
+        function, lower, upper, axis
+    )
 
 
 # Sign changes of f - g are looked for between this many samples; each is then
@@ -384,16 +376,20 @@ def _solved_meeting_points(difference):
 
 def _numeric_crossings(difference, function, lo, hi):
     """Points inside (lo, hi) where f - g changes sign, found numerically."""
-    import calengine as np
-    from scipy.optimize import brentq
-
     from integration_engine import structural_points
     from numeric_methods import numeric_values
+    from scipy.optimize import brentq
 
-    xs = np.unique(np.concatenate((
-        np.linspace(lo, hi, CROSSING_SAMPLES),
-        np.asarray(structural_points(difference, lo, hi), dtype=float),
-    )))
+    import calengine as np
+
+    xs = np.unique(
+        np.concatenate(
+            (
+                np.linspace(lo, hi, CROSSING_SAMPLES),
+                np.asarray(structural_points(difference, lo, hi), dtype=float),
+            )
+        )
+    )
     with np.errstate(all="ignore"):
         ys = numeric_values(function, xs)
     crossings = []
@@ -401,10 +397,12 @@ def _numeric_crossings(difference, function, lo, hi):
         y0, y1 = ys[index], ys[index + 1]
         if not (np.isfinite(y0) and np.isfinite(y1)):
             continue
-        if y0 == 0 and 0 < index:
+        if y0 == 0 and index > 0:
             point = float(xs[index])
         elif y0 * y1 < 0:
-            point = brentq(lambda value: float(function(value)), xs[index], xs[index + 1], xtol=1e-14)
+            point = brentq(
+                lambda value: float(function(value)), xs[index], xs[index + 1], xtol=1e-14
+            )
             # A pole also changes sign; a crossing must be a real zero.
             if not abs(float(function(point))) <= 1e-8 * max(1.0, min(abs(y0), abs(y1))):
                 continue
@@ -445,7 +443,9 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
     difference = simplify(f_expr - g_expr)
     function = build_numeric_callable(difference)
     if bool(lower_text.strip()) != bool(upper_text.strip()):
-        raise ValueError("Enter both limits, or leave both empty to use the points where the curves meet.")
+        raise ValueError(
+            "Enter both limits, or leave both empty to use the points where the curves meet."
+        )
 
     exact_points, complete = _solved_meeting_points(difference)
     from_meetings = not lower_text.strip()
@@ -456,7 +456,9 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
                 "are not found automatically."
             )
         if len(exact_points) < 2:
-            raise ValueError("The curves meet in fewer than two points, so they enclose no region; enter the limits.")
+            raise ValueError(
+                "The curves meet in fewer than two points, so they enclose no region; enter the limits."
+            )
         lower, upper = exact_points[0], exact_points[-1]
     else:
         lower, upper = _geometric_bounds(lower_text, upper_text)
@@ -476,7 +478,7 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
     edges = [lower, *inside, upper]
 
     pieces, exact_total, numeric_total, error_total = [], Integer(0), 0.0, 0.0
-    for left, right in zip(edges[:-1], edges[1:]):
+    for left, right in pairwise(edges):
         a, b = float(left.evalf()), float(right.evalf())
         if a == b:
             continue
@@ -488,7 +490,11 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
         height = difference if sign > 0 else -difference
         top, bottom = (f_expr, g_expr) if sign > 0 else (g_expr, f_expr)
         value, error, _ = compute_segmented_numerical_integral(
-            sign * difference, "Auto", build_numeric_callable(sign * difference), a, b,
+            sign * difference,
+            "Auto",
+            build_numeric_callable(sign * difference),
+            a,
+            b,
         )
         numeric_total += value
         error_total += abs(error or 0.0)
@@ -498,7 +504,13 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
                 part = integrate(height, (x_sym, left, right))
             except Exception:  # SymPy raises many types for hard integrands.
                 part = None
-            if part is None or part.has(Integral) or not part.is_number or left.has(Float) or right.has(Float):
+            if (
+                part is None
+                or part.has(Integral)
+                or not part.is_number
+                or left.has(Float)
+                or right.has(Float)
+            ):
                 exact_total = None
             else:
                 exact_total += part
@@ -506,8 +518,11 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
     closed = None
     if exact_total is not None:
         closed = simplify(exact_total)
-        if not (closed.is_number and abs(float(closed.evalf()) - numeric_total)
-                <= 1e-6 * max(1.0, abs(numeric_total)) + error_total):
+        if not (
+            closed.is_number
+            and abs(float(closed.evalf()) - numeric_total)
+            <= 1e-6 * max(1.0, abs(numeric_total)) + error_total
+        ):
             closed = None  # The symbolic engine disagrees with the checked number.
 
     def shown(point):
@@ -527,10 +542,12 @@ def compute_area_between(f_text, g_text, lower_text="", upper_text=""):
     for left, right, top, bottom in pieces:
         left, right = shown(left), shown(right)
         inner = height(top, bottom, latex, r"\left(", r"\right)")
-        piece_rows.append({
-            "latex": rf"\int_{{{latex(left)}}}^{{{latex(right)}}}\left({inner}\right)dx",
-            "text": f"∫[{pretty_math_str(left)}, {pretty_math_str(right)}] ({height(top, bottom, pretty_math_str)}) dx",
-        })
+        piece_rows.append(
+            {
+                "latex": rf"\int_{{{latex(left)}}}^{{{latex(right)}}}\left({inner}\right)dx",
+                "text": f"∫[{pretty_math_str(left)}, {pretty_math_str(right)}] ({height(top, bottom, pretty_math_str)}) dx",
+            }
+        )
 
     return {
         "meetings": [pretty_math_str(shown(point)) for point in meetings],

@@ -9,14 +9,14 @@ from typing import Any
 from PySide6.QtCore import QThreadPool, QTimer, QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-
-from math_editor.resource_paths import runtime_resource_root
 from qt_async import run_in_background
 from result_presenter import (
     build_result_summary,
     build_symbolic_steps,
     supports_symbolic_steps,
 )
+
+from math_editor.resource_paths import runtime_resource_root
 
 
 class _MathPage(QWidget):
@@ -33,9 +33,7 @@ class _MathPage(QWidget):
         self.view = QWebEngineView(self)
         layout.addWidget(self.view)
         self.view.loadFinished.connect(self._load_finished)
-        self.view.load(
-            QUrl.fromLocalFile(str(Path(runtime_resource_root()) / page_name))
-        )
+        self.view.load(QUrl.fromLocalFile(str(Path(runtime_resource_root()) / page_name)))
 
     def is_ready(self) -> bool:
         return self._ready
@@ -92,8 +90,7 @@ class ResultStepsView(_MathPage):
         if self._payload is None:
             return
         self._queue_script(
-            "window.resultWorkspace.setData(%s);"
-            % json.dumps(self._payload, ensure_ascii=False)
+            f"window.resultWorkspace.setData({json.dumps(self._payload, ensure_ascii=False)});"
         )
 
 
@@ -189,8 +186,9 @@ class ResultWorkspace(_MathPage):
         payload = self._payload()
         self.steps_view.set_payload(payload)
         self._queue_script(
-            "window.resultWorkspace.setData(%s);"
-            % json.dumps(dict(payload, part="summary"), ensure_ascii=False)
+            "window.resultWorkspace.setData({});".format(
+                json.dumps(dict(payload, part="summary"), ensure_ascii=False)
+            )
         )
         self._schedule_fit()
 
@@ -217,7 +215,6 @@ class ResultWorkspace(_MathPage):
             self._schedule_fit()
 
 
-
 class ToolResultView(_MathPage):
     """Typeset rows of Math Tools output: headings, formulas and plain notes."""
 
@@ -238,7 +235,7 @@ class ToolResultView(_MathPage):
     def _render(self) -> None:
         payload = {"rows": self._rows, "theme": self._theme_name}
         self._queue_script(
-            "window.toolResults.setData(%s);" % json.dumps(payload, ensure_ascii=False)
+            f"window.toolResults.setData({json.dumps(payload, ensure_ascii=False)});"
         )
 
 
