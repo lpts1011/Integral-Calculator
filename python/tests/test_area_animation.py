@@ -1,15 +1,15 @@
 import math
 import os
 import unittest
+from itertools import pairwise
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from i18n import ui_text
 from matplotlib.backend_bases import MouseButton, MouseEvent
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QApplication
-
-from i18n import ui_text
 from qt_area_animation import FRAMES, SPEEDS, area_at, format_running, format_speed, sweep_data
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
@@ -24,37 +24,39 @@ def _wait_for_workers():
 
 class SweepDataTests(unittest.TestCase):
     def test_running_total_starts_at_zero_and_ends_at_the_result(self):
-        data = sweep_data("x**2", 0.0, 1.0, 1/3)
+        data = sweep_data("x**2", 0.0, 1.0, 1 / 3)
         running = data["running"]
         self.assertEqual(len(running), FRAMES + 1)
         self.assertEqual(len(data["positions"]), FRAMES + 1)
         self.assertEqual(running[0], 0.0)
-        self.assertEqual(running[-1], 1/3)
-        self.assertTrue(all(later >= earlier for earlier, later in zip(running, running[1:])))
+        self.assertEqual(running[-1], 1 / 3)
+        self.assertTrue(all(later >= earlier for earlier, later in pairwise(running)))
         # Halfway, the area under x^2 is (1/2)^3 / 3.
         self.assertAlmostEqual(running[FRAMES // 2], 0.5**3 / 3, places=9)
 
     def test_area_below_the_axis_is_subtracted(self):
         # sin(x) on [0, 2π]: the total climbs to 2 at π, then falls back to 0.
-        data = sweep_data("sin(x)", 0.0, 2*math.pi, 0.0)
+        data = sweep_data("sin(x)", 0.0, 2 * math.pi, 0.0)
         running = data["running"]
         self.assertAlmostEqual(max(running), 2.0, places=6)
         self.assertAlmostEqual(running[FRAMES // 2], 2.0, places=6)
         self.assertEqual(running[-1], 0.0)
 
     def test_reversed_limits_sweep_right_to_left_with_the_sign_of_the_result(self):
-        data = sweep_data("x**2", 1.0, 0.0, -1/3)
+        data = sweep_data("x**2", 1.0, 0.0, -1 / 3)
         self.assertEqual(data["positions"][0], 1.0)
         self.assertEqual(data["positions"][-1], 0.0)
         running = data["running"]
-        self.assertTrue(all(later <= earlier for earlier, later in zip(running, running[1:])))
-        self.assertEqual(running[-1], -1/3)
+        self.assertTrue(all(later <= earlier for earlier, later in pairwise(running)))
+        self.assertEqual(running[-1], -1 / 3)
 
     def test_integrable_endpoint_singularity_counts_smoothly(self):
         # 1/sqrt(x) is infinite at 0, but its area up to t is 2*sqrt(t).
         data = sweep_data("1/sqrt(x)", 0.0, 1.0, 2.0)
         for index in (1, FRAMES // 4, FRAMES // 2):
-            self.assertAlmostEqual(data["running"][index], 2*math.sqrt(data["positions"][index]), places=6)
+            self.assertAlmostEqual(
+                data["running"][index], 2 * math.sqrt(data["positions"][index]), places=6
+            )
         self.assertEqual(data["running"][-1], 2.0)
 
     def test_needs_finite_different_limits_and_a_finite_result(self):
@@ -63,24 +65,28 @@ class SweepDataTests(unittest.TestCase):
                 sweep_data("x", start, end, total)
 
     def test_area_up_to_any_position_matches_the_integral(self):
-        data = sweep_data("x**2", 0.0, 1.0, 1/3)
+        data = sweep_data("x**2", 0.0, 1.0, 1 / 3)
         for position in (0.0123, 0.5, 0.537, 0.99):
             used, area = area_at(data, position)
             self.assertEqual(used, position)
             self.assertAlmostEqual(area, position**3 / 3, places=7)
-        self.assertEqual(area_at(data, 1.0), (1.0, 1/3))
+        self.assertEqual(area_at(data, 1.0), (1.0, 1 / 3))
         # Outside the limits the line stops at the nearest limit.
-        self.assertEqual(area_at(data, 2.5), (1.0, 1/3))
+        self.assertEqual(area_at(data, 2.5), (1.0, 1 / 3))
         self.assertEqual(area_at(data, -1.0), (0.0, 0.0))
 
     def test_area_up_to_a_position_meets_every_frame_and_keeps_the_sweep_direction(self):
-        data = sweep_data("sin(x)", 0.0, 2*math.pi, 0.0)
+        data = sweep_data("sin(x)", 0.0, 2 * math.pi, 0.0)
         for frame in (1, 40, 75, 149):
-            self.assertAlmostEqual(area_at(data, data["positions"][frame])[1], data["running"][frame], places=12)
+            self.assertAlmostEqual(
+                area_at(data, data["positions"][frame])[1], data["running"][frame], places=12
+            )
         # Just either side of a frame the area hardly changes.
         middle = data["positions"][75]
-        self.assertAlmostEqual(area_at(data, middle - 1e-9)[1], area_at(data, middle + 1e-9)[1], places=8)
-        reverse = sweep_data("x**2", 1.0, 0.0, -1/3)
+        self.assertAlmostEqual(
+            area_at(data, middle - 1e-9)[1], area_at(data, middle + 1e-9)[1], places=8
+        )
+        reverse = sweep_data("x**2", 1.0, 0.0, -1 / 3)
         self.assertAlmostEqual(area_at(reverse, 0.5)[1], -(1 - 0.5**3) / 3, places=7)
         self.assertEqual(area_at(reverse, 1.0), (1.0, 0.0))
 
@@ -121,7 +127,7 @@ class PlotAnimationTests(unittest.TestCase):
 
     def test_quick_mouse_moves_are_drawn_at_most_about_30_times_a_second(self):
         self.plot.plot_function("x**2", 0.0, 1.0)
-        self._play_to_the_end(1/3)
+        self._play_to_the_end(1 / 3)
         animator = self.plot._animator
         followed = []
         real_follow = animator.follow
@@ -146,7 +152,7 @@ class PlotAnimationTests(unittest.TestCase):
             raise ValueError("no sweep")
 
         with patch("qt_plot.sweep_data", broken):
-            self.plot.play_area_animation(1/3)
+            self.plot.play_area_animation(1 / 3)
             _wait_for_workers()
         self.assertEqual(self.states, ["playing", "idle"])
         self.assertIn("The animation could not start for this integral.", self._texts())
@@ -175,12 +181,15 @@ class PlotAnimationTests(unittest.TestCase):
     def test_sweep_plays_to_the_result_and_stop_restores_the_graph(self):
         self.plot.set_labels(ui_text("English"))
         self.plot.plot_function("x**2", 0.0, 1.0)
-        self._play_to_the_end(1/3)
+        self._play_to_the_end(1 / 3)
         self.assertEqual(self.states, ["playing", "finished"])
         self.assertIn("Total: 0.3333333333", self._texts())
         self.assertEqual(
             self.plot._animator._hint_text.get_text().splitlines(),
-            ["This total is the value of the integral", "Move the mouse over the graph to move the line"],
+            [
+                "This total is the value of the integral",
+                "Move the mouse over the graph to move the line",
+            ],
         )
         # One shape per colour, drawn again each frame, so no seams between frames.
         self.assertLessEqual(len(self.plot._animator._fills), 2)
@@ -196,7 +205,7 @@ class PlotAnimationTests(unittest.TestCase):
 
     def test_hint_says_whether_area_is_added_or_subtracted(self):
         self.plot.set_labels(ui_text("English"))
-        self.plot.plot_function("sin(x)", 0.0, 2*math.pi)
+        self.plot.plot_function("sin(x)", 0.0, 2 * math.pi)
         self.plot.play_area_animation(0.0)
         _wait_for_workers()
         animator = self.plot._animator
@@ -210,7 +219,7 @@ class PlotAnimationTests(unittest.TestCase):
     def test_after_the_sweep_the_line_follows_the_mouse(self):
         self.plot.set_labels(ui_text("English"))
         self.plot.plot_function("x**2", 0.0, 1.0)
-        self._play_to_the_end(1/3)
+        self._play_to_the_end(1 / 3)
         animator = self.plot._animator
         self._move_mouse(0.5)
         self.assertAlmostEqual(animator._line.get_xdata()[0], 0.5, places=6)
@@ -230,7 +239,7 @@ class PlotAnimationTests(unittest.TestCase):
 
     def test_the_mouse_waits_for_the_sweep_and_leaves_pan_and_zoom_alone(self):
         self.plot.plot_function("x**2", 0.0, 1.0)
-        self.plot.play_area_animation(1/3)
+        self.plot.play_area_animation(1 / 3)
         _wait_for_workers()
         animator = self.plot._animator
         for _ in range(30):
@@ -271,7 +280,7 @@ class PlotAnimationTests(unittest.TestCase):
         for speed, steps in ((0.2, 750), (1.0, 150), (2.5, 60), (10.0, 15)):
             with self.subTest(speed=speed):
                 self.plot.set_animation_speed(speed)
-                self.plot.play_area_animation(1/3)
+                self.plot.play_area_animation(1 / 3)
                 _wait_for_workers()
                 self.assertEqual(self._steps_to_the_end(), steps)
                 self.assertIn("Total: 0.3333333333", self._texts())
@@ -285,7 +294,7 @@ class PlotAnimationTests(unittest.TestCase):
         self.plot.set_labels(ui_text("English"))
         self.plot.plot_function("x**2", 0.0, 1.0)
         self.plot.set_animation_speed(0.2)
-        self.plot.play_area_animation(1/3)
+        self.plot.play_area_animation(1 / 3)
         _wait_for_workers()
         animator = self.plot._animator
         for _ in range(375):
@@ -295,7 +304,7 @@ class PlotAnimationTests(unittest.TestCase):
 
     def test_speed_can_change_during_a_sweep(self):
         self.plot.plot_function("x**2", 0.0, 1.0)
-        self.plot.play_area_animation(1/3)
+        self.plot.play_area_animation(1 / 3)
         _wait_for_workers()
         animator = self.plot._animator
         for _ in range(75):
@@ -372,7 +381,7 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.assertTrue(self.tab.animation_button.isHidden())
         self.calculate("x^2", "0", "1")
         self.assertFalse(self.tab.animation_button.isHidden())
-        self.assertAlmostEqual(self.tab.animation_total, 1/3)
+        self.assertAlmostEqual(self.tab.animation_total, 1 / 3)
         self.assertEqual(self.tab.animation_button.text(), "▶ Show Animation")
 
     def test_button_hides_for_results_without_a_value(self):
@@ -419,7 +428,9 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.assertEqual((SPEEDS[0], SPEEDS[-1]), (0.2, 10.0))
         self.assertIn(1.0, SPEEDS)
         self.assertEqual(list(SPEEDS), sorted(SPEEDS))
-        self.assertEqual([format_speed(s) for s in (0.2, 1.0, 1.25, 10.0)], ["0.2×", "1×", "1.25×", "10×"])
+        self.assertEqual(
+            [format_speed(s) for s in (0.2, 1.0, 1.25, 10.0)], ["0.2×", "1×", "1.25×", "10×"]
+        )
 
     def test_button_follows_the_animation_and_the_language(self):
         requests, stops = [], []

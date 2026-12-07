@@ -4,11 +4,10 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
-
 from error_utils import friendly_error_message, translate_message
 from i18n import ui_text
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 
 class FakeField(QObject):
@@ -72,7 +71,7 @@ def run_synchronously(pool, callable, on_result=None, on_error=None, on_finished
             on_finished()
 
 
-from qt_integral_tab import AUTO_METHOD, IntegralTab
+from qt_integral_tab import AUTO_METHOD, IntegralTab  # noqa: E402
 
 
 class IntegralTabTests(unittest.TestCase):
@@ -84,7 +83,10 @@ class IntegralTabTests(unittest.TestCase):
         self.errors = []
         for patcher in (
             patch("qt_integral_tab.run_in_background", run_synchronously),
-            patch("qt_integral_tab.show_error_dialog", lambda _parent, _title, message: self.errors.append(message)),
+            patch(
+                "qt_integral_tab.show_error_dialog",
+                lambda _parent, _title, message: self.errors.append(message),
+            ),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -102,13 +104,12 @@ class IntegralTabTests(unittest.TestCase):
         # results; the window places spare height under the results instead.
         layout = self.tab.layout()
         spacers = [
-            index for index in range(layout.count())
+            index
+            for index in range(layout.count())
             if layout.itemAt(index).spacerItem() is not None
         ]
         self.assertEqual(spacers, [])
-        self.assertEqual(
-            self.tab.sizePolicy().verticalPolicy(), QSizePolicy.Policy.Maximum
-        )
+        self.assertEqual(self.tab.sizePolicy().verticalPolicy(), QSizePolicy.Policy.Maximum)
 
     def test_editor_fits_the_height_it_reports(self):
         class ReportingPanel(FakeMathEditorPanel):
@@ -214,9 +215,13 @@ class IntegralTabTests(unittest.TestCase):
         with self.exact("compute_general_integral"):
             self.tab.calculate()
         record = self.records[-1]
-        self.assertEqual(record["display"], history_label(record["display_template"], self.tab.text))
+        self.assertEqual(
+            record["display"], history_label(record["display_template"], self.tab.text)
+        )
         self.assertTrue(record["display"].startswith("Improper: "))
-        chinese = history_label(record["display_template"], {"history_improper": "反常积分", "divergent": "积分发散"})
+        chinese = history_label(
+            record["display_template"], {"history_improper": "反常积分", "divergent": "积分发散"}
+        )
         self.assertTrue(chinese.startswith("反常积分: "))
         self.assertTrue(chinese.endswith("= 积分发散"))
 
@@ -267,7 +272,9 @@ class IntegralTabTests(unittest.TestCase):
         from symbolic_methods import SymbolicTimeoutError
 
         self.fill("exp(-x)*sin(x^2)", "0", "inf")
-        with patch("qt_integral_tab.compute_general_integral", side_effect=SymbolicTimeoutError("slow")):
+        with patch(
+            "qt_integral_tab.compute_general_integral", side_effect=SymbolicTimeoutError("slow")
+        ):
             self.tab.calculate()
         record = self.records[-1]
         self.assertEqual(record["type"], "improper")
@@ -292,11 +299,16 @@ class IntegralTabTests(unittest.TestCase):
         for upper, symbolic in (("1", "compute_tab1_result"), ("inf", "compute_general_integral")):
             with self.subTest(upper=upper):
                 self.fill("exp(-x)", "0", upper)
-                with patch(f"qt_integral_tab.{symbolic}", side_effect=SymbolicTimeoutError("slow")), patch(
-                    "qt_integral_tab.numerical_fallback", return_value=(1.0, 0.0)
-                ) as fallback:
+                with (
+                    patch(f"qt_integral_tab.{symbolic}", side_effect=SymbolicTimeoutError("slow")),
+                    patch(
+                        "qt_integral_tab.numerical_fallback", return_value=(1.0, 0.0)
+                    ) as fallback,
+                ):
                     self.tab.calculate()
-                fallback.assert_called_once_with("exp(-x)", "0", upper, cancel=self.tab.cancel_event)
+                fallback.assert_called_once_with(
+                    "exp(-x)", "0", upper, cancel=self.tab.cancel_event
+                )
 
     def test_chosen_numerical_method_records_diagnostics(self):
         self.fill("sin(x)", "0", "pi")
@@ -321,16 +333,19 @@ class IntegralTabTests(unittest.TestCase):
     def test_comparison_records_rows_and_opens_table(self):
         rows = [{"method": "Simpson", "result": 1 / 3, "error": 0.0, "time": 0.001, "status": "ok"}]
         self.fill("x^2", "0", "1")
-        with patch("qt_integral_tab.compare_numerical_methods", return_value=rows), patch.object(
-            IntegralTab, "_show_comparison_dialog"
-        ) as dialog:
+        with (
+            patch("qt_integral_tab.compare_numerical_methods", return_value=rows),
+            patch.object(IntegralTab, "_show_comparison_dialog") as dialog,
+        ):
             self.tab.compare_methods()
         self.assertEqual(self.records[-1]["type"], "comparison")
         self.assertEqual(self.records[-1]["raw"], rows)
         dialog.assert_called_once_with(rows)
 
     def test_refill_restores_inputs_and_method(self):
-        self.tab.refill({"func": "sin(x)", "params": "", "lower": "0", "upper": "pi", "method": "Simpson"})
+        self.tab.refill(
+            {"func": "sin(x)", "params": "", "lower": "0", "upper": "pi", "method": "Simpson"}
+        )
         self.assertEqual(self.tab.get_function_text(), "sin(x)")
         self.assertEqual(self.tab.upper.get_text(), "pi")
         self.assertEqual(self.tab.selected_method(), "Simpson")
@@ -361,7 +376,10 @@ class IntegralTabTests(unittest.TestCase):
         from integration_engine import CalculationCancelled
 
         self.fill("x^2", "0", "1")
-        with patch("qt_integral_tab.compute_tab1_result", side_effect=CalculationCancelled("Calculation cancelled.")):
+        with patch(
+            "qt_integral_tab.compute_tab1_result",
+            side_effect=CalculationCancelled("Calculation cancelled."),
+        ):
             self.tab.calculate()
         self.assertEqual(self.errors, [])
         self.assertFalse(self.tab.worker_running)
@@ -379,10 +397,15 @@ class IntegralTabTests(unittest.TestCase):
     def test_messages_translate_by_template_and_keep_unknown_text(self):
         table = ui_text("中文（简体）")["message_text"]
         self.assertEqual(
-            translate_message("Invalid input: Unknown function: floor", table), "输入无效：未知函数：floor"
+            translate_message("Invalid input: Unknown function: floor", table),
+            "输入无效：未知函数：floor",
         )
-        self.assertEqual(translate_message("Something new happened.", table), "Something new happened.")
-        self.assertEqual(translate_message("Only variable x is allowed.", None), "Only variable x is allowed.")
+        self.assertEqual(
+            translate_message("Something new happened.", table), "Something new happened."
+        )
+        self.assertEqual(
+            translate_message("Only variable x is allowed.", None), "Only variable x is allowed."
+        )
 
     def test_friendly_error_suggests_function_parentheses(self):
         message = friendly_error_message("Only variable x is allowed.", "sinx", "0", "1")

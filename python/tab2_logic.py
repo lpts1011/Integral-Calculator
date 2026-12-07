@@ -1,8 +1,7 @@
 """Numerical integration and method comparison for the calculator screen."""
+
 import time
 from dataclasses import dataclass, replace
-
-import calengine as np
 
 from integration_engine import NumericalOptions, get_options
 from interval_utils import build_subintervals, find_piecewise_breakpoints, parse_split_points
@@ -12,6 +11,8 @@ from numeric_methods import (
     validate_numeric_integrand,
 )
 from parser_utils import evaluate_symbolic_function, parse_input_to_float
+
+import calengine as np
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,8 @@ def compute_segmented_numerical_integral(
     split_text="",
     progress_callback=None,
     validated_intervals=None,
-    *, options=None,
+    *,
+    options=None,
 ):
     opts = get_options(options)
     manual_points = parse_split_points(split_text, lower, upper)
@@ -128,29 +130,42 @@ def compute_segmented_numerical_integral(
                 if right in auto_points:
                     nodes = np.where(nodes == right, np.nextafter(right, left), nodes)
                 return f_num(nodes)
+
             segment_function.expression = expr
         if validated_intervals is None or interval_key not in validated_intervals:
-            validate_numeric_integrand(expr, f_num, left, right,
-                allow_endpoint_singularities=integration_method in {"Auto", "Adaptive Gauss-Kronrod", "Oscillatory Quadrature"})
+            validate_numeric_integrand(
+                expr,
+                f_num,
+                left,
+                right,
+                allow_endpoint_singularities=integration_method
+                in {"Auto", "Adaptive Gauss-Kronrod", "Oscillatory Quadrature"},
+            )
             if validated_intervals is not None:
                 validated_intervals.add(interval_key)
 
         def segment_progress(value, idx=index):
             progress_callback(int((idx * 100 + value) / len(intervals)))
 
-        remaining = opts.max_evaluations-evaluations
+        remaining = opts.max_evaluations - evaluations
         if remaining < 32:
             raise ValueError("Evaluation budget exceeded across subintervals.")
-        segment_options = replace(opts, epsabs=opts.epsabs/len(intervals),
-            max_evaluations=remaining, max_seconds=max(1e-9,opts.max_seconds-(time.perf_counter()-started)),
-            seed=opts.seed+index*104729)
+        segment_options = replace(
+            opts,
+            epsabs=opts.epsabs / len(intervals),
+            max_evaluations=remaining,
+            max_seconds=max(1e-9, opts.max_seconds - (time.perf_counter() - started)),
+            seed=opts.seed + index * 104729,
+        )
         value, error_estimate, diagnostics = compute_numerical_integral(
             integration_method,
             segment_function,
             left,
             right,
             delta,
-            segment_progress, options=segment_options, return_diagnostics=True,
+            segment_progress,
+            options=segment_options,
+            return_diagnostics=True,
         )
         evaluations += diagnostics["evaluations"]
         total += value
@@ -160,58 +175,121 @@ def compute_segmented_numerical_integral(
                 squared_error += float(error_estimate) ** 2
             else:
                 deterministic_error += abs(float(error_estimate))
-        segment_results.append({
-            "lower": left,
-            "upper": right,
-            "result": value,
-            "error": error_estimate,
-            "diagnostics": diagnostics,
-        })
+        segment_results.append(
+            {
+                "lower": left,
+                "upper": right,
+                "result": value,
+                "error": error_estimate,
+                "diagnostics": diagnostics,
+            }
+        )
 
     progress_callback(100)
     combined_error = deterministic_error + float(np.sqrt(squared_error)) if has_error else None
-    if combined_error is not None and combined_error > max(opts.epsabs, opts.epsrel*abs(total)):
+    if combined_error is not None and combined_error > max(opts.epsabs, opts.epsrel * abs(total)):
         for segment in segment_results:
             segment["diagnostics"]["status"] = "tolerance_not_met"
-    if options is None and integration_method in {"Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8", "Romberg"}:
+    if options is None and integration_method in {
+        "Rectangle",
+        "Trapezoidal",
+        "Simpson",
+        "Simpson 3/8",
+        "Romberg",
+    }:
         combined_error = None
     return float(total), combined_error, segment_results
 
 
 def compare_numerical_methods(inputs):
-    from reference_utils import independent_reference
     import statistics
+
+    from reference_utils import independent_reference
+
     expr = evaluate_symbolic_function(inputs.func_str)
     f_num = build_numeric_callable(expr)
     reference, reference_kind = independent_reference(inputs.func_str, inputs.lower, inputs.upper)
-    methods = ["Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8", "Romberg",
-               "Gaussian Quadrature", "Adaptive Simpson", "Adaptive Gauss-Kronrod",
-               "Oscillatory Quadrature", "Monte Carlo"]
+    methods = [
+        "Rectangle",
+        "Trapezoidal",
+        "Simpson",
+        "Simpson 3/8",
+        "Romberg",
+        "Gaussian Quadrature",
+        "Adaptive Simpson",
+        "Adaptive Gauss-Kronrod",
+        "Oscillatory Quadrature",
+        "Monte Carlo",
+    ]
     opts = get_options(inputs.options)
     rows = []
     for method in methods:
         try:
             # Warm caches and validate outside the timed repeated measurements.
-            compute_segmented_numerical_integral(expr,method,f_num,inputs.lower,inputs.upper,
-                inputs.delta,inputs.split_text,options=opts)
+            compute_segmented_numerical_integral(
+                expr,
+                method,
+                f_num,
+                inputs.lower,
+                inputs.upper,
+                inputs.delta,
+                inputs.split_text,
+                options=opts,
+            )
             times = []
             for trial in range(opts.repeats):
-                trial_options = replace(opts,seed=opts.seed+trial)
+                trial_options = replace(opts, seed=opts.seed + trial)
                 started = time.perf_counter()
                 value, estimate, segments = compute_segmented_numerical_integral(
-                    expr,method,f_num,inputs.lower,inputs.upper,inputs.delta,inputs.split_text,
-                    options=trial_options)
-                times.append(time.perf_counter()-started)
-            actual_error = abs(value-reference) if reference is not None else None
-            target = max(opts.epsabs,opts.epsrel*abs(value))
-            status = "ok" if actual_error is not None and actual_error <= target else "accuracy_not_confirmed"
-            rows.append({"method":method,"result":value,"error":estimate,"actual_error":actual_error,
-                "time":statistics.median(times),"segments":len(segments),"status":status,
-                "evaluations":sum(part["diagnostics"]["evaluations"] for part in segments),
-                "reference":reference,"reference_kind":reference_kind,"repeats":opts.repeats,
-                "error_kind":"standard_error" if method == "Monte Carlo" else "estimated_absolute_error"})
+                    expr,
+                    method,
+                    f_num,
+                    inputs.lower,
+                    inputs.upper,
+                    inputs.delta,
+                    inputs.split_text,
+                    options=trial_options,
+                )
+                times.append(time.perf_counter() - started)
+            actual_error = abs(value - reference) if reference is not None else None
+            target = max(opts.epsabs, opts.epsrel * abs(value))
+            status = (
+                "ok"
+                if actual_error is not None and actual_error <= target
+                else "accuracy_not_confirmed"
+            )
+            rows.append(
+                {
+                    "method": method,
+                    "result": value,
+                    "error": estimate,
+                    "actual_error": actual_error,
+                    "time": statistics.median(times),
+                    "segments": len(segments),
+                    "status": status,
+                    "evaluations": sum(part["diagnostics"]["evaluations"] for part in segments),
+                    "reference": reference,
+                    "reference_kind": reference_kind,
+                    "repeats": opts.repeats,
+                    "error_kind": "standard_error"
+                    if method == "Monte Carlo"
+                    else "estimated_absolute_error",
+                }
+            )
         except Exception as exc:
-            rows.append({"method":method,"result":None,"error":None,"actual_error":None,
-                "time":0.,"segments":0,"status":str(exc),"evaluations":0,
-                "reference":reference,"reference_kind":reference_kind,"repeats":opts.repeats})
+            rows.append(
+                {
+                    "method": method,
+                    "result": None,
+                    "error": None,
+                    "actual_error": None,
+                    "time": 0.0,
+                    "segments": 0,
+                    "status": str(exc),
+                    "evaluations": 0,
+                    "reference": reference,
+                    "reference_kind": reference_kind,
+                    "repeats": opts.repeats,
+                }
+            )
     return rows

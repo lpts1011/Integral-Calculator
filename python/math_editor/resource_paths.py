@@ -6,7 +6,6 @@ import tempfile
 import threading
 from pathlib import Path
 
-
 _RUNTIME_LOCK = threading.Lock()
 _RUNTIME_STAGES = {}
 
@@ -34,8 +33,7 @@ def runtime_resource_root(cache_root=None) -> Path:
     source = resource_root()
     version = (source / "mathlive.version").read_text(encoding="utf-8").strip()
     safe_version = "".join(
-        character if character.isalnum() or character in ".-_" else "_"
-        for character in version
+        character if character.isalnum() or character in ".-_" else "_" for character in version
     )
     cache = (
         Path(cache_root)

@@ -1,9 +1,11 @@
 """Reusable isolated symbolic worker; terminate and replace it after a timeout."""
+
 import atexit
+import contextlib
 import multiprocessing
-from importlib import import_module
 import threading
 import time
+from importlib import import_module
 
 _LOCK = threading.Lock()
 _PROCESS = None
@@ -34,19 +36,21 @@ def _stop():
             _PROCESS.terminate()
         _PROCESS.join(1)
         if _PROCESS.is_alive():
-            _PROCESS.kill(); _PROCESS.join(1)
+            _PROCESS.kill()
+            _PROCESS.join(1)
     _PROCESS = _CONNECTION = None
 
 
 def _cancelled():
     # Imported here: the worker process does not need the numerical engine to start.
     from integration_engine import CalculationCancelled
+
     return CalculationCancelled("Calculation cancelled.")
 
 
 def run_isolated(function, args, timeout=8, cancel=None):
     global _PROCESS, _CONNECTION
-    while not _LOCK.acquire(timeout=.05):
+    while not _LOCK.acquire(timeout=0.05):
         if cancel is not None and cancel.is_set():
             raise _cancelled()
     try:
@@ -54,23 +58,26 @@ def run_isolated(function, args, timeout=8, cancel=None):
             _stop()
             context = multiprocessing.get_context("spawn")
             _CONNECTION, child = context.Pipe()
-            _PROCESS = context.Process(target=_serve,args=(child,),daemon=True)
-            _PROCESS.start(); child.close()
+            _PROCESS = context.Process(target=_serve, args=(child,), daemon=True)
+            _PROCESS.start()
+            child.close()
             # Initialization has its own bounded allowance, outside the solve budget.
             started = time.monotonic()
-            while not _CONNECTION.poll(.05):
-                if time.monotonic()-started > 8:
+            while not _CONNECTION.poll(0.05):
+                if time.monotonic() - started > 8:
                     raise TimeoutError("Symbolic worker initialization timed out.")
                 if cancel is not None and cancel.is_set():
                     raise _cancelled()
             _CONNECTION.recv()
-        _CONNECTION.send((function,args))
+        _CONNECTION.send((function, args))
         started = time.monotonic()
-        while not _CONNECTION.poll(.025):
+        while not _CONNECTION.poll(0.025):
             if cancel is not None and cancel.is_set():
                 raise _cancelled()
-            if time.monotonic()-started > timeout:
-                raise TimeoutError(f"Symbolic integration exceeded {timeout} seconds. Try numerical integration or simplify the input.")
+            if time.monotonic() - started > timeout:
+                raise TimeoutError(
+                    f"Symbolic integration exceeded {timeout} seconds. Try numerical integration or simplify the input."
+                )
             if not _PROCESS.is_alive():
                 raise RuntimeError("Symbolic worker exited without returning a result.")
         status, value = _CONNECTION.recv()
@@ -93,11 +100,10 @@ def _preload(module_names):
 
 def warm_up(timeout=8):
     """Start the worker and load the symbolic engine before the first request."""
-    try:
+    # If this fails, the next request starts a fresh worker and reports the failure.
+    with contextlib.suppress(Exception):
         # The numerical engine and SciPy check exact results and give fallbacks.
         run_isolated(_preload, (("symbolic_methods", "tab2_logic", "scipy.integrate"),), timeout)
-    except Exception:
-        pass  # The next request starts a fresh worker and reports any failure.
 
 
 atexit.register(_stop)

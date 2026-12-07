@@ -5,7 +5,6 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
-
 from qt_result_workspace import ResultWorkspace
 
 RECORD = {

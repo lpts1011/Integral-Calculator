@@ -7,7 +7,12 @@ import threading
 import time
 import weakref
 
-from PySide6.QtCore import QThreadPool, Qt, Signal
+from error_utils import friendly_error_message, is_cancellation
+from formatting import format_result_for_display
+from i18n import ui_text
+from parameter_utils import display_function_with_parameters, resolve_function_text
+from parser_utils import has_complete_limits, parse_input_to_float
+from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -22,16 +27,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-import calengine as np
-
-from error_utils import friendly_error_message, is_cancellation
-from formatting import format_result_for_display
-from i18n import ui_text
-from math_editor.panel import MathEditorPanel
-from math_editor.syntax import FieldRole
-from parameter_utils import display_function_with_parameters, resolve_function_text
-from parser_utils import has_complete_limits, parse_input_to_float
 from qt_area_animation import SPEEDS, format_speed
 from qt_async import run_in_background
 from qt_dialogs import show_error_dialog, show_information_dialog
@@ -43,6 +38,9 @@ from symbolic_methods import (
 )
 from tab2_logic import compare_numerical_methods, prepare_tab2_inputs, run_numerical_integration
 
+import calengine as np
+from math_editor.panel import MathEditorPanel
+from math_editor.syntax import FieldRole
 
 AUTO_METHOD = "Auto"
 NUMERICAL_METHODS = (
@@ -228,10 +226,16 @@ class IntegralTab(QWidget):
         return True
 
     def selected_method(self) -> str:
-        return AUTO_METHOD if self.method_combo.currentIndex() == 0 else self.method_combo.currentText()
+        return (
+            AUTO_METHOD
+            if self.method_combo.currentIndex() == 0
+            else self.method_combo.currentText()
+        )
 
     def set_method(self, method: object) -> None:
-        index = (AUTO_METHOD, *NUMERICAL_METHODS).index(method) if method in NUMERICAL_METHODS else 0
+        index = (
+            (AUTO_METHOD, *NUMERICAL_METHODS).index(method) if method in NUMERICAL_METHODS else 0
+        )
         self.method_combo.setCurrentIndex(index)
         if index:
             self.options_button.setChecked(True)
@@ -333,27 +337,28 @@ class IntegralTab(QWidget):
             context = self._read_inputs()
             method = self.selected_method()
             lower, upper = context["lower"], context["upper"]
+            # Each case gives the background work, how to show its result, and the
+            # data both of them take.
             if method != AUTO_METHOD:
                 inputs = self._numerical_inputs(method, context)
-                work = lambda: run_numerical_integration(inputs)
-                finish = lambda result: self._finish_numerical(result, inputs)
+                work, finish, data = run_numerical_integration, self._finish_numerical, inputs
             elif has_complete_limits(lower, upper) and not all(
                 np.isfinite(parse_input_to_float(bound)) for bound in (lower, upper)
             ):
-                work = lambda: self._improper_or_number(context)
-                finish = lambda result: self._finish_improper(result, context)
+                work, finish, data = self._improper_or_number, self._finish_improper, context
             else:
-                work = lambda: self._exact_or_number(context)
-                finish = lambda result: self._finish_exact(result, context)
+                work, finish, data = self._exact_or_number, self._finish_exact, context
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
         self._begin_work()
         run_in_background(
             self.thread_pool,
-            work,
-            on_result=finish,
-            on_error=lambda exc: self._show_error("integration_error", "Error in integration: ", exc),
+            lambda: work(data),
+            on_result=lambda result: finish(result, data),
+            on_error=lambda exc: self._show_error(
+                "integration_error", "Error in integration: ", exc
+            ),
             on_finished=self._finish_work,
         )
 
@@ -401,14 +406,20 @@ class IntegralTab(QWidget):
             self.thread_pool,
             lambda: compare_numerical_methods(inputs),
             on_result=lambda rows: self._finish_comparison(rows, inputs),
-            on_error=lambda exc: self._show_error("comparison_error", "Error in method comparison: ", exc),
+            on_error=lambda exc: self._show_error(
+                "comparison_error", "Error in method comparison: ", exc
+            ),
             on_finished=self._finish_work,
         )
 
     def _can_start(self) -> bool:
         if not self.worker_running:
             return True
-        show_information_dialog(self, self._t("info", "Info"), self._t("already_running", "A calculation is already running."))
+        show_information_dialog(
+            self,
+            self._t("info", "Info"),
+            self._t("already_running", "A calculation is already running."),
+        )
         return False
 
     def _begin_work(self) -> None:
@@ -428,7 +439,10 @@ class IntegralTab(QWidget):
         if is_cancellation(error):
             return  # The user stopped the calculation; there is nothing to report.
         message = friendly_error_message(
-            error, self.function.get_text(), self.lower.get_text(), self.upper.get_text(),
+            error,
+            self.function.get_text(),
+            self.lower.get_text(),
+            self.upper.get_text(),
             table=self.text.get("message_text"),
         )
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
@@ -436,17 +450,19 @@ class IntegralTab(QWidget):
     def _record(self, record_type: str, template: str, context: dict[str, str], **values) -> None:
         # The template keeps the translatable words marked, so the history row
         # can be shown again in another language (see history_label).
-        self.history_record.emit({
-            "type": record_type,
-            "display": history_label(template, self.text),
-            "display_template": template,
-            "func": context["input_func"],
-            "params": context["params_text"],
-            "shown_func": context["shown_func"],
-            "resolved_func": context["resolved_func"],
-            "elapsed": self._elapsed(),
-            **values,
-        })
+        self.history_record.emit(
+            {
+                "type": record_type,
+                "display": history_label(template, self.text),
+                "display_template": template,
+                "func": context["input_func"],
+                "params": context["params_text"],
+                "shown_func": context["shown_func"],
+                "resolved_func": context["resolved_func"],
+                "elapsed": self._elapsed(),
+                **values,
+            }
+        )
 
     # Results. The main window renders them; this screen records and plots them.
 
@@ -472,7 +488,10 @@ class IntegralTab(QWidget):
             self._set_animation_total(result["numeric_value"])
             try:
                 self.plot_requested.emit(
-                    context["resolved_func"], parse_input_to_float(lower), parse_input_to_float(upper), None
+                    context["resolved_func"],
+                    parse_input_to_float(lower),
+                    parse_input_to_float(upper),
+                    None,
                 )
             except Exception:
                 self.plot_clear_requested.emit()
@@ -494,7 +513,11 @@ class IntegralTab(QWidget):
         elif value is not None:
             display = f"≈ {value:.10g}"
         else:
-            display = history_word("divergent", "Divergent") if out["type"] == "divergent" else "(no closed-form)"
+            display = (
+                history_word("divergent", "Divergent")
+                if out["type"] == "divergent"
+                else "(no closed-form)"
+            )
         lower, upper = context["lower"], context["upper"]
         self._record(
             "improper",
@@ -511,7 +534,10 @@ class IntegralTab(QWidget):
         # the area animation needs a finite end, so animation_total stays None.
         try:
             self.plot_requested.emit(
-                context["resolved_func"], parse_input_to_float(lower), parse_input_to_float(upper), None
+                context["resolved_func"],
+                parse_input_to_float(lower),
+                parse_input_to_float(upper),
+                None,
             )
         except Exception:
             self.plot_clear_requested.emit()
@@ -523,7 +549,9 @@ class IntegralTab(QWidget):
             parts = [part.get("diagnostics", {}) for part in segments]
             diagnostics["evaluations"] = sum(part.get("evaluations", 0) for part in parts)
             diagnostics["status"] = (
-                "converged" if all(part.get("status") == "converged" for part in parts) else "tolerance_not_met"
+                "converged"
+                if all(part.get("status") == "converged" for part in parts)
+                else "tolerance_not_met"
             )
         method = inputs.integration_method
         display = f"≈ {float(value):.12g}"
@@ -575,10 +603,20 @@ class IntegralTab(QWidget):
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dialog.setWindowTitle(self._t("comparison_title", "Numerical Method Comparison"))
         dialog.resize(900, 390)
-        columns = tuple(self.text.get(
-            "comparison_columns",
-            ("Method", "Result", "Estimate / SE", "Actual error", "Median time", "Evaluations", "Status"),
-        ))
+        columns = tuple(
+            self.text.get(
+                "comparison_columns",
+                (
+                    "Method",
+                    "Result",
+                    "Estimate / SE",
+                    "Actual error",
+                    "Median time",
+                    "Evaluations",
+                    "Status",
+                ),
+            )
+        )
         table = QTableWidget(len(rows), len(columns), dialog)
         table.setHorizontalHeaderLabels(columns)
         for row_index, row in enumerate(rows):
@@ -616,7 +654,9 @@ class IntegralTab(QWidget):
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
         self._update_animation_text()
         self.speed_label.setText(self._t("animation_speed", "Speed:"))
-        self.speed_slider.setToolTip(self._t("animation_speed_tip", "Animation speed, from 0.2× to 10×"))
+        self.speed_slider.setToolTip(
+            self._t("animation_speed_tip", "Animation speed, from 0.2× to 10×")
+        )
         setter = getattr(self.math_panel, "set_field_label", None)
         if setter is not None:
             for name, _role, _slot, key, fallback in FIELDS:

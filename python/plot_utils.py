@@ -1,11 +1,11 @@
 import re
 
-import calengine as np
-
 from formatting import pretty_math_str
-from numeric_methods import build_numeric_callable, numeric_values, find_symbolic_singularities
+from numeric_methods import build_numeric_callable, find_symbolic_singularities, numeric_values
 from parser_utils import evaluate_symbolic_function
 from theme_utils import apply_plot_theme
+
+import calengine as np
 
 # Matplotlib's "best" legend placement scans every sample; dense plots use a fixed corner.
 BEST_LEGEND_MAX_POINTS = 1000
@@ -63,39 +63,59 @@ def plot_embedded(
             clear_plot(ax, canvas, theme)
             return False
         bound_lower, bound_upper = sorted((lower, upper))
-        from integration_engine import structural_points, oscillatory_factor
+        from integration_engine import oscillatory_factor, structural_points
         from interval_utils import find_piecewise_breakpoints
+
         expr = evaluate_symbolic_function(func_str)
         function = build_numeric_callable(expr)
         # An infinite limit cannot be drawn to the end, so the graph shows the
         # stretch where the function still matters (see improper_view_window).
-        plot_lower, plot_upper = sorted(visible_limits or improper_view_window(function, lower, upper))
+        plot_lower, plot_upper = sorted(
+            visible_limits or improper_view_window(function, lower, upper)
+        )
         factor = oscillatory_factor(expr)
-        cycles = abs(factor[2]*(plot_upper-plot_lower))/(2*np.pi) if factor else 0
-        count = min(20001,max(257,int(np.ceil(cycles*12))+1))
-        breaks = sorted(set(find_symbolic_singularities(expr,plot_lower,plot_upper)
-                            +find_piecewise_breakpoints(expr,plot_lower,plot_upper)
-                            +list(split_points or [])))
-        x_vals = np.unique(np.concatenate((np.linspace(plot_lower,plot_upper,count),
-                                          np.asarray(structural_points(expr,plot_lower,plot_upper),dtype=float))))
+        cycles = abs(factor[2] * (plot_upper - plot_lower)) / (2 * np.pi) if factor else 0
+        count = min(20001, max(257, int(np.ceil(cycles * 12)) + 1))
+        breaks = sorted(
+            set(
+                find_symbolic_singularities(expr, plot_lower, plot_upper)
+                + find_piecewise_breakpoints(expr, plot_lower, plot_upper)
+                + list(split_points or [])
+            )
+        )
+        x_vals = np.unique(
+            np.concatenate(
+                (
+                    np.linspace(plot_lower, plot_upper, count),
+                    np.asarray(structural_points(expr, plot_lower, plot_upper), dtype=float),
+                )
+            )
+        )
         with np.errstate(all="ignore"):
-            y_vals = numeric_values(function,x_vals)
+            y_vals = numeric_values(function, x_vals)
             for _ in range(3):
-                if len(x_vals) >= 20001:break
-                mids=(x_vals[:-1]+x_vals[1:])/2
-                middle_values=numeric_values(function,mids)
-                residual=np.abs(middle_values-(y_vals[:-1]+y_vals[1:])/2)
-                scale=np.maximum(1.,np.maximum(np.abs(middle_values),np.maximum(np.abs(y_vals[:-1]),np.abs(y_vals[1:]))))
-                refine=mids[np.isfinite(residual)&(residual > .015*scale)]
-                refine=refine[:20001-len(x_vals)]
-                if not refine.size:break
-                x_vals=np.unique(np.concatenate((x_vals,refine)))
-                y_vals=numeric_values(function,x_vals)
+                if len(x_vals) >= 20001:
+                    break
+                mids = (x_vals[:-1] + x_vals[1:]) / 2
+                middle_values = numeric_values(function, mids)
+                residual = np.abs(middle_values - (y_vals[:-1] + y_vals[1:]) / 2)
+                scale = np.maximum(
+                    1.0,
+                    np.maximum(
+                        np.abs(middle_values), np.maximum(np.abs(y_vals[:-1]), np.abs(y_vals[1:]))
+                    ),
+                )
+                refine = mids[np.isfinite(residual) & (residual > 0.015 * scale)]
+                refine = refine[: 20001 - len(x_vals)]
+                if not refine.size:
+                    break
+                x_vals = np.unique(np.concatenate((x_vals, refine)))
+                y_vals = numeric_values(function, x_vals)
         y_vals = np.asarray(y_vals, dtype=float)
         y_vals[~np.isfinite(y_vals)] = np.nan
         for point in breaks:
-            position = np.searchsorted(x_vals,float(point))
-            window = slice(max(0,position-1),min(len(y_vals),position+1))
+            position = np.searchsorted(x_vals, float(point))
+            window = slice(max(0, position - 1), min(len(y_vals), position + 1))
             value = _removable_value(function, float(point))
             if value is None:
                 y_vals[window] = np.nan
@@ -145,9 +165,13 @@ def plot_embedded(
         # Say that the area goes on past the edge of an infinite limit. The
         # marks sit under the axis, beside the "x" label, clear of the curve.
         if not np.isfinite(bound_lower):
-            ax.text(0.0, -0.08, "−∞ ←", transform=ax.transAxes, ha="left", va="top", color=guide_color)
+            ax.text(
+                0.0, -0.08, "−∞ ←", transform=ax.transAxes, ha="left", va="top", color=guide_color
+            )
         if not np.isfinite(bound_upper):
-            ax.text(1.0, -0.08, "→ ∞", transform=ax.transAxes, ha="right", va="top", color=guide_color)
+            ax.text(
+                1.0, -0.08, "→ ∞", transform=ax.transAxes, ha="right", va="top", color=guide_color
+            )
         for point in split_points or []:
             if plot_lower < float(point) < plot_upper:
                 ax.axvline(float(point), linewidth=0.8, linestyle=":", color=guide_color, alpha=0.8)
@@ -186,17 +210,17 @@ def _removable_value(function, point):
     """
     # Two distances on each side: near a hole all four values agree, while
     # near a blow-up such as 1/x^2 they grow as the distance shrinks.
-    step = 1e-6*max(1.0, abs(point))
-    offsets = np.asarray([-10*step, -step, step, 10*step])
+    step = 1e-6 * max(1.0, abs(point))
+    offsets = np.asarray([-10 * step, -step, step, 10 * step])
     with np.errstate(all="ignore"):
         try:
-            values = np.asarray(numeric_values(function, point+offsets), dtype=float)
+            values = np.asarray(numeric_values(function, point + offsets), dtype=float)
         except Exception:
             return None
     if values.shape != (4,) or not np.isfinite(values).all():
         return None
     middle = float(np.mean(values[1:3]))
-    if float(np.max(np.abs(values-middle))) > 1e-3*max(1.0, abs(middle)):
+    if float(np.max(np.abs(values - middle))) > 1e-3 * max(1.0, abs(middle)):
         return None
     return middle
 
@@ -218,24 +242,30 @@ def improper_view_window(function, lower, upper):
     if np.isfinite(lower) and np.isfinite(upper):
         return tuple(sorted((float(lower), float(upper))))
     left, right = sorted((float(lower), float(upper)))
-    anchor = 0.0 if not (np.isfinite(left) or np.isfinite(right)) else (left if np.isfinite(left) else right)
+    anchor = (
+        0.0
+        if not (np.isfinite(left) or np.isfinite(right))
+        else (left if np.isfinite(left) else right)
+    )
     directions = [side for side, bound in ((-1, left), (1, right)) if not np.isfinite(bound)]
     distances = np.concatenate(([0.0], np.geomspace(1e-3, 1000, 600)))
     reach = VIEW_DEFAULT_DISTANCE
     with np.errstate(all="ignore"):
         sizes = {}
         for side in directions:
-            values = np.abs(np.asarray(numeric_values(function, anchor + side*distances), dtype=float))
+            values = np.abs(
+                np.asarray(numeric_values(function, anchor + side * distances), dtype=float)
+            )
             sizes[side] = np.where(np.isfinite(values), values, np.nan)
         stacked = np.vstack(list(sizes.values()))
         largest = np.nanmax(stacked) if np.isfinite(stacked).any() else np.nan
         if np.isfinite(largest) and largest > 0:
             for distance in VIEW_DISTANCES:
                 tail = stacked[:, distances >= distance]
-                if np.isfinite(tail).any() and np.nanmax(tail) <= VIEW_FADE*largest:
+                if np.isfinite(tail).any() and np.nanmax(tail) <= VIEW_FADE * largest:
                     reach = distance
                     break
-    span = 1.25*reach
+    span = 1.25 * reach
     low = anchor - span if -1 in directions else left
     high = anchor + span if 1 in directions else right
     return float(low), float(high)
@@ -252,11 +282,11 @@ def _shading_samples(x_vals, y_vals, lower, upper):
         y = np.insert(y, positions, np.interp(bounds, x, y))
         x = np.insert(x, positions, bounds)
     with np.errstate(all="ignore"):
-        crossing = np.isfinite(y[:-1]) & np.isfinite(y[1:]) & (np.sign(y[:-1])*np.sign(y[1:]) < 0)
+        crossing = np.isfinite(y[:-1]) & np.isfinite(y[1:]) & (np.sign(y[:-1]) * np.sign(y[1:]) < 0)
         index = np.nonzero(crossing)[0]
-        x0, x1, y0, y1 = x[index], x[index+1], y[index], y[index+1]
-        roots = x0 - y0*(x1-x0)/(y1-y0)
-    return np.insert(x, index+1, roots), np.insert(y, index+1, 0.)
+        x0, x1, y0, y1 = x[index], x[index + 1], y[index], y[index + 1]
+        roots = x0 - y0 * (x1 - x0) / (y1 - y0)
+    return np.insert(x, index + 1, roots), np.insert(y, index + 1, 0.0)
 
 
 def _approx_zero_crossings(x_vals, y_vals, max_roots=25, *, function=None):
@@ -264,7 +294,7 @@ def _approx_zero_crossings(x_vals, y_vals, max_roots=25, *, function=None):
     y_vals = np.asarray(y_vals, dtype=float)
     finite = np.isfinite(y_vals)
     with np.errstate(all="ignore"):
-        candidate = finite[:-1] & finite[1:] & ((y_vals[:-1] == 0) | (y_vals[:-1]*y_vals[1:] < 0))
+        candidate = finite[:-1] & finite[1:] & ((y_vals[:-1] == 0) | (y_vals[:-1] * y_vals[1:] < 0))
     for index in np.nonzero(candidate)[0]:
         y0 = y_vals[index]
         y1 = y_vals[index + 1]
@@ -275,16 +305,17 @@ def _approx_zero_crossings(x_vals, y_vals, max_roots=25, *, function=None):
         elif function is not None:
             try:
                 from scipy.optimize import brentq
-                root = brentq(lambda x:float(function(x)),x0,x1)
+
+                root = brentq(lambda x: float(function(x)), x0, x1)
                 value = float(function(root))
-                if not np.isfinite(value) or abs(value)>1e-7*max(1.,min(abs(y0),abs(y1))):
+                if not np.isfinite(value) or abs(value) > 1e-7 * max(1.0, min(abs(y0), abs(y1))):
                     continue
             except Exception:
                 continue
         else:
-            nearby = y_vals[max(0,index-3):min(len(y_vals),index+5)]
+            nearby = y_vals[max(0, index - 3) : min(len(y_vals), index + 5)]
             jumps = np.abs(np.diff(nearby))
-            if len(jumps)>2 and abs(y1-y0)>10*max(1e-15,float(np.nanmedian(jumps))):
+            if len(jumps) > 2 and abs(y1 - y0) > 10 * max(1e-15, float(np.nanmedian(jumps))):
                 continue
             root = x0 - y0 * (x1 - x0) / (y1 - y0)
         if not roots or abs(root - roots[-1]) > 1e-6:

@@ -3,9 +3,18 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
+from error_utils import friendly_error_message, is_cancellation
+from math_extensions import (
+    compute_area_between,
+    compute_area_breakdown,
+    compute_geometry_bundle,
+    compute_polar_area,
+    integration_by_parts_helper,
+    substitution_integral_helper,
+)
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
@@ -19,21 +28,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-from error_utils import friendly_error_message, is_cancellation
-from math_editor.panel import MathEditorPanel
-from math_editor.syntax import FieldRole
-from math_extensions import (
-    compute_area_between,
-    compute_area_breakdown,
-    compute_geometry_bundle,
-    compute_polar_area,
-    integration_by_parts_helper,
-    substitution_integral_helper,
-)
 from qt_dialogs import show_error_dialog
 from qt_jobs import JobRunner
 from qt_result_workspace import ToolResultView
+
+from math_editor.panel import MathEditorPanel
+from math_editor.syntax import FieldRole
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,9 @@ class MathToolsDialog(QDialog):
         self.job_runner = JobRunner(self)
         self.finished.connect(self.job_runner.close)
         self._job_title = "Calculation"
-        self.cancel_button = QPushButton(str(self.text.get("cancel_calculation", "Cancel calculation")), self)
+        self.cancel_button = QPushButton(
+            str(self.text.get("cancel_calculation", "Cancel calculation")), self
+        )
         self.cancel_button.hide()
         self.cancel_button.clicked.connect(self.job_runner.cancel)
         self.job_runner.busy_changed.connect(self._set_job_busy)
@@ -199,8 +201,9 @@ class MathToolsDialog(QDialog):
         if hasattr(panel, "content_height_changed"):
             # Grow with the editor's rendered content so no field is clipped.
             panel.content_height_changed.connect(
-                lambda height, panel=panel, minimum=minimum_editor_height:
-                    panel.setMinimumHeight(max(minimum, int(height) + 4))
+                lambda height, panel=panel, minimum=minimum_editor_height: panel.setMinimumHeight(
+                    max(minimum, int(height) + 4)
+                )
             )
         page_layout.addWidget(panel)
         page_layout.addStretch(1)
@@ -285,7 +288,9 @@ class MathToolsDialog(QDialog):
     def _show_error(self, title: str, error) -> None:
         if is_cancellation(error):
             return  # The user stopped the job; there is nothing to report.
-        show_error_dialog(self, title, friendly_error_message(error, table=self.text.get("message_text")))
+        show_error_dialog(
+            self, title, friendly_error_message(error, table=self.text.get("message_text"))
+        )
 
     def _set_job_busy(self, busy):
         self._busy = bool(busy)
@@ -299,8 +304,9 @@ class MathToolsDialog(QDialog):
 
     def _submit_job(self, function, arguments, present):
         title = self._job_title
-        return self.job_runner.submit(function, arguments, present,
-            lambda error: self._show_error(title, error))
+        return self.job_runner.submit(
+            function, arguments, present, lambda error: self._show_error(title, error)
+        )
 
     def _native_form(self, layout: QVBoxLayout) -> QFormLayout:
         form = QFormLayout()
@@ -313,61 +319,91 @@ class MathToolsDialog(QDialog):
         return max(0, layout.count() - 1)
 
     def _build_area(self) -> None:
-        page, layout = self._page("Area", (
-            FieldSpec(
-                "area.function",
-                "Function:",
-                FieldRole.EXPRESSION,
-                self._active_function_default("x"),
+        page, layout = self._page(
+            "Area",
+            (
+                FieldSpec(
+                    "area.function",
+                    "Function:",
+                    FieldRole.EXPRESSION,
+                    self._active_function_default("x"),
+                ),
+                FieldSpec("area.lower", "Lower limit:", FieldRole.BOUND, "-1"),
+                FieldSpec("area.upper", "Upper limit:", FieldRole.BOUND, "1"),
             ),
-            FieldSpec("area.lower", "Lower limit:", FieldRole.BOUND, "-1"),
-            FieldSpec("area.upper", "Upper limit:", FieldRole.BOUND, "1"),
-        ))
+        )
         tr = self._tr
 
         def compute():
-            arguments = (self._field("area.function"), self._field("area.lower"), self._field("area.upper"))
+            arguments = (
+                self._field("area.function"),
+                self._field("area.lower"),
+                self._field("area.upper"),
+            )
 
             def present(area):
-                self._set_result("area", [
-                    self._math(label, f"{area[key]:.12g}", f"{area[key]:.12g}")
-                    for label, key in (
-                        (tr("Signed integral:"), "signed"),
-                        (tr("Absolute area:"), "absolute"),
-                        (tr("Positive area:"), "positive_area"),
-                        (tr("Negative area:"), "negative_area"),
-                    )
-                ])
+                self._set_result(
+                    "area",
+                    [
+                        self._math(label, f"{area[key]:.12g}", f"{area[key]:.12g}")
+                        for label, key in (
+                            (tr("Signed integral:"), "signed"),
+                            (tr("Absolute area:"), "absolute"),
+                            (tr("Positive area:"), "positive_area"),
+                            (tr("Negative area:"), "negative_area"),
+                        )
+                    ],
+                )
                 return area
+
             return self._submit_job(compute_area_breakdown, arguments, present)
 
         self._button(page, layout, "area.compute", "Compute Area", compute)
 
     def _build_between(self) -> None:
-        page, layout = self._page("Area Between Curves", (
-            FieldSpec("between.f", "f(x):", FieldRole.EXPRESSION, "x+2"),
-            FieldSpec("between.g", "g(x):", FieldRole.EXPRESSION, "x^2"),
-            FieldSpec("between.lower", "Lower limit (optional):", FieldRole.BOUND, ""),
-            FieldSpec("between.upper", "Upper limit (optional):", FieldRole.BOUND, ""),
-        ))
+        page, layout = self._page(
+            "Area Between Curves",
+            (
+                FieldSpec("between.f", "f(x):", FieldRole.EXPRESSION, "x+2"),
+                FieldSpec("between.g", "g(x):", FieldRole.EXPRESSION, "x^2"),
+                FieldSpec("between.lower", "Lower limit (optional):", FieldRole.BOUND, ""),
+                FieldSpec("between.upper", "Upper limit (optional):", FieldRole.BOUND, ""),
+            ),
+        )
         tr = self._tr
 
         def compute():
-            arguments = tuple(self._field(f"between.{name}") for name in ("f", "g", "lower", "upper"))
+            arguments = tuple(
+                self._field(f"between.{name}") for name in ("f", "g", "lower", "upper")
+            )
 
             def present(result):
                 tex = result["latex"]
                 rows = [{"heading": tr("Area between curves")}]
                 if result["limits_from_meetings"]:
-                    rows.append({"label": tr("Note:"), "text": tr(
-                        "No limits were given, so the region runs between the outermost points where the curves meet."
-                    )})
+                    rows.append(
+                        {
+                            "label": tr("Note:"),
+                            "text": tr(
+                                "No limits were given, so the region runs between the outermost points where the curves meet."
+                            ),
+                        }
+                    )
                 if result["meetings"]:
-                    rows.append(self._math(
-                        tr("Curves meet at:"), rf"x = {tex['meetings']}", "x = " + ", ".join(result["meetings"]),
-                    ))
+                    rows.append(
+                        self._math(
+                            tr("Curves meet at:"),
+                            rf"x = {tex['meetings']}",
+                            "x = " + ", ".join(result["meetings"]),
+                        )
+                    )
                 else:
-                    rows.append({"label": tr("Curves meet at:"), "text": tr("The curves do not meet in this interval.")})
+                    rows.append(
+                        {
+                            "label": tr("Curves meet at:"),
+                            "text": tr("The curves do not meet in this interval."),
+                        }
+                    )
                 # One integral per line; a long sum would run off the page.
                 for index, piece in enumerate(result["pieces"]):
                     label = tr("Upper curve minus lower curve:") if index == 0 else ""
@@ -375,52 +411,75 @@ class MathToolsDialog(QDialog):
                     rows.append(self._math(label, plus + piece["latex"], plus + piece["text"]))
                 rows += [
                     self._exact_row(tr("Exact area:"), result),
-                    self._math(tr("Numeric area:"), _number(result["numeric"]), f"{result['numeric']:.10g}"),
+                    self._math(
+                        tr("Numeric area:"), _number(result["numeric"]), f"{result['numeric']:.10g}"
+                    ),
                 ]
                 self._set_result("area_between_curves", rows)
                 return result
+
             return self._submit_job(compute_area_between, arguments, present)
 
         self._button(page, layout, "between.compute", "Compute Area Between Curves", compute)
 
     def _build_polar(self) -> None:
-        page, layout = self._page("Polar Area", (
-            FieldSpec("polar.radius", "r(θ):", FieldRole.EXPRESSION, "2*cos(theta)"),
-            FieldSpec("polar.lower", "θ lower limit:", FieldRole.BOUND, "-pi/2"),
-            FieldSpec("polar.upper", "θ upper limit:", FieldRole.BOUND, "pi/2"),
-        ))
+        page, layout = self._page(
+            "Polar Area",
+            (
+                FieldSpec("polar.radius", "r(θ):", FieldRole.EXPRESSION, "2*cos(theta)"),
+                FieldSpec("polar.lower", "θ lower limit:", FieldRole.BOUND, "-pi/2"),
+                FieldSpec("polar.upper", "θ upper limit:", FieldRole.BOUND, "pi/2"),
+            ),
+        )
         tr = self._tr
 
         def compute():
-            arguments = (self._field("polar.radius"), self._field("polar.lower"), self._field("polar.upper"))
+            arguments = (
+                self._field("polar.radius"),
+                self._field("polar.lower"),
+                self._field("polar.upper"),
+            )
 
             def present(result):
-                self._set_result("polar_area", (
-                    self._math(
-                        tr("Polar area formula:"),
-                        r"A=\frac{1}{2}\int r(\theta)^{2}\,d\theta",
-                        "A = 1/2 ∫ r(θ)² dθ",
+                self._set_result(
+                    "polar_area",
+                    (
+                        self._math(
+                            tr("Polar area formula:"),
+                            r"A=\frac{1}{2}\int r(\theta)^{2}\,d\theta",
+                            "A = 1/2 ∫ r(θ)² dθ",
+                        ),
+                        self._math(
+                            tr("Integrand:"), result["latex"]["integrand"], result["integrand"]
+                        ),
+                        self._exact_row(tr("Exact area:"), result),
+                        self._math(
+                            tr("Numeric area:"),
+                            _number(result["numeric"]),
+                            f"{result['numeric']:.10g}",
+                        ),
                     ),
-                    self._math(tr("Integrand:"), result["latex"]["integrand"], result["integrand"]),
-                    self._exact_row(tr("Exact area:"), result),
-                    self._math(tr("Numeric area:"), _number(result["numeric"]), f"{result['numeric']:.10g}"),
-                ))
+                )
                 return result
+
             return self._submit_job(compute_polar_area, arguments, present)
 
         self._button(page, layout, "polar.compute", "Compute Polar Area", compute)
 
     def _build_geometry(self) -> None:
-        page, layout = self._page("Arc Length & Volume", (
-            FieldSpec(
-                "geometry.function",
-                "Function:",
-                FieldRole.EXPRESSION,
-                self._active_function_default("x"),
+        page, layout = self._page(
+            "Arc Length & Volume",
+            (
+                FieldSpec(
+                    "geometry.function",
+                    "Function:",
+                    FieldRole.EXPRESSION,
+                    self._active_function_default("x"),
+                ),
+                FieldSpec("geometry.lower", "Lower limit:", FieldRole.BOUND, "0"),
+                FieldSpec("geometry.upper", "Upper limit:", FieldRole.BOUND, "1"),
             ),
-            FieldSpec("geometry.lower", "Lower limit:", FieldRole.BOUND, "0"),
-            FieldSpec("geometry.upper", "Upper limit:", FieldRole.BOUND, "1"),
-        ))
+        )
         axis = QComboBox(page)
         axis.addItems(("x", "y"))
         axis.setEnabled(not self._busy)
@@ -441,30 +500,43 @@ class MathToolsDialog(QDialog):
             def present(payload):
                 arc, volume = payload
                 rows = []
-                for heading, result in ((tr("Arc length"), arc), (tr("Volume of revolution"), volume)):
+                for heading, result in (
+                    (tr("Arc length"), arc),
+                    (tr("Volume of revolution"), volume),
+                ):
                     rows += [
                         {"heading": heading},
-                        self._math(tr("Integrand:"), result["latex"]["integrand"], result["integrand"]),
+                        self._math(
+                            tr("Integrand:"), result["latex"]["integrand"], result["integrand"]
+                        ),
                     ]
                     if result.get("note"):
                         rows.append({"label": tr("Note:"), "text": tr(result["note"])})
                     rows += [
                         self._exact_row(tr("Exact:"), result),
-                        self._math(tr("Numeric:"), _number(result["numeric"]), f"{result['numeric']:.10g}"),
+                        self._math(
+                            tr("Numeric:"), _number(result["numeric"]), f"{result['numeric']:.10g}"
+                        ),
                     ]
                 self._set_result("arc_length_volume", rows)
                 return arc, volume
+
             return self._submit_job(compute_geometry_bundle, arguments, present)
 
         self._button(page, layout, "geometry.compute", "Compute Arc Length and Volume", compute)
 
     def _build_techniques(self) -> None:
-        page, layout = self._page("Integration Techniques", (
-            FieldSpec("techniques.function", "Integrand:", FieldRole.EXPRESSION, "2*x*cos(x^2)"),
-            FieldSpec("techniques.substitution", "Substitution:", FieldRole.EQUATION, "u=x^2"),
-            FieldSpec("techniques.u", "By parts u:", FieldRole.EXPRESSION, "x"),
-            FieldSpec("techniques.dv", "By parts dv:", FieldRole.EXPRESSION, "exp(x)"),
-        ))
+        page, layout = self._page(
+            "Integration Techniques",
+            (
+                FieldSpec(
+                    "techniques.function", "Integrand:", FieldRole.EXPRESSION, "2*x*cos(x^2)"
+                ),
+                FieldSpec("techniques.substitution", "Substitution:", FieldRole.EQUATION, "u=x^2"),
+                FieldSpec("techniques.u", "By parts u:", FieldRole.EXPRESSION, "x"),
+                FieldSpec("techniques.dv", "By parts dv:", FieldRole.EXPRESSION, "exp(x)"),
+            ),
+        )
         tr = self._tr
 
         def substitution():
@@ -472,18 +544,24 @@ class MathToolsDialog(QDialog):
 
             def present(result):
                 tex = result["latex"]
-                self._set_result("integration_techniques", (
-                    {"heading": tr("Substitution")},
-                    self._math("", f"u = {tex['u']}", f"u = {result['u']}"),
-                    self._math("", rf"\frac{{du}}{{dx}} = {tex['du_dx']}", f"du/dx = {result['du_dx']}"),
-                    self._math("", f"x(u) = {tex['x_of_u']}", f"x(u) = {result['x_of_u']}"),
-                    self._math(
-                        tr("Transformed integrand:"),
-                        tex["transformed_integrand"],
-                        result["transformed_integrand"],
+                self._set_result(
+                    "integration_techniques",
+                    (
+                        {"heading": tr("Substitution")},
+                        self._math("", f"u = {tex['u']}", f"u = {result['u']}"),
+                        self._math(
+                            "", rf"\frac{{du}}{{dx}} = {tex['du_dx']}", f"du/dx = {result['du_dx']}"
+                        ),
+                        self._math("", f"x(u) = {tex['x_of_u']}", f"x(u) = {result['x_of_u']}"),
+                        self._math(
+                            tr("Transformed integrand:"),
+                            tex["transformed_integrand"],
+                            result["transformed_integrand"],
+                        ),
                     ),
-                ))
+                )
                 return result
+
             return self._submit_job(substitution_integral_helper, arguments, present)
 
         def by_parts():
@@ -492,20 +570,26 @@ class MathToolsDialog(QDialog):
             def present(result):
                 tex = result["latex"]
                 du = "" if tex["du"] == "1" else tex["du"] + r"\,"
-                self._set_result("integration_techniques", (
-                    {"heading": tr("Integration by parts")},
-                    self._math("", f"u = {tex['u']}", f"u = {result['u']}"),
-                    self._math("", rf"du = {du}dx", f"du = {result['du']} dx"),
-                    self._math("", rf"dv = {tex['dv']}\,dx", f"dv = {result['dv']} dx"),
-                    self._math("", f"v = {tex['v']}", f"v = {result['v']}"),
-                    self._math(
-                        tr("Remaining integrand v·du:"),
-                        tex["remaining_integrand"],
-                        result["remaining_integrand"],
+                self._set_result(
+                    "integration_techniques",
+                    (
+                        {"heading": tr("Integration by parts")},
+                        self._math("", f"u = {tex['u']}", f"u = {result['u']}"),
+                        self._math("", rf"du = {du}dx", f"du = {result['du']} dx"),
+                        self._math("", rf"dv = {tex['dv']}\,dx", f"dv = {result['dv']} dx"),
+                        self._math("", f"v = {tex['v']}", f"v = {result['v']}"),
+                        self._math(
+                            tr("Remaining integrand v·du:"),
+                            tex["remaining_integrand"],
+                            result["remaining_integrand"],
+                        ),
+                        self._math(
+                            tr("Result:"), f"{tex['result']} + C", f"{result['result']} + C"
+                        ),
                     ),
-                    self._math(tr("Result:"), f"{tex['result']} + C", f"{result['result']} + C"),
-                ))
+                )
                 return result
+
             return self._submit_job(integration_by_parts_helper, arguments, present)
 
         self._button(page, layout, "techniques.substitute", "Show Substitution", substitution)

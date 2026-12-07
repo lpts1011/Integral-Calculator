@@ -5,12 +5,11 @@ from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import qt_dialogs
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
-from PySide6.QtCore import QEventLoop, QThreadPool, QTimer, Qt, Signal
+from PySide6.QtCore import QEventLoop, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QWidget
-
-import qt_dialogs
 from qt_async import run_in_background
 from qt_dialogs import (
     build_text_dialog,
@@ -344,7 +343,7 @@ class QtPrimitiveTests(unittest.TestCase):
             with self.subTest(helper=helper.__name__):
                 modal_state = []
 
-                def accept_modal():
+                def accept_modal(modal_state=modal_state):
                     dialog = QApplication.activeModalWidget()
                     if dialog is not None:
                         modal_state.append(dialog.windowModality())
@@ -418,9 +417,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window, "favorite_combo"))
         self.assertFalse(hasattr(self.window, "export_button"))
         self.assertIsNone(self.window.math_keyboard)
-        self.assertEqual(
-            self.window.math_keyboard_button.focusPolicy(), Qt.FocusPolicy.NoFocus
-        )
+        self.assertEqual(self.window.math_keyboard_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
 
         self.window.math_keyboard_button.click()
         keyboard = self.window.math_keyboard
@@ -498,7 +495,9 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         with patch("qt_main_window.HISTORY_LIMIT", 3):
             for index in range(5):
                 self.window.add_history({"type": "definite", "display": f"row {index}", "raw": "1"})
-        self.assertEqual([record["display"] for record in self.window.history], ["row 2", "row 3", "row 4"])
+        self.assertEqual(
+            [record["display"] for record in self.window.history], ["row 2", "row 3", "row 4"]
+        )
         self.assertEqual(self.window.history_list.count(), 3)
         self.assertEqual(self.window.history_list.item(0).text(), "row 2")
 
@@ -518,9 +517,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         usage_dialog.assert_called_once()
 
         self.window.last_record = {"type": "definite", "display": "row"}
-        with patch("qt_main_window.build_steps_for_record", return_value="steps") as builder, patch(
-            "qt_main_window.show_steps_dialog"
-        ) as steps_dialog:
+        with (
+            patch("qt_main_window.build_steps_for_record", return_value="steps") as builder,
+            patch("qt_main_window.show_steps_dialog") as steps_dialog,
+        ):
             self.window.show_steps()
             _wait_for_workers()
         builder.assert_called_once_with(self.window.last_record, self.window.text["message_text"])
@@ -565,19 +565,30 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_history_rows_follow_the_language(self):
         from qt_integral_tab import history_word
 
-        template = (f"{history_word('history_improper', 'Improper')}: ∫[1, ∞] 1/x dx "
-                    f"= {history_word('divergent', 'Divergent')}")
-        self.window.add_history({
-            "type": "improper", "display": "Improper: ∫[1, ∞] 1/x dx = Divergent",
-            "display_template": template, "func": "1/x", "params": "",
-        })
+        template = (
+            f"{history_word('history_improper', 'Improper')}: ∫[1, ∞] 1/x dx "
+            f"= {history_word('divergent', 'Divergent')}"
+        )
+        self.window.add_history(
+            {
+                "type": "improper",
+                "display": "Improper: ∫[1, ∞] 1/x dx = Divergent",
+                "display_template": template,
+                "func": "1/x",
+                "params": "",
+            }
+        )
         row = self.window.history_list.count() - 1
         self.window.change_language("中文（简体）")
-        self.assertEqual(self.window.history_list.item(row).text(), "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
+        self.assertEqual(
+            self.window.history_list.item(row).text(), "反常积分: ∫[1, ∞] 1/x dx = 积分发散"
+        )
         self.assertEqual(self.window.history[-1]["display"], "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
         self.window.change_language("English")
-        self.assertEqual(self.window.history_list.item(row).text(),
-                         f"Improper: ∫[1, ∞] 1/x dx = {self.window.text['divergent']}")
+        self.assertEqual(
+            self.window.history_list.item(row).text(),
+            f"Improper: ∫[1, ∞] 1/x dx = {self.window.text['divergent']}",
+        )
 
     def test_steps_view_sits_under_the_graph(self):
         self.assertIs(self.window.steps_view, self.window.result_workspace.steps_view)
@@ -590,9 +601,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
         self.window.change_language("中文（简体）")
         copy_label = self.window.text["copy"]
-        with patch("qt_main_window.build_steps_for_record", return_value="steps"), patch(
-            "qt_main_window.show_steps_dialog"
-        ) as steps_dialog:
+        with (
+            patch("qt_main_window.build_steps_for_record", return_value="steps"),
+            patch("qt_main_window.show_steps_dialog") as steps_dialog,
+        ):
             self.window.show_steps()
             _wait_for_workers()
         steps_dialog.assert_called_once_with(
@@ -655,9 +667,11 @@ class QtAppTests(unittest.TestCase):
         fake_app = MagicMock()
         fake_app.exec.return_value = 17
         fake_window = MagicMock()
-        with patch.object(qt_app.QApplication, "instance", return_value=fake_app), patch.object(
-            qt_app, "IntegralCalculatorWindow", return_value=fake_window
-        ), patch.object(qt_app, "start_warm_up") as start_warm_up:
+        with (
+            patch.object(qt_app.QApplication, "instance", return_value=fake_app),
+            patch.object(qt_app, "IntegralCalculatorWindow", return_value=fake_window),
+            patch.object(qt_app, "start_warm_up") as start_warm_up,
+        ):
             self.assertEqual(qt_app.main(), 17)
         fake_app.setApplicationName.assert_called_once_with("Integral Calculator")
         fake_window.show.assert_called_once_with()

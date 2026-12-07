@@ -1,7 +1,6 @@
 import re
 from functools import lru_cache
 
-
 COMMON_FUNCTIONS = ("sin", "cos", "tan", "log", "ln", "sqrt", "exp")
 
 
@@ -36,7 +35,7 @@ def translate_message(message, table=None):
             match = pattern.match(stripped)
             if match:
                 parts = iter(line(group) for group in match.groups())
-                return indent + re.sub(r"\{\}", lambda _m: next(parts), translated)
+                return indent + re.sub(r"\{\}", lambda _m, parts=parts: next(parts), translated)
         return text
 
     return "\n".join(line(part) for part in message.split("\n"))
@@ -64,7 +63,9 @@ def friendly_error_message(error, func_str="", lower_text="", upper_text="", tab
     if "This field does not allow variables" in message:
         hints.append("Limits must be constants such as 0, 1, pi, -inf, or inf.")
     if "both lower and upper limits" in message:
-        hints.append("Fill both limits for a definite integral, or leave both blank for an indefinite integral.")
+        hints.append(
+            "Fill both limits for a definite integral, or leave both blank for an indefinite integral."
+        )
     if "Step size" in message or "delta" in message:
         hints.append("Use a positive step size, such as 0.01 or 0.1.")
     if "singularity" in message:
@@ -95,6 +96,9 @@ def friendly_error_message(error, func_str="", lower_text="", upper_text="", tab
         if hint not in unique_hints:
             unique_hints.append(hint)
     return (
-        translated + "\n\n" + translate_message("Suggestions:", table) + "\n- "
+        translated
+        + "\n\n"
+        + translate_message("Suggestions:", table)
+        + "\n- "
         + "\n- ".join(translate_message(hint, table) for hint in unique_hints)
     )

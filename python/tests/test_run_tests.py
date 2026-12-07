@@ -14,10 +14,15 @@ class RunTestsOrderTests(unittest.TestCase):
 
     def test_numpy_choice_is_made_before_any_test_module_loads(self):
         calls = []
-        with patch.object(run_tests, "prefer_compatible_numpy", lambda: calls.append("numpy")), \
-                patch.object(run_tests.unittest.defaultTestLoader, "discover",
-                             lambda *_args, **_kwargs: calls.append("discover") or unittest.TestSuite()), \
-                patch.object(run_tests.unittest, "TextTestRunner") as runner:
+        with (
+            patch.object(run_tests, "prefer_compatible_numpy", lambda: calls.append("numpy")),
+            patch.object(
+                run_tests.unittest.defaultTestLoader,
+                "discover",
+                lambda *_args, **_kwargs: calls.append("discover") or unittest.TestSuite(),
+            ),
+            patch.object(run_tests.unittest, "TextTestRunner") as runner,
+        ):
             runner.return_value.run.return_value.wasSuccessful.return_value = True
             self.assertEqual(run_tests.main(), 0)
         self.assertEqual(calls, ["numpy", "discover"])

@@ -1,13 +1,12 @@
-from solving.integrals.integrals import Integral
-from solving.printing.str import sstr
-from solving.simplify.simplify import simplify
-
 from error_utils import translate_message
 from formatting import pretty_math_str
 from math_extensions import convergence_report, verify_antiderivative
 from parser_utils import parse_input_to_solving, x_sym
 from symbolic_methods import indefinite_integral
 
+from solving.integrals.integrals import Integral
+from solving.printing.str import sstr
+from solving.simplify.simplify import simplify
 
 STEPS_UNAVAILABLE_MESSAGE = "Antiderivative not found, N/A"
 DIVERGENT_MESSAGE = "The integral diverges on this interval, so there are no steps to show."
@@ -64,11 +63,7 @@ def _steps_not_available(record):
     raw = str(record.get("raw", ""))
     display = str(record.get("display", ""))
     combined = f"{raw} {display}".lower()
-    return (
-        raw_type == "unevaluated"
-        or "integral(" in raw.lower()
-        or "no closed-form" in combined
-    )
+    return raw_type == "unevaluated" or "integral(" in raw.lower() or "no closed-form" in combined
 
 
 def _definite_steps(record):
@@ -95,12 +90,14 @@ def _definite_steps(record):
         result = simplify(upper_value - lower_value)
         if not ftc_matches_result(record, result):
             return DISCONTINUOUS_MESSAGE
-        lines.extend([
-            f"3. Antiderivative: F(x) = {pretty_math_str(antiderivative)}",
-            f"4. Substitute upper limit: F({upper}) = {pretty_math_str(upper_value)}",
-            f"5. Substitute lower limit: F({lower}) = {pretty_math_str(lower_value)}",
-            f"6. Difference: F({upper}) - F({lower}) = {pretty_math_str(result)}",
-        ])
+        lines.extend(
+            [
+                f"3. Antiderivative: F(x) = {pretty_math_str(antiderivative)}",
+                f"4. Substitute upper limit: F({upper}) = {pretty_math_str(upper_value)}",
+                f"5. Substitute lower limit: F({lower}) = {pretty_math_str(lower_value)}",
+                f"6. Difference: F({upper}) - F({lower}) = {pretty_math_str(result)}",
+            ]
+        )
     except Exception:
         return STEPS_UNAVAILABLE_MESSAGE
     lines.append(f"Final displayed result: {record.get('raw', record.get('display', ''))}")
@@ -120,12 +117,14 @@ def _indefinite_steps(record):
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
         verification = verify_antiderivative(func, sstr(antiderivative))
-        lines.extend([
-            f"2. Antiderivative: F(x) = {pretty_math_str(antiderivative)} + C",
-            "3. Differentiate to verify:",
-            f"   d/dx F(x) - f(x) = {verification['difference']}",
-            f"4. Verification: {'passed' if verification['ok'] else 'needs review'}",
-        ])
+        lines.extend(
+            [
+                f"2. Antiderivative: F(x) = {pretty_math_str(antiderivative)} + C",
+                "3. Differentiate to verify:",
+                f"   d/dx F(x) - f(x) = {verification['difference']}",
+                f"4. Verification: {'passed' if verification['ok'] else 'needs review'}",
+            ]
+        )
     except Exception:
         return STEPS_UNAVAILABLE_MESSAGE
     return "\n".join(lines)
@@ -183,8 +182,10 @@ def _comparison_steps(record):
 
 
 def _generic_steps(record):
-    return "\n".join([
-        "Calculation Summary",
-        record.get("display", ""),
-        f"Raw result: {record.get('raw', '')}",
-    ])
+    return "\n".join(
+        [
+            "Calculation Summary",
+            record.get("display", ""),
+            f"Raw result: {record.get('raw', '')}",
+        ]
+    )

@@ -3,6 +3,7 @@
 Error estimates are numerical diagnostics, not certified bounds. Structural
 breakpoints reduce missed-feature and aliasing failures for supported inputs.
 """
+
 from __future__ import annotations
 
 import heapq
@@ -10,6 +11,7 @@ import math
 import time
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 
 import calengine as np
 
@@ -54,7 +56,9 @@ class NumericalOptions:
 
 
 def get_options(options=None):
-    return (options if isinstance(options, NumericalOptions) else NumericalOptions(**(options or {}))).validated()
+    return (
+        options if isinstance(options, NumericalOptions) else NumericalOptions(**(options or {}))
+    ).validated()
 
 
 class EvaluationBudget:
@@ -67,14 +71,16 @@ class EvaluationBudget:
     def check(self):
         if self.options.cancel is not None and self.options.cancel.is_set():
             raise CalculationCancelled("Calculation cancelled.")
-        if time.perf_counter()-self.started > self.options.max_seconds:
+        if time.perf_counter() - self.started > self.options.max_seconds:
             raise NumericalConvergenceError("Time budget exceeded; convergence was not confirmed.")
 
     def _spend(self, count):
         self.check()
         self.count += count
         if self.count > self.options.max_evaluations:
-            raise NumericalConvergenceError("Evaluation budget exceeded; increase the budget or split the interval.")
+            raise NumericalConvergenceError(
+                "Evaluation budget exceeded; increase the budget or split the interval."
+            )
 
     def __call__(self, values):
         self._spend(int(np.asarray(values).size))
@@ -91,7 +97,11 @@ class EvaluationBudget:
         except (ZeroDivisionError, OverflowError):
             # Plain floats raise where arrays would return inf or nan.
             raise ValueError("Function produced non-finite values at quadrature nodes.") from None
-        result = output if isinstance(output, float) else float(np.asarray(output, dtype=float).reshape(-1)[0])
+        result = (
+            output
+            if isinstance(output, float)
+            else float(np.asarray(output, dtype=float).reshape(-1)[0])
+        )
         if not math.isfinite(result):
             raise ValueError("Function produced non-finite values at quadrature nodes.")
         return float(result)
@@ -107,7 +117,9 @@ def oscillatory_factor(expr):
 @lru_cache(maxsize=256)
 def _oscillatory_factor_cached(expr):
     from parser_utils import x_sym
-    from solving import sin, cos
+
+    from solving import cos, sin
+
     atoms = expr.atoms(sin, cos)
     if len(atoms) != 1:
         return None
@@ -139,7 +151,9 @@ def structural_points(expr, a, b):
 @lru_cache(maxsize=512)
 def _structural_points_cached(expr, a, b):
     from parser_utils import x_sym
+
     from solving import exp
+
     lo, hi = sorted((a, b))
     points = []
     for term in expr.atoms(exp):
@@ -147,14 +161,17 @@ def _structural_points_cached(expr, a, b):
         if not exponent.is_polynomial(x_sym) or exponent.as_poly(x_sym).degree() != 2:
             continue
         try:
-            coeff = float(exponent.diff(x_sym, 2)/2)
+            coeff = float(exponent.diff(x_sym, 2) / 2)
             if coeff >= 0:
                 continue
-            center = float(-exponent.diff(x_sym).subs(x_sym, 0)/(2*coeff))
-            width = 1/math.sqrt(-coeff)
-            if width < (hi-lo)/8:
-                points.extend(center+k*width for k in (-6,-3,-1,-.25,0,.25,1,3,6)
-                              if lo < center+k*width < hi)
+            center = float(-exponent.diff(x_sym).subs(x_sym, 0) / (2 * coeff))
+            width = 1 / math.sqrt(-coeff)
+            if width < (hi - lo) / 8:
+                points.extend(
+                    center + k * width
+                    for k in (-6, -3, -1, -0.25, 0, 0.25, 1, 3, 6)
+                    if lo < center + k * width < hi
+                )
         except (ValueError, TypeError, OverflowError):
             continue
     return tuple(sorted(set(points)))
@@ -162,18 +179,28 @@ def _structural_points_cached(expr, a, b):
 
 def _quad_checked(f, a, b, options, **kwargs):
     from scipy.integrate import quad
-    output = quad(f, a, b, epsabs=options.epsabs, epsrel=options.epsrel,
-                  limit=min(1000, max(50, options.max_evaluations//42)), full_output=1, **kwargs)
+
+    output = quad(
+        f,
+        a,
+        b,
+        epsabs=options.epsabs,
+        epsrel=options.epsrel,
+        limit=min(1000, max(50, options.max_evaluations // 42)),
+        full_output=1,
+        **kwargs,
+    )
     if len(output) > 3:
         raise NumericalConvergenceError(str(output[3]))
     value, error = float(output[0]), float(output[1])
-    if error > max(options.epsabs, options.epsrel*abs(value)):
+    if error > max(options.epsabs, options.epsrel * abs(value)):
         raise NumericalConvergenceError("Requested accuracy was not reached.")
     return value, error
 
 
 def _weighted_quad(budget, a, b, factor, options):
     from numeric_methods import build_numeric_callable
+
     amplitude, kind, w, phase = factor
     raw = build_numeric_callable(amplitude)
     original = budget.function
@@ -181,13 +208,14 @@ def _weighted_quad(budget, a, b, factor, options):
     try:
         components = [(math.cos(phase), kind)]
         if phase:
-            components.append((math.sin(phase) * (1 if kind == "sin" else -1),
-                               "cos" if kind == "sin" else "sin"))
-        result, error = 0., 0.
+            components.append(
+                (math.sin(phase) * (1 if kind == "sin" else -1), "cos" if kind == "sin" else "sin")
+            )
+        result, error = 0.0, 0.0
         for coefficient, weight in components:
             value, estimate = _quad_checked(budget.scalar, a, b, options, weight=weight, wvar=w)
-            result += coefficient*value
-            error += abs(coefficient)*estimate
+            result += coefficient * value
+            error += abs(coefficient) * estimate
         return result, error
     finally:
         budget.function = original
@@ -196,93 +224,122 @@ def _weighted_quad(budget, a, b, factor, options):
 def _adaptive_simpson(f, a, b, options):
     """Globally refine the interval with the largest Richardson error."""
     serial = 0
+
     def panel(left, right, fl, fm, fr):
         nonlocal serial
-        mid = (left+right)/2
-        f1, f3 = f.scalar((left+mid)/2), f.scalar((mid+right)/2)
-        coarse = (right-left)*(fl+4*fm+fr)/6
-        fine = (right-left)*(fl+4*f1+2*fm+4*f3+fr)/12
-        error = abs(fine-coarse)/15
+        mid = (left + right) / 2
+        f1, f3 = f.scalar((left + mid) / 2), f.scalar((mid + right) / 2)
+        coarse = (right - left) * (fl + 4 * fm + fr) / 6
+        fine = (right - left) * (fl + 4 * f1 + 2 * fm + 4 * f3 + fr) / 12
+        error = abs(fine - coarse) / 15
         serial += 1
-        return (-error, serial, left, right, fl, f1, fm, f3, fr, fine+(fine-coarse)/15)
+        return (-error, serial, left, right, fl, f1, fm, f3, fr, fine + (fine - coarse) / 15)
+
     factor = oscillatory_factor(f.expression)
-    initial = max(16, math.ceil(abs(factor[2]*(b-a))/(2*math.pi)*8)) if factor else 16
-    if initial*5 > options.max_evaluations:
-        raise NumericalConvergenceError("Oscillation requires more samples than the evaluation budget.")
-    nodes = sorted(set(np.linspace(a,b,initial+1).tolist()+structural_points(f.expression,a,b)))
-    heap, total, error = [], 0., 0.
+    initial = max(16, math.ceil(abs(factor[2] * (b - a)) / (2 * math.pi) * 8)) if factor else 16
+    if initial * 5 > options.max_evaluations:
+        raise NumericalConvergenceError(
+            "Oscillation requires more samples than the evaluation budget."
+        )
+    nodes = sorted(
+        set(np.linspace(a, b, initial + 1).tolist() + structural_points(f.expression, a, b))
+    )
+    heap, total, error = [], 0.0, 0.0
     # Neighbouring panels share an end, so each end is evaluated once.
     ends = [f.scalar(node) for node in nodes]
-    for left,right,fl,fr in zip(nodes[:-1], nodes[1:], ends[:-1], ends[1:]):
-        item = panel(left,right,fl,f.scalar((left+right)/2),fr)
-        heapq.heappush(heap,item); total += item[-1]; error -= item[0]
-    while error > max(options.epsabs, options.epsrel*abs(total)):
+    for left, right, fl, fr in zip(nodes[:-1], nodes[1:], ends[:-1], ends[1:], strict=True):
+        item = panel(left, right, fl, f.scalar((left + right) / 2), fr)
+        heapq.heappush(heap, item)
+        total += item[-1]
+        error -= item[0]
+    while error > max(options.epsabs, options.epsrel * abs(total)):
         f.check()
         item = heapq.heappop(heap)
-        neg,_,left,right,fl,f1,fm,f3,fr,value = item
-        mid = (left+right)/2
-        if mid == left or mid == right:
+        neg, _, left, right, fl, f1, fm, f3, fr, value = item
+        mid = (left + right) / 2
+        if mid in (left, right):
             raise NumericalConvergenceError("Roundoff prevents further interval refinement.")
-        total -= value; error += neg
-        for child in (panel(left,mid,fl,f1,fm), panel(mid,right,fm,f3,fr)):
-            heapq.heappush(heap,child); total += child[-1]; error -= child[0]
-    return total, max(0.,error)
+        total -= value
+        error += neg
+        for child in (panel(left, mid, fl, f1, fm), panel(mid, right, fm, f3, fr)):
+            heapq.heappush(heap, child)
+            total += child[-1]
+            error -= child[0]
+    return total, max(0.0, error)
 
 
 def _romberg(f, a, b, options):
     factor = oscillatory_factor(f.expression)
-    minimum_level = max(5, math.ceil(math.log2(max(1.,abs(factor[2]*(b-a))/(2*math.pi)*8)))) if factor else 5
-    previous = [.5*(b-a)*(f.scalar(a)+f.scalar(b))]
-    for level in range(1,options.max_level+1):
-        n = 2**level; h = (b-a)/n
-        if f.count+n//2 > options.max_evaluations:
+    minimum_level = (
+        max(5, math.ceil(math.log2(max(1.0, abs(factor[2] * (b - a)) / (2 * math.pi) * 8))))
+        if factor
+        else 5
+    )
+    previous = [0.5 * (b - a) * (f.scalar(a) + f.scalar(b))]
+    for level in range(1, options.max_level + 1):
+        n = 2**level
+        h = (b - a) / n
+        if f.count + n // 2 > options.max_evaluations:
             raise NumericalConvergenceError("Romberg exceeded its evaluation budget.")
-        values = f(a+h*np.arange(1,n,2))
-        current = [.5*previous[0]+h*float(np.sum(values))]
-        for order in range(1,level+1):
-            current.append(current[-1]+(current[-1]-previous[order-1])/(4**order-1))
-        error = abs(current[-1]-previous[-1])
-        if level >= minimum_level and error <= max(options.epsabs,options.epsrel*abs(current[-1])):
+        values = f(a + h * np.arange(1, n, 2))
+        current = [0.5 * previous[0] + h * float(np.sum(values))]
+        for order in range(1, level + 1):
+            current.append(current[-1] + (current[-1] - previous[order - 1]) / (4**order - 1))
+        error = abs(current[-1] - previous[-1])
+        if level >= minimum_level and error <= max(
+            options.epsabs, options.epsrel * abs(current[-1])
+        ):
             # An independent non-dyadic quadrature catches false grid agreement.
             # A recognized oscillation already set the minimum level instead.
             if not factor:
                 from numeric_methods import gaussian_quadrature_fixed
-                check = gaussian_quadrature_fixed(f,a,b,min(128,max(17,n//2+1)))
-                if abs(check-current[-1]) > max(options.epsabs*10,options.epsrel*abs(current[-1])*10):
-                    previous = current; continue
-            return current[-1],error
+
+                check = gaussian_quadrature_fixed(f, a, b, min(128, max(17, n // 2 + 1)))
+                if abs(check - current[-1]) > max(
+                    options.epsabs * 10, options.epsrel * abs(current[-1]) * 10
+                ):
+                    previous = current
+                    continue
+            return current[-1], error
         previous = current
     raise NumericalConvergenceError("Romberg did not reach the requested accuracy.")
 
 
 def _fixed_size(method, n):
-    if method == "Simpson" and n%2:
+    if method == "Simpson" and n % 2:
         n += 1
     if method == "Simpson 3/8":
-        n += (-n)%3
+        n += (-n) % 3
     return n
 
 
 def _fixed_rule(method, nodes, values, a, b, n):
     if method == "Trapezoidal":
-        return float(np.trapezoid(values,nodes))
+        return float(np.trapezoid(values, nodes))
     if method == "Simpson":
         from scipy.integrate import simpson
-        return float(simpson(values,x=nodes))
-    return float(3*(b-a)/n/8*(values[0]+values[-1]+3*np.sum(values[1:-1])-np.sum(values[3:n:3])))
+
+        return float(simpson(values, x=nodes))
+    return float(
+        3
+        * (b - a)
+        / n
+        / 8
+        * (values[0] + values[-1] + 3 * np.sum(values[1:-1]) - np.sum(values[3:n:3]))
+    )
 
 
 def _fixed(f, method, a, b, n):
     n = _fixed_size(method, n)
-    if n+1 > f.options.max_evaluations-f.count:
+    if n + 1 > f.options.max_evaluations - f.count:
         raise NumericalConvergenceError("Sample count exceeds the evaluation budget.")
-    nodes = np.linspace(a,b,n+1)
+    nodes = np.linspace(a, b, n + 1)
     if method == "Rectangle":
-        value = float(np.sum(f((nodes[:-1]+nodes[1:])/2)))*(b-a)/n
+        value = float(np.sum(f((nodes[:-1] + nodes[1:]) / 2))) * (b - a) / n
     else:
         values = f(nodes)
         value = _fixed_rule(method, nodes, values, a, b, n)
-    return value,n
+    return value, n
 
 
 def _fixed_with_coarse(f, method, a, b, n):
@@ -294,90 +351,133 @@ def _fixed_with_coarse(f, method, a, b, n):
     default trapezoidal rule.
     """
     n = _fixed_size(method, n)
-    half = _fixed_size(method, max(1, n//2))
-    if method == "Rectangle" or half*2 != n:
+    half = _fixed_size(method, max(1, n // 2))
+    if method == "Rectangle" or half * 2 != n:
         value, n = _fixed(f, method, a, b, n)
         return value, n, _fixed(f, method, a, b, half)[0]
-    if n+1 > f.options.max_evaluations-f.count:
+    if n + 1 > f.options.max_evaluations - f.count:
         raise NumericalConvergenceError("Sample count exceeds the evaluation budget.")
-    nodes = np.linspace(a,b,n+1)
+    nodes = np.linspace(a, b, n + 1)
     values = f(nodes)
     value = _fixed_rule(method, nodes, values, a, b, n)
     coarse = _fixed_rule(method, nodes[::2], values[::2], a, b, half)
     return value, n, coarse
 
 
-def integrate_numerically(method, function, a, b, delta=None, *, progress_callback=None, options=None):
+def integrate_numerically(
+    method, function, a, b, delta=None, *, progress_callback=None, options=None
+):
     opts = get_options(options)
     if not (math.isfinite(a) and math.isfinite(b)):
-        raise ValueError("Numerical integration requires finite limits; use the improper-integral workflow.")
+        raise ValueError(
+            "Numerical integration requires finite limits; use the improper-integral workflow."
+        )
     if delta is not None and (not math.isfinite(delta) or delta <= 0):
         raise ValueError("Step size must be finite and positive.")
     sign = 1 if b >= a else -1
-    a,b = sorted((float(a),float(b)))
-    f = EvaluationBudget(function,opts)
-    requested = method; reason = "Selected by user"; parameter = None
+    a, b = sorted((float(a), float(b)))
+    f = EvaluationBudget(function, opts)
+    requested = method
+    reason = "Selected by user"
+    parameter = None
     factor = oscillatory_factor(f.expression)
-    points = structural_points(f.expression,a,b)
+    points = structural_points(f.expression, a, b)
     if method == "Auto":
-        if factor and abs(factor[2]*(b-a)) > 20:
-            method = "Oscillatory Quadrature"; reason = "Recognized a linear-phase oscillation"
+        if factor and abs(factor[2] * (b - a)) > 20:
+            method = "Oscillatory Quadrature"
+            reason = "Recognized a linear-phase oscillation"
         else:
-            method = "Adaptive Gauss-Kronrod"; reason = "Adaptive error control with structural breakpoints"
+            method = "Adaptive Gauss-Kronrod"
+            reason = "Adaptive error control with structural breakpoints"
     # Invalid points are rejected after evaluation; suppress NumPy warnings once.
     with np.errstate(all="ignore"):
         if a == b:
-            value,error = 0.,0.
+            value, error = 0.0, 0.0
         elif method in {"Adaptive Gauss-Kronrod", "Adaptive Simpson"}:
             if method == "Adaptive Simpson":
-                value,error = _adaptive_simpson(f,a,b,opts)
+                value, error = _adaptive_simpson(f, a, b, opts)
             else:
-                value,error = _quad_checked(f.scalar,a,b,opts,**({"points":points} if points else {}))
+                value, error = _quad_checked(
+                    f.scalar, a, b, opts, **({"points": points} if points else {})
+                )
         elif method == "Oscillatory Quadrature":
             if not factor:
-                raise ValueError("Oscillatory Quadrature requires a recognizable linear-phase sine or cosine factor.")
-            value,error = _weighted_quad(f,a,b,factor,opts)
-            parameter = {"angular_frequency":factor[2]}
+                raise ValueError(
+                    "Oscillatory Quadrature requires a recognizable linear-phase sine or cosine factor."
+                )
+            value, error = _weighted_quad(f, a, b, factor, opts)
+            parameter = {"angular_frequency": factor[2]}
         elif method == "Romberg":
-            value,error = _romberg(f,a,b,opts); parameter = {"max_level":opts.max_level}
+            value, error = _romberg(f, a, b, opts)
+            parameter = {"max_level": opts.max_level}
         elif method == "Gaussian Quadrature":
             from numeric_methods import gaussian_quadrature_fixed
-            bounds = [a,*points,b]; value,error = 0.,0.
-            for left,right in zip(bounds[:-1],bounds[1:]):
-                fine = gaussian_quadrature_fixed(f,left,right,opts.order)
-                coarse = gaussian_quadrature_fixed(f,left,right,max(2,opts.order//2))
-                value += fine; error += abs(fine-coarse)
-            parameter = {"order":opts.order}
+
+            bounds = [a, *points, b]
+            value, error = 0.0, 0.0
+            for left, right in pairwise(bounds):
+                fine = gaussian_quadrature_fixed(f, left, right, opts.order)
+                coarse = gaussian_quadrature_fixed(f, left, right, max(2, opts.order // 2))
+                value += fine
+                error += abs(fine - coarse)
+            parameter = {"order": opts.order}
         elif method == "Monte Carlo":
-            n = opts.intervals or (8000 if delta is None else max(4000,math.ceil((b-a)/delta)*20))
+            n = opts.intervals or (
+                8000 if delta is None else max(4000, math.ceil((b - a) / delta) * 20)
+            )
             if n > opts.max_evaluations:
-                raise NumericalConvergenceError("Monte Carlo sample count exceeds the evaluation budget.")
+                raise NumericalConvergenceError(
+                    "Monte Carlo sample count exceeds the evaluation budget."
+                )
             if n < 2:
-                raise ValueError("Monte Carlo requires at least two samples to estimate uncertainty.")
-            strata = min(200, n//2, max(20,int(math.sqrt(n)))); rng = np.random.default_rng(opts.seed)
-            sizes = np.full(strata,n//strata,dtype=int); sizes[:n%strata] += 1
-            width = (b-a)/strata; value,variance = 0.,0.
-            for i,size in enumerate(sizes):
-                values = f(a+(i+rng.random(int(size)))*width)
-                value += width*float(np.mean(values))
+                raise ValueError(
+                    "Monte Carlo requires at least two samples to estimate uncertainty."
+                )
+            strata = min(200, n // 2, max(20, int(math.sqrt(n))))
+            rng = np.random.default_rng(opts.seed)
+            sizes = np.full(strata, n // strata, dtype=int)
+            sizes[: n % strata] += 1
+            width = (b - a) / strata
+            value, variance = 0.0, 0.0
+            for i, size in enumerate(sizes):
+                values = f(a + (i + rng.random(int(size))) * width)
+                value += width * float(np.mean(values))
                 if size > 1:
-                    variance += width**2*float(np.var(values,ddof=1))/size
-            error = math.sqrt(variance); parameter = {"samples":n,"strata":strata,"seed":opts.seed}
-        elif method in {"Rectangle","Trapezoidal","Simpson","Simpson 3/8"}:
-            default = {"Rectangle":1000,"Trapezoidal":2000,"Simpson":2000,"Simpson 3/8":300}[method]
-            n = opts.intervals or (default if delta is None else max(2,math.ceil((b-a)/delta)))
-            value,n,coarse = _fixed_with_coarse(f,method,a,b,n)
-            error = abs(value-coarse)/(15 if method.startswith("Simpson") else 3) if n >= 4 else float("inf")
-            parameter = {"intervals":n,"step":(b-a)/n}
+                    variance += width**2 * float(np.var(values, ddof=1)) / size
+            error = math.sqrt(variance)
+            parameter = {"samples": n, "strata": strata, "seed": opts.seed}
+        elif method in {"Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8"}:
+            default = {"Rectangle": 1000, "Trapezoidal": 2000, "Simpson": 2000, "Simpson 3/8": 300}[
+                method
+            ]
+            n = opts.intervals or (default if delta is None else max(2, math.ceil((b - a) / delta)))
+            value, n, coarse = _fixed_with_coarse(f, method, a, b, n)
+            error = (
+                abs(value - coarse) / (15 if method.startswith("Simpson") else 3)
+                if n >= 4
+                else float("inf")
+            )
+            parameter = {"intervals": n, "step": (b - a) / n}
         else:
             raise ValueError(f"Unknown numerical method: {method}")
-    target = max(opts.epsabs,opts.epsrel*abs(value))
+    target = max(opts.epsabs, opts.epsrel * abs(value))
     status = "converged" if error <= target else "tolerance_not_met"
     kind = "standard_error" if method == "Monte Carlo" else "estimated_absolute_error"
     if progress_callback:
         progress_callback(100)
-    return sign*float(value),float(error),{
-        "requested_method":requested,"method":method,"reason":reason,"evaluations":f.count,
-        "status":status,"error_kind":kind,"estimated_error":float(error),"target":target,
-        "parameters":parameter,"elapsed":time.perf_counter()-f.started,
-    }
+    return (
+        sign * float(value),
+        float(error),
+        {
+            "requested_method": requested,
+            "method": method,
+            "reason": reason,
+            "evaluations": f.count,
+            "status": status,
+            "error_kind": kind,
+            "estimated_error": float(error),
+            "target": target,
+            "parameters": parameter,
+            "elapsed": time.perf_counter() - f.started,
+        },
+    )

@@ -43,7 +43,15 @@ UI = {
     "method_auto": "自动（优先精确结果）",
     "compare_methods": "对比方法",
     "comparison_title": "数值方法对比",
-    "comparison_columns": ("方法", "结果", "误差估计 / 标准误差", "实际误差", "中位用时", "求值次数", "状态"),
+    "comparison_columns": (
+        "方法",
+        "结果",
+        "误差估计 / 标准误差",
+        "实际误差",
+        "中位用时",
+        "求值次数",
+        "状态",
+    ),
     "cancel_calculation": "取消计算",
     "error": "错误",
     "info": "提示",
@@ -148,11 +156,9 @@ TOOL_TEXT = {
     "Volume of revolution": "旋转体体积",
     "Note:": "说明：",
     "The region lies on both sides of the y-axis. Shells use the radius r = |x|, "
-    "and where the two sides overlap, the overlap is counted once.":
-        "区域位于 y 轴两侧。柱壳半径取 r = |x|，两侧重叠的部分只计算一次。",
+    "and where the two sides overlap, the overlap is counted once.": "区域位于 y 轴两侧。柱壳半径取 r = |x|，两侧重叠的部分只计算一次。",
     "Area between curves": "曲线间面积",
-    "No limits were given, so the region runs between the outermost points where the curves meet.":
-        "没有填写积分限，因此区域取两条曲线最外侧的两个交点之间。",
+    "No limits were given, so the region runs between the outermost points where the curves meet.": "没有填写积分限，因此区域取两条曲线最外侧的两个交点之间。",
     "Curves meet at:": "交点：",
     "The curves do not meet in this interval.": "两条曲线在这个区间内没有交点。",
     "Upper curve minus lower curve:": "上方曲线减下方曲线：",
@@ -172,8 +178,7 @@ MESSAGE_TEXT = {
     "Only variable x is allowed.": "只能使用变量 x。",
     "This field does not allow variables.": "此处不能含有变量。",
     "Enter a real number, inf or -inf.": "请输入实数、inf 或 -inf。",
-    "Please provide both lower and upper limits, or leave both empty for an indefinite integral.":
-        "请同时填写上限和下限；求不定积分时两者都留空。",
+    "Please provide both lower and upper limits, or leave both empty for an indefinite integral.": "请同时填写上限和下限；求不定积分时两者都留空。",
     "Parameters must use name=value format, for example a=2, b=pi.": "参数格式应为 名称=值，例如 a=2, b=pi。",
     "Invalid parameter name: {}": "参数名无效：{}",
     "Parameter name '{}' is reserved.": "参数名“{}”是保留字。",
@@ -181,22 +186,17 @@ MESSAGE_TEXT = {
     "Missing parameter values for: {}": "缺少参数的值：{}",
     "Calculation cancelled.": "计算已取消。",
     "The integral diverges: its value grows without bound near the limits.": "积分发散：在积分限附近，积分值无限增大。",
-    "No exact value was found and the numerical value did not converge; the integral may diverge.":
-        "没有找到精确值，数值结果也不收敛；积分可能发散。",
-    "Symbolic integration exceeded {} seconds. Try numerical integration or simplify the input.":
-        "符号积分超过 {} 秒。请改用数值积分，或简化输入。",
-    "Function has a singularity inside the interval near x={}. Split the interval or use a different method.":
-        "函数在区间内 x={} 附近有奇点。请拆分区间或换一种方法。",
-    "Function is not finite on the interval near x={}. Split the interval or use a different method.":
-        "函数在区间内 x={} 附近不是有限值。请拆分区间或换一种方法。",
+    "No exact value was found and the numerical value did not converge; the integral may diverge.": "没有找到精确值，数值结果也不收敛；积分可能发散。",
+    "Symbolic integration exceeded {} seconds. Try numerical integration or simplify the input.": "符号积分超过 {} 秒。请改用数值积分，或简化输入。",
+    "Function has a singularity inside the interval near x={}. Split the interval or use a different method.": "函数在区间内 x={} 附近有奇点。请拆分区间或换一种方法。",
+    "Function is not finite on the interval near x={}. Split the interval or use a different method.": "函数在区间内 x={} 附近不是有限值。请拆分区间或换一种方法。",
     "Function is not finite on the interval.": "函数在区间上不是有限值。",
     "Function produced non-finite values at quadrature nodes.": "函数在求积节点上出现了非有限值。",
     "Function produced non-finite values in Gaussian Quadrature.": "高斯求积中函数出现了非有限值。",
     "Numerical methods need finite limits; choose Auto for infinite limits.": "数值方法需要有限的积分限；无穷积分限请选择“自动”。",
     "Numerical integration requires both lower and upper limits.": "数值积分需要同时填写上限和下限。",
     "Numerical integration requires finite limits; use the improper-integral workflow.": "数值积分需要有限的积分限。",
-    "Oscillatory Quadrature requires a recognizable linear-phase sine or cosine factor.":
-        "振荡求积要求函数含有可识别的 sin(kx) 或 cos(kx) 因子。",
+    "Oscillatory Quadrature requires a recognizable linear-phase sine or cosine factor.": "振荡求积要求函数含有可识别的 sin(kx) 或 cos(kx) 因子。",
     "Time budget exceeded; convergence was not confirmed.": "超出时间限制，未能确认收敛。",
     "Evaluation budget exceeded; increase the budget or split the interval.": "超出求值次数限制；请拆分区间。",
     "Evaluation budget exceeded across subintervals.": "各子区间的求值次数超出限制。",
@@ -210,12 +210,9 @@ MESSAGE_TEXT = {
     "The integral is probably divergent, or slowly convergent.": "积分可能发散，或收敛得非常慢。",
     "Could not solve the substitution for x.": "无法从换元式中解出 x。",
     "Axis must be x or y.": "旋转轴必须是 x 或 y。",
-    "Enter both limits, or leave both empty to use the points where the curves meet.":
-        "请同时填写两个积分限，或者都不填，以两条曲线的交点为界。",
-    "Enter the limits: meeting points of periodic functions such as sin x are not found automatically.":
-        "请填写积分限：sin x 等周期函数的交点不会自动求出。",
-    "The curves meet in fewer than two points, so they enclose no region; enter the limits.":
-        "两条曲线的交点少于两个，围不成区域；请填写积分限。",
+    "Enter both limits, or leave both empty to use the points where the curves meet.": "请同时填写两个积分限，或者都不填，以两条曲线的交点为界。",
+    "Enter the limits: meeting points of periodic functions such as sin x are not found automatically.": "请填写积分限：sin x 等周期函数的交点不会自动求出。",
+    "The curves meet in fewer than two points, so they enclose no region; enter the limits.": "两条曲线的交点少于两个，围不成区域；请填写积分限。",
     "Area between curves needs finite limits.": "曲线间面积需要有限的积分限。",
     "Symbolic worker exited without returning a result.": "符号计算进程意外退出，没有返回结果。",
     "Symbolic worker initialization timed out.": "符号计算进程启动超时。",
@@ -224,8 +221,7 @@ MESSAGE_TEXT = {
     "Enter a function first, for example x^2 or sin(x).": "请先输入函数，例如 x^2 或 sin(x)。",
     "Use x as the only variable. For example, write sin(x), not sin(t).": "只用 x 作为变量。例如写 sin(x)，不要写 sin(t)。",
     "Limits must be constants such as 0, 1, pi, -inf, or inf.": "积分限必须是常数，例如 0、1、pi、-inf 或 inf。",
-    "Fill both limits for a definite integral, or leave both blank for an indefinite integral.":
-        "求定积分时请填写两个积分限；求不定积分时两者都留空。",
+    "Fill both limits for a definite integral, or leave both blank for an indefinite integral.": "求定积分时请填写两个积分限；求不定积分时两者都留空。",
     "Use a positive step size, such as 0.01 or 0.1.": "请使用正的步长，例如 0.01 或 0.1。",
     "Try splitting the interval around the singular point.": "可以在奇点处拆分区间再试。",
     "Check the function domain and avoid points where the function is undefined.": "请检查函数定义域，避开函数没有定义的点。",
@@ -237,8 +233,7 @@ MESSAGE_TEXT = {
     "No calculation result is available. Run a calculation first.": "还没有计算结果。请先进行一次计算。",
     "Antiderivative not found, N/A": "没有找到原函数，不适用",
     "The integral diverges on this interval, so there are no steps to show.": "积分在这个区间上发散，所以没有步骤可显示。",
-    "The antiderivative found is not continuous on this interval, so F(b) - F(a) does not give the integral; no steps are shown.":
-        "找到的原函数在这个区间上不连续，F(b) - F(a) 不等于积分值，因此不显示步骤。",
+    "The antiderivative found is not continuous on this interval, so F(b) - F(a) does not give the integral; no steps are shown.": "找到的原函数在这个区间上不连续，F(b) - F(a) 不等于积分值，因此不显示步骤。",
     "Definite Integral Steps": "定积分步骤",
     "Indefinite Integral Steps": "不定积分步骤",
     "Numerical Integration Summary": "数值积分摘要",

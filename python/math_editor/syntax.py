@@ -10,7 +10,7 @@ from parser_utils import (
 )
 
 
-class FieldRole(str, Enum):
+class FieldRole(str, Enum):  # noqa: UP042 - StrEnum would change str() of the members
     EXPRESSION = "expression"
     BOUND = "bound"
     PARAMETERS = "parameters"
@@ -35,9 +35,7 @@ class _Token:
 
 
 _INCOMPLETE_SUFFIXES = ("/", "^", "(", ",")
-_FUNCTION_NAMES = frozenset(
-    name for name, value in SAFE_LOCALS.items() if callable(value)
-)
+_FUNCTION_NAMES = frozenset(name for name, value in SAFE_LOCALS.items() if callable(value))
 
 
 class _IncompleteAbsoluteValue(Exception):
@@ -127,7 +125,7 @@ def _rejoin_function_names(tokens: list[_Token]) -> list[_Token]:
         for first in range(len(letters) - 1):
             name = "".join(letters[first:])
             if name in _FUNCTION_NAMES:
-                result[start + first:-1] = [_Token("identifier", name)]
+                result[start + first : -1] = [_Token("identifier", name)]
                 break
     return result
 
@@ -163,9 +161,16 @@ def _replace_roots(tokens: list[_Token]) -> list[_Token]:
             index += 1
             continue
         result.append(_Token("delimiter", "("))
-        result.extend(_replace_roots(tokens[degree_end + 1:radicand_end + 1]))
-        result.extend((_Token("operator", "^"), _Token("delimiter", "("), _Token("number", "1"), _Token("operator", "/")))
-        result.extend(_replace_roots(tokens[index + 1:degree_end + 1]))
+        result.extend(_replace_roots(tokens[degree_end + 1 : radicand_end + 1]))
+        result.extend(
+            (
+                _Token("operator", "^"),
+                _Token("delimiter", "("),
+                _Token("number", "1"),
+                _Token("operator", "/"),
+            )
+        )
+        result.extend(_replace_roots(tokens[index + 1 : degree_end + 1]))
         result.extend((_Token("delimiter", ")"), _Token("delimiter", ")")))
         index = radicand_end + 1
     return result
@@ -224,9 +229,7 @@ def _is_right_factor(token: _Token) -> bool:
 def _needs_multiplication(left: _Token, right: _Token) -> bool:
     if not (_is_left_factor(left) and _is_right_factor(right)):
         return False
-    if left.kind == "identifier" and left.text in _FUNCTION_NAMES and right.text == "(":
-        return False
-    return True
+    return not (left.kind == "identifier" and left.text in _FUNCTION_NAMES and right.text == "(")
 
 
 def _join_tokens(tokens: list[_Token]) -> str:
