@@ -58,9 +58,10 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and
   symbolic steps, in English or Simplified Chinese.
-- A standard desktop layout: File, View, Tools and Help menus, a toolbar for
-  the common actions, light and dark themes, and Ctrl+Return (⌘↩ on macOS) to
-  calculate.
+- A classic Windows XP-style look: a beige window, Tahoma text, raised buttons
+  and sunken fields, colour toolbar icons, a status bar showing the method and
+  time of each calculation, File, View, Tools and Help menus, and Ctrl+Return
+  (⌘↩ on macOS) to calculate.
 
 See [python/docs/ENGINEERING.md](python/docs/ENGINEERING.md) for workflows,
 algorithm limits, and reproducible benchmark evidence.
