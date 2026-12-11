@@ -58,6 +58,9 @@ code; [CHANGELOG.md](CHANGELOG.md) lists what each version changed.
   in the History window.
 - Fully offline MathLive editor and math keyboard, adaptive graphs, and
   symbolic steps, in English or Simplified Chinese.
+- A standard desktop layout: File, View, Tools and Help menus, a toolbar for
+  the common actions, light and dark themes, and Ctrl+Return (⌘↩ on macOS) to
+  calculate.
 
 See [python/docs/ENGINEERING.md](python/docs/ENGINEERING.md) for workflows,
 algorithm limits, and reproducible benchmark evidence.
