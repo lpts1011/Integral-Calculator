@@ -19,26 +19,6 @@ THEMES = {
         "border_strong": "#cbd5e1",
         "surface_muted": "#f8fafc",
     },
-    "Dark": {
-        "bg": "#0f172a",
-        "panel": "#1e293b",
-        "fg": "#e2e8f0",
-        "muted": "#94a3b8",
-        "entry_bg": "#0f172a",
-        "entry_fg": "#f8fafc",
-        "button_bg": "#1e293b",
-        "button_fg": "#f8fafc",
-        "accent": "#3b82f6",
-        "accent_fg": "#ffffff",
-        "accent_hover": "#2563eb",
-        "accent_soft": "#1e3a5f",
-        "danger": "#f87171",
-        "success": "#86efac",
-        "plot_bg": "#1e293b",
-        "grid": "#334155",
-        "border_strong": "#475569",
-        "surface_muted": "#172033",
-    },
 }
 
 

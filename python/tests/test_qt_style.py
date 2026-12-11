@@ -7,8 +7,8 @@ NEW_KEYS = {"border_strong", "accent_hover", "surface_muted", "accent_soft"}
 
 
 class ThemeColourTests(unittest.TestCase):
-    def test_both_themes_have_the_same_keys(self):
-        self.assertEqual(set(THEMES["Light"]), set(THEMES["Dark"]))
+    def test_only_one_theme(self):
+        self.assertEqual(list(THEMES), ["Light"])
         self.assertLessEqual(NEW_KEYS, set(THEMES["Light"]))
 
     def test_light_theme_uses_the_circuitcanvas_colours(self):
@@ -61,11 +61,11 @@ class WebPageColourTests(unittest.TestCase):
         from pathlib import Path
 
         resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
-        light, dark = THEMES["Light"], THEMES["Dark"]
+        light = THEMES["Light"]
         expected = {
-            "results.html": (light["fg"], light["grid"], light["accent"], dark["panel"]),
-            "tool_results.html": (light["fg"], light["grid"], light["accent"], dark["panel"]),
-            "editor.html": (light["fg"], light["border_strong"], light["accent"], dark["entry_bg"]),
+            "results.html": (light["fg"], light["grid"], light["accent"]),
+            "tool_results.html": (light["fg"], light["grid"], light["accent"]),
+            "editor.html": (light["fg"], light["border_strong"], light["accent"]),
         }
         for page, colours in expected.items():
             source = (resources / page).read_text(encoding="utf-8")
@@ -73,17 +73,24 @@ class WebPageColourTests(unittest.TestCase):
                 with self.subTest(page=page, colour=colour):
                     self.assertIn(colour, source)
 
+    def test_pages_have_no_dark_rules(self):
+        from pathlib import Path
+
+        resources = Path(__file__).resolve().parents[1] / "math_editor" / "resources"
+        for page in ("editor.html", "results.html", "tool_results.html"):
+            with self.subTest(page=page):
+                source = (resources / page).read_text(encoding="utf-8")
+                self.assertNotIn('data-theme="Dark"', source)
+
     def test_editor_page_sits_on_the_panel_colour(self):
-        # A transparent page shows the web view's own canvas, which is
-        # near-black in the dark theme.
+        # A transparent page would show the web view's own canvas.
         from pathlib import Path
 
         source = (
             Path(__file__).resolve().parents[1] / "math_editor" / "resources" / "editor.html"
         ).read_text(encoding="utf-8")
-        light, dark = THEMES["Light"], THEMES["Dark"]
+        light = THEMES["Light"]
         self.assertIn(f"--page-bg: {light['panel']};", source)
-        self.assertIn(f"--page-bg: {dark['panel']};", source)
         self.assertIn("html, body { margin: 0; padding: 0; background: var(--page-bg); }", source)
 
 

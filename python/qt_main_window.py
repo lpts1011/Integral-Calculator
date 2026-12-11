@@ -174,13 +174,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
         self.addAction(self.calculate_action)
 
-        self.theme_group = QActionGroup(self)
-        self.theme_actions: dict[str, QAction] = {}
-        for name in THEMES:
-            action = self._new_action(checkable=True)
-            action.setData(name)
-            self.theme_group.addAction(action)
-            self.theme_actions[name] = action
         self.language_group = QActionGroup(self)
         self.language_actions: dict[str, QAction] = {}
         for language in INSTRUCTIONS:
@@ -202,8 +195,6 @@ class IntegralCalculatorWindow(QMainWindow):
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
         self.view_menu.addSeparator()
-        self.theme_menu = self.view_menu.addMenu("")
-        self.theme_menu.addActions(list(self.theme_actions.values()))
         self.language_menu = self.view_menu.addMenu("")
         self.language_menu.addActions(list(self.language_actions.values()))
 
@@ -315,7 +306,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.history_action.triggered.connect(self.show_history)
         self.math_tools_action.triggered.connect(self.show_math_tools)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
-        self.theme_group.triggered.connect(lambda action: self.apply_theme(action.data()))
         self.language_group.triggered.connect(lambda action: self.change_language(action.data()))
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
@@ -516,7 +506,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.setTitle(label("menu_view", "&View"))
         self.tools_menu.setTitle(label("menu_tools", "&Tools"))
         self.help_menu.setTitle(label("menu_help", "&Help"))
-        self.theme_menu.setTitle(label("theme_menu", "Theme"))
         self.language_menu.setTitle(label("language_menu", "Language"))
         self.reset_action.setText(label("reset", "Reset"))
         self.save_graph_action.setText(label("save_graph", "Save Graph…"))
@@ -533,8 +522,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.history_action.setText(label("history", "History"))
         self.math_tools_action.setText(label("math_tools", "Math Tools"))
         self.calculate_action.setText(label("calculate", "Calculate"))
-        for name, action in self.theme_actions.items():
-            action.setText(label(f"theme_{name.lower()}", name))
         self.plot_widget.set_labels(self.text)
         self.history_dialog.set_text(
             str(self.text.get("history", "History")),
@@ -547,7 +534,7 @@ class IntegralCalculatorWindow(QMainWindow):
             setter = getattr(dialog, "set_text", None)
             if setter is not None:
                 setter(self.text)
-        self.apply_theme(self.theme_name)
+        self.apply_theme()
 
     def _retranslate_history(self) -> None:
         """Show the earlier calculations in the language now chosen."""
@@ -561,10 +548,8 @@ class IntegralCalculatorWindow(QMainWindow):
             record["display"] = history_label(str(template), self.text)
             item.setText(record["display"])
 
-    def apply_theme(self, theme_name: str) -> None:
-        self.theme_name = theme_name if theme_name in THEMES else "Light"
+    def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
-        self.theme_actions[self.theme_name].setChecked(True)
         for icon_name, action in self._icon_actions.items():
             action.setIcon(toolbar_icon(icon_name, self.theme["muted"]))
         for dialog in list(self._math_tools_dialogs):

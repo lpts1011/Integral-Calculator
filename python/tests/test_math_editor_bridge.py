@@ -184,13 +184,13 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertIn(toggles["keyboard"], ("none", "missing"))
         self.assertIn(toggles["menu"], ("none", "missing"))
 
-    def test_dark_theme_keeps_live_field_readable(self):
+    def test_editor_field_uses_the_theme_colours(self):
         panel = MathEditorPanel()
         panel.create_field("function", FieldRole.EXPRESSION, "x^2", label="Function")
         self.addCleanup(self._delete_panel, panel)
 
         self.assertTrue(self._wait_until(panel.is_ready))
-        panel.set_theme("Dark")
+        panel.set_theme("Light")
         colors = json.loads(
             self._run_javascript(
                 panel,
@@ -209,9 +209,9 @@ class MathEditorBridgeTests(unittest.TestCase):
             """,
             )
         )
-        self.assertEqual(colors["theme"], "Dark")
-        self.assertEqual(colors["background"], "rgb(15, 23, 42)")
-        self.assertEqual(colors["foreground"], "rgb(248, 250, 252)")
+        self.assertEqual(colors["theme"], "Light")
+        self.assertEqual(colors["background"], "rgb(255, 255, 255)")
+        self.assertEqual(colors["foreground"], "rgb(15, 23, 42)")
         self.assertEqual(colors["label"], colors["foreground"])
 
     def test_labeled_integral_slots_form_identifiable_layout(self):
@@ -516,7 +516,7 @@ class MathEditorBridgeTests(unittest.TestCase):
     def test_tool_result_view_typesets_rows(self):
         view = ToolResultView()
         view.resize(640, 260)
-        view.set_theme("Dark")
+        view.set_theme("Light")
         view.set_rows(
             [
                 {"heading": "Volume of revolution"},
@@ -544,7 +544,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(rendered["mathFields"], 1)
         self.assertIn("frac", rendered["latex"])
         self.assertEqual(rendered["note"], "没有闭式解，下方显示数值结果。")
-        self.assertEqual(rendered["theme"], "Dark")
+        self.assertEqual(rendered["theme"], "Light")
 
 
 if __name__ == "__main__":

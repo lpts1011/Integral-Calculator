@@ -166,10 +166,10 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.tool_list.setCurrentRow(2)
         self.assertEqual(dialog.actions["polar.compute"].text(), chinese["Compute Polar Area"])
 
-        dialog.set_theme("Dark")
-        self.assertEqual(dialog.result_view.theme, "Dark")
+        dialog.set_theme("Light")
+        self.assertEqual(dialog.result_view.theme, "Light")
         for panel in dialog.math_panels.values():
-            self.assertEqual(panel.operations[-1], ("theme", "Dark"))
+            self.assertEqual(panel.operations[-1], ("theme", "Light"))
 
     def test_tools_are_one_flat_list_that_switches_pages(self):
         self.assertEqual(
@@ -268,13 +268,13 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(len(notes), 2)
         self.assertEqual(notes - set(table), set())
 
-    def test_dark_theme_is_applied_to_every_math_panel(self):
-        dialog = self.make_dialog(theme_name="Dark")
+    def test_theme_is_applied_to_every_math_panel(self):
+        dialog = self.make_dialog(theme_name="Light")
         self.assertEqual(len(dialog.math_panels), len(TOOLS))
         for name, panel in dialog.math_panels.items():
             with self.subTest(panel=name):
-                self.assertIn(("theme", "Dark"), panel.operations)
-        self.assertEqual(dialog.result_view.theme, "Dark")
+                self.assertIn(("theme", "Light"), panel.operations)
+        self.assertEqual(dialog.result_view.theme, "Light")
 
     def test_cancel_button_only_appears_while_a_job_runs(self):
         self.assertTrue(self.dialog.cancel_button.isHidden())
