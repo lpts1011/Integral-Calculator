@@ -416,6 +416,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(left.itemAt(2).spacerItem())
         self.assertIsNotNone(self.window.history_list)
 
+    def test_toolbar_icons_are_set_once(self):
+        for name, action in self.window._icon_actions.items():
+            with self.subTest(icon=name):
+                self.assertFalse(action.icon().isNull())
+
     def test_keyboard_and_history_refill_target_the_calculator(self):
         self.window.insert_math_at_cursor(r"\sin\left(#?\right)")
         self.window.dispatch_math_command("moveToPreviousChar")

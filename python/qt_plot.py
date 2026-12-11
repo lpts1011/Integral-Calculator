@@ -11,8 +11,7 @@ from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from plot_utils import clear_plot, plot_embedded
-from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
 from qt_async import run_in_background
@@ -111,25 +110,7 @@ class QtPlotWidget(QWidget):
         self._animator.theme = theme or {}
         if theme:
             apply_plot_theme(self.figure, self.axes, theme)
-            self._tint_toolbar_icons(theme["muted"])
         self.canvas.draw_idle()
-
-    def _tint_toolbar_icons(self, colour: str) -> None:
-        """Recolour matplotlib's black toolbar icons so they show on either theme."""
-        for action in self.toolbar.actions():
-            icon = action.icon()
-            if icon.isNull():
-                continue
-            source = icon.pixmap(QSize(48, 48))
-            tinted = QPixmap(source.size())
-            tinted.setDevicePixelRatio(source.devicePixelRatio())
-            tinted.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(tinted)
-            painter.drawPixmap(0, 0, source)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-            painter.fillRect(tinted.rect(), QColor(colour))
-            painter.end()
-            action.setIcon(QIcon(tinted))
 
     def set_labels(self, text: dict[str, object]) -> None:
         """Use translated graph labels from the interface text."""

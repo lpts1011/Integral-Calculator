@@ -239,6 +239,8 @@ class IntegralCalculatorWindow(QMainWindow):
             "examples": self.examples_action,
             "help": self.help_action,
         }
+        for icon_name, action in self._icon_actions.items():
+            action.setIcon(toolbar_icon(icon_name))
 
     def _build_workspace(
         self,
@@ -550,8 +552,6 @@ class IntegralCalculatorWindow(QMainWindow):
 
     def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
-        for icon_name, action in self._icon_actions.items():
-            action.setIcon(toolbar_icon(icon_name, self.theme["muted"]))
         for dialog in list(self._math_tools_dialogs):
             setter = getattr(dialog, "set_theme", None)
             if setter is not None:
