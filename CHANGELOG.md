@@ -20,6 +20,25 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- A menu bar with File (Reset, Save Graph, Quit), View (Show Steps, History,
+  Math Keyboard, Theme, Language), Tools (Math Tools, Examples) and Help (Usage
+  Instructions, About).
+- An About box that shows the version.
+- Shortcuts: Ctrl+Return (⌘↩ on macOS) calculates; Ctrl+K opens the math
+  keyboard, Ctrl+Shift+H the history and Ctrl+S saves the graph.
+
+### Changed
+
+- The app has a more standard look: Qt's Fusion style with one style sheet in
+  the colours of CircuitCanvas, rounded inputs and buttons, and Calculate as the
+  one blue main button. The dark theme has the same shapes.
+- The toolbar shows icons with labels for Math Keyboard, Show Steps, History,
+  Math Tools, Examples and Help; the Language and Theme boxes moved to the View
+  menu.
+- The editor and results pages use the same colours as the rest of the app.
+
 ## [7.7] - 2026-12-07
 
 ### Added

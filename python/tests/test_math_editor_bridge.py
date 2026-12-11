@@ -210,8 +210,8 @@ class MathEditorBridgeTests(unittest.TestCase):
             )
         )
         self.assertEqual(colors["theme"], "Dark")
-        self.assertEqual(colors["background"], "rgb(17, 24, 39)")
-        self.assertEqual(colors["foreground"], "rgb(243, 244, 246)")
+        self.assertEqual(colors["background"], "rgb(15, 23, 42)")
+        self.assertEqual(colors["foreground"], "rgb(248, 250, 252)")
         self.assertEqual(colors["label"], colors["foreground"])
 
     def test_labeled_integral_slots_form_identifiable_layout(self):
