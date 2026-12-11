@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import qt_dialogs
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from PySide6.QtCore import QEventLoop, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -527,6 +527,50 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(w.help_action.text(), w.text["help"])
         w.change_language("English")
         self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
+
+    def test_shortcuts_leave_text_editing_keys_alone(self):
+        # On Windows Redo is also Ctrl+Y; a text field would take it first.
+        from PySide6.QtGui import QKeySequence
+
+        standard = QKeySequence.StandardKey
+        editing = {
+            key.toString()
+            for name in ("Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll")
+            for key in QKeySequence.keyBindings(getattr(standard, name))
+        }
+        editing |= {"Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+Z", "Ctrl+A", "Ctrl+H"}
+        for action in self.window.findChildren(QAction):
+            for key in action.shortcuts():
+                with self.subTest(action=action.text(), key=key.toString()):
+                    self.assertNotIn(key.toString(), editing)
+        keys = [key.toString() for key in self.window.history_action.shortcuts()]
+        self.assertEqual(keys, ["Ctrl+Shift+H"])
+
+    def test_calculate_shortcut_calls_the_calculator(self):
+        action = self.window.calculate_action
+        self.assertIn(self.window.calculate_action, self.window.actions())
+        keys = [key.toString() for key in action.shortcuts()]
+        self.assertIn("Ctrl+Return", keys)
+        self.assertIn("Ctrl+Enter", keys)
+        before = self.calculator.calculate_calls
+        action.trigger()
+        self.assertEqual(self.calculator.calculate_calls, before + 1)
+
+    def test_save_graph_uses_the_plot_toolbar(self):
+        self.window.plot_widget.toolbar = MagicMock()
+        self.window.save_graph_action.trigger()
+        self.window.plot_widget.toolbar.save_figure.assert_called_once_with()
+
+    def test_about_shows_the_version(self):
+        from app_version import app_version
+
+        with patch("qt_main_window.QMessageBox.about") as about:
+            text = self.window.show_about()
+            self.window.about_action.trigger()
+        self.assertIn(app_version(), text)
+        self.assertIn("MIT", text)
+        self.assertEqual(about.call_count, 2)
+        self.assertEqual(about.call_args.args[1], self.window.text["about"])
 
     def test_reset_action_resets_the_calculator(self):
         self.window.reset_action.trigger()
