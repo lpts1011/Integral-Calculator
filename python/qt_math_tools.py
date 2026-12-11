@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 from qt_dialogs import show_error_dialog
 from qt_jobs import JobRunner
 from qt_result_workspace import ToolResultView
+from theme_utils import CLASSIC
 
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
@@ -64,7 +65,7 @@ class MathToolsDialog(QDialog):
         *,
         initial_function: str = "",
         text: dict[str, object] | None = None,
-        theme_name: str = "Light",
+        theme_name: str = CLASSIC,
         panel_factory=MathEditorPanel,
         result_view_factory=ToolResultView,
     ) -> None:

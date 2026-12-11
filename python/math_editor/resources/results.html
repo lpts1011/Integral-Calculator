@@ -2,27 +2,28 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <script src="./mathlive.min.js"></script>
   <style>
     :root {
       color-scheme: light;
       --bg: #ffffff;
-      --fg: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #2563eb;
-      --soft: #f1f5f9;
+      --fg: #000000;
+      --muted: #6d6d6d;
+      --border: #d4d0c8;
+      --accent: #316ac5;
+      --field-border: #7f9db9;
+      --soft: #f5f4ea;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); }
-    body { padding: 12px 14px 18px; font: 13px/1.45 system-ui, sans-serif; }
+    body { padding: 12px 14px 18px; font: 13px/1.45 Tahoma, Verdana, sans-serif; }
     /* One row per value (label left, value right) so each value gets the full
        width of a narrow column; three columns once the view is wide. */
     .summary {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      border: 1px solid var(--border);
+      border: 1px solid var(--field-border);
       background: var(--bg);
     }
     .summary-item {

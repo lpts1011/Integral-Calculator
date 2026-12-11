@@ -1,23 +1,34 @@
+import matplotlib
+
+CLASSIC = "Classic"
+
 THEMES = {
-    "Light": {
-        "bg": "#f1f5f9",
-        "panel": "#ffffff",
-        "fg": "#0f172a",
-        "muted": "#64748b",
+    CLASSIC: {
+        "bg": "#ece9d8",
+        "panel": "#ece9d8",
+        "fg": "#000000",
+        "muted": "#6d6d6d",
         "entry_bg": "#ffffff",
-        "entry_fg": "#0f172a",
-        "button_bg": "#ffffff",
-        "button_fg": "#0f172a",
-        "accent": "#2563eb",
+        "entry_fg": "#000000",
+        "button_bg": "#f4f3ee",
+        "button_fg": "#000000",
+        "accent": "#316ac5",
         "accent_fg": "#ffffff",
-        "accent_hover": "#1d4ed8",
-        "accent_soft": "#eff6ff",
-        "danger": "#dc2626",
-        "success": "#166534",
+        "accent_hover": "#003c74",
+        "accent_soft": "#c1d2ee",
+        "danger": "#cc0000",
+        "success": "#008000",
         "plot_bg": "#ffffff",
-        "grid": "#e2e8f0",
-        "border_strong": "#cbd5e1",
-        "surface_muted": "#f8fafc",
+        "grid": "#d4d0c8",
+        "border_strong": "#aca899",
+        "surface_muted": "#f5f4ea",
+        "font": "Tahoma",
+        "bevel_dark": "#808080",
+        "bevel_light": "#ffffff",
+        "field_border": "#7f9db9",
+        "tab_highlight": "#e68b2c",
+        "menu_bg": "#ffffff",
+        "progress": "#31c135",
     },
 }
 
@@ -29,5 +40,14 @@ def apply_plot_theme(fig, ax, theme):
     ax.xaxis.label.set_color(theme["fg"])
     ax.yaxis.label.set_color(theme["fg"])
     ax.tick_params(colors=theme["fg"])
+    font = theme.get("font")
+    if font:
+        # Text made after ax.clear() reads rcParams; DejaVu Sans is the fallback
+        # where the font is missing (Linux CI).
+        matplotlib.rcParams["font.family"] = [font, "DejaVu Sans"]
+        ax.title.set_fontfamily(font)
+        ax.xaxis.label.set_fontfamily(font)
+        ax.yaxis.label.set_fontfamily(font)
+        ax.tick_params(labelfontfamily=font)
     for spine in ax.spines.values():
         spine.set_color(theme["muted"])

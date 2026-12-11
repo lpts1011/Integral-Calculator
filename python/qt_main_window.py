@@ -33,7 +33,7 @@ from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
-from theme_utils import THEMES
+from theme_utils import CLASSIC, THEMES
 
 EXAMPLES = (
     {"label": "∫₀¹ x² dx", "function": "x^2", "lower": "0", "upper": "1"},
@@ -118,7 +118,7 @@ class IntegralCalculatorWindow(QMainWindow):
         super().__init__(parent)
         self.history: list[dict[str, Any]] = []
         self.last_record: dict[str, Any] | None = None
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
         self.theme = THEMES[self.theme_name]
         self.language = "English"
         self.text = ui_text(self.language)

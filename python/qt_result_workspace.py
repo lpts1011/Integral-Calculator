@@ -15,6 +15,7 @@ from result_presenter import (
     build_symbolic_steps,
     supports_symbolic_steps,
 )
+from theme_utils import CLASSIC
 
 from math_editor.resource_paths import runtime_resource_root
 
@@ -26,7 +27,7 @@ class _MathPage(QWidget):
         super().__init__(parent)
         self._ready = False
         self._pending_script: str | None = None
-        self._theme_name = "Light"
+        self._theme_name = CLASSIC
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

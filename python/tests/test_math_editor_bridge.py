@@ -190,7 +190,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.addCleanup(self._delete_panel, panel)
 
         self.assertTrue(self._wait_until(panel.is_ready))
-        panel.set_theme("Light")
+        panel.set_theme("Classic")
         colors = json.loads(
             self._run_javascript(
                 panel,
@@ -204,15 +204,17 @@ class MathEditorBridgeTests(unittest.TestCase):
                     background: style.backgroundColor,
                     foreground: style.color,
                     label: getComputedStyle(label).color,
+                    labelFont: getComputedStyle(label).fontFamily,
                 };
             })())
             """,
             )
         )
-        self.assertEqual(colors["theme"], "Light")
+        self.assertEqual(colors["theme"], "Classic")
         self.assertEqual(colors["background"], "rgb(255, 255, 255)")
-        self.assertEqual(colors["foreground"], "rgb(15, 23, 42)")
+        self.assertEqual(colors["foreground"], "rgb(0, 0, 0)")
         self.assertEqual(colors["label"], colors["foreground"])
+        self.assertIn("Tahoma", colors["labelFont"])
 
     def test_labeled_integral_slots_form_identifiable_layout(self):
         panel = MathEditorPanel()
@@ -516,7 +518,7 @@ class MathEditorBridgeTests(unittest.TestCase):
     def test_tool_result_view_typesets_rows(self):
         view = ToolResultView()
         view.resize(640, 260)
-        view.set_theme("Light")
+        view.set_theme("Classic")
         view.set_rows(
             [
                 {"heading": "Volume of revolution"},
@@ -544,7 +546,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(rendered["mathFields"], 1)
         self.assertIn("frac", rendered["latex"])
         self.assertEqual(rendered["note"], "没有闭式解，下方显示数值结果。")
-        self.assertEqual(rendered["theme"], "Light")
+        self.assertEqual(rendered["theme"], "Classic")
 
 
 if __name__ == "__main__":

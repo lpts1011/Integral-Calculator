@@ -166,10 +166,10 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.tool_list.setCurrentRow(2)
         self.assertEqual(dialog.actions["polar.compute"].text(), chinese["Compute Polar Area"])
 
-        dialog.set_theme("Light")
-        self.assertEqual(dialog.result_view.theme, "Light")
+        dialog.set_theme("Classic")
+        self.assertEqual(dialog.result_view.theme, "Classic")
         for panel in dialog.math_panels.values():
-            self.assertEqual(panel.operations[-1], ("theme", "Light"))
+            self.assertEqual(panel.operations[-1], ("theme", "Classic"))
 
     def test_tools_are_one_flat_list_that_switches_pages(self):
         self.assertEqual(
@@ -269,12 +269,12 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(notes - set(table), set())
 
     def test_theme_is_applied_to_every_math_panel(self):
-        dialog = self.make_dialog(theme_name="Light")
+        dialog = self.make_dialog(theme_name="Classic")
         self.assertEqual(len(dialog.math_panels), len(TOOLS))
         for name, panel in dialog.math_panels.items():
             with self.subTest(panel=name):
-                self.assertIn(("theme", "Light"), panel.operations)
-        self.assertEqual(dialog.result_view.theme, "Light")
+                self.assertIn(("theme", "Classic"), panel.operations)
+        self.assertEqual(dialog.result_view.theme, "Classic")
 
     def test_cancel_button_only_appears_while_a_job_runs(self):
         self.assertTrue(self.dialog.cancel_button.isHidden())

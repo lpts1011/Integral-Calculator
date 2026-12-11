@@ -26,6 +26,7 @@ from qt_dialogs import (
     show_usage_dialog,
 )
 from qt_plot import QtPlotWidget
+from theme_utils import CLASSIC, THEMES
 
 
 def _wait_for_workers():
@@ -37,7 +38,7 @@ def _wait_for_workers():
 
 class _FakeMathPanel:
     def __init__(self):
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
 
     def set_theme(self, name):
         self.theme_name = name
@@ -164,7 +165,7 @@ class _FakeResultWorkspace(QWidget):
         self.steps_view = QWidget()
         self.records = []
         self.text = {}
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
         self.clear_calls = 0
         self.scroll_calls = 0
 
@@ -254,6 +255,14 @@ class QtPrimitiveTests(unittest.TestCase):
         self.assertIn(f"f(x) = {expected}", labels)
         self.assertNotIn("exp(", widget.axes.get_title())
         self.assertNotIn("**", widget.axes.get_title())
+
+    def test_plot_uses_the_classic_font(self):
+        widget = QtPlotWidget()
+        widget.set_theme(THEMES[CLASSIC])
+        widget.plot_function("x", 0, 1)
+        self.assertEqual(widget.axes.title.get_fontfamily()[0], "Tahoma")
+        tick = widget.axes.get_xticklabels()[0]
+        self.assertEqual(tick.get_fontfamily()[0], "Tahoma")
 
     def test_plot_widget_starts_with_shared_clear_state(self):
         widget = QtPlotWidget()
@@ -579,19 +588,19 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_theme_sets_the_shared_style_sheet_and_palette(self):
         from PySide6.QtGui import QPalette
         from qt_style import stylesheet
-        from theme_utils import THEMES
 
         self.window.apply_theme()
-        self.assertEqual(self.window.styleSheet(), stylesheet(THEMES["Light"]))
+        self.assertEqual(self.window.styleSheet(), stylesheet(THEMES[CLASSIC]))
         window_colour = QApplication.instance().palette().color(QPalette.ColorRole.Window)
-        self.assertEqual(window_colour.name(), THEMES["Light"]["bg"])
+        self.assertEqual(window_colour.name(), "#ece9d8")
+        self.assertEqual(window_colour.name(), THEMES[CLASSIC]["bg"])
 
     def test_theme_reaches_plot_and_every_math_panel(self):
         self.window.apply_theme()
-        self.assertEqual(self.window.theme_name, "Light")
+        self.assertEqual(self.window.theme_name, CLASSIC)
         self.assertIs(self.window.plot_widget.theme, self.window.theme)
-        self.assertEqual(self.calculator.math_panel.theme_name, "Light")
-        self.assertEqual(self.window.result_workspace.theme_name, "Light")
+        self.assertEqual(self.calculator.math_panel.theme_name, CLASSIC)
+        self.assertEqual(self.window.result_workspace.theme_name, CLASSIC)
 
     def test_calculator_signals_feed_central_history_plot_and_reset(self):
         self.calculator.history_record.emit({"type": "definite", "display": "row"})
