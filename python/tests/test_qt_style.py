@@ -39,6 +39,9 @@ class StyleSheetTests(unittest.TestCase):
         configure_application(self.app)
         self.assertEqual(self.app.style().name().lower(), "fusion")
         self.assertEqual(self.app.applicationName(), "Integral Calculator")
+        from app_version import app_version
+
+        self.assertEqual(self.app.applicationVersion(), app_version())
 
     def test_palette_follows_the_theme(self):
         from PySide6.QtGui import QPalette

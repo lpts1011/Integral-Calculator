@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+from app_version import app_version
 from theme_utils import THEMES
 
 
@@ -135,5 +136,6 @@ def apply_palette(app: QApplication, theme: dict[str, str]) -> None:
 def configure_application(app: QApplication) -> None:
     app.setApplicationName("Integral Calculator")
     app.setOrganizationName("Peichi Li")
+    app.setApplicationVersion(app_version())
     app.setStyle("Fusion")
     apply_palette(app, THEMES["Light"])

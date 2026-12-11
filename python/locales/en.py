@@ -37,6 +37,7 @@ UI = {
     "quit": "Quit",
     "about": "About Integral Calculator",
     "help": "Help",
+    "about_text": "Integral Calculator\nVersion {version}\n\nA desktop calculator for definite, indefinite and improper integrals, with graphs and step-by-step explanations.\n\nMIT License · © Peichi Li",
     "history": "History",
     "history_tip": "Click a row to fill in the calculator; double-click to calculate it again.",
     # Calculator screen

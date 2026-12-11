@@ -560,6 +560,17 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.save_graph_action.trigger()
         self.window.plot_widget.toolbar.save_figure.assert_called_once_with()
 
+    def test_about_shows_the_version(self):
+        from app_version import app_version
+
+        with patch("qt_main_window.QMessageBox.about") as about:
+            text = self.window.show_about()
+            self.window.about_action.trigger()
+        self.assertIn(app_version(), text)
+        self.assertIn("MIT", text)
+        self.assertEqual(about.call_count, 2)
+        self.assertEqual(about.call_args.args[1], self.window.text["about"])
+
     def test_reset_action_resets_the_calculator(self):
         self.window.reset_action.trigger()
         self.assertEqual(self.calculator.reset_calls, 1)

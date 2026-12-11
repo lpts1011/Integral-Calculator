@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QListWidget,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QSplitter,
@@ -306,6 +307,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.save_graph_action.triggered.connect(self.save_graph)
         self.quit_action.triggered.connect(self.close)
         self.usage_action.triggered.connect(self.show_usage_instructions)
+        self.about_action.triggered.connect(self.show_about)
         self.help_action.triggered.connect(self.show_usage_instructions)
         self.examples_action.triggered.connect(self.show_examples)
         self.math_keyboard_action.toggled.connect(self.set_math_keyboard_visible)
@@ -472,6 +474,14 @@ class IntegralCalculatorWindow(QMainWindow):
             content,
             str(self.text.get("copy", "Copy")),
         )
+        return content
+
+    def show_about(self) -> str:
+        from app_version import app_version
+
+        template = str(self.text.get("about_text", "Version {version}"))
+        content = template.format(version=app_version() or "?")
+        QMessageBox.about(self, str(self.text.get("about", "About")), content)
         return content
 
     def show_math_tools(self):

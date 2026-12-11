@@ -37,6 +37,7 @@ UI = {
     "quit": "退出",
     "about": "关于积分计算器",
     "help": "帮助",
+    "about_text": "积分计算器\n版本 {version}\n\n用于定积分、不定积分和反常积分的桌面计算器，附带图像和分步讲解。\n\nMIT 许可证 · © Peichi Li",
     "history": "历史记录",
     "history_tip": "单击一行可填入计算器；双击会重新计算。",
     # Calculator screen
