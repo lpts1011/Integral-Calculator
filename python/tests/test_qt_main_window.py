@@ -461,6 +461,17 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.window.result_workspace.text["exact_result"], "精确结果")
         self.assertEqual(self.window.language_combo.count(), 2)
 
+    def test_theme_sets_the_shared_style_sheet_and_palette(self):
+        from PySide6.QtGui import QPalette
+        from qt_style import stylesheet
+        from theme_utils import THEMES
+
+        self.window.apply_theme("Dark")
+        self.assertEqual(self.window.styleSheet(), stylesheet(THEMES["Dark"]))
+        window_colour = QApplication.instance().palette().color(QPalette.ColorRole.Window)
+        self.assertEqual(window_colour.name(), THEMES["Dark"]["bg"])
+        self.window.apply_theme("Light")
+
     def test_theme_reaches_plot_and_every_math_panel(self):
         self.window.apply_theme("Dark")
         self.assertEqual(self.window.theme_name, "Dark")

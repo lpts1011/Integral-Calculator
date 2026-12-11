@@ -7,6 +7,7 @@ import threading
 
 from PySide6.QtWidgets import QApplication
 from qt_main_window import IntegralCalculatorWindow
+from qt_style import configure_application
 
 
 def _warm_up_calculations() -> None:
@@ -24,7 +25,7 @@ def start_warm_up() -> None:
 
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setApplicationName("Integral Calculator")
+    configure_application(app)
     window = IntegralCalculatorWindow()
     window.show()
     start_warm_up()

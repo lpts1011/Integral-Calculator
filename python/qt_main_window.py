@@ -8,6 +8,7 @@ from typing import Any
 from i18n import INSTRUCTIONS, ui_text
 from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QDialog,
     QLabel,
@@ -28,6 +29,7 @@ from qt_history_dialog import HistoryDialog
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
+from qt_style import apply_palette, stylesheet
 from theme_utils import THEMES
 
 EXAMPLES = (
@@ -471,25 +473,10 @@ class IntegralCalculatorWindow(QMainWindow):
             setter = getattr(dialog, "set_theme", None)
             if setter is not None:
                 setter(self.theme_name)
-        t = self.theme
-        self.setStyleSheet(
-            f"""
-            QMainWindow, QWidget {{ background: {t["bg"]}; color: {t["fg"]}; }}
-            QToolBar {{ background: {t["panel"]}; border: 0; spacing: 5px; padding: 3px; }}
-            QTabWidget::pane {{ border: 1px solid {t["grid"]}; background: {t["panel"]}; }}
-            QTabBar::tab {{ background: {t["panel"]}; color: {t["fg"]}; padding: 7px 12px; }}
-            QTabBar::tab:selected {{ background: {t["entry_bg"]}; border-bottom: 2px solid {t["accent"]}; }}
-            QPushButton {{ background: {t["button_bg"]}; color: {t["button_fg"]}; border: 1px solid {t["grid"]}; padding: 5px 9px; }}
-            QPushButton:hover {{ border-color: {t["accent"]}; }}
-            QPushButton:checked {{ border-color: {t["accent"]}; background: {t["entry_bg"]}; }}
-            QDialog#mathKeyboardWindow {{ background: {t["panel"]}; }}
-            QDialog#mathKeyboardWindow QToolButton {{ background: {t["entry_bg"]}; color: {t["entry_fg"]}; border: 1px solid {t["grid"]}; padding: 4px; }}
-            QDialog#mathKeyboardWindow QToolButton:hover {{ border-color: {t["accent"]}; }}
-            QComboBox, QListWidget {{ background: {t["entry_bg"]}; color: {t["entry_fg"]}; border: 1px solid {t["grid"]}; padding: 3px; }}
-            QProgressBar {{ border: 1px solid {t["grid"]}; background: {t["panel"]}; text-align: center; }}
-            QProgressBar::chunk {{ background: {t["accent"]}; }}
-            """
-        )
+        self.setStyleSheet(stylesheet(self.theme))
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_palette(app, self.theme)
         self.plot_widget.set_theme(self.theme)
         self.result_workspace.set_theme(self.theme_name)
         self.calculator.math_panel.set_theme(self.theme_name)

@@ -372,6 +372,10 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.tab.method_combo.itemText(0), text["method_auto"])
         self.assertEqual(self.tab.math_panel.labels["upper"], "上限：")
 
+    def test_calculate_is_the_main_button(self):
+        self.assertEqual(self.tab.calculate_button.objectName(), "primaryButton")
+        self.assertNotEqual(self.tab.reset_button.objectName(), "primaryButton")
+
     def test_cancelling_shows_no_error(self):
         from integration_engine import CalculationCancelled
 
