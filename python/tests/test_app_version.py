@@ -33,12 +33,12 @@ class AppVersionTests(unittest.TestCase):
 
         import app_version as module
 
-        with tempfile.TemporaryDirectory() as empty:
-            with (
-                patch.object(module.sys, "frozen", True, create=True),
-                patch.object(module.sys, "_MEIPASS", empty, create=True),
-            ):
-                self.assertEqual(module.app_version(), "")
+        with (
+            tempfile.TemporaryDirectory() as empty,
+            patch.object(module.sys, "frozen", True, create=True),
+            patch.object(module.sys, "_MEIPASS", empty, create=True),
+        ):
+            self.assertEqual(module.app_version(), "")
 
     def test_version_is_bundled_in_both_specs(self):
         for spec in ("macos_app.spec", "windows_app.spec"):

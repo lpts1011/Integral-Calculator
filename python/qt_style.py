@@ -7,9 +7,9 @@ borders, rounded inputs and buttons, and one blue main button.
 
 from __future__ import annotations
 
+from app_version import app_version
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
-from app_version import app_version
 from theme_utils import THEMES
 
 
