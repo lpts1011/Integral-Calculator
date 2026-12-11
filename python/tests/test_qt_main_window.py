@@ -54,6 +54,7 @@ class _FakeField:
 
 class _FakeCalculator(QWidget):
     history_record = Signal(object)
+    busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
@@ -79,6 +80,12 @@ class _FakeCalculator(QWidget):
         self.reset_calls = 0
         self.keyboard_insertions = []
         self.keyboard_commands = []
+
+    def method_text(self):
+        return "Auto"
+
+    def elapsed_seconds(self):
+        return 0.25
 
     def get_function_text(self):
         return self.function_text
@@ -526,6 +533,24 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(
             w.findChildren(QComboBox, options=Qt.FindChildOption.FindDirectChildrenOnly)
         )
+
+    def test_status_bar_shows_ready_method_and_time(self):
+        w = self.window
+        self.assertEqual(w.status_label.text(), "Ready")
+        self.calculator.busy_changed.emit(True)
+        self.assertEqual(w.status_label.text(), "Calculating…")
+        self.assertEqual(w.method_label.text(), "Auto")
+        self.calculator.busy_changed.emit(False)
+        self.assertEqual(w.status_label.text(), "Ready")
+        self.assertEqual(w.time_label.text(), "0.25 s")
+
+    def test_status_bar_follows_the_language(self):
+        w = self.window
+        w.change_language("中文（简体）")
+        self.addCleanup(w.change_language, "English")
+        self.assertEqual(w.status_label.text(), "就绪")
+        self.calculator.busy_changed.emit(False)
+        self.assertEqual(w.time_label.text(), "0.25 秒")
 
     def test_language_menu_checks_the_current_choice(self):
         w = self.window

@@ -49,6 +49,9 @@ UI = {
     "more_options": "更多选项",
     "method": "方法：",
     "method_auto": "自动（优先精确结果）",
+    "status_ready": "就绪",
+    "status_calculating": "正在计算…",
+    "status_seconds": "{seconds:.2f} 秒",
     "compare_methods": "对比方法",
     "comparison_title": "数值方法对比",
     "comparison_columns": (

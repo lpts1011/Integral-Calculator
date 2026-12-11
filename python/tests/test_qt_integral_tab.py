@@ -342,6 +342,15 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw"], rows)
         dialog.assert_called_once_with(rows)
 
+    def test_busy_changed_brackets_work(self):
+        states = []
+        self.tab.busy_changed.connect(states.append)
+        self.tab._begin_work()
+        self.tab._finish_work()
+        self.assertEqual(states, [True, False])
+        self.assertEqual(self.tab.method_text(), self.tab.method_combo.currentText())
+        self.assertIsNotNone(self.tab.elapsed_seconds())
+
     def test_refill_restores_inputs_and_method(self):
         self.tab.refill(
             {"func": "sin(x)", "params": "", "lower": "0", "upper": "pi", "method": "Simpson"}

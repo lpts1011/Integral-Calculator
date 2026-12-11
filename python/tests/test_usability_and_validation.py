@@ -27,6 +27,7 @@ class _MathPanel:
 
 class _ExampleCalculator(QWidget):
     history_record = Signal(object)
+    busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
@@ -44,6 +45,12 @@ class _ExampleCalculator(QWidget):
         self.method = "Auto"
         self.lower = _Field()
         self.upper = _Field()
+
+    def method_text(self):
+        return "Auto"
+
+    def elapsed_seconds(self):
+        return 0.25
 
     def get_function_text(self):
         return self.function_text

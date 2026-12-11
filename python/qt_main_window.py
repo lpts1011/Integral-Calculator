@@ -11,6 +11,7 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QLabel,
     QListWidget,
     QMainWindow,
     QMessageBox,
@@ -125,6 +126,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self._example_dialogs: set[ExampleDialog] = set()
         self._math_tools_dialogs: set[QDialog] = set()
         self.math_keyboard = None
+        self._busy = False
         self._math_keyboard_positioned = False
 
         self.resize(1280, 820)
@@ -137,6 +139,7 @@ class IntegralCalculatorWindow(QMainWindow):
             plot_factory,
             result_workspace_factory,
         )
+        self._build_status_bar()
         self._connect_workflows()
         self.change_language(self.language)  # Also applies the theme.
 
@@ -295,7 +298,38 @@ class IntegralCalculatorWindow(QMainWindow):
         self.workspace.setStretchFactor(0, 3)
         self.workspace.setStretchFactor(1, 2)
 
+    def _build_status_bar(self) -> None:
+        bar = self.statusBar()
+        self.status_label = QLabel()
+        self.method_label = QLabel()
+        self.method_label.setMaximumWidth(220)
+        self.time_label = QLabel()
+        bar.addWidget(self.status_label, 1)
+        bar.addPermanentWidget(self.method_label)
+        bar.addPermanentWidget(self.time_label)
+
+    def _status_text(self) -> str:
+        if self._busy:
+            return str(self.text.get("status_calculating", "Calculating…"))
+        return str(self.text.get("status_ready", "Ready"))
+
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.status_label.setText(self._status_text())
+        if busy:
+            method = self.calculator.method_text()
+            self.method_label.setText(
+                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, 210)
+            )
+            self.time_label.clear()
+            return
+        seconds = self.calculator.elapsed_seconds()
+        if seconds is not None:
+            template = str(self.text.get("status_seconds", "{seconds:.2f} s"))
+            self.time_label.setText(template.format(seconds=seconds))
+
     def _connect_workflows(self) -> None:
+        self.calculator.busy_changed.connect(self._set_busy)
         self.reset_action.triggered.connect(self.reset_inputs)
         self.save_graph_action.triggered.connect(self.save_graph)
         self.quit_action.triggered.connect(self.close)
@@ -500,6 +534,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.text = ui_text(language)
         self.setWindowTitle(str(self.text["title"]))
         self.language_actions[language].setChecked(True)
+        self.status_label.setText(self._status_text())
 
         def label(key: str, default: str) -> str:
             return str(self.text.get(key, default))

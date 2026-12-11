@@ -86,6 +86,7 @@ class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
     history_record = Signal(object)
+    busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
@@ -428,13 +429,21 @@ class IntegralTab(QWidget):
         self.worker_running = True
         self.start_time = time.perf_counter()
         self.busy_panel.show()
+        self.busy_changed.emit(True)
 
     def _finish_work(self) -> None:
         self.worker_running = False
         self.busy_panel.hide()
+        self.busy_changed.emit(False)
+
+    def method_text(self) -> str:
+        return self.method_combo.currentText()
+
+    def elapsed_seconds(self) -> float | None:
+        return None if self.start_time is None else time.perf_counter() - self.start_time
 
     def _elapsed(self) -> float | None:
-        return None if self.start_time is None else time.perf_counter() - self.start_time
+        return self.elapsed_seconds()
 
     def _show_error(self, key: str, fallback: str, error) -> None:
         if is_cancellation(error):
