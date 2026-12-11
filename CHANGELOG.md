@@ -20,6 +20,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [7.8] - 2026-12-11
+
 ### Added
 
 - A menu bar with File (Reset, Save Graph, Quit), View (Show Steps, History,
