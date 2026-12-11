@@ -9,7 +9,14 @@ import qt_dialogs
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from PySide6.QtCore import QEventLoop, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QDialog,
+    QLabel,
+    QToolButton,
+    QWidget,
+)
 from qt_async import run_in_background
 from qt_dialogs import (
     build_text_dialog,
@@ -417,12 +424,14 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window, "favorite_combo"))
         self.assertFalse(hasattr(self.window, "export_button"))
         self.assertIsNone(self.window.math_keyboard)
-        self.assertEqual(self.window.math_keyboard_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        action = self.window.math_keyboard_action
+        keyboard_button = self.window.toolbar.widgetForAction(action)
+        self.assertEqual(keyboard_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
 
-        self.window.math_keyboard_button.click()
+        action.trigger()
         keyboard = self.window.math_keyboard
         self.assertIsNotNone(keyboard)
-        self.assertTrue(self.window.math_keyboard_button.isChecked())
+        self.assertTrue(action.isChecked())
         self.assertFalse(keyboard.isHidden())
         self.assertTrue(keyboard.isWindow())
         self.assertIs(keyboard.parent(), self.window)
@@ -430,14 +439,14 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertTrue(flags & Qt.WindowType.Tool)
         self.assertTrue(flags & Qt.WindowType.WindowStaysOnTopHint)
 
-        self.window.math_keyboard_button.click()
-        self.assertFalse(self.window.math_keyboard_button.isChecked())
+        action.trigger()
+        self.assertFalse(action.isChecked())
         self.assertTrue(keyboard.isHidden())
 
-        self.window.math_keyboard_button.click()
+        action.trigger()
         keyboard.close()
         QApplication.processEvents()
-        self.assertFalse(self.window.math_keyboard_button.isChecked())
+        self.assertFalse(action.isChecked())
         self.assertTrue(keyboard.isHidden())
 
     def test_double_click_refills_and_recalculates_any_record(self):
@@ -454,12 +463,106 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_language_updates_window_controls_and_calculator(self):
         self.window.change_language("中文（简体）")
         self.assertEqual(self.window.windowTitle(), self.window.text["title"])
-        self.assertEqual(self.window.usage_button.text(), self.window.text["usage"])
-        self.assertEqual(self.window.language_label.text(), "语言：")
-        self.assertEqual(self.window.math_keyboard_button.text(), self.window.text["math_keyboard"])
+        self.assertEqual(self.window.usage_action.text(), self.window.text["usage"])
+        self.assertEqual(self.window.math_keyboard_action.text(), self.window.text["math_keyboard"])
         self.assertEqual(self.calculator.language_text["title"], self.window.text["title"])
         self.assertEqual(self.window.result_workspace.text["exact_result"], "精确结果")
-        self.assertEqual(self.window.language_combo.count(), 2)
+        self.assertEqual(len(self.window.language_actions), 2)
+
+    def _menu_titles(self):
+        return [action.text().replace("&", "") for action in self.window.menuBar().actions()]
+
+    def test_menu_bar_has_file_view_tools_help(self):
+        self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
+        w = self.window
+        self.assertEqual(
+            [a for a in w.file_menu.actions() if not a.isSeparator()],
+            [w.reset_action, w.save_graph_action, w.quit_action],
+        )
+        self.assertEqual(
+            [a for a in w.view_menu.actions() if not a.isSeparator()],
+            [
+                w.steps_action,
+                w.history_action,
+                w.math_keyboard_action,
+                w.theme_menu.menuAction(),
+                w.language_menu.menuAction(),
+            ],
+        )
+        self.assertEqual(w.tools_menu.actions(), [w.math_tools_action, w.examples_action])
+        self.assertEqual(w.help_menu.actions(), [w.usage_action, w.about_action])
+
+    def test_toolbar_shows_the_common_actions(self):
+        w = self.window
+        self.assertEqual(w.toolbar.objectName(), "mainToolbar")
+        actions = [a for a in w.toolbar.actions() if w.toolbar.widgetForAction(a) is not None]
+        shown = [a for a in actions if isinstance(w.toolbar.widgetForAction(a), QToolButton)]
+        self.assertEqual(
+            shown,
+            [
+                w.math_keyboard_action,
+                w.steps_action,
+                w.history_action,
+                w.math_tools_action,
+                w.examples_action,
+                w.help_action,
+            ],
+        )
+        self.assertFalse(
+            w.findChildren(QComboBox, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        )
+
+    def test_theme_and_language_menus_check_the_current_choice(self):
+        w = self.window
+        self.assertTrue(w.theme_actions["Light"].isChecked())
+        w.theme_actions["Dark"].trigger()
+        self.assertEqual(w.theme_name, "Dark")
+        self.assertTrue(w.theme_actions["Dark"].isChecked())
+        self.assertFalse(w.theme_actions["Light"].isChecked())
+        w.language_actions["中文（简体）"].trigger()
+        self.assertEqual(w.language, "中文（简体）")
+        self.assertTrue(w.language_actions["中文（简体）"].isChecked())
+        w.apply_theme("Light")
+
+    def test_language_relabels_menus_and_toolbar(self):
+        w = self.window
+        w.change_language("中文（简体）")
+        self.assertEqual(self._menu_titles(), ["文件(F)", "视图(V)", "工具(T)", "帮助(H)"])
+        self.assertEqual(w.history_action.text(), "历史记录")
+        self.assertEqual(w.theme_menu.title(), w.text["theme_menu"])
+        self.assertEqual(w.theme_actions["Dark"].text(), w.text["theme_dark"])
+        self.assertEqual(w.help_action.text(), w.text["help"])
+        w.change_language("English")
+        self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
+
+    def test_dark_theme_reaches_open_dialogs(self):
+        from theme_utils import THEMES
+
+        dialog = self.window.show_history()
+        self.window.apply_theme("Dark")
+        self.assertIs(dialog.parent(), self.window)
+        self.assertIn(THEMES["Dark"]["bg"], self.window.styleSheet())
+        dialog.close()
+        self.window.apply_theme("Light")
+
+    def test_calculate_shortcut_calls_the_calculator(self):
+        action = self.window.calculate_action
+        self.assertIn(self.window.calculate_action, self.window.actions())
+        keys = [key.toString() for key in action.shortcuts()]
+        self.assertIn("Ctrl+Return", keys)
+        self.assertIn("Ctrl+Enter", keys)
+        before = self.calculator.calculate_calls
+        action.trigger()
+        self.assertEqual(self.calculator.calculate_calls, before + 1)
+
+    def test_save_graph_uses_the_plot_toolbar(self):
+        self.window.plot_widget.toolbar = MagicMock()
+        self.window.save_graph_action.trigger()
+        self.window.plot_widget.toolbar.save_figure.assert_called_once_with()
+
+    def test_reset_action_resets_the_calculator(self):
+        self.window.reset_action.trigger()
+        self.assertEqual(self.calculator.reset_calls, 1)
 
     def test_theme_sets_the_shared_style_sheet_and_palette(self):
         from PySide6.QtGui import QPalette
@@ -538,17 +641,17 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         steps_dialog.assert_called_once()
         self.assertEqual(self.window.result_workspace.scroll_calls, 1)
 
-    def test_history_button_opens_the_history_window(self):
+    def test_history_action_opens_the_history_window(self):
         self.assertIsNone(self.window.findChild(QLabel, "historyLabel"))
         self.assertTrue(self.window.history_dialog.isHidden())
         self.assertIs(self.window.history_list.window(), self.window.history_dialog)
         self.window.add_history({"type": "definite", "display": "row", "func": "x^3"})
 
-        self.window.history_button.click()
+        self.window.history_action.trigger()
         dialog = self.window.history_dialog
         self.assertFalse(dialog.isHidden())
         self.assertEqual(dialog.windowTitle(), "History")
-        self.assertEqual(self.window.history_button.text(), "History")
+        self.assertEqual(self.window.history_action.text(), "History")
         self.assertEqual(self.window.history_list.item(0).text(), "row")
 
         self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
@@ -556,7 +659,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
         self.window.change_language("中文（简体）")
         self.assertEqual(dialog.windowTitle(), "历史记录")
-        self.assertEqual(self.window.history_button.text(), "历史记录")
+        self.assertEqual(self.window.history_action.text(), "历史记录")
         self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
         dialog.close()
 

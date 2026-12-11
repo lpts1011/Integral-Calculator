@@ -6,17 +6,18 @@ from collections.abc import Callable
 from typing import Any
 
 from i18n import INSTRUCTIONS, ui_text
-from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtCore import QSize, Qt, QThreadPool
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QDialog,
-    QLabel,
     QListWidget,
     QMainWindow,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -26,6 +27,7 @@ from qt_dialogs import (
     show_usage_dialog,
 )
 from qt_history_dialog import HistoryDialog
+from qt_icons import toolbar_icon
 from qt_integral_tab import IntegralTab
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
@@ -125,7 +127,9 @@ class IntegralCalculatorWindow(QMainWindow):
         self._math_keyboard_positioned = False
 
         self.resize(1280, 820)
-        self._build_toolbars()
+        self._build_actions()
+        self._build_menus()
+        self._build_toolbar()
         self._build_workspace(
             tab_factory,
             panel_factory,
@@ -135,44 +139,114 @@ class IntegralCalculatorWindow(QMainWindow):
         self._connect_workflows()
         self.change_language(self.language)  # Also applies the theme.
 
-    def _build_toolbars(self) -> None:
+    def _new_action(
+        self,
+        *,
+        checkable: bool = False,
+        shortcuts: tuple[QKeySequence | QKeySequence.StandardKey | str, ...] = (),
+        role: QAction.MenuRole = QAction.MenuRole.NoRole,
+    ) -> QAction:
+        """Create an action; its label comes from change_language."""
+        action = QAction(self)
+        action.setCheckable(checkable)
+        if shortcuts:
+            action.setShortcuts([QKeySequence(shortcut) for shortcut in shortcuts])
+        action.setMenuRole(role)
+        return action
+
+    def _build_actions(self) -> None:
+        standard = QKeySequence.StandardKey
+        self.reset_action = self._new_action()
+        self.save_graph_action = self._new_action(shortcuts=("Ctrl+S",))
+        self.quit_action = self._new_action(
+            shortcuts=(standard.Quit,), role=QAction.MenuRole.QuitRole
+        )
+        self.steps_action = self._new_action()
+        self.history_action = self._new_action(shortcuts=("Ctrl+Y",))
+        self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
+        self.math_tools_action = self._new_action()
+        self.examples_action = self._new_action()
+        self.usage_action = self._new_action(shortcuts=(standard.HelpContents,))
+        self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
+        self.help_action = self._new_action()
+        # Calculate has a button already; the shortcut works from any field.
+        self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
+        self.addAction(self.calculate_action)
+
+        self.theme_group = QActionGroup(self)
+        self.theme_actions: dict[str, QAction] = {}
+        for name in THEMES:
+            action = self._new_action(checkable=True)
+            action.setData(name)
+            self.theme_group.addAction(action)
+            self.theme_actions[name] = action
+        self.language_group = QActionGroup(self)
+        self.language_actions: dict[str, QAction] = {}
+        for language in INSTRUCTIONS:
+            action = self._new_action(checkable=True)
+            action.setText(language)  # Each language is named in its own words.
+            action.setData(language)
+            self.language_group.addAction(action)
+            self.language_actions[language] = action
+
+    def _build_menus(self) -> None:
+        menu_bar = self.menuBar()
+        self.file_menu = menu_bar.addMenu("")
+        self.file_menu.addActions([self.reset_action, self.save_graph_action])
+        self.file_menu.addSeparator()
+        self.file_menu.addAction(self.quit_action)
+
+        self.view_menu = menu_bar.addMenu("")
+        self.view_menu.addActions(
+            [self.steps_action, self.history_action, self.math_keyboard_action]
+        )
+        self.view_menu.addSeparator()
+        self.theme_menu = self.view_menu.addMenu("")
+        self.theme_menu.addActions(list(self.theme_actions.values()))
+        self.language_menu = self.view_menu.addMenu("")
+        self.language_menu.addActions(list(self.language_actions.values()))
+
+        self.tools_menu = menu_bar.addMenu("")
+        self.tools_menu.addActions([self.math_tools_action, self.examples_action])
+
+        self.help_menu = menu_bar.addMenu("")
+        self.help_menu.addActions([self.usage_action, self.about_action])
+
+    def _build_toolbar(self) -> None:
         self.toolbar = QToolBar("Calculator Actions", self)
+        self.toolbar.setObjectName("mainToolbar")
         self.toolbar.setMovable(False)
         self.toolbar.setFloatable(False)
-        self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.toolbar.setIconSize(QSize(18, 18))
+        self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.toolbar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolbar)
-
-        self.usage_button = QPushButton(self)
-        self.examples_button = QPushButton(self)
-        self.math_keyboard_button = QPushButton(self)
-        self.math_keyboard_button.setCheckable(True)
-        self.math_keyboard_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.steps_button = QPushButton(self)
-        self.history_button = QPushButton(self)
-        self.history_button.setObjectName("historyButton")
-        self.math_tools_button = QPushButton(self)
-        self.language_label = QLabel(self)
-        self.language_combo = QComboBox(self)
-        self.language_combo.addItems(INSTRUCTIONS.keys())
-        self.theme_label = QLabel(self)
-        self.theme_combo = QComboBox(self)
-        for name in THEMES:
-            self.theme_combo.addItem(name, name)
-
-        toolbar_widgets = (
-            self.usage_button,
-            self.examples_button,
-            self.math_keyboard_button,
-            self.steps_button,
-            self.history_button,
-            self.math_tools_button,
-            self.language_label,
-            self.language_combo,
-            self.theme_label,
-            self.theme_combo,
+        self.toolbar.addActions(
+            [
+                self.math_keyboard_action,
+                self.steps_action,
+                self.history_action,
+                self.math_tools_action,
+                self.examples_action,
+            ]
         )
-        for widget in toolbar_widgets:
-            self.toolbar.addWidget(widget)
+        spacer = QWidget(self.toolbar)
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.toolbar.addWidget(spacer)
+        self.toolbar.addAction(self.help_action)
+        for action in self.toolbar.actions():
+            button = self.toolbar.widgetForAction(action)
+            if isinstance(button, QToolButton):
+                # Toolbar clicks keep the cursor in the math editor.
+                button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._icon_actions = {
+            "keyboard": self.math_keyboard_action,
+            "steps": self.steps_action,
+            "history": self.history_action,
+            "tools": self.math_tools_action,
+            "examples": self.examples_action,
+            "help": self.help_action,
+        }
 
     def _build_workspace(
         self,
@@ -228,16 +302,19 @@ class IntegralCalculatorWindow(QMainWindow):
         self.workspace.setStretchFactor(1, 2)
 
     def _connect_workflows(self) -> None:
-        self.usage_button.clicked.connect(self.show_usage_instructions)
-        self.examples_button.clicked.connect(self.show_examples)
-        self.math_keyboard_button.toggled.connect(self.set_math_keyboard_visible)
-        self.steps_button.clicked.connect(self.show_steps)
-        self.history_button.clicked.connect(self.show_history)
-        self.math_tools_button.clicked.connect(self.show_math_tools)
-        self.language_combo.currentTextChanged.connect(self.change_language)
-        self.theme_combo.currentIndexChanged.connect(
-            lambda _index: self.apply_theme(self.theme_combo.currentData())
-        )
+        self.reset_action.triggered.connect(self.reset_inputs)
+        self.save_graph_action.triggered.connect(self.save_graph)
+        self.quit_action.triggered.connect(self.close)
+        self.usage_action.triggered.connect(self.show_usage_instructions)
+        self.help_action.triggered.connect(self.show_usage_instructions)
+        self.examples_action.triggered.connect(self.show_examples)
+        self.math_keyboard_action.toggled.connect(self.set_math_keyboard_visible)
+        self.steps_action.triggered.connect(self.show_steps)
+        self.history_action.triggered.connect(self.show_history)
+        self.math_tools_action.triggered.connect(self.show_math_tools)
+        self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
+        self.theme_group.triggered.connect(lambda action: self.apply_theme(action.data()))
+        self.language_group.triggered.connect(lambda action: self.change_language(action.data()))
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
         )
@@ -314,7 +391,7 @@ class IntegralCalculatorWindow(QMainWindow):
         from qt_math_keyboard import MathKeyboardWindow
 
         keyboard = MathKeyboardWindow(self)
-        keyboard.close_requested.connect(lambda: self.math_keyboard_button.setChecked(False))
+        keyboard.close_requested.connect(lambda: self.math_keyboard_action.setChecked(False))
         keyboard.insert_requested.connect(self.insert_math_at_cursor)
         keyboard.command_requested.connect(self.dispatch_math_command)
         keyboard.set_title(str(self.text.get("math_keyboard", "Math Keyboard")))
@@ -420,23 +497,34 @@ class IntegralCalculatorWindow(QMainWindow):
         self.language = language
         self.text = ui_text(language)
         self.setWindowTitle(str(self.text["title"]))
-        self.language_combo.blockSignals(True)
-        self.language_combo.setCurrentText(language)
-        self.language_combo.blockSignals(False)
+        self.language_actions[language].setChecked(True)
 
-        self.usage_button.setText(str(self.text["usage"]))
-        self.examples_button.setText(str(self.text.get("examples", "Examples")))
-        keyboard_text = str(self.text.get("math_keyboard", "Math Keyboard"))
-        self.math_keyboard_button.setText(keyboard_text)
+        def label(key: str, default: str) -> str:
+            return str(self.text.get(key, default))
+
+        self.file_menu.setTitle(label("menu_file", "&File"))
+        self.view_menu.setTitle(label("menu_view", "&View"))
+        self.tools_menu.setTitle(label("menu_tools", "&Tools"))
+        self.help_menu.setTitle(label("menu_help", "&Help"))
+        self.theme_menu.setTitle(label("theme_menu", "Theme"))
+        self.language_menu.setTitle(label("language_menu", "Language"))
+        self.reset_action.setText(label("reset", "Reset"))
+        self.save_graph_action.setText(label("save_graph", "Save Graph…"))
+        self.quit_action.setText(label("quit", "Quit"))
+        self.usage_action.setText(label("usage", "Usage Instructions"))
+        self.help_action.setText(label("help", "Help"))
+        self.about_action.setText(label("about", "About Integral Calculator"))
+        self.examples_action.setText(label("examples", "Examples"))
+        keyboard_text = label("math_keyboard", "Math Keyboard")
+        self.math_keyboard_action.setText(keyboard_text)
         if self.math_keyboard is not None:
             self.math_keyboard.set_title(keyboard_text)
-        self.steps_button.setText(str(self.text.get("show_steps", "Show Steps")))
-        self.history_button.setText(str(self.text.get("history", "History")))
-        self.math_tools_button.setText(str(self.text.get("math_tools", "Math Tools")))
-        self.language_label.setText(str(self.text["language"]))
-        self.theme_label.setText(str(self.text["theme"]))
-        for index, name in enumerate(THEMES):
-            self.theme_combo.setItemText(index, str(self.text.get(f"theme_{name.lower()}", name)))
+        self.steps_action.setText(label("show_steps", "Show Steps"))
+        self.history_action.setText(label("history", "History"))
+        self.math_tools_action.setText(label("math_tools", "Math Tools"))
+        self.calculate_action.setText(label("calculate", "Calculate"))
+        for name, action in self.theme_actions.items():
+            action.setText(label(f"theme_{name.lower()}", name))
         self.plot_widget.set_labels(self.text)
         self.history_dialog.set_text(
             str(self.text.get("history", "History")),
@@ -466,9 +554,9 @@ class IntegralCalculatorWindow(QMainWindow):
     def apply_theme(self, theme_name: str) -> None:
         self.theme_name = theme_name if theme_name in THEMES else "Light"
         self.theme = THEMES[self.theme_name]
-        self.theme_combo.blockSignals(True)
-        self.theme_combo.setCurrentIndex(self.theme_combo.findData(self.theme_name))
-        self.theme_combo.blockSignals(False)
+        self.theme_actions[self.theme_name].setChecked(True)
+        for icon_name, action in self._icon_actions.items():
+            action.setIcon(toolbar_icon(icon_name, self.theme["muted"]))
         for dialog in list(self._math_tools_dialogs):
             setter = getattr(dialog, "set_theme", None)
             if setter is not None:
@@ -480,6 +568,12 @@ class IntegralCalculatorWindow(QMainWindow):
         self.plot_widget.set_theme(self.theme)
         self.result_workspace.set_theme(self.theme_name)
         self.calculator.math_panel.set_theme(self.theme_name)
+
+    def save_graph(self) -> None:
+        """Open the graph's own Save dialog (PNG, SVG, PDF, …)."""
+        toolbar = getattr(self.plot_widget, "toolbar", None)
+        if toolbar is not None:
+            toolbar.save_figure()
 
     def reset_inputs(self) -> None:
         signals_were_blocked = self.calculator.blockSignals(True)
