@@ -12,6 +12,7 @@
       --editor-fg: #0f172a;
       --editor-border: #cbd5e1;
       --editor-focus: #2563eb;
+      --page-bg: #ffffff;
     }
     :root[data-theme="Dark"] {
       color-scheme: dark;
@@ -19,8 +20,9 @@
       --editor-fg: #f8fafc;
       --editor-border: #475569;
       --editor-focus: #60a5fa;
+      --page-bg: #1e293b;
     }
-    html, body { margin: 0; padding: 0; background: transparent; }
+    html, body { margin: 0; padding: 0; background: var(--page-bg); }
     body { display: flex; flex-direction: column; gap: 6px; }
     .math-field-container {
       box-sizing: border-box;

@@ -73,6 +73,19 @@ class WebPageColourTests(unittest.TestCase):
                 with self.subTest(page=page, colour=colour):
                     self.assertIn(colour, source)
 
+    def test_editor_page_sits_on_the_panel_colour(self):
+        # A transparent page shows the web view's own canvas, which is
+        # near-black in the dark theme.
+        from pathlib import Path
+
+        source = (
+            Path(__file__).resolve().parents[1] / "math_editor" / "resources" / "editor.html"
+        ).read_text(encoding="utf-8")
+        light, dark = THEMES["Light"], THEMES["Dark"]
+        self.assertIn(f"--page-bg: {light['panel']};", source)
+        self.assertIn(f"--page-bg: {dark['panel']};", source)
+        self.assertIn("html, body { margin: 0; padding: 0; background: var(--page-bg); }", source)
+
 
 if __name__ == "__main__":
     unittest.main()

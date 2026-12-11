@@ -571,10 +571,12 @@ class IntegralCalculatorWindow(QMainWindow):
             setter = getattr(dialog, "set_theme", None)
             if setter is not None:
                 setter(self.theme_name)
-        self.setStyleSheet(stylesheet(self.theme))
+        # The palette goes first: setting the style sheet re-polishes every
+        # widget, and that is when open windows pick up the new text colours.
         app = QApplication.instance()
         if isinstance(app, QApplication):
             apply_palette(app, self.theme)
+        self.setStyleSheet(stylesheet(self.theme))
         self.plot_widget.set_theme(self.theme)
         self.result_workspace.set_theme(self.theme_name)
         self.calculator.math_panel.set_theme(self.theme_name)

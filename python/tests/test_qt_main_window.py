@@ -261,6 +261,26 @@ class QtPrimitiveTests(unittest.TestCase):
         self.assertTrue(any(line.get_visible() for line in widget.axes.get_xgridlines()))
         self.assertTrue(any(line.get_visible() for line in widget.axes.get_ygridlines()))
 
+    def test_graph_toolbar_icons_follow_the_theme(self):
+        # Matplotlib draws its icons black, which vanish on the dark theme.
+        from theme_utils import THEMES
+
+        widget = QtPlotWidget()
+        for name in ("Dark", "Light"):
+            widget.set_theme(THEMES[name])
+            icons = [a.icon() for a in widget.toolbar.actions() if not a.icon().isNull()]
+            self.assertGreater(len(icons), 3)
+            for icon in icons:
+                image = icon.pixmap(24, 24).toImage()
+                colours = {
+                    image.pixelColor(x, y).name()
+                    for x in range(image.width())
+                    for y in range(image.height())
+                    if image.pixelColor(x, y).alpha() == 255
+                }
+                with self.subTest(theme=name):
+                    self.assertEqual(colours, {THEMES[name]["muted"]})
+
     def test_plot_widget_exposes_navigation_toolbar(self):
         widget = QtPlotWidget()
         self.assertIsInstance(widget.toolbar, NavigationToolbar2QT)
@@ -544,6 +564,20 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIn(THEMES["Dark"]["bg"], self.window.styleSheet())
         dialog.close()
         self.window.apply_theme("Light")
+
+    def test_text_in_open_windows_follows_the_theme(self):
+        from theme_utils import THEMES
+
+        dialog = self.window.show_history()
+        QApplication.processEvents()
+        label = dialog.tip_label
+        for name in ("Dark", "Light"):
+            with self.subTest(theme=name):
+                self.window.apply_theme(name)
+                QApplication.processEvents()
+                colour = label.palette().color(label.foregroundRole()).name()
+                self.assertEqual(colour, THEMES[name]["fg"])
+        dialog.close()
 
     def test_calculate_shortcut_calls_the_calculator(self):
         action = self.window.calculate_action
