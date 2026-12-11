@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import qt_dialogs
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from PySide6.QtCore import QEventLoop, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -578,6 +578,24 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 colour = label.palette().color(label.foregroundRole()).name()
                 self.assertEqual(colour, THEMES[name]["fg"])
         dialog.close()
+
+    def test_shortcuts_leave_text_editing_keys_alone(self):
+        # On Windows Redo is also Ctrl+Y; a text field would take it first.
+        from PySide6.QtGui import QKeySequence
+
+        standard = QKeySequence.StandardKey
+        editing = {
+            key.toString()
+            for name in ("Undo", "Redo", "Cut", "Copy", "Paste", "SelectAll")
+            for key in QKeySequence.keyBindings(getattr(standard, name))
+        }
+        editing |= {"Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+Z", "Ctrl+A", "Ctrl+H"}
+        for action in self.window.findChildren(QAction):
+            for key in action.shortcuts():
+                with self.subTest(action=action.text(), key=key.toString()):
+                    self.assertNotIn(key.toString(), editing)
+        keys = [key.toString() for key in self.window.history_action.shortcuts()]
+        self.assertEqual(keys, ["Ctrl+Shift+H"])
 
     def test_calculate_shortcut_calls_the_calculator(self):
         action = self.window.calculate_action

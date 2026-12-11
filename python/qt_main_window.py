@@ -163,7 +163,7 @@ class IntegralCalculatorWindow(QMainWindow):
             shortcuts=(standard.Quit,), role=QAction.MenuRole.QuitRole
         )
         self.steps_action = self._new_action()
-        self.history_action = self._new_action(shortcuts=("Ctrl+Y",))
+        self.history_action = self._new_action(shortcuts=("Ctrl+Shift+H",))
         self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
         self.math_tools_action = self._new_action()
         self.examples_action = self._new_action()

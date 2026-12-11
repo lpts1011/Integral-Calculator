@@ -27,7 +27,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   Instructions, About).
 - An About box that shows the version.
 - Shortcuts: Ctrl+Return (⌘↩ on macOS) calculates; Ctrl+K opens the math
-  keyboard, Ctrl+Y the history and Ctrl+S saves the graph.
+  keyboard, Ctrl+Shift+H the history and Ctrl+S saves the graph.
 
 ### Changed
 
