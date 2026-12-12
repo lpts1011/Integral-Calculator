@@ -18,14 +18,30 @@ async function controlled(page) {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 }
 
-// What the page's cache holds, as paths relative to the site.
-async function cached(page) {
-  const {version} = await (await page.request.get("/version.json")).json();
-  return page.evaluate(async (name) => {
-    const cache = await caches.open(name);
+const SCRIPT = path.join(__dirname, "..", "dist", "sw.js");
+
+// A constant the build wrote into dist/sw.js.
+function swConstant(name, text = fs.readFileSync(SCRIPT, "utf8")) {
+  return new RegExp(`const ${name} = "([^"]+)";`).exec(text)[1];
+}
+
+// The shell cache's name: the version and the hash of the site's files.
+function shellCache(text) {
+  return `ic-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
+}
+
+// The paths a cache holds, relative to the site.
+function cacheKeys(page, name) {
+  return page.evaluate(async (cacheName) => {
+    const cache = await caches.open(cacheName);
     const base = new URL("./", location.href).href;
     return (await cache.keys()).map((request) => request.url.slice(base.length));
-  }, `ic-${version}`);
+  }, name);
+}
+
+// What the page's cache holds, as paths relative to the site.
+function cached(page) {
+  return cacheKeys(page, shellCache());
 }
 
 async function firstVisit(page) {
@@ -103,11 +119,14 @@ test("manifest and icons", async ({page, request}) => {
   await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#ece9d8");
 });
 
-test("the cache is named after the version and nothing is left from others", async ({page}) => {
+test("the cache is named after the version and the files, and nothing is left from others", async ({
+  page,
+}) => {
   await firstVisit(page);
   const {version} = await (await page.request.get("/version.json")).json();
   const names = await page.evaluate(() => caches.keys());
-  expect(names).toEqual([`ic-${version}`]);
+  expect(shellCache()).toMatch(new RegExp(`^ic-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
+  expect(names).toEqual([shellCache()]);
 });
 
 test("the cache holds the shell, Pyodide's start-up files and the lazy wheels", async ({page}) => {
@@ -161,9 +180,11 @@ test("an update replaces the old cache, keeps the wheels, and reloads once", asy
 
   // The next release: the same site with another version in sw.js. (A route
   // cannot do this: Playwright does not intercept the service worker's script.)
-  const script = path.join(__dirname, "..", "dist", "sw.js");
+  const script = SCRIPT;
   const original = fs.readFileSync(script, "utf8");
-  fs.writeFileSync(script, original.replace(`"${version}"`, '"9.9.9-test"'));
+  const updated = original.replace(`"${version}"`, '"9.9.9-test"');
+  const next = shellCache(updated);
+  fs.writeFileSync(script, updated);
   try {
     await page.evaluate(() => {
       window.__sameDocument = true;
@@ -178,21 +199,17 @@ test("an update replaces the old cache, keeps the wheels, and reloads once", asy
     await page.waitForLoadState("load");
     await waitReady(page);
     await controlled(page);
-    expect(await page.evaluate(() => caches.keys())).toEqual(["ic-9.9.9-test"]);
-    const cache = await page.evaluate(async () => {
-      const c = await caches.open("ic-9.9.9-test");
-      const base = new URL("./", location.href).href;
-      return (await c.keys()).map((request) => request.url.slice(base.length));
-    });
+    expect(await page.evaluate(() => caches.keys())).toEqual([next]);
+    const cache = await cacheKeys(page, next);
     // The wheels were inherited, and the start-up files are all there.
     for (const key of before.filter((name) => /^pyodide\/.*\.whl$/.test(name))) {
       expect(cache).toContain(key);
     }
     expect(cache).toContain("pyodide/pyodide.mjs");
-    const core = await page.evaluate(async () => {
-      const c = await caches.open("ic-9.9.9-test");
+    const core = await page.evaluate(async (name) => {
+      const c = await caches.open(name);
       return (await c.match(new URL("pyodide/pyodide.mjs", location.href))).text();
-    });
+    }, next);
     expect(core).not.toBe("STALE");
     expect(cache).toContain("engine.zip");
   } finally {

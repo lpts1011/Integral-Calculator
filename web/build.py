@@ -141,10 +141,21 @@ def copy_pyodide(out: Path, cache: Path, lock: dict) -> None:
         shutil.copy2(cached, target / name)
 
 
-def write_service_worker(out: Path, version: str) -> None:
-    """Fill in sw.js: the version, and the files it caches when it installs.
+def shell_hash(out: Path, shell: list[str]) -> str:
+    """The first 8 hex digits of a SHA-256 over the shell files' paths and bytes, in order."""
+    digest = hashlib.sha256()
+    for rel in sorted(name for name in shell if name != "./"):
+        digest.update(rel.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256((out / rel).read_bytes()).digest())
+    return digest.hexdigest()[:8]
 
-    The Pyodide files are not listed: the worker takes them from pyodide-lock.json.
+
+def write_service_worker(out: Path, version: str) -> None:
+    """Fill in sw.js: the version, the shell's content hash, and the files it caches.
+
+    The shell cache is named after the version and the hash, so any change to a
+    shell file changes sw.js and reaches returning visitors. The Pyodide files
+    are not listed: the worker takes them from pyodide-lock.json.
     """
     shell = ["./"]
     for path in sorted(out.rglob("*")):
@@ -153,7 +164,11 @@ def write_service_worker(out: Path, version: str) -> None:
             shell.append(rel)
     sw = out / "sw.js"
     text = sw.read_text(encoding="utf-8")
-    text = text.replace("__VERSION__", version).replace("__SHELL__", json.dumps(shell, indent=2))
+    text = (
+        text.replace("__VERSION__", version)
+        .replace("__SHELL_HASH__", shell_hash(out, shell))
+        .replace("__SHELL__", json.dumps(shell, indent=2))
+    )
     sw.write_text(text, encoding="utf-8")
 
 

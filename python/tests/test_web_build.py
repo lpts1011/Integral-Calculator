@@ -100,6 +100,37 @@ class WebBuildTests(unittest.TestCase):
         self.assertNotIn("sw.js", shell)
         self.assertFalse(any(name.startswith("pyodide/") for name in shell))
 
+    def shell_cache(self, out):
+        text = (out / "sw.js").read_text(encoding="utf-8")
+        version = re.search(r'const VERSION = "([^"]+)";', text).group(1)
+        digest = re.search(r'const SHELL_HASH = "([^"]+)";', text).group(1)
+        self.assertRegex(digest, r"^[0-9a-f]{8}$")
+        self.assertIn("const CACHE = `ic-${VERSION}-${SHELL_HASH}`;", text)
+        return f"ic-{version}-{digest}"
+
+    def test_shell_cache_name_follows_the_content(self):
+        import importlib.util
+        import shutil
+
+        spec = importlib.util.spec_from_file_location("web_build", BUILD)
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        version = build.read_version()
+        name = self.shell_cache(self.out)
+        self.assertTrue(name.startswith(f"ic-{version}-"))
+        with tempfile.TemporaryDirectory() as tmp:
+            again = Path(tmp) / "again"
+            build.build(again, Path(tmp) / "cache", with_pyodide=False)
+            self.assertEqual(self.shell_cache(again), name)
+
+            changed = Path(tmp) / "changed"
+            shutil.copytree(again, changed)
+            shutil.copy2(ROOT / "web" / "sw.js", changed / "sw.js")
+            with (changed / "app.js").open("a", encoding="utf-8") as handle:
+                handle.write("\n// changed\n")
+            build.write_service_worker(changed, version)
+            self.assertNotEqual(self.shell_cache(changed), name)
+
     def test_engine_zip_imports_without_qt(self):
         site = [
             str(p)

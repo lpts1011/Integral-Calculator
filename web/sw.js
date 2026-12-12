@@ -3,10 +3,13 @@
 // matplotlib wheels, say) is cached on its first fetch, and everything is then
 // served from the cache first.
 //
-// The build fills in the two placeholders below: the app version, and the list
-// of the site's files (everything except pyodide/ and this script).
+// The build fills in the placeholders below: the app version, a hash of the
+// site's files, and the list of those files (everything except pyodide/ and
+// this script). Any change to a file changes the hash and so this script,
+// which makes returning visitors install the new version.
 const VERSION = "__VERSION__";
-const CACHE = `ic-${VERSION}`;
+const SHELL_HASH = "__SHELL_HASH__";
+const CACHE = `ic-${VERSION}-${SHELL_HASH}`;
 const SHELL = __SHELL__;
 
 // Pyodide's own files, and the packages the worker loads before "ready".
