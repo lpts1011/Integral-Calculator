@@ -22,7 +22,7 @@ THEMES = {
         "grid": "#d4d0c8",
         "border_strong": "#aca899",
         "surface_muted": "#f5f4ea",
-        "font": "Tahoma",
+        "font": "Courier New",
         "bevel_dark": "#808080",
         "bevel_light": "#ffffff",
         "field_border": "#7f9db9",
@@ -42,9 +42,9 @@ def apply_plot_theme(fig, ax, theme):
     ax.tick_params(colors=theme["fg"])
     font = theme.get("font")
     if font:
-        # Text made after ax.clear() reads rcParams; DejaVu Sans is the fallback
+        # Text made after ax.clear() reads rcParams; DejaVu Sans Mono is the fallback
         # where the font is missing (Linux CI).
-        matplotlib.rcParams["font.family"] = [font, "DejaVu Sans"]
+        matplotlib.rcParams["font.family"] = [font, "DejaVu Sans Mono"]
         ax.title.set_fontfamily(font)
         ax.xaxis.label.set_fontfamily(font)
         ax.yaxis.label.set_fontfamily(font)

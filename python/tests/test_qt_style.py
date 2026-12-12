@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtWidgets import QApplication
 from theme_utils import CLASSIC, THEMES
 
-FONT_STACK = "Tahoma, Verdana, sans-serif"
+FONT_STACK = '"Courier New", Courier, monospace'
 
 
 class ThemeColourTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ThemeColourTests(unittest.TestCase):
         self.assertEqual(classic["bg"], "#ece9d8")
         self.assertEqual(classic["accent"], "#316ac5")
         self.assertEqual(classic["fg"], "#000000")
-        self.assertEqual(classic["font"], "Tahoma")
+        self.assertEqual(classic["font"], "Courier New")
         self.assertEqual(classic["field_border"], "#7f9db9")
 
 
@@ -43,13 +43,13 @@ class StyleSheetTests(unittest.TestCase):
             self.assertIn(theme[key], sheet)
         self.assertNotIn("border-radius: 6px", sheet)
 
-    def test_configure_application_uses_fusion_and_tahoma(self):
+    def test_configure_application_uses_fusion_and_courier_new(self):
         from qt_style import configure_application
 
         configure_application(self.app)
         self.assertEqual(self.app.style().name().lower(), "fusion")
         self.assertEqual(self.app.applicationName(), "Integral Calculator")
-        self.assertEqual(self.app.font().family(), "Tahoma")
+        self.assertEqual(self.app.font().family(), "Courier New")
         from app_version import app_version
 
         self.assertEqual(self.app.applicationVersion(), app_version())

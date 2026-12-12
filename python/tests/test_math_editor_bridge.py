@@ -214,7 +214,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(colors["background"], "rgb(255, 255, 255)")
         self.assertEqual(colors["foreground"], "rgb(0, 0, 0)")
         self.assertEqual(colors["label"], colors["foreground"])
-        self.assertIn("Tahoma", colors["labelFont"])
+        self.assertIn("Courier New", colors["labelFont"])
 
     def test_labeled_integral_slots_form_identifiable_layout(self):
         panel = MathEditorPanel()

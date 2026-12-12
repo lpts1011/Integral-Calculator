@@ -2,7 +2,7 @@
 
 The colours come from theme_utils.THEMES so the graph, the web pages and the
 widgets share them. The look is the Windows XP "Classic" one: beige surfaces,
-bevelled tool buttons, square fields and Tahoma.
+bevelled tool buttons, square fields and Courier New.
 """
 
 from __future__ import annotations

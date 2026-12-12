@@ -267,9 +267,9 @@ class QtPrimitiveTests(unittest.TestCase):
         widget = QtPlotWidget()
         widget.set_theme(THEMES[CLASSIC])
         widget.plot_function("x", 0, 1)
-        self.assertEqual(widget.axes.title.get_fontfamily()[0], "Tahoma")
+        self.assertEqual(widget.axes.title.get_fontfamily()[0], "Courier New")
         tick = widget.axes.get_xticklabels()[0]
-        self.assertEqual(tick.get_fontfamily()[0], "Tahoma")
+        self.assertEqual(tick.get_fontfamily()[0], "Courier New")
 
     def test_plot_widget_starts_with_shared_clear_state(self):
         widget = QtPlotWidget()
