@@ -19,16 +19,18 @@ jobs:
           python-version: '3.13'
       - name: Install Python runtime dependencies
         # The browser tests compare the page with this desktop engine
-        # (CPython with SciPy), so it needs the same requirements as test.yml.
+        # (CPython with SciPy), so it needs the same requirements as test.yml,
+        # with numpy, scipy and mpmath held at the versions Pyodide ships.
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install -r python/requirements-ci.txt
+          python3 -m pip install -r python/requirements-ci.txt -c web/tests/parity-constraints.txt
       - name: Cache the Pyodide files
         uses: actions/cache@v4
         with:
           path: web/.pyodide-cache
           key: pyodide-${{ hashFiles('web/pyodide.lock.json') }}
       - name: Build the site
+        # Also warms the Pyodide cache before the tests start.
         run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
       - uses: actions/setup-node@v4
         with:
@@ -52,8 +54,10 @@ jobs:
       - name: Build the site again for the upload
         # The offline test rewrites web/dist/sw.js while it runs, so publish a
         # fresh build of this commit, not the tested folder.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: web/dist
       - name: Keep the Playwright report on failure
