@@ -306,14 +306,17 @@ class IntegralCalculatorWindow(QMainWindow):
         self.status_label.setText(self._status_text())
         if busy:
             method = self.calculator.method_text()
+            width = self.method_label.contentsRect().width()
+            if width <= 0:
+                width = self.method_label.maximumWidth()
             self.method_label.setText(
-                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, 210)
+                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, width)
             )
             self.time_label.clear()
             return
         seconds = self.calculator.elapsed_seconds()
         if seconds is not None:
-            template = str(self.text.get("status_seconds", "{seconds:.2f} s"))
+            template = str(self.text.get("status_seconds", "{seconds:.3f} s"))
             self.time_label.setText(template.format(seconds=seconds))
 
     def _connect_workflows(self) -> None:

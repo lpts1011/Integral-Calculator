@@ -346,6 +346,22 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.tab.method_text(), self.tab.method_combo.currentText())
         self.assertIsNotNone(self.tab.elapsed_seconds())
 
+    def test_status_bar_time_matches_the_recorded_time(self):
+        from qt_main_window import IntegralCalculatorWindow
+
+        window = IntegralCalculatorWindow(panel_factory=FakeMathEditorPanel)
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        records = []
+        window.calculator.history_record.connect(records.append)
+        window.calculator.function.set_text("x")
+        window.calculator.lower.set_text("0")
+        window.calculator.upper.set_text("1")
+        with patch("qt_integral_tab.run_in_background", run_synchronously):
+            window.calculator.calculate()
+        self.assertEqual(len(records), 1)
+        self.assertEqual(window.time_label.text(), f"{records[0]['elapsed']:.3f} s")
+
     def test_refill_restores_inputs_and_method(self):
         self.tab.refill(
             {"func": "sin(x)", "params": "", "lower": "0", "upper": "pi", "method": "Simpson"}
@@ -397,7 +413,8 @@ class IntegralTabTests(unittest.TestCase):
         self.tab.calculate()
         message = self.errors[-1]
         self.assertIn("Suggestions", message)
-        self.assertIn("sin(x)", message)
+        self.assertIn("Missing parameter values for: i, n, s", message)
+        self.assertIn("Did you mean sin(x)?", message)
 
     def test_unknown_messages_are_kept(self):
         table = ui_text("English")["message_text"]

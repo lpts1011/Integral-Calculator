@@ -545,7 +545,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(w.method_label.text(), "Auto")
         self.calculator.busy_changed.emit(False)
         self.assertEqual(w.status_label.text(), "Ready")
-        self.assertEqual(w.time_label.text(), "0.25 s")
+        self.assertEqual(w.time_label.text(), "0.250 s")
 
     def test_shortcuts_leave_text_editing_keys_alone(self):
         # On Windows Redo is also Ctrl+Y; a text field would take it first.

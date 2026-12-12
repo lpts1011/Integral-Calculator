@@ -193,6 +193,12 @@ class ResultWorkspace(_MathPage):
         )
         self._schedule_fit()
 
+    def _load_finished(self, ok: bool) -> None:
+        super()._load_finished(ok)
+        # A slow page load can finish after the timers from the first render.
+        if ok:
+            self._schedule_fit()
+
     def _schedule_fit(self) -> None:
         # Typeset math can settle a moment after the data arrives.
         for delay in (0, 150, 600):

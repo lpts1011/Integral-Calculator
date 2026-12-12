@@ -28,8 +28,9 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 ### Changed
 
 - A classic Windows XP-style look replaces the slate look: a beige window,
-  Courier New typewriter font throughout, sunken fields, XP-style buttons and tabs, and a white graph with
-  a light grey grid. The editor, results and Math Tools pages match.
+  Courier New typewriter font throughout, sunken fields, XP-style buttons
+  and tabs, and a white graph with a light grey grid. The editor, results
+  and Math Tools pages match.
 - The toolbar icons for Math Keyboard, Show Steps, History, Math Tools,
   Examples and Help are now drawn in colour.
 

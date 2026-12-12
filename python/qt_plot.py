@@ -21,7 +21,7 @@ FOLLOW_INTERVAL_MS = 33
 
 # On macOS, Qt draws its own wait and size-all cursors, and creating either one
 # aborts the app on current macOS releases. Matplotlib asks for them while it
-# redraws (for example after a language change) and in pan mode, so the graph
+# redraws and in pan mode, so the graph
 # uses the equivalent system cursors instead.
 SAFE_CURSORS = {
     Cursors.WAIT: Qt.CursorShape.BusyCursor,

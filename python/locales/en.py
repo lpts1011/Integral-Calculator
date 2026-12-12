@@ -50,7 +50,7 @@ UI = {
     "method_auto": "Auto (exact when possible)",
     "status_ready": "Ready",
     "status_calculating": "Calculating…",
-    "status_seconds": "{seconds:.2f} s",
+    "status_seconds": "{seconds:.3f} s",
     "compare_methods": "Compare Methods",
     "comparison_title": "Numerical Method Comparison",
     "comparison_columns": (

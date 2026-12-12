@@ -8,7 +8,7 @@ bevelled tool buttons, square fields and Courier New.
 from __future__ import annotations
 
 from app_version import app_version
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 from theme_utils import CLASSIC, THEMES
 
@@ -150,4 +150,5 @@ def configure_application(app: QApplication) -> None:
     apply_palette(app, THEMES[CLASSIC])
     font = app.font()
     font.setFamily(THEMES[CLASSIC]["font"])
+    font.setStyleHint(QFont.StyleHint.TypeWriter)
     app.setFont(font)
