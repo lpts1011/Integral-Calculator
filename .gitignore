@@ -19,6 +19,7 @@ dist/
 *.msi
 
 # Local state
+web/.pyodide-cache/
 *.tmp
 *.bak
 .env
