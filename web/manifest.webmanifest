@@ -1,7 +1,9 @@
 {
   "name": "Integral Calculator",
-  "short_name": "Integral",
-  "start_url": ".",
+  "short_name": "Integrals",
+  "description": "Calculate integrals in your browser, with steps and a graph.",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ece9d8",
   "theme_color": "#ece9d8",

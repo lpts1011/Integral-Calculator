@@ -141,6 +141,22 @@ def copy_pyodide(out: Path, cache: Path, lock: dict) -> None:
         shutil.copy2(cached, target / name)
 
 
+def write_service_worker(out: Path, version: str) -> None:
+    """Fill in sw.js: the version, and the files it caches when it installs.
+
+    The Pyodide files are not listed: the worker takes them from pyodide-lock.json.
+    """
+    shell = ["./"]
+    for path in sorted(out.rglob("*")):
+        rel = path.relative_to(out).as_posix()
+        if path.is_file() and rel != "sw.js" and not rel.startswith("pyodide/"):
+            shell.append(rel)
+    sw = out / "sw.js"
+    text = sw.read_text(encoding="utf-8")
+    text = text.replace("__VERSION__", version).replace("__SHELL__", json.dumps(shell, indent=2))
+    sw.write_text(text, encoding="utf-8")
+
+
 def build(out: Path, cache: Path, with_pyodide: bool) -> None:
     version = read_version()
     lock = json.loads((WEB / "pyodide.lock.json").read_text(encoding="utf-8"))
@@ -150,8 +166,6 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
 
     for name in STATIC_FILES:
         shutil.copy2(WEB / name, out / name)
-    sw = out / "sw.js"
-    sw.write_text(sw.read_text(encoding="utf-8").replace("__VERSION__", version), encoding="utf-8")
     shutil.copytree(WEB / "icons", out / "icons")
 
     (out / "theme.css").write_text(theme_css(), encoding="utf-8")
@@ -163,6 +177,7 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
     (out / "version.json").write_text(
         json.dumps({"version": version, "pyodide": lock["version"]}) + "\n", encoding="utf-8"
     )
+    write_service_worker(out, version)
     print(f"engine.zip: {count} files")
     if with_pyodide:
         copy_pyodide(out, cache, lock)

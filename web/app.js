@@ -613,6 +613,11 @@
   // Follows a promotion, in case Calculate was cancelled while the first worker loaded.
   pool.whenReady().then((worker) => onReady(worker.info), onFailed);
 
+  // Offline support. It is optional: without it the page works online as before.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
   fetch("version.json")
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {

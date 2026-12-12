@@ -19,6 +19,9 @@ module.exports = defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}/`,
     trace: "retain-on-failure",
+    // Specs intercept requests with routes, which a service worker would bypass;
+    // offline.spec.js turns it back on.
+    serviceWorkers: "block",
   },
   projects: [{name: "chromium", use: {...devices["Desktop Chrome"]}}],
   webServer: {

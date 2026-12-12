@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -86,6 +87,18 @@ class WebBuildTests(unittest.TestCase):
         self.assertRegex(data["pyodide"], r"^\d+\.\d+\.\d+")
         self.assertNotIn("__VERSION__", (self.out / "sw.js").read_text(encoding="utf-8"))
         self.assertIn(data["version"], (self.out / "sw.js").read_text(encoding="utf-8"))
+
+    def test_service_worker_shell_list(self):
+        text = (self.out / "sw.js").read_text(encoding="utf-8")
+        self.assertNotIn("__SHELL__", text)
+        match = re.search(r"const SHELL = (\[.*?\]);", text, re.S)
+        shell = json.loads(match.group(1))
+        for name in ("./", "index.html", "engine.zip", "version.json", "mathlive.min.js"):
+            self.assertIn(name, shell)
+        self.assertTrue(any(name.startswith("fonts/") for name in shell))
+        self.assertTrue(any(name.startswith("icons/") for name in shell))
+        self.assertNotIn("sw.js", shell)
+        self.assertFalse(any(name.startswith("pyodide/") for name in shell))
 
     def test_engine_zip_imports_without_qt(self):
         site = [
