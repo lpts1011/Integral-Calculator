@@ -12,23 +12,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 
-import web_api  # noqa: E402
+import calculation  # noqa: E402
+from result_presenter import build_result_summary  # noqa: E402
 from web_parity_cases import CASES  # noqa: E402
 
 
-def run_case(case: dict) -> dict:
-    """The desktop flow: start, then exact when needed, else the chosen method."""
-    request = {key: value for key, value in case.items() if key != "label"}
-    started = web_api.start(request)
-    if "error" in started:
-        return {"error": started["error"]}
-    if started["needs_exact"]:
-        out = web_api.exact(started["context"], started["path"])
+def desktop_model(case: dict) -> dict:
+    """The result summary the desktop tab builds for a case (see IntegralTab._work)."""
+    context = calculation.read_context(
+        case["function"], case.get("parameters", ""), case["lower"], case["upper"]
+    )
+    method = case.get("method") or calculation.AUTO_METHOD
+    path = calculation.choose_path(method, context)
+    if path == "numerical":
+        result = calculation.run_numerical(method, context)
     else:
-        out = web_api.numerical(started["context"], request["method"])
-    if "model" not in out:
-        return {"error": str(out)}
-    model = out["model"]
+        result = calculation.auto_result(path, context, timeout=None)
+    return build_result_summary(calculation.build_record(path, result, context))
+
+
+def run_case(case: dict) -> dict:
+    try:
+        model = desktop_model(case)
+    except Exception as exc:
+        return {"error": str(exc)}
     return {"exact": model.get("exact"), "result": model.get("result")}
 
 

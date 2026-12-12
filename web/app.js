@@ -376,6 +376,8 @@
       lower: value("lower"),
       upper: value("upper"),
       method: ui.method.value || AUTO,
+      // Named in the timeout message, as the desktop names its own limit.
+      limit_seconds: EXACT_LIMIT_MS / 1000,
     };
   }
 
@@ -423,6 +425,14 @@
     if (started.needs_exact) {
       result = await exactWithLimit(worker, started, clock);
       if (!live()) return;
+      if (result === TIMED_OUT && started.timeout_error) {
+        // An indefinite integral has no numerical value: the desktop shows its
+        // timeout error, so the page does too.
+        clock.stop();
+        pool.promote();
+        finish(token, () => showError(started.timeout_error));
+        return;
+      }
       if (result === TIMED_OUT) {
         clock.pause();
         pool.promote();

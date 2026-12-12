@@ -121,6 +121,84 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(modules_after_import("matplotlib", "scipy"), "")
 
 
+IMPROPER_UNEVALUATED = "1/(1+x^3+x^5) on 0..inf"
+
+
+class DesktopFlowTests(unittest.TestCase):
+    """web_api.exact gives the model the desktop tab builds (calculation.auto_result)."""
+
+    def desktop_model(self, path, context):
+        from calculation import auto_result, build_record
+        from result_presenter import build_result_summary
+
+        return build_result_summary(
+            build_record(path, auto_result(path, context, timeout=None), context)
+        )
+
+    def test_exact_matches_desktop_for_parity_cases(self):
+        from web_parity_cases import CASES
+
+        checked = []
+        for case in CASES:
+            started = web_api.start(case)
+            if not started["needs_exact"]:
+                continue
+            with self.subTest(case["label"]):
+                context, path = started["context"], started["path"]
+                out = web_api.exact(context, path)
+                self.assertIn("model", out, out)
+                self.assertEqual(out["model"], self.desktop_model(path, context))
+                checked.append(case["label"])
+        self.assertIn(IMPROPER_UNEVALUATED, checked)
+        self.assertGreaterEqual(len(checked), 10)
+
+    def test_unevaluated_improper_shows_the_numerical_value(self):
+        from calculation import exact_attempt
+
+        context = ctx("1/(1+x^3+x^5)", "0", "inf")
+        self.assertEqual(exact_attempt(context, timeout=None)["type"], "unevaluated")
+        out = web_api.exact(context, "improper")
+        self.assertTrue(out["display"].startswith("≈ 0.91128632"), out["display"])
+        self.assertTrue(out["model"]["result"]["latex"].startswith(r"\approx 0.9112863"))
+
+
+class TimeoutMessageTests(unittest.TestCase):
+    def desktop_text(self, error, function, lower="", upper=""):
+        # What IntegralTab._show_error shows for the error.
+        return "Error in integration: " + friendly_error_message(
+            error, function, lower, upper, table=ui_text("English").get("message_text")
+        )
+
+    def test_indefinite_timeout_gives_the_desktop_error(self):
+        from symbolic_methods import SymbolicTimeoutError, symbolic_timeout_message
+
+        started = web_api.start(request(function="exp(x^2)", lower="", upper=""))
+        self.assertEqual(started["path"], "exact")
+        error = SymbolicTimeoutError(symbolic_timeout_message(8))
+        self.assertEqual(started["timeout_error"], self.desktop_text(error, "exp(x^2)"))
+        self.assertIn("Symbolic integration exceeded 8 seconds.", started["timeout_error"])
+        self.assertIn("Try numerical integration", started["timeout_error"])
+
+    def test_page_limit_is_named_in_the_message(self):
+        started = web_api.start({**request(lower="", upper=""), "limit_seconds": 20.0})
+        self.assertIn("exceeded 20 seconds.", started["timeout_error"])
+
+    def test_desktop_worker_uses_the_same_message(self):
+        import time
+
+        import symbolic_service
+        from symbolic_methods import symbolic_timeout_message
+
+        with self.assertRaises(TimeoutError) as caught:
+            symbolic_service.run_isolated(time.sleep, (5,), 0.3)
+        self.assertEqual(str(caught.exception), symbolic_timeout_message(0.3))
+
+    def test_definite_and_improper_fall_back(self):
+        self.assertIsNone(web_api.start(request())["timeout_error"])
+        self.assertIsNone(web_api.start(request(lower="0", upper="inf"))["timeout_error"])
+        self.assertIsNone(web_api.start(request(method="Simpson"))["timeout_error"])
+
+
 class ParityCasesTests(unittest.TestCase):
     def test_labels_are_unique(self):
         from web_parity_cases import CASES

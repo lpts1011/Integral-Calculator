@@ -88,17 +88,27 @@ def numerical_fallback_result(context: dict[str, str], path: str, *, cancel=None
     }
 
 
+def falls_back_on_timeout(path: str, context: dict[str, str]) -> bool:
+    """Whether a timed-out exact attempt gives the numerical value (else the timeout error)."""
+    return path != "exact" or has_complete_limits(context["lower"], context["upper"])
+
+
+def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) -> dict:
+    """The exact attempt's result, or the numerical value for an improper one left unevaluated."""
+    if path == "improper" and out["type"] == "unevaluated":
+        return numerical_fallback_result(context, path, cancel=cancel)
+    return out
+
+
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """The exact attempt, then the numerical value when it times out or finds no form."""
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)
     except SymbolicTimeoutError:
-        if path == "exact" and not has_complete_limits(context["lower"], context["upper"]):
+        if not falls_back_on_timeout(path, context):
             raise
         return numerical_fallback_result(context, path, cancel=cancel)
-    if path == "improper" and out["type"] == "unevaluated":
-        return numerical_fallback_result(context, path, cancel=cancel)
-    return out
+    return finish_exact(path, context, out, cancel=cancel)
 
 
 def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:

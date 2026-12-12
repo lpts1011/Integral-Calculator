@@ -115,6 +115,26 @@ test.describe("desktop", () => {
     await expect(page.locator("#error")).toBeHidden();
     expect(await exactLatex(page)).toBe("\\frac{1}{3}");
   });
+
+  test("an indefinite integral that times out shows the desktop's error", async ({page}) => {
+    await trackWorkers(page);
+    await page.goto("./?exactLimit=1");
+    await waitReady(page);
+    await fill(page, {func: HARD.func});
+    await calculate(page);
+    const error = page.locator("#error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText(
+      "Error in integration: Symbolic integration exceeded 1 seconds. Try numerical integration"
+    );
+    // No numerical fallback is tried: there are no limits to integrate over.
+    for (const worker of await workers(page)) expect(worker.sent).not.toContain("fallback");
+    // The busy worker was replaced, and the next calculation works.
+    await fill(page, SQUARE);
+    await calculate(page);
+    await expect(error).toBeHidden();
+    expect(await exactLatex(page)).toBe("\\frac{1}{3}");
+  });
 });
 
 test.describe("touch device", () => {

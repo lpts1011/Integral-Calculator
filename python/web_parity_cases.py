@@ -27,6 +27,8 @@ EXTRA_CASES = (
         "upper": "2",
     },
     {"label": "ln on 1..e", "function": "ln(x)", "lower": "1", "upper": "e"},
+    # SymPy leaves this unevaluated, so both show the numerical value.
+    {"label": "1/(1+x^3+x^5) on 0..inf", "function": "1/(1+x^3+x^5)", "lower": "0", "upper": "inf"},
 )
 
 CASES = [

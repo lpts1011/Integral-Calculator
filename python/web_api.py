@@ -15,6 +15,11 @@ from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
 from result_presenter import build_result_summary, build_symbolic_steps, supports_symbolic_steps
+from symbolic_methods import (
+    SYMBOLIC_TIMEOUT_SECONDS,
+    SymbolicTimeoutError,
+    symbolic_timeout_message,
+)
 from tab2_logic import prepare_tab2_inputs
 
 from math_editor.syntax import FieldRole, calculator_to_asciimath, normalize_mathlive_text
@@ -90,7 +95,30 @@ def start(request: dict) -> dict:
             )
     except Exception as exc:
         return {"error": _error_text(exc, function, lower, upper)}
-    return {"path": path, "needs_exact": path != "numerical", "context": context}
+    return {
+        "path": path,
+        "needs_exact": path != "numerical",
+        "context": context,
+        "timeout_error": timeout_message(context, path, request.get("limit_seconds")),
+    }
+
+
+def timeout_message(context: dict, path: str, seconds=None) -> str | None:
+    """The error the desktop shows when the exact attempt runs out of time, or None.
+
+    None means the numerical value is shown instead (``fallback``). Only an
+    indefinite integral (blank limits) has no numerical value to fall back on.
+    """
+    if path == "numerical" or calculation.falls_back_on_timeout(path, context):
+        return None
+    if not seconds:
+        seconds = SYMBOLIC_TIMEOUT_SECONDS
+    if isinstance(seconds, float) and seconds.is_integer():
+        seconds = int(seconds)
+    error = SymbolicTimeoutError(symbolic_timeout_message(seconds))
+    return _error_text(
+        error, context.get("input_func", ""), context.get("lower", ""), context.get("upper", "")
+    )
 
 
 def payload(path: str, result, context: dict) -> dict:
@@ -123,11 +151,17 @@ def _guarded(context: dict, work) -> dict:
 
 
 def exact(context: dict, path: str) -> dict:
-    """The exact or improper attempt, run directly; the page owns the time limit."""
-    return _guarded(
-        context,
-        lambda: payload(path, calculation.exact_attempt(context, timeout=None), context),
-    )
+    """The exact or improper attempt, run directly; the page owns the time limit.
+
+    As on the desktop (``calculation.auto_result``), an improper integral left
+    unevaluated gives the numerical value.
+    """
+
+    def work():
+        out = calculation.exact_attempt(context, timeout=None)
+        return payload(path, calculation.finish_exact(path, context, out), context)
+
+    return _guarded(context, work)
 
 
 def fallback(context: dict, path: str) -> dict:
