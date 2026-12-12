@@ -1,0 +1,114 @@
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import web_api
+from calculation import read_context
+from error_utils import friendly_error_message
+from i18n import ui_text
+
+PYTHON_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def request(function="x^2", lower="0", upper="1", method="Auto", parameters=""):
+    return {
+        "function": function,
+        "parameters": parameters,
+        "lower": lower,
+        "upper": upper,
+        "method": method,
+    }
+
+
+def ctx(function="x^2", lower="0", upper="1"):
+    return read_context(function, "", lower, upper)
+
+
+def modules_after_import(*names):
+    probe = "any(m == n or m.startswith(n + '.') for m in sys.modules)"
+    code = f"import sys, web_api; print(','.join(n for n in {names!r} if {probe}))"
+    out = subprocess.run(
+        [sys.executable, "-c", code], cwd=PYTHON_DIR, capture_output=True, text=True, check=True
+    )
+    return out.stdout.strip()
+
+
+class WebApiTests(unittest.TestCase):
+    def test_start_exact(self):
+        out = web_api.start(request())
+        self.assertEqual(out["path"], "exact")
+        self.assertIs(out["needs_exact"], True)
+
+    def test_exact_payload_is_json(self):
+        out = web_api.exact(ctx(), "exact")
+        json.dumps(out)
+        self.assertEqual(out["model"]["exact"]["latex"], r"\frac{1}{3}")
+        self.assertTrue(out["steps"])
+        self.assertEqual(out["plot"][1:3], [0.0, 1.0])
+        self.assertIsNone(out["model"]["elapsed"])
+        self.assertEqual(out["theme"], "Classic")
+
+    def test_invalid_input_message(self):
+        out = web_api.start(request(function="sin("))
+        self.assertIn("error", out)
+        try:
+            read_context("sin(", "", "0", "1")
+        except Exception as exc:
+            expected = "Error in integration: " + friendly_error_message(
+                exc, "sin(", "0", "1", table=ui_text("English").get("message_text")
+            )
+        self.assertEqual(out["error"], expected)
+
+    def test_unknown_name_hint(self):
+        out = web_api.start(request(function="sinx(x)"))
+        self.assertIn("Did you mean sin(x)?", out["error"])
+
+    def test_numerical_path(self):
+        out = web_api.start(request(method="Adaptive Simpson"))
+        self.assertEqual(out["path"], "numerical")
+        self.assertIs(out["needs_exact"], False)
+        result = web_api.numerical(out["context"], "Adaptive Simpson")
+        json.dumps(result)
+        self.assertTrue(result["model"]["result"]["latex"])
+
+    def test_fallback_payload(self):
+        out = web_api.fallback(ctx("exp(-x^2)"), "exact")
+        self.assertTrue(out["model"]["result"]["latex"].startswith(r"\approx 0.7468"))
+
+    def test_graph_svg_courier(self):
+        svg = web_api.graph_svg(["x**2", 0.0, 1.0, None])
+        self.assertTrue(svg.startswith("<?xml"))
+        self.assertIn("Courier New", svg)
+
+    def test_graph_svg_nothing_to_draw(self):
+        self.assertIsNone(web_api.graph_svg(["x**2", 1.0, 1.0, None]))
+
+    def test_examples_ascii(self):
+        rows = web_api.examples()
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(rows[2]["method"], "Adaptive Simpson")
+        self.assertEqual(rows[3]["parameters"], "a=2")
+        json.dumps(rows)
+
+    def test_labels_match_workspace(self):
+        from PySide6.QtWidgets import QApplication
+        from qt_result_workspace import ResultWorkspace
+
+        QApplication.instance() or QApplication([])
+        workspace = ResultWorkspace()
+        self.assertEqual(set(web_api.labels()), set(workspace._labels()))
+        self.assertEqual(web_api.LABEL_KEYS, tuple(workspace._labels()))
+
+    def test_no_qt_imported(self):
+        self.assertNotIn("PySide6", modules_after_import("PySide6"))
+
+    def test_import_is_light(self):
+        self.assertEqual(modules_after_import("matplotlib", "scipy"), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
