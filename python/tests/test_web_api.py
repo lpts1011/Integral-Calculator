@@ -121,5 +121,21 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(modules_after_import("matplotlib", "scipy"), "")
 
 
+class ParityCasesTests(unittest.TestCase):
+    def test_labels_are_unique(self):
+        from web_parity_cases import CASES
+
+        labels = [case["label"] for case in CASES]
+        self.assertEqual(len(labels), len(set(labels)))
+        self.assertGreaterEqual(len(labels), 17)
+
+    def test_every_case_starts_without_error(self):
+        from web_parity_cases import CASES
+
+        for case in CASES:
+            with self.subTest(case["label"]):
+                self.assertNotIn("error", web_api.start(case))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,13 @@ const path = require("node:path");
 
 module.exports = async () => {
   const web = path.resolve(__dirname, "..");
+  // What the desktop engine answers for the parity cases (gitignored).
+  execFileSync(
+    process.env.PARITY_PYTHON ||
+      path.join(process.env.HOME || "", ".venvs/integral-calculator/bin/python"),
+    [path.join(web, "parity_expected.py"), "--out", path.join(__dirname, ".parity-expected.json")],
+    {stdio: "inherit"}
+  );
   execFileSync(
     process.env.PYTHON || "python3",
     [
