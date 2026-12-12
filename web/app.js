@@ -14,8 +14,9 @@
   const AUTO = "Auto";
   const THEME = "Classic";
   // The exact or improper attempt's calculation time, in ms. Tests lower it
-  // with ?exactLimit=N (seconds).
+  // with ?exactLimit=N (seconds), honoured on a local test server only.
   const EXACT_LIMIT_MS = (() => {
+    if (!["localhost", "127.0.0.1"].includes(location.hostname)) return 20000;
     const seconds = Number(new URLSearchParams(location.search).get("exactLimit"));
     return seconds > 0 ? seconds * 1000 : 20000;
   })();
