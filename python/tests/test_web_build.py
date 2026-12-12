@@ -86,7 +86,14 @@ class WebBuildTests(unittest.TestCase):
         self.assertEqual(data["version"], (ROOT / "VERSION").read_text(encoding="utf-8").strip())
         self.assertRegex(data["pyodide"], r"^\d+\.\d+\.\d+")
         self.assertNotIn("__VERSION__", (self.out / "sw.js").read_text(encoding="utf-8"))
-        self.assertIn(data["version"], (self.out / "sw.js").read_text(encoding="utf-8"))
+        sw = (self.out / "sw.js").read_text(encoding="utf-8")
+        self.assertIn(data["version"], sw)
+        # The Pyodide files have their own cache, named after the pin.
+        self.assertNotIn("__PYODIDE_VERSION__", sw)
+        self.assertIn(f'const PYODIDE_VERSION = "{data["pyodide"]}";', sw)
+        self.assertIn("const PYODIDE_CACHE = `${PYODIDE_PREFIX}${PYODIDE_VERSION}`;", sw)
+        # Only the shell bypasses the HTTP cache; Pyodide's files reuse it.
+        self.assertEqual(sw.count('cache: "reload"'), 1)
 
     def test_service_worker_shell_list(self):
         text = (self.out / "sw.js").read_text(encoding="utf-8")
@@ -128,7 +135,7 @@ class WebBuildTests(unittest.TestCase):
             shutil.copy2(ROOT / "web" / "sw.js", changed / "sw.js")
             with (changed / "app.js").open("a", encoding="utf-8") as handle:
                 handle.write("\n// changed\n")
-            build.write_service_worker(changed, version)
+            build.write_service_worker(changed, version, "0.0.0")
             self.assertNotEqual(self.shell_cache(changed), name)
 
     def test_engine_zip_imports_without_qt(self):

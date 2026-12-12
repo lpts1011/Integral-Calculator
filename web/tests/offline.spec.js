@@ -4,13 +4,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {test, expect} = require("@playwright/test");
 
-const {calculate, exactLatex, fill, trackWorkers, waitReady} = require("./helpers");
+const {calculate, exactLatex, fieldValue, fill, trackWorkers, waitReady} = require("./helpers");
 
 // The other specs block the service worker (their route interception would be
 // bypassed by it); this one needs it.
 test.use({serviceWorkers: "allow"});
 
 const SQUARE = {lower: "0", upper: "1", func: "x^2"};
+const HARD = {lower: "0", upper: "1", func: "exp(-x^2)*sin(x)^3"};
+const FIELD_IDS = ["upper", "lower", "function", "parameters"];
 
 // Waits until the service worker is active and controls this page.
 async function controlled(page) {
@@ -39,9 +41,58 @@ function cacheKeys(page, name) {
   }, name);
 }
 
-// What the page's cache holds, as paths relative to the site.
-function cached(page) {
-  return cacheKeys(page, shellCache());
+// The Pyodide cache's name: the pinned Pyodide version.
+function pyodideCache(text) {
+  return `ic-pyodide-${swConstant("PYODIDE_VERSION", text)}`;
+}
+
+// What the page's caches hold, as paths relative to the site.
+async function cached(page) {
+  return [...(await cacheKeys(page, shellCache())), ...(await cacheKeys(page, pyodideCache()))];
+}
+
+async function fieldValues(page) {
+  const values = {};
+  for (const id of FIELD_IDS) values[id] = await fieldValue(page, id);
+  return values;
+}
+
+// Serves the next release (sw.js changed by `change`), asks the service worker
+// to update, and waits for the page to reload and be ready. A route cannot do
+// this: Playwright does not intercept the service worker's script.
+async function nextRelease(page, change, during = async () => {}) {
+  const original = fs.readFileSync(SCRIPT, "utf8");
+  const updated = change(original);
+  expect(updated).not.toBe(original);
+  fs.writeFileSync(SCRIPT, updated);
+  try {
+    await page.evaluate(() => {
+      window.__sameDocument = true;
+    });
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    await during();
+    await expect
+      .poll(() => page.evaluate(() => window.__sameDocument).catch(() => "navigating"), {
+        timeout: 120_000,
+      })
+      .not.toBe(true);
+    await page.waitForLoadState("load");
+    await waitReady(page);
+    await controlled(page);
+  } finally {
+    fs.writeFileSync(SCRIPT, original);
+  }
+  return updated;
+}
+
+// A visit after the first, so the page was controlled when it loaded.
+async function secondVisit(page, address = "/") {
+  await page.goto(address);
+  await waitReady(page);
+  await controlled(page);
+  await page.goto(address);
+  await waitReady(page);
+  await controlled(page);
 }
 
 async function firstVisit(page) {
@@ -126,7 +177,8 @@ test("the cache is named after the version and the files, and nothing is left fr
   const {version} = await (await page.request.get("/version.json")).json();
   const names = await page.evaluate(() => caches.keys());
   expect(shellCache()).toMatch(new RegExp(`^ic-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
-  expect(names).toEqual([shellCache()]);
+  expect(names.sort()).toEqual([shellCache(), pyodideCache()].sort());
+  expect(pyodideCache()).toBe(`ic-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
 });
 
 test("the cache holds the shell, Pyodide's start-up files and the lazy wheels", async ({page}) => {
@@ -162,57 +214,108 @@ test("the first visit is not reloaded when the service worker takes over", async
   expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
 });
 
-test("an update replaces the old cache, keeps the wheels, and reloads once", async ({page}) => {
+test("an update keeps the Pyodide cache and the inputs, and reloads once", async ({page}) => {
   await firstVisit(page);
-  const before = await cached(page);
-  // A visit after the first, so the page was controlled when it loaded.
   await page.reload();
   await waitReady(page);
   await controlled(page);
-  const {version} = await (await page.request.get("/version.json")).json();
-  await page.evaluate(async () => {
-    const old = await caches.open("ic-old");
-    await old.put("/old.txt", new Response("old"));
-    // A core file that changed in the new release must not be inherited.
-    await old.put(new URL("pyodide/pyodide.mjs", location.href), new Response("STALE"));
-  });
-  expect(await page.evaluate(() => caches.keys())).toContain("ic-old");
+  const before = await cacheKeys(page, pyodideCache());
+  await page.evaluate(async (current) => {
+    await (await caches.open("ic-old")).put("/old.txt", new Response("old"));
+    await (await caches.open("ic-pyodide-0.0.1")).put("/old.txt", new Response("old"));
+    // Shows that the same pin keeps its cache whole, not refilled.
+    await (await caches.open(current)).put(
+      new URL("pyodide/marker.txt", location.href),
+      new Response("kept")
+    );
+  }, pyodideCache());
 
-  // The next release: the same site with another version in sw.js. (A route
-  // cannot do this: Playwright does not intercept the service worker's script.)
-  const script = SCRIPT;
-  const original = fs.readFileSync(script, "utf8");
-  const updated = original.replace(`"${version}"`, '"9.9.9-test"');
-  const next = shellCache(updated);
-  fs.writeFileSync(script, updated);
-  try {
-    await page.evaluate(() => {
-      window.__sameDocument = true;
-      window.__navigations = 0;
+  await fill(page, {lower: "0", upper: "2", func: "a*x^3", parameters: "a=2"});
+  await page.locator("#more-options").click();
+  await page.selectOption("#method", "Simpson");
+  const typed = await fieldValues(page);
+  expect(typed.function).toBe("a*x^3");
+
+  const {version} = await (await page.request.get("/version.json")).json();
+  const updated = await nextRelease(page, (text) => text.replace(`"${version}"`, '"9.9.9-test"'));
+
+  const names = await page.evaluate(() => caches.keys());
+  expect(names.sort()).toEqual([shellCache(updated), pyodideCache()].sort());
+  expect(shellCache(updated)).toMatch(/^ic-9\.9\.9-test-[0-9a-f]{8}$/);
+  const after = await cacheKeys(page, pyodideCache());
+  expect(after).toContain("pyodide/marker.txt");
+  for (const key of before) expect(after).toContain(key);
+  expect(await cacheKeys(page, shellCache(updated))).toContain("engine.zip");
+
+  // The inputs came back, once, and nothing was calculated.
+  expect(await fieldValues(page)).toEqual(typed);
+  await expect(page.locator("#method")).toHaveValue("Simpson");
+  await expect(page.locator("#options")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("ic-update-inputs"))).toBeNull();
+  await expect(page.locator("#status-detail")).toHaveText("");
+});
+
+test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculation", async ({
+  page,
+}) => {
+  await trackWorkers(page);
+  // A short time limit, so the calculation times out and falls back while the
+  // update installs.
+  await secondVisit(page, "/?exactLimit=6");
+  const oldPyodide = pyodideCache();
+  await page.evaluate(async (current) => {
+    await (await caches.open(current)).put(
+      new URL("pyodide/marker.txt", location.href),
+      new Response("old pin")
+    );
+    // Records, across the reload, whether the page was busy at each moment.
+    const busy = () => document.body.dataset.busy;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      sessionStorage.setItem("test-change-busy", busy());
     });
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
-    await expect
-      .poll(() => page.evaluate(() => window.__sameDocument).catch(() => "navigating"), {
-        timeout: 60_000,
-      })
-      .not.toBe(true);
-    await page.waitForLoadState("load");
-    await waitReady(page);
-    await controlled(page);
-    expect(await page.evaluate(() => caches.keys())).toEqual([next]);
-    const cache = await cacheKeys(page, next);
-    // The wheels were inherited, and the start-up files are all there.
-    for (const key of before.filter((name) => /^pyodide\/.*\.whl$/.test(name))) {
-      expect(cache).toContain(key);
-    }
-    expect(cache).toContain("pyodide/pyodide.mjs");
-    const core = await page.evaluate(async (name) => {
-      const c = await caches.open(name);
-      return (await c.match(new URL("pyodide/pyodide.mjs", location.href))).text();
-    }, next);
-    expect(core).not.toBe("STALE");
-    expect(cache).toContain("engine.zip");
-  } finally {
-    fs.writeFileSync(script, original);
-  }
+    addEventListener("beforeunload", () => {
+      sessionStorage.setItem("test-unload-busy", busy());
+      const data = document.getElementById("summary").contentWindow.resultWorkspace.snapshot();
+      const result = data && data.model && data.model.result;
+      sessionStorage.setItem("test-unload-result", (result && result.latex) || "");
+    });
+  }, oldPyodide);
+
+  await fill(page, HARD);
+  const typed = await fieldValues(page);
+  await page.locator("#calculate").click();
+  await expect(page.locator("body")).toHaveAttribute("data-busy", "true");
+
+  const updated = await nextRelease(page, (text) =>
+    text.replace(`const PYODIDE_VERSION = "${swConstant("PYODIDE_VERSION", text)}"`, 'const PYODIDE_VERSION = "0.0.0-test"')
+  );
+  const fresh = pyodideCache(updated);
+  expect(fresh).toBe("ic-pyodide-0.0.0-test");
+
+  // The update arrived during the calculation, and the reload waited for its result.
+  const stored = await page.evaluate(() => ({
+    change: sessionStorage.getItem("test-change-busy"),
+    unload: sessionStorage.getItem("test-unload-busy"),
+    result: sessionStorage.getItem("test-unload-result"),
+  }));
+  expect(stored.change).toBe("true");
+  expect(stored.unload).toBe("false");
+  expect(stored.result).toMatch(/^\\approx 0\.0975/);
+  expect(await fieldValues(page)).toEqual(typed);
+
+  // The old Pyodide cache is gone, and the new one was filled afresh.
+  const names = await page.evaluate(() => caches.keys());
+  expect(names).toContain(fresh);
+  expect(names).not.toContain(oldPyodide);
+  expect(names.filter((name) => name.startsWith("ic-pyodide-"))).toEqual([fresh]);
+  const keys = await cacheKeys(page, fresh);
+  expect(keys).not.toContain("pyodide/marker.txt");
+  expect(keys).toContain("pyodide/pyodide.mjs");
+  expect(keys).toContain("pyodide/pyodide.asm.wasm");
+  expect(keys.some((key) => /^pyodide\/numpy-.*\.whl$/.test(key))).toBe(true);
+
+  // The page still calculates from the new caches.
+  await fill(page, SQUARE);
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("\\frac{1}{3}");
 });

@@ -150,8 +150,9 @@ def shell_hash(out: Path, shell: list[str]) -> str:
     return digest.hexdigest()[:8]
 
 
-def write_service_worker(out: Path, version: str) -> None:
-    """Fill in sw.js: the version, the shell's content hash, and the files it caches.
+def write_service_worker(out: Path, version: str, pyodide_version: str) -> None:
+    """Fill in sw.js: the version, the shell's content hash, the files it caches,
+    and the Pyodide version, which names the separate Pyodide cache.
 
     The shell cache is named after the version and the hash, so any change to a
     shell file changes sw.js and reaches returning visitors. The Pyodide files
@@ -168,6 +169,7 @@ def write_service_worker(out: Path, version: str) -> None:
         text.replace("__VERSION__", version)
         .replace("__SHELL_HASH__", shell_hash(out, shell))
         .replace("__SHELL__", json.dumps(shell, indent=2))
+        .replace("__PYODIDE_VERSION__", pyodide_version)
     )
     sw.write_text(text, encoding="utf-8")
 
@@ -192,7 +194,7 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
     (out / "version.json").write_text(
         json.dumps({"version": version, "pyodide": lock["version"]}) + "\n", encoding="utf-8"
     )
-    write_service_worker(out, version)
+    write_service_worker(out, version, lock["version"])
     print(f"engine.zip: {count} files")
     if with_pyodide:
         copy_pyodide(out, cache, lock)
