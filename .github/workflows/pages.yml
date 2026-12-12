@@ -10,6 +10,36 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install ruff
+        # The same pin as pyproject.toml's dev extra.
+        run: python3 -m pip install "ruff>=0.17,<0.18"
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+
+  python:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Python runtime dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r python/requirements-ci.txt
+      - name: Run Python tests
+        working-directory: python
+        run: python3 run_tests.py
+
   web-test:
     runs-on: ubuntu-latest
     steps:
@@ -70,7 +100,7 @@ jobs:
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: web-test
+    needs: [lint, python, web-test]
     runs-on: ubuntu-latest
     permissions:
       pages: write
