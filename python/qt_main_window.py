@@ -7,7 +7,7 @@ from typing import Any
 
 from i18n import INSTRUCTIONS, ui_text
 from PySide6.QtCore import QSize, Qt, QThreadPool
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -177,15 +177,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
         self.addAction(self.calculate_action)
 
-        self.language_group = QActionGroup(self)
-        self.language_actions: dict[str, QAction] = {}
-        for language in INSTRUCTIONS:
-            action = self._new_action(checkable=True)
-            action.setText(language)  # Each language is named in its own words.
-            action.setData(language)
-            self.language_group.addAction(action)
-            self.language_actions[language] = action
-
     def _build_menus(self) -> None:
         menu_bar = self.menuBar()
         self.file_menu = menu_bar.addMenu("")
@@ -197,9 +188,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.addActions(
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
-        self.view_menu.addSeparator()
-        self.language_menu = self.view_menu.addMenu("")
-        self.language_menu.addActions(list(self.language_actions.values()))
 
         self.tools_menu = menu_bar.addMenu("")
         self.tools_menu.addActions([self.math_tools_action, self.examples_action])
@@ -342,7 +330,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.history_action.triggered.connect(self.show_history)
         self.math_tools_action.triggered.connect(self.show_math_tools)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
-        self.language_group.triggered.connect(lambda action: self.change_language(action.data()))
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
         )
@@ -533,7 +520,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.language = language
         self.text = ui_text(language)
         self.setWindowTitle(str(self.text["title"]))
-        self.language_actions[language].setChecked(True)
         self.status_label.setText(self._status_text())
 
         def label(key: str, default: str) -> str:
@@ -543,7 +529,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.setTitle(label("menu_view", "&View"))
         self.tools_menu.setTitle(label("menu_tools", "&Tools"))
         self.help_menu.setTitle(label("menu_help", "&Help"))
-        self.language_menu.setTitle(label("language_menu", "Language"))
         self.reset_action.setText(label("reset", "Reset"))
         self.save_graph_action.setText(label("save_graph", "Save Graph…"))
         self.quit_action.setText(label("quit", "Quit"))

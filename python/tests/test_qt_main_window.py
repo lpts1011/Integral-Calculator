@@ -342,15 +342,15 @@ class QtPrimitiveTests(unittest.TestCase):
             "Direct",
             "content",
             copy_button=True,
-            copy_label="复制",
+            copy_label="Duplicate",
         )
-        self.assertEqual(direct_dialog.copy_button.text(), "复制")
+        self.assertEqual(direct_dialog.copy_button.text(), "Duplicate")
         direct_dialog.close()
 
         for helper in (show_steps_dialog, show_usage_dialog):
             with self.subTest(helper=helper.__name__):
-                dialog = helper(None, "Title", "content", copy_label="复制")
-                self.assertEqual(dialog.copy_button.text(), "复制")
+                dialog = helper(None, "Title", "content", copy_label="Duplicate")
+                self.assertEqual(dialog.copy_button.text(), "Duplicate")
                 dialog.close()
 
     def test_shown_dialog_deletes_on_close_and_leaves_open_registry(self):
@@ -481,14 +481,13 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.calculator.calculate_calls, 2)
         self.assertEqual(self.calculator.refilled["type"], "improper")
 
-    def test_language_updates_window_controls_and_calculator(self):
-        self.window.change_language("中文（简体）")
+    def test_change_language_applies_text_to_window_and_calculator(self):
+        self.window.change_language("English")
         self.assertEqual(self.window.windowTitle(), self.window.text["title"])
         self.assertEqual(self.window.usage_action.text(), self.window.text["usage"])
         self.assertEqual(self.window.math_keyboard_action.text(), self.window.text["math_keyboard"])
         self.assertEqual(self.calculator.language_text["title"], self.window.text["title"])
-        self.assertEqual(self.window.result_workspace.text["exact_result"], "精确结果")
-        self.assertEqual(len(self.window.language_actions), 2)
+        self.assertEqual(self.window.result_workspace.text["exact_result"], "Exact Result")
 
     def _menu_titles(self):
         return [action.text().replace("&", "") for action in self.window.menuBar().actions()]
@@ -502,17 +501,21 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [
-                w.steps_action,
-                w.history_action,
-                w.math_keyboard_action,
-                w.language_menu.menuAction(),
-            ],
+            [w.steps_action, w.history_action, w.math_keyboard_action],
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
         self.assertEqual(w.tools_menu.actions(), [w.math_tools_action, w.examples_action])
         self.assertEqual(w.help_menu.actions(), [w.usage_action, w.about_action])
+
+    def test_view_menu_has_no_language_menu(self):
+        w = self.window
+        self.assertFalse(hasattr(w, "language_menu"))
+        self.assertFalse(hasattr(w, "language_actions"))
+        self.assertEqual(
+            [a.text().replace("&", "") for a in w.view_menu.actions()],
+            ["Show Steps", "History", "Math Keyboard"],
+        )
 
     def test_toolbar_shows_the_common_actions(self):
         w = self.window
@@ -543,29 +546,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.calculator.busy_changed.emit(False)
         self.assertEqual(w.status_label.text(), "Ready")
         self.assertEqual(w.time_label.text(), "0.25 s")
-
-    def test_status_bar_follows_the_language(self):
-        w = self.window
-        w.change_language("中文（简体）")
-        self.addCleanup(w.change_language, "English")
-        self.assertEqual(w.status_label.text(), "就绪")
-        self.calculator.busy_changed.emit(False)
-        self.assertEqual(w.time_label.text(), "0.25 秒")
-
-    def test_language_menu_checks_the_current_choice(self):
-        w = self.window
-        w.language_actions["中文（简体）"].trigger()
-        self.assertEqual(w.language, "中文（简体）")
-        self.assertTrue(w.language_actions["中文（简体）"].isChecked())
-
-    def test_language_relabels_menus_and_toolbar(self):
-        w = self.window
-        w.change_language("中文（简体）")
-        self.assertEqual(self._menu_titles(), ["文件(F)", "视图(V)", "工具(T)", "帮助(H)"])
-        self.assertEqual(w.history_action.text(), "历史记录")
-        self.assertEqual(w.help_action.text(), w.text["help"])
-        w.change_language("English")
-        self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
 
     def test_shortcuts_leave_text_editing_keys_alone(self):
         # On Windows Redo is also Ctrl+Y; a text field would take it first.
@@ -707,9 +687,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
         self.assertEqual(self.calculator.get_function_text(), "x^3")
 
-        self.window.change_language("中文（简体）")
-        self.assertEqual(dialog.windowTitle(), "历史记录")
-        self.assertEqual(self.window.history_action.text(), "历史记录")
         self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
         dialog.close()
 
@@ -726,34 +703,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 )
                 self.assertLessEqual(gap, self.window.left_workspace.layout().spacing())
 
-    def test_history_rows_follow_the_language(self):
-        from qt_integral_tab import history_word
-
-        template = (
-            f"{history_word('history_improper', 'Improper')}: ∫[1, ∞] 1/x dx "
-            f"= {history_word('divergent', 'Divergent')}"
-        )
-        self.window.add_history(
-            {
-                "type": "improper",
-                "display": "Improper: ∫[1, ∞] 1/x dx = Divergent",
-                "display_template": template,
-                "func": "1/x",
-                "params": "",
-            }
-        )
-        row = self.window.history_list.count() - 1
-        self.window.change_language("中文（简体）")
-        self.assertEqual(
-            self.window.history_list.item(row).text(), "反常积分: ∫[1, ∞] 1/x dx = 积分发散"
-        )
-        self.assertEqual(self.window.history[-1]["display"], "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
-        self.window.change_language("English")
-        self.assertEqual(
-            self.window.history_list.item(row).text(),
-            f"Improper: ∫[1, ∞] 1/x dx = {self.window.text['divergent']}",
-        )
-
     def test_steps_view_sits_under_the_graph(self):
         self.assertIs(self.window.steps_view, self.window.result_workspace.steps_view)
         self.assertIs(self.window.steps_view.parent(), self.window.right_panel)
@@ -763,7 +712,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window, "history_label"))
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
-        self.window.change_language("中文（简体）")
         copy_label = self.window.text["copy"]
         with (
             patch("qt_main_window.build_steps_for_record", return_value="steps"),
@@ -811,7 +759,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
         module = types.SimpleNamespace(MathToolsDialog=StrictMathToolsDialog)
         self.calculator.set_function_text("sin(x)")
-        self.window.change_language("中文（简体）")
         with patch.dict("sys.modules", {"qt_math_tools": module}):
             dialog = self.window.show_math_tools()
 

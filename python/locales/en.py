@@ -1,4 +1,4 @@
-"""English interface text. Every key here must also exist in zh_cn.py."""
+"""English interface text."""
 
 LANGUAGE = "English"
 
@@ -31,7 +31,6 @@ UI = {
     "menu_view": "&View",
     "menu_tools": "&Tools",
     "menu_help": "&Help",
-    "language_menu": "Language",
     "save_graph": "Save Graph…",
     "quit": "Quit",
     "about": "About Integral Calculator",

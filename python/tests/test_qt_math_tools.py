@@ -1,14 +1,11 @@
 import os
-import re
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from i18n import ui_text
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QWidget
 from qt_math_tools import MathToolsDialog
 
 from math_editor.adapter import MathFieldAdapter
@@ -78,19 +75,6 @@ def _open_every_page(dialog):
     dialog.tool_list.setCurrentRow(0)
 
 
-class _MissingRecorder(dict):
-    """A translation table that remembers phrases it could not translate."""
-
-    def __init__(self, table):
-        super().__init__(table)
-        self.missing = set()
-
-    def get(self, key, default=None):
-        if key not in self:
-            self.missing.add(key)
-        return super().get(key, default)
-
-
 class QtMathToolsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -145,27 +129,9 @@ class QtMathToolsTests(unittest.TestCase):
         dialog._set_job_busy(False)
         self.assertTrue(dialog.actions["geometry.compute"].isEnabled())
 
-    def test_an_open_dialog_follows_the_language_and_theme(self):
+    def test_an_open_dialog_follows_the_theme(self):
         dialog = self.make_dialog(open_every_page=False)
         dialog.tool_list.setCurrentRow(3)
-        dialog.set_text(ui_text("中文（简体）"))
-        self.assertEqual(dialog.windowTitle(), "数学工具")
-        self.assertEqual(dialog.tool_list.item(0).text(), "面积")
-        self.assertEqual(dialog.actions["area.compute"].text(), "计算面积")
-        self.assertEqual(dialog.cancel_button.text(), "取消计算")
-        chinese = ui_text("中文（简体）")["tool_text"]
-        panel = dialog.math_panels["arc_length_volume"]
-        self.assertIn(("label", "geometry.lower", chinese["Lower limit:"]), panel.operations)
-        axis = dialog.native_controls["geometry.axis"]
-        axis_label = next(
-            form.labelForField(axis) for form, control, _ in dialog._form_labels if control is axis
-        )
-        self.assertIsInstance(axis_label, QLabel)
-        self.assertEqual(axis_label.text(), chinese["Rotation axis:"])
-        # A page opened later is built in the new language.
-        dialog.tool_list.setCurrentRow(2)
-        self.assertEqual(dialog.actions["polar.compute"].text(), chinese["Compute Polar Area"])
-
         dialog.set_theme("Classic")
         self.assertEqual(dialog.result_view.theme, "Classic")
         for panel in dialog.math_panels.values():
@@ -242,32 +208,6 @@ class QtMathToolsTests(unittest.TestCase):
         self.assertEqual(custom.math_fields["techniques.function"].get_text(), "2*x*cos(x^2)")
         self.assertEqual(self.dialog.math_fields["area.function"].get_text(), "x")
 
-    def test_chinese_translates_every_tool_name_label_and_button(self):
-        text = ui_text("中文（简体）")
-        recorder = _MissingRecorder(text["tool_text"])
-        dialog = self.make_dialog(text={**text, "tool_text": recorder})
-        self.assertEqual(recorder.missing, set())
-        self.assertEqual(dialog.windowTitle(), "数学工具")
-        self.assertEqual(dialog.tool_list.item(0).text(), "面积")
-        self.assertEqual(dialog.actions["area.compute"].text(), "计算面积")
-        self.assertEqual(dialog.cancel_button.text(), "取消计算")
-
-    def test_every_result_phrase_has_a_chinese_translation(self):
-        source = (
-            Path(__file__)
-            .resolve()
-            .parents[1]
-            .joinpath("qt_math_tools.py")
-            .read_text(encoding="utf-8")
-        )
-        phrases = set(re.findall(r"""\btr\((['"])(.+?)\1\)""", source))
-        self.assertGreater(len(phrases), 15)
-        table = ui_text("中文（简体）")["tool_text"]
-        self.assertEqual({phrase for _quote, phrase in phrases} - set(table), set())
-        notes = set(re.findall(r'note = "(.+?)"', source))
-        self.assertEqual(len(notes), 2)
-        self.assertEqual(notes - set(table), set())
-
     def test_theme_is_applied_to_every_math_panel(self):
         dialog = self.make_dialog(theme_name="Classic")
         self.assertEqual(len(dialog.math_panels), len(TOOLS))
@@ -322,20 +262,19 @@ class QtMathToolsTests(unittest.TestCase):
         self.dialog.actions["techniques.substitute"].click()
         self.assertIn("x(u) = sqrt(u)", self.dialog.result_text("integration_techniques"))
 
-    def test_missing_closed_form_is_explained_in_chinese(self):
-        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+    def test_missing_closed_form_is_explained(self):
+        dialog = self.make_dialog()
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
         dialog.tool_list.setCurrentRow(3)
         dialog.math_fields["geometry.function"].set_text("sin(x)")
         dialog.math_fields["geometry.upper"].set_text("pi")
         dialog.actions["geometry.compute"].click()
         text = dialog.result_text("arc_length_volume")
-        self.assertIn("没有闭式解", text)
-        self.assertNotIn("no closed form", text)
+        self.assertIn("No closed form", text)
         self.assertIn("3.820197789", text)
 
-    def test_shell_overlap_is_explained_in_chinese(self):
-        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+    def test_shell_overlap_is_explained(self):
+        dialog = self.make_dialog()
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
         dialog.tool_list.setCurrentRow(3)
         dialog.math_fields["geometry.function"].set_text("x^2")
@@ -343,11 +282,11 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.native_controls["geometry.axis"].setCurrentText("y")
         dialog.actions["geometry.compute"].click()
         text = dialog.result_text("arc_length_volume")
-        self.assertIn("说明： 区域位于 y 轴两侧", text)
+        self.assertIn("Note: The region lies on both sides of the y-axis.", text)
         self.assertIn("1.570796327", text)
 
-    def test_divergence_is_explained_in_chinese(self):
-        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+    def test_divergence_is_explained(self):
+        dialog = self.make_dialog()
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
         dialog.tool_list.setCurrentRow(3)
         dialog.math_fields["geometry.function"].set_text("1/x")
@@ -355,17 +294,17 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.math_fields["geometry.upper"].set_text("1")
         with patch("qt_math_tools.show_error_dialog") as show_error:
             dialog.actions["geometry.compute"].click()
-        self.assertIn("积分发散", show_error.call_args.args[2])
+        self.assertIn("The integral diverges", show_error.call_args.args[2])
 
     def test_area_between_curves_page(self):
-        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+        dialog = self.make_dialog()
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
         dialog.tool_list.setCurrentRow(1)
         dialog.actions["between.compute"].click()
         text = dialog.result_text("area_between_curves")
-        self.assertIn("没有填写积分限", text)
-        self.assertIn("交点： x = -1, 2", text)
-        self.assertIn("精确面积： 9/2", text)
+        self.assertIn("No limits were given", text)
+        self.assertIn("Curves meet at: x = -1, 2", text)
+        self.assertIn("Exact area: 9/2", text)
         latex = [row.get("latex", "") for row in dialog.result_view.rows]
         self.assertIn(r"x = -1,\ 2", latex)
         self.assertIn(r"\int_{-1}^{2}\left(x + 2 - x^{2}\right)dx", latex)
@@ -373,16 +312,16 @@ class QtMathToolsTests(unittest.TestCase):
         dialog.math_fields["between.lower"].set_text("0")
         with patch("qt_math_tools.show_error_dialog") as show_error:
             dialog.actions["between.compute"].click()
-        self.assertIn("请同时填写两个积分限", show_error.call_args.args[2])
+        self.assertIn("both limits", show_error.call_args.args[2])
 
-    def test_helper_errors_are_translated_with_hints(self):
-        dialog = self.make_dialog(text=ui_text("中文（简体）"))
+    def test_helper_errors_come_with_hints(self):
+        dialog = self.make_dialog()
         dialog._submit_job = lambda function, arguments, present: present(function(*arguments))
         dialog.math_fields["area.lower"].set_text("1")
         dialog.math_fields["area.upper"].set_text("1/0")
         with patch("qt_math_tools.show_error_dialog") as show_error:
             dialog.actions["area.compute"].click()
-        self.assertIn("请输入实数、inf 或 -inf。", show_error.call_args.args[2])
+        self.assertIn("Enter a real number, inf or -inf.", show_error.call_args.args[2])
 
     def test_cancelled_jobs_show_no_error(self):
         from integration_engine import CalculationCancelled

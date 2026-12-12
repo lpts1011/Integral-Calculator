@@ -23,7 +23,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 ### Added
 
 - A status bar at the bottom of the window. It shows Ready or Calculating…, the
-  method used and the time taken, in English and Chinese.
+  method used and the time taken.
 
 ### Changed
 
@@ -36,6 +36,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 ### Removed
 
 - The dark theme and the View → Theme menu.
+- Simplified Chinese interface and the View → Language menu; the app is English only.
 
 ## [7.8] - 2026-12-11
 

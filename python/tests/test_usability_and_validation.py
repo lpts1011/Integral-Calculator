@@ -2,7 +2,7 @@ import random
 import unittest
 
 import mpmath
-from i18n import INSTRUCTIONS, ui_text
+from i18n import INSTRUCTIONS
 from numeric_methods import build_numeric_callable
 from parameter_utils import resolve_function_text
 from parser_utils import evaluate_symbolic_function, x_sym
@@ -10,6 +10,8 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QApplication, QWidget
 from symbolic_methods import compute_general_integral, compute_tab1_result
 from tab2_logic import compute_segmented_numerical_integral
+
+from locales import LOCALE_MODULES
 
 
 class _Field:
@@ -172,17 +174,9 @@ class UsabilityWorkspaceTests(unittest.TestCase):
         self.assertEqual(calculator.upper.value, "inf")
         self.assertEqual(calculator.method, "Auto")
 
-    def test_both_languages_are_complete(self):
-        self.assertEqual(list(INSTRUCTIONS), ["English", "中文（简体）"])
-        english, chinese = ui_text("English"), ui_text("中文（简体）")
-        self.assertEqual(set(english), set(chinese))
-        for key, value in english.items():
-            if key != "tool_text" and isinstance(value, str) and any(c.isalpha() for c in value):
-                with self.subTest(key=key):
-                    self.assertNotEqual(chinese[key], value)
-
-        self.window.change_language("中文（简体）")
-        self.assertEqual(self.window.examples_action.text(), "示例")
+    def test_only_english_is_available(self):
+        self.assertEqual(list(LOCALE_MODULES), ["English"])
+        self.assertEqual(list(INSTRUCTIONS), ["English"])
 
 
 class MathematicalValidationTests(unittest.TestCase):

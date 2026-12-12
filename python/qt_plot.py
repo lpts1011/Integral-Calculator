@@ -6,7 +6,6 @@ import math
 import time
 from typing import Any
 
-from matplotlib import font_manager, rcParams
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
@@ -19,27 +18,6 @@ from theme_utils import apply_plot_theme
 
 FOLLOW_INTERVAL_MS = 33
 
-
-# Chinese fonts on macOS, Windows, and Linux; the first one found draws characters the default font lacks.
-CJK_FONTS = (
-    "PingFang SC",
-    "Heiti SC",
-    "Microsoft YaHei",
-    "SimHei",
-    "Noto Sans CJK SC",
-    "WenQuanYi Zen Hei",
-    "Arial Unicode MS",
-)
-
-
-def _use_cjk_font_fallback() -> None:
-    available = {font.name for font in font_manager.fontManager.ttflist}
-    fallback = next((name for name in CJK_FONTS if name in available), None)
-    if fallback is not None:
-        rcParams["font.family"] = ["sans-serif", fallback]
-
-
-_use_cjk_font_fallback()
 
 # On macOS, Qt draws its own wait and size-all cursors, and creating either one
 # aborts the app on current macOS releases. Matplotlib asks for them while it

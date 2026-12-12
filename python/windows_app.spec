@@ -9,14 +9,6 @@ from license_files import license_datas
 app_name = "Integral_Calculator_Python"
 hiddenimports = [
     "locales.en",
-    "locales.zh_cn",
-    "locales.zh_tw",
-    "locales.ja",
-    "locales.ko",
-    "locales.es",
-    "locales.fr",
-    "locales.ar",
-    "locales.hi",
     "matplotlib.backends.backend_qtagg",
     "PySide6.QtWebChannel",
     "PySide6.QtWebEngineCore",
