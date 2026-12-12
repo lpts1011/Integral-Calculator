@@ -40,8 +40,8 @@ On Linux without a display, run the tests with `QT_QPA_PLATFORM=offscreen`.
   the checks pass.
 - Add a line to the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) for
   anything a user would notice.
-- Every text the user sees goes in both `python/locales/en.py` and
-  `python/locales/zh_cn.py`; a test checks that the two have the same keys.
+- Every text the user sees goes in `python/locales/en.py`; the app is English
+  only.
 - `python/solving` (the bundled symbolic library) and `python/numpy` are
   vendored. Keep changes to them small and say why in the pull request.
 - Versions are `MAJOR.MINOR` and tags are `vMAJOR.MINOR`. A release pull request

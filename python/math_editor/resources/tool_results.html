@@ -2,29 +2,22 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <script src="./mathlive.min.js"></script>
   <style>
     :root {
       color-scheme: light;
       --bg: #ffffff;
-      --fg: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #2563eb;
-    }
-    :root[data-theme="Dark"] {
-      color-scheme: dark;
-      --bg: #1e293b;
-      --fg: #e2e8f0;
-      --muted: #94a3b8;
-      --border: #334155;
-      --accent: #60a5fa;
+      --fg: #000000;
+      --muted: #6d6d6d;
+      --border: #d4d0c8;
+      --accent: #316ac5;
+      --field-border: #7f9db9;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); }
-    body { padding: 10px 14px 14px; font: 13px/1.45 system-ui, sans-serif; }
-    #rows { border: 1px solid var(--border); padding: 4px 12px 8px; min-height: 120px; }
+    body { padding: 10px 14px 14px; font: 13px/1.45 "Courier New", Courier, monospace; }
+    #rows { border: 1px solid var(--field-border); padding: 4px 12px 8px; min-height: 120px; }
     .heading { margin: 6px 0 0; font-size: 14px; font-weight: 650; color: var(--accent); }
     .row { display: flex; align-items: center; gap: 10px; min-height: 30px; overflow-x: auto; }
     .label { color: var(--muted); white-space: nowrap; }

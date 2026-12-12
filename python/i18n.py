@@ -1,4 +1,4 @@
-"""Interface text for the supported languages (English and Simplified Chinese)."""
+"""Interface text (English)."""
 
 from locales import LOCALE_MODULES
 

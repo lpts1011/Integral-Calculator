@@ -26,6 +26,7 @@ from qt_dialogs import (
     show_usage_dialog,
 )
 from qt_plot import QtPlotWidget
+from theme_utils import CLASSIC, THEMES
 
 
 def _wait_for_workers():
@@ -37,7 +38,7 @@ def _wait_for_workers():
 
 class _FakeMathPanel:
     def __init__(self):
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
 
     def set_theme(self, name):
         self.theme_name = name
@@ -53,6 +54,7 @@ class _FakeField:
 
 class _FakeCalculator(QWidget):
     history_record = Signal(object)
+    busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     reset_requested = Signal()
@@ -78,6 +80,12 @@ class _FakeCalculator(QWidget):
         self.reset_calls = 0
         self.keyboard_insertions = []
         self.keyboard_commands = []
+
+    def method_text(self):
+        return "Auto"
+
+    def elapsed_seconds(self):
+        return 0.25
 
     def get_function_text(self):
         return self.function_text
@@ -164,7 +172,7 @@ class _FakeResultWorkspace(QWidget):
         self.steps_view = QWidget()
         self.records = []
         self.text = {}
-        self.theme_name = "Light"
+        self.theme_name = CLASSIC
         self.clear_calls = 0
         self.scroll_calls = 0
 
@@ -255,31 +263,19 @@ class QtPrimitiveTests(unittest.TestCase):
         self.assertNotIn("exp(", widget.axes.get_title())
         self.assertNotIn("**", widget.axes.get_title())
 
+    def test_plot_uses_the_classic_font(self):
+        widget = QtPlotWidget()
+        widget.set_theme(THEMES[CLASSIC])
+        widget.plot_function("x", 0, 1)
+        self.assertEqual(widget.axes.title.get_fontfamily()[0], "Courier New")
+        tick = widget.axes.get_xticklabels()[0]
+        self.assertEqual(tick.get_fontfamily()[0], "Courier New")
+
     def test_plot_widget_starts_with_shared_clear_state(self):
         widget = QtPlotWidget()
         self.assertEqual(widget.axes.get_title(), "Function Graph")
         self.assertTrue(any(line.get_visible() for line in widget.axes.get_xgridlines()))
         self.assertTrue(any(line.get_visible() for line in widget.axes.get_ygridlines()))
-
-    def test_graph_toolbar_icons_follow_the_theme(self):
-        # Matplotlib draws its icons black, which vanish on the dark theme.
-        from theme_utils import THEMES
-
-        widget = QtPlotWidget()
-        for name in ("Dark", "Light"):
-            widget.set_theme(THEMES[name])
-            icons = [a.icon() for a in widget.toolbar.actions() if not a.icon().isNull()]
-            self.assertGreater(len(icons), 3)
-            for icon in icons:
-                image = icon.pixmap(24, 24).toImage()
-                colours = {
-                    image.pixelColor(x, y).name()
-                    for x in range(image.width())
-                    for y in range(image.height())
-                    if image.pixelColor(x, y).alpha() == 255
-                }
-                with self.subTest(theme=name):
-                    self.assertEqual(colours, {THEMES[name]["muted"]})
 
     def test_plot_widget_exposes_navigation_toolbar(self):
         widget = QtPlotWidget()
@@ -346,15 +342,15 @@ class QtPrimitiveTests(unittest.TestCase):
             "Direct",
             "content",
             copy_button=True,
-            copy_label="复制",
+            copy_label="Duplicate",
         )
-        self.assertEqual(direct_dialog.copy_button.text(), "复制")
+        self.assertEqual(direct_dialog.copy_button.text(), "Duplicate")
         direct_dialog.close()
 
         for helper in (show_steps_dialog, show_usage_dialog):
             with self.subTest(helper=helper.__name__):
-                dialog = helper(None, "Title", "content", copy_label="复制")
-                self.assertEqual(dialog.copy_button.text(), "复制")
+                dialog = helper(None, "Title", "content", copy_label="Duplicate")
+                self.assertEqual(dialog.copy_button.text(), "Duplicate")
                 dialog.close()
 
     def test_shown_dialog_deletes_on_close_and_leaves_open_registry(self):
@@ -427,6 +423,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(left.itemAt(2).spacerItem())
         self.assertIsNotNone(self.window.history_list)
 
+    def test_toolbar_icons_are_set_once(self):
+        for name, action in self.window._icon_actions.items():
+            with self.subTest(icon=name):
+                self.assertFalse(action.icon().isNull())
+
     def test_keyboard_and_history_refill_target_the_calculator(self):
         self.window.insert_math_at_cursor(r"\sin\left(#?\right)")
         self.window.dispatch_math_command("moveToPreviousChar")
@@ -480,14 +481,13 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.calculator.calculate_calls, 2)
         self.assertEqual(self.calculator.refilled["type"], "improper")
 
-    def test_language_updates_window_controls_and_calculator(self):
-        self.window.change_language("中文（简体）")
+    def test_change_language_applies_text_to_window_and_calculator(self):
+        self.window.change_language("English")
         self.assertEqual(self.window.windowTitle(), self.window.text["title"])
         self.assertEqual(self.window.usage_action.text(), self.window.text["usage"])
         self.assertEqual(self.window.math_keyboard_action.text(), self.window.text["math_keyboard"])
         self.assertEqual(self.calculator.language_text["title"], self.window.text["title"])
-        self.assertEqual(self.window.result_workspace.text["exact_result"], "精确结果")
-        self.assertEqual(len(self.window.language_actions), 2)
+        self.assertEqual(self.window.result_workspace.text["exact_result"], "Exact Result")
 
     def _menu_titles(self):
         return [action.text().replace("&", "") for action in self.window.menuBar().actions()]
@@ -501,16 +501,21 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [
-                w.steps_action,
-                w.history_action,
-                w.math_keyboard_action,
-                w.theme_menu.menuAction(),
-                w.language_menu.menuAction(),
-            ],
+            [w.steps_action, w.history_action, w.math_keyboard_action],
         )
+        self.assertFalse(hasattr(w, "theme_menu"))
+        self.assertFalse(hasattr(w, "theme_actions"))
         self.assertEqual(w.tools_menu.actions(), [w.math_tools_action, w.examples_action])
         self.assertEqual(w.help_menu.actions(), [w.usage_action, w.about_action])
+
+    def test_view_menu_has_no_language_menu(self):
+        w = self.window
+        self.assertFalse(hasattr(w, "language_menu"))
+        self.assertFalse(hasattr(w, "language_actions"))
+        self.assertEqual(
+            [a.text().replace("&", "") for a in w.view_menu.actions()],
+            ["Show Steps", "History", "Math Keyboard"],
+        )
 
     def test_toolbar_shows_the_common_actions(self):
         w = self.window
@@ -532,52 +537,15 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             w.findChildren(QComboBox, options=Qt.FindChildOption.FindDirectChildrenOnly)
         )
 
-    def test_theme_and_language_menus_check_the_current_choice(self):
+    def test_status_bar_shows_ready_method_and_time(self):
         w = self.window
-        self.assertTrue(w.theme_actions["Light"].isChecked())
-        w.theme_actions["Dark"].trigger()
-        self.assertEqual(w.theme_name, "Dark")
-        self.assertTrue(w.theme_actions["Dark"].isChecked())
-        self.assertFalse(w.theme_actions["Light"].isChecked())
-        w.language_actions["中文（简体）"].trigger()
-        self.assertEqual(w.language, "中文（简体）")
-        self.assertTrue(w.language_actions["中文（简体）"].isChecked())
-        w.apply_theme("Light")
-
-    def test_language_relabels_menus_and_toolbar(self):
-        w = self.window
-        w.change_language("中文（简体）")
-        self.assertEqual(self._menu_titles(), ["文件(F)", "视图(V)", "工具(T)", "帮助(H)"])
-        self.assertEqual(w.history_action.text(), "历史记录")
-        self.assertEqual(w.theme_menu.title(), w.text["theme_menu"])
-        self.assertEqual(w.theme_actions["Dark"].text(), w.text["theme_dark"])
-        self.assertEqual(w.help_action.text(), w.text["help"])
-        w.change_language("English")
-        self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
-
-    def test_dark_theme_reaches_open_dialogs(self):
-        from theme_utils import THEMES
-
-        dialog = self.window.show_history()
-        self.window.apply_theme("Dark")
-        self.assertIs(dialog.parent(), self.window)
-        self.assertIn(THEMES["Dark"]["bg"], self.window.styleSheet())
-        dialog.close()
-        self.window.apply_theme("Light")
-
-    def test_text_in_open_windows_follows_the_theme(self):
-        from theme_utils import THEMES
-
-        dialog = self.window.show_history()
-        QApplication.processEvents()
-        label = dialog.tip_label
-        for name in ("Dark", "Light"):
-            with self.subTest(theme=name):
-                self.window.apply_theme(name)
-                QApplication.processEvents()
-                colour = label.palette().color(label.foregroundRole()).name()
-                self.assertEqual(colour, THEMES[name]["fg"])
-        dialog.close()
+        self.assertEqual(w.status_label.text(), "Ready")
+        self.calculator.busy_changed.emit(True)
+        self.assertEqual(w.status_label.text(), "Calculating…")
+        self.assertEqual(w.method_label.text(), "Auto")
+        self.calculator.busy_changed.emit(False)
+        self.assertEqual(w.status_label.text(), "Ready")
+        self.assertEqual(w.time_label.text(), "0.250 s")
 
     def test_shortcuts_leave_text_editing_keys_alone(self):
         # On Windows Redo is also Ctrl+Y; a text field would take it first.
@@ -630,20 +598,19 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_theme_sets_the_shared_style_sheet_and_palette(self):
         from PySide6.QtGui import QPalette
         from qt_style import stylesheet
-        from theme_utils import THEMES
 
-        self.window.apply_theme("Dark")
-        self.assertEqual(self.window.styleSheet(), stylesheet(THEMES["Dark"]))
+        self.window.apply_theme()
+        self.assertEqual(self.window.styleSheet(), stylesheet(THEMES[CLASSIC]))
         window_colour = QApplication.instance().palette().color(QPalette.ColorRole.Window)
-        self.assertEqual(window_colour.name(), THEMES["Dark"]["bg"])
-        self.window.apply_theme("Light")
+        self.assertEqual(window_colour.name(), "#ece9d8")
+        self.assertEqual(window_colour.name(), THEMES[CLASSIC]["bg"])
 
     def test_theme_reaches_plot_and_every_math_panel(self):
-        self.window.apply_theme("Dark")
-        self.assertEqual(self.window.theme_name, "Dark")
+        self.window.apply_theme()
+        self.assertEqual(self.window.theme_name, CLASSIC)
         self.assertIs(self.window.plot_widget.theme, self.window.theme)
-        self.assertEqual(self.calculator.math_panel.theme_name, "Dark")
-        self.assertEqual(self.window.result_workspace.theme_name, "Dark")
+        self.assertEqual(self.calculator.math_panel.theme_name, CLASSIC)
+        self.assertEqual(self.window.result_workspace.theme_name, CLASSIC)
 
     def test_calculator_signals_feed_central_history_plot_and_reset(self):
         self.calculator.history_record.emit({"type": "definite", "display": "row"})
@@ -720,9 +687,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
         self.assertEqual(self.calculator.get_function_text(), "x^3")
 
-        self.window.change_language("中文（简体）")
-        self.assertEqual(dialog.windowTitle(), "历史记录")
-        self.assertEqual(self.window.history_action.text(), "历史记录")
         self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
         dialog.close()
 
@@ -739,34 +703,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 )
                 self.assertLessEqual(gap, self.window.left_workspace.layout().spacing())
 
-    def test_history_rows_follow_the_language(self):
-        from qt_integral_tab import history_word
-
-        template = (
-            f"{history_word('history_improper', 'Improper')}: ∫[1, ∞] 1/x dx "
-            f"= {history_word('divergent', 'Divergent')}"
-        )
-        self.window.add_history(
-            {
-                "type": "improper",
-                "display": "Improper: ∫[1, ∞] 1/x dx = Divergent",
-                "display_template": template,
-                "func": "1/x",
-                "params": "",
-            }
-        )
-        row = self.window.history_list.count() - 1
-        self.window.change_language("中文（简体）")
-        self.assertEqual(
-            self.window.history_list.item(row).text(), "反常积分: ∫[1, ∞] 1/x dx = 积分发散"
-        )
-        self.assertEqual(self.window.history[-1]["display"], "反常积分: ∫[1, ∞] 1/x dx = 积分发散")
-        self.window.change_language("English")
-        self.assertEqual(
-            self.window.history_list.item(row).text(),
-            f"Improper: ∫[1, ∞] 1/x dx = {self.window.text['divergent']}",
-        )
-
     def test_steps_view_sits_under_the_graph(self):
         self.assertIs(self.window.steps_view, self.window.result_workspace.steps_view)
         self.assertIs(self.window.steps_view.parent(), self.window.right_panel)
@@ -776,7 +712,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(self.window, "history_label"))
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
-        self.window.change_language("中文（简体）")
         copy_label = self.window.text["copy"]
         with (
             patch("qt_main_window.build_steps_for_record", return_value="steps"),
@@ -824,8 +759,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
         module = types.SimpleNamespace(MathToolsDialog=StrictMathToolsDialog)
         self.calculator.set_function_text("sin(x)")
-        self.window.change_language("中文（简体）")
-        self.window.apply_theme("Dark")
         with patch.dict("sys.modules", {"qt_math_tools": module}):
             dialog = self.window.show_math_tools()
 
@@ -833,7 +766,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIs(dialog.parent, self.window)
         self.assertEqual(dialog.initial_function, "sin(x)")
         self.assertIs(dialog.text, self.window.text)
-        self.assertEqual(dialog.theme_name, "Dark")
+        self.assertEqual(dialog.theme_name, self.window.theme_name)
         self.assertTrue(dialog.was_shown)
 
 

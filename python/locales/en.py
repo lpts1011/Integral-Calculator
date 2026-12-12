@@ -1,4 +1,4 @@
-"""English interface text. Every key here must also exist in zh_cn.py."""
+"""English interface text."""
 
 LANGUAGE = "English"
 
@@ -31,8 +31,6 @@ UI = {
     "menu_view": "&View",
     "menu_tools": "&Tools",
     "menu_help": "&Help",
-    "theme_menu": "Theme",
-    "language_menu": "Language",
     "save_graph": "Save Graph…",
     "quit": "Quit",
     "about": "About Integral Calculator",
@@ -50,6 +48,9 @@ UI = {
     "more_options": "More options",
     "method": "Method:",
     "method_auto": "Auto (exact when possible)",
+    "status_ready": "Ready",
+    "status_calculating": "Calculating…",
+    "status_seconds": "{seconds:.3f} s",
     "compare_methods": "Compare Methods",
     "comparison_title": "Numerical Method Comparison",
     "comparison_columns": (
@@ -67,8 +68,6 @@ UI = {
     "already_running": "A calculation is already running.",
     "integration_error": "Error in integration: ",
     "comparison_error": "Error in method comparison: ",
-    "theme_light": "Light",
-    "theme_dark": "Dark",
     "history_definite": "Definite",
     "history_indefinite": "Indefinite",
     "history_improper": "Improper",

@@ -56,13 +56,23 @@ class ResultRenderTests(unittest.TestCase):
         self.assertEqual(len(self.steps_scripts), 2)
         self.assertIn('"steps_state": "available"', self.steps_scripts[-1])
 
-    def test_language_change_still_updates_both_pages(self):
+    def test_a_late_page_load_still_fits_the_summary(self):
+        fits = []
+        self.workspace._schedule_fit = lambda: fits.append(True)
+        self.workspace._pending_script = "window.x = 1;"
+        self.workspace._load_finished(True)
+        self.assertTrue(fits)
+        fits.clear()
+        self.workspace._load_finished(False)
+        self.assertEqual(fits, [])
+
+    def test_set_text_still_updates_both_pages(self):
         self.workspace.set_record(RECORD)
         run_later.pending()
-        self.workspace.set_text({"exact_result": "精确结果"})
+        self.workspace.set_text({"exact_result": "Exact Answer"})
         self.assertEqual(len(self.summary_scripts), 2)
-        self.assertIn("精确结果", self.summary_scripts[-1])
-        self.assertIn("精确结果", self.steps_scripts[-1])
+        self.assertIn("Exact Answer", self.summary_scripts[-1])
+        self.assertIn("Exact Answer", self.steps_scripts[-1])
 
 
 if __name__ == "__main__":

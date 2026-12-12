@@ -6,13 +6,11 @@ import math
 import time
 from typing import Any
 
-from matplotlib import font_manager, rcParams
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from plot_utils import clear_plot, plot_embedded
-from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
 from qt_async import run_in_background
@@ -21,30 +19,9 @@ from theme_utils import apply_plot_theme
 FOLLOW_INTERVAL_MS = 33
 
 
-# Chinese fonts on macOS, Windows, and Linux; the first one found draws characters the default font lacks.
-CJK_FONTS = (
-    "PingFang SC",
-    "Heiti SC",
-    "Microsoft YaHei",
-    "SimHei",
-    "Noto Sans CJK SC",
-    "WenQuanYi Zen Hei",
-    "Arial Unicode MS",
-)
-
-
-def _use_cjk_font_fallback() -> None:
-    available = {font.name for font in font_manager.fontManager.ttflist}
-    fallback = next((name for name in CJK_FONTS if name in available), None)
-    if fallback is not None:
-        rcParams["font.family"] = ["sans-serif", fallback]
-
-
-_use_cjk_font_fallback()
-
 # On macOS, Qt draws its own wait and size-all cursors, and creating either one
 # aborts the app on current macOS releases. Matplotlib asks for them while it
-# redraws (for example after a language change) and in pan mode, so the graph
+# redraws and in pan mode, so the graph
 # uses the equivalent system cursors instead.
 SAFE_CURSORS = {
     Cursors.WAIT: Qt.CursorShape.BusyCursor,
@@ -111,25 +88,7 @@ class QtPlotWidget(QWidget):
         self._animator.theme = theme or {}
         if theme:
             apply_plot_theme(self.figure, self.axes, theme)
-            self._tint_toolbar_icons(theme["muted"])
         self.canvas.draw_idle()
-
-    def _tint_toolbar_icons(self, colour: str) -> None:
-        """Recolour matplotlib's black toolbar icons so they show on either theme."""
-        for action in self.toolbar.actions():
-            icon = action.icon()
-            if icon.isNull():
-                continue
-            source = icon.pixmap(QSize(48, 48))
-            tinted = QPixmap(source.size())
-            tinted.setDevicePixelRatio(source.devicePixelRatio())
-            tinted.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(tinted)
-            painter.drawPixmap(0, 0, source)
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-            painter.fillRect(tinted.rect(), QColor(colour))
-            painter.end()
-            action.setIcon(QIcon(tinted))
 
     def set_labels(self, text: dict[str, object]) -> None:
         """Use translated graph labels from the interface text."""
