@@ -25,6 +25,8 @@
   const LEAN =
     window.matchMedia("(pointer: coarse)").matches || (navigator.deviceMemory || 8) <= 4;
   const FIELD_IDS = ["upper", "lower", "function", "parameters"];
+  // The inputs kept across the reload that brings in a new version.
+  const UPDATE_KEY = "ic-update-inputs";
 
   class StoppedError extends Error {
     constructor() {
@@ -248,6 +250,10 @@
     clock: null,
     info: null,
     exampleRows: [],
+    // A method restored after an update, set once the method list exists.
+    restoredMethod: null,
+    // Called whenever a calculation ends (see the service worker below).
+    onIdle: () => {},
   };
 
   function setStatus(text) {
@@ -259,6 +265,7 @@
     document.body.dataset.busy = String(busy);
     ui.calculate.disabled = busy;
     ui.cancel.hidden = !busy;
+    if (!busy) state.onIdle();
   }
 
   function onProgress(text) {
@@ -592,6 +599,12 @@
       ui.method,
       info.methods.map((name) => [name, name])
     );
+    const method = state.restoredMethod;
+    state.restoredMethod = null;
+    if (method && info.methods.includes(method)) {
+      ui.method.value = method;
+      if (method !== AUTO) setOptionsOpen(true);
+    }
     ui.method.disabled = false;
     state.exampleRows = info.examples;
     fillSelect(ui.examples, [
@@ -605,6 +618,37 @@
     }
   }
 
+  // ---- updates ------------------------------------------------------------
+
+  // Keeps the four fields (as MathLive values) and the method for the reload.
+  function saveInputs() {
+    const method = state.info ? ui.method.value : state.restoredMethod;
+    const saved = {method: method || AUTO, fields: {}};
+    for (const id of FIELD_IDS) saved.fields[id] = fields[id].getValue();
+    try {
+      sessionStorage.setItem(UPDATE_KEY, JSON.stringify(saved));
+    } catch (error) {
+      // Storage may be unavailable (a private window, say); the reload still happens.
+    }
+  }
+
+  // Puts back what saveInputs kept, once, without calculating.
+  function restoreInputs() {
+    let saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(UPDATE_KEY) || "null");
+      sessionStorage.removeItem(UPDATE_KEY);
+    } catch (error) {
+      return;
+    }
+    if (!saved || typeof saved.fields !== "object") return;
+    for (const id of FIELD_IDS) {
+      fields[id].setValue(String(saved.fields[id] || ""), {silenceNotifications: true});
+    }
+    updateFunctionWidth();
+    state.restoredMethod = saved.method || AUTO;
+  }
+
   ui.calculate.addEventListener("click", calculate);
   ui.cancel.addEventListener("click", cancel);
   ui.reset.addEventListener("click", reset);
@@ -616,6 +660,7 @@
   });
 
   setupFields();
+  restoreInputs();
   setBusy(false);
   setStatus(STATUS.python);
 
@@ -627,13 +672,22 @@
   if ("serviceWorker" in navigator) {
     // A new service worker takes over at once and brings the new files, so a page
     // loaded from the old ones reloads, once. Not on the first visit, where the
-    // service worker only takes over a page that is already complete.
+    // service worker only takes over a page that is already complete. Never in
+    // the middle of a calculation: the reload waits for it to end, and the
+    // inputs come back afterwards (without calculating).
     const hadController = Boolean(navigator.serviceWorker.controller);
+    let updated = false;
     let reloaded = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadController || reloaded) return;
+    state.onIdle = () => {
+      if (!updated || reloaded || state.busy) return;
       reloaded = true;
+      saveInputs();
       location.reload();
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return;
+      updated = true;
+      state.onIdle();
     });
     navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).catch(() => {});
   }
