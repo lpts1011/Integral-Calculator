@@ -306,11 +306,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.status_label.setText(self._status_text())
         if busy:
             method = self.calculator.method_text()
-            width = self.method_label.contentsRect().width()
-            if width <= 0:
-                width = self.method_label.maximumWidth()
             self.method_label.setText(
-                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, width)
+                self.method_label.fontMetrics().elidedText(method, Qt.ElideRight, 210)
             )
             self.time_label.clear()
             return
