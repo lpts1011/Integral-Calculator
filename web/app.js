@@ -20,6 +20,10 @@
     return seconds > 0 ? seconds * 1000 : 20000;
   })();
   const TIMED_OUT = Symbol("timed out");
+  // Phones and small-memory devices keep one Pyodide worker, not a warm spare:
+  // two full instances can get the tab killed (iOS Safari in particular).
+  const LEAN =
+    window.matchMedia("(pointer: coarse)").matches || (navigator.deviceMemory || 8) <= 4;
   const FIELD_IDS = ["upper", "lower", "function", "parameters"];
 
   class StoppedError extends Error {
@@ -35,6 +39,7 @@
       this.onProgress = onProgress;
       this.isReady = false;
       this.stopped = false;
+      this.lastProgress = "";
       this.info = null;
       this.nextId = 1;
       this.pending = new Map();
@@ -55,6 +60,7 @@
     receive(message) {
       if (this.stopped) return;
       if (message.type === "progress") {
+        this.lastProgress = message.text;
         this.onProgress(this, message.text);
       } else if (message.type === "ready") {
         this.isReady = true;
@@ -96,12 +102,12 @@
     }
   }
 
-  // The active worker and a warm spare. Cancel and the time limit stop the
-  // active worker and promote the spare, so the next call starts at once.
+  // The active worker and, except on lean devices, a warm spare. Cancel and the
+  // time limit stop the active worker and promote the spare, so the next call
+  // starts at once; without a spare a fresh worker starts cold.
   class WorkerPool {
-    constructor(onProgress, onFailed) {
+    constructor(onProgress) {
       this.onProgress = onProgress;
-      this.onFailed = onFailed;
       this.spare = null;
       this.active = this.spawn();
       this.warm(this.active);
@@ -111,8 +117,12 @@
       const worker = new EngineWorker((source, text) => {
         if (source === this.active) this.onProgress(text);
       });
-      worker.ready.catch((error) => {
-        if (worker === this.active && !(error instanceof StoppedError)) this.onFailed(error);
+      worker.ready.catch(() => {
+        // A spare that failed to start is dropped, never promoted.
+        if (worker === this.spare) {
+          this.spare = null;
+          worker.terminate();
+        }
       });
       return worker;
     }
@@ -121,9 +131,9 @@
     // (by then the files are in the browser's cache) and preload it too.
     warm(worker) {
       worker.ready
-        .then(() => worker.call("preload"))
+        .then(() => worker.call("preload").catch(() => {}))
         .then(() => {
-          if (worker !== this.active || this.spare) return;
+          if (LEAN || worker !== this.active || this.spare) return;
           const spare = this.spawn();
           this.spare = spare;
           return spare.ready.then(() => spare.call("preload"));
@@ -139,14 +149,19 @@
     }
 
     // The active worker once it is ready, following any promotion meanwhile.
+    // An active worker that failed to start is replaced once before giving up.
     async whenReady() {
+      let replaced = false;
       for (;;) {
         const worker = this.active;
         try {
           await worker.ready;
           if (worker === this.active) return worker;
         } catch (error) {
-          if (worker === this.active) throw error;
+          if (worker !== this.active) continue;
+          if (replaced || error instanceof StoppedError) throw error;
+          replaced = true;
+          this.promote();
         }
       }
     }
@@ -257,7 +272,6 @@
 
   function onFailed(error) {
     showError(`The calculator could not load: ${error.message}`);
-    if (state.busy) setBusy(false);
   }
 
   // ---- result pages -------------------------------------------------------
@@ -393,6 +407,8 @@
     state.clock = clock;
     let worker = await readyWorker(clock);
     if (!live()) return;
+    // The first worker may have failed and been replaced before this one.
+    if (!state.info) onReady(worker.info);
     setStatus(STATUS.calculating);
     clock.resume();
 
@@ -464,10 +480,15 @@
     const token = ++state.token;
     setBusy(true);
     clearError();
-    // Before the engine is ready the press is queued: run() waits for it.
-    if (pool.active.isReady) setStatus(STATUS.calculating);
+    // Before the engine is ready the press is queued: run() waits for it,
+    // and the status shows the loading step the worker is on.
+    const active = pool.active;
+    setStatus(active.isReady ? STATUS.calculating : active.lastProgress || STATUS.python);
     run(token, request).catch((error) => {
       if (token !== state.token || error instanceof StoppedError) return;
+      // web_api catches Python errors, so a thrown failure means the worker
+      // itself is in trouble (say out of memory): replace it.
+      pool.promote();
       finish(token, () => showError(error.message));
     });
   }
@@ -588,9 +609,9 @@
   setBusy(false);
   setStatus(STATUS.python);
 
-  const pool = new WorkerPool(onProgress, onFailed);
+  const pool = new WorkerPool(onProgress);
   // Follows a promotion, in case Calculate was cancelled while the first worker loaded.
-  pool.whenReady().then((worker) => onReady(worker.info), () => {});
+  pool.whenReady().then((worker) => onReady(worker.info), onFailed);
 
   fetch("version.json")
     .then((response) => (response.ok ? response.json() : null))

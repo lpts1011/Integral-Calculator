@@ -41,6 +41,14 @@ def _web_call(name, args):
     return getattr(web_api, name)(*args.to_py())
 
 
+def _has_module(name):
+    import importlib
+    import importlib.util
+
+    importlib.invalidate_caches()
+    return importlib.util.find_spec(name) is not None
+
+
 def _ready_info():
     return {
         "methods": web_api.methods(),
@@ -107,20 +115,46 @@ async function init() {
   post({type: "ready", info});
 }
 
+// loadPackage reports a failed download through errorCallback instead of
+// rejecting, so check that the module is really there.
+async function loadChecked(name) {
+  const errors = [];
+  await pyodide.loadPackage([name], {
+    messageCallback: quiet,
+    errorCallback: (text) => errors.push(text),
+  });
+  const has = pyodide.globals.get("_has_module");
+  try {
+    if (!has(name)) throw new Error(errors.join("\n") || `${name} could not be loaded`);
+  } finally {
+    has.destroy();
+  }
+}
+
+// A failed load is forgotten, so a later call tries again.
 function loadScipy() {
   if (!scipyPromise) {
-    scipyPromise = pyodide.loadPackage(["scipy"], {messageCallback: quiet}).then(() => {
-      scipyLoaded = true;
-    });
+    scipyPromise = loadChecked("scipy").then(
+      () => {
+        scipyLoaded = true;
+      },
+      (error) => {
+        scipyPromise = null;
+        throw error;
+      }
+    );
   }
   return scipyPromise;
 }
 
 function loadMatplotlib() {
   if (!matplotlibPromise) {
-    matplotlibPromise = loadScipy().then(() =>
-      pyodide.loadPackage(["matplotlib"], {messageCallback: quiet})
-    );
+    matplotlibPromise = loadScipy()
+      .then(() => loadChecked("matplotlib"))
+      .catch((error) => {
+        matplotlibPromise = null;
+        throw error;
+      });
   }
   return matplotlibPromise;
 }

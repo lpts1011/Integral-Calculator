@@ -2,50 +2,15 @@
 // cancel, phone width and same-origin loading.
 const {test, expect} = require("@playwright/test");
 
-const ENGINE_START = {timeout: 120_000};
-
-async function setField(page, id, ascii) {
-  await page
-    .locator(`#${id}`)
-    .evaluate((field, value) => field.setValue(value, {format: "ascii-math"}), ascii);
-}
-
-// A field's ascii-math without spaces: MathLive writes "sin (x)" for \sin(x).
-function fieldValue(page, id) {
-  return page
-    .locator(`#${id}`)
-    .evaluate((field) => field.getValue("ascii-math").replace(/\s+/g, ""));
-}
-
-async function fill(page, {lower = "", upper = "", func = "", parameters = ""}) {
-  await setField(page, "lower", lower);
-  await setField(page, "upper", upper);
-  await setField(page, "function", func);
-  await setField(page, "parameters", parameters);
-}
-
-async function waitReady(page) {
-  await expect(page.locator("#status")).toHaveText("Ready", ENGINE_START);
-}
-
-// Clicks Calculate and waits until the calculation and the graph are done.
-async function calculate(page) {
-  await page.locator("#calculate").click();
-  await expect(page.locator("body")).toHaveAttribute("data-busy", "false", ENGINE_START);
-  await waitReady(page);
-}
-
-function snapshot(page, frame) {
-  return page.locator(`#${frame}`).evaluate((element) => {
-    const data = element.contentWindow.resultWorkspace.snapshot();
-    return data ? JSON.parse(JSON.stringify(data)) : null;
-  });
-}
-
-async function exactLatex(page) {
-  const data = await snapshot(page, "summary");
-  return data && data.model.exact && data.model.exact.latex;
-}
+const {
+  ENGINE_START,
+  calculate,
+  exactLatex,
+  fieldValue,
+  fill,
+  snapshot,
+  waitReady,
+} = require("./helpers");
 
 test("x squared", async ({page}) => {
   await page.goto("./");
