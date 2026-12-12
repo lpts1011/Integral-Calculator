@@ -615,7 +615,17 @@
 
   // Offline support. It is optional: without it the page works online as before.
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // A new service worker takes over at once and brings the new files, so a page
+    // loaded from the old ones reloads, once. Not on the first visit, where the
+    // service worker only takes over a page that is already complete.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).catch(() => {});
   }
 
   fetch("version.json")
