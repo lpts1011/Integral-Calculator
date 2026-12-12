@@ -1,4 +1,4 @@
-"""Run every parity case on the desktop engine and write what it answers.
+"""Run every parity case on the desktop engine and write the cases and what it answers.
 
 Usage: python web/parity_expected.py --out expected.json
 """
@@ -37,7 +37,8 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     expected = {case["label"]: run_case(case) for case in CASES}
-    Path(args.out).write_text(json.dumps(expected, indent=2, sort_keys=True), encoding="utf-8")
+    data = {"cases": CASES, "expected": expected}
+    Path(args.out).write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
 
 
 if __name__ == "__main__":

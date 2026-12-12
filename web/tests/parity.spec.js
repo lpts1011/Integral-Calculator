@@ -1,5 +1,5 @@
 // Parity: every case gives the web the same answer as the desktop engine.
-// The desktop answers come from web/parity_expected.py (global setup).
+// The desktop answers and the cases come from web/parity_expected.py (global setup).
 const fs = require("node:fs");
 const path = require("node:path");
 const {test, expect} = require("@playwright/test");
@@ -7,24 +7,22 @@ const {test, expect} = require("@playwright/test");
 const {calculate, fill, snapshot, waitReady} = require("./helpers");
 
 const web = path.resolve(__dirname, "..");
-const expected = JSON.parse(fs.readFileSync(path.join(__dirname, ".parity-expected.json"), "utf8"));
-const allowed = JSON.parse(fs.readFileSync(path.join(web, "parity_allowed_fallbacks.json"), "utf8"));
-// CASES, as the Python side lists them.
-const cases = JSON.parse(
-  require("node:child_process").execFileSync(
-    process.env.PARITY_PYTHON ||
-      path.join(process.env.HOME || "", ".venvs/integral-calculator/bin/python"),
-    [
-      "-c",
-      "import json, sys; sys.path.insert(0, sys.argv[1]); " +
-        "from web_parity_cases import CASES; print(json.dumps(CASES))",
-      path.join(web, "..", "python"),
-    ],
-    {encoding: "utf8"}
-  )
+// {"cases": [...], "expected": {label: {exact, result}}}, written by parity_expected.py.
+const {cases, expected} = JSON.parse(
+  fs.readFileSync(path.join(__dirname, ".parity-expected.json"), "utf8")
 );
+// {label: reason}: a case whose exact attempt may time out on the web. Empty by default.
+const allowed = JSON.parse(fs.readFileSync(path.join(web, "parity_allowed_fallbacks.json"), "utf8"));
+for (const [label, reason] of Object.entries(allowed)) {
+  if (typeof reason !== "string" || !reason.trim()) {
+    throw new Error(`parity_allowed_fallbacks.json: "${label}" needs a reason`);
+  }
+}
+// Cases whose true value is 0: the numerical result is rounding noise, which
+// differs between CPython and Pyodide, so it is checked against the stated error.
+const zeroWithin = new Set(["\u222b\u2080^\u03c0 sin(20x) dx  \u00b7  Adaptive Simpson"]);
+const MAX_ZERO_BAND = 1e-6;
 
-// MathLive reads "pi", "inf" and "e" as symbols, so cases are typed as calculator text.
 const NUMBER = /^\\approx\s+(-?[0-9.]+(?:e[+-]?[0-9]+)?)/;
 
 function number(result) {
@@ -32,18 +30,14 @@ function number(result) {
   return match ? Number(match[1]) : null;
 }
 
-// The error estimate the desktop printed after the value, or 0.
+// The error estimate printed after the value, or 0.
 function band(result) {
   const match = /\\pm\s*([0-9.]+(?:e[+-]?[0-9]+)?)/.exec((result && result.latex) || "");
   return match ? Number(match[1]) : 0;
 }
 
-function sameDigits(a, b, limit) {
-  // A true value of 0 comes back as rounding noise (1e-13), which differs
-  // between CPython and Pyodide. Both are then zero within the stated error.
-  if (limit > 0 && Math.abs(a) <= limit && Math.abs(b) <= limit) return true;
-  if (a === b) return true;
-  return Number(a.toPrecision(10)) === Number(b.toPrecision(10)) || Math.abs(a - b) <= 1e-10 * Math.max(Math.abs(a), Math.abs(b));
+function sameDigits(a, b) {
+  return Number(a.toPrecision(10)) === Number(b.toPrecision(10));
 }
 
 const rows = [];
@@ -58,6 +52,8 @@ test.describe.serial("parity", () => {
     page = await browser.newPage();
     await page.goto("./");
     await waitReady(page);
+    // The method list sits in the collapsed More options, as a visitor finds it.
+    await page.locator("#more-options").click();
   });
   test.afterAll(() => page.close());
 
@@ -71,11 +67,9 @@ test.describe.serial("parity", () => {
         func: item.function,
         parameters: item.parameters,
       });
-      // The method list sits in the collapsed More options, so set it directly.
-      await page.locator("#method").evaluate((select, value) => {
-        select.value = value;
-        select.dispatchEvent(new Event("change", {bubbles: true}));
-      }, item.method || "Auto");
+      const method = item.method || "Auto";
+      await page.selectOption("#method", method);
+      await expect(page.locator("#method")).toHaveValue(method);
       const began = Date.now();
       await calculate(page);
       const seconds = (Date.now() - began) / 1000;
@@ -83,11 +77,14 @@ test.describe.serial("parity", () => {
       const {model} = await snapshot(page, "summary");
       rows.push({label: item.label, want, got: {exact: model.exact, result: model.result}, seconds});
 
-      const exactOk = JSON.stringify(model.exact) === JSON.stringify(want.exact);
-      if (!exactOk) {
+      expect(want.exact).toBeDefined();
+      expect(model.exact).toBeDefined();
+      if (JSON.stringify(model.exact) !== JSON.stringify(want.exact)) {
         // Only a listed timeout fallback may lose the exact answer.
         expect(Object.keys(allowed), "allowed fallback").toContain(item.label);
         expect(model.exact).toEqual({text_key: "not_available"});
+      } else {
+        expect(model.exact).toEqual(want.exact);
       }
 
       const a = number(want.result);
@@ -98,7 +95,15 @@ test.describe.serial("parity", () => {
         expect(model.result.text ?? null).toBe(want.result.text ?? null);
       } else {
         expect(b, "numeric result").not.toBeNull();
-        expect(sameDigits(a, b, band(want.result)), `${a} vs ${b}`).toBe(true);
+        if (zeroWithin.has(item.label)) {
+          const limit = band(want.result);
+          expect(limit, "stated error").toBeGreaterThan(0);
+          expect(limit, "stated error is small").toBeLessThanOrEqual(MAX_ZERO_BAND);
+          expect(Math.abs(a), "desktop within its error").toBeLessThanOrEqual(limit);
+          expect(Math.abs(b), "web within the error").toBeLessThanOrEqual(limit);
+        } else {
+          expect(sameDigits(a, b), `${a} vs ${b}`).toBe(true);
+        }
       }
     });
   }
