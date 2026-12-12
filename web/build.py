@@ -41,20 +41,8 @@ EXCLUDED_MODULES = {
 }
 ENGINE_PACKAGES = ("calengine", "locales", "solving")
 MATH_EDITOR_FILES = ("__init__.py", "syntax.py")
-# theme.css variables: (css name, THEMES["Classic"] key).
-THEME_KEYS = (
-    "bg",
-    "fg",
-    "entry_bg",
-    "field_border",
-    "accent",
-    "accent_fg",
-    "button_bg",
-    "bevel_dark",
-    "bevel_light",
-    "muted",
-    "grid",
-)
+# THEMES["Classic"] keys that are not colours (the font gets its own stack).
+NON_COLOUR_KEYS = {"font"}
 FONT_STACK = '"Courier New", Courier, monospace'
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 
@@ -80,7 +68,11 @@ def classic_theme() -> dict:
 
 def theme_css() -> str:
     theme = classic_theme()
-    lines = [f"  --{key.replace('_', '-')}: {theme[key]};" for key in THEME_KEYS]
+    lines = [
+        f"  --{key.replace('_', '-')}: {value};"
+        for key, value in theme.items()
+        if key not in NON_COLOUR_KEYS
+    ]
     lines.append(f"  --font: {FONT_STACK};")
     return ":root {\n" + "\n".join(lines) + "\n}\n"
 

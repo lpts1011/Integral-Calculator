@@ -77,6 +77,8 @@ class WebBuildTests(unittest.TestCase):
         self.assertIn("--bg: #ece9d8", css)
         self.assertIn("--field-border: #7f9db9", css)
         self.assertIn("--entry-bg: #ffffff", css)
+        self.assertIn("--accent-hover: #003c74", css)
+        self.assertNotIn("--font: Courier New;", css)
 
     def test_version_json(self):
         data = json.loads((self.out / "version.json").read_text(encoding="utf-8"))

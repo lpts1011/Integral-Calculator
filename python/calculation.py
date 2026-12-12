@@ -20,6 +20,19 @@ from tab2_logic import prepare_tab2_inputs, run_numerical_integration
 import calengine as np
 
 AUTO_METHOD = "Auto"
+# The numerical methods in the method list, after Auto, in the order shown.
+NUMERICAL_METHODS = (
+    "Adaptive Gauss-Kronrod",
+    "Oscillatory Quadrature",
+    "Trapezoidal",
+    "Simpson",
+    "Rectangle",
+    "Romberg",
+    "Gaussian Quadrature",
+    "Simpson 3/8",
+    "Adaptive Simpson",
+    "Monte Carlo",
+)
 NO_CLOSED_FORM = "(no closed-form)"
 DIVERGENT = "Divergent"
 

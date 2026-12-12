@@ -20,6 +20,12 @@ dist/
 
 # Local state
 web/.pyodide-cache/
+
+# Browser tests
+web/tests/node_modules/
+web/tests/test-results/
+web/tests/playwright-report/
+web/tests/blob-report/
 *.tmp
 *.bak
 .env

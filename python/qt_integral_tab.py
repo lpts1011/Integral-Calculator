@@ -8,7 +8,7 @@ import time
 import weakref
 
 import calculation
-from calculation import AUTO_METHOD
+from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
 from PySide6.QtCore import Qt, QThreadPool, Signal
@@ -36,18 +36,6 @@ import calengine as np
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
 
-NUMERICAL_METHODS = (
-    "Adaptive Gauss-Kronrod",
-    "Oscillatory Quadrature",
-    "Trapezoidal",
-    "Simpson",
-    "Rectangle",
-    "Romberg",
-    "Gaussian Quadrature",
-    "Simpson 3/8",
-    "Adaptive Simpson",
-    "Monte Carlo",
-)
 FIELDS = (
     # (attribute and field id, role, editor slot, text key, English label)
     ("upper", FieldRole.BOUND, "upper-bound", "upper", "Upper limit:"),

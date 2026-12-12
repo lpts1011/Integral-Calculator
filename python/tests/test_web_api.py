@@ -94,6 +94,17 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(rows[3]["parameters"], "a=2")
         json.dumps(rows)
 
+    def test_methods_match_desktop_list(self):
+        from calculation import AUTO_METHOD, NUMERICAL_METHODS
+        from qt_integral_tab import NUMERICAL_METHODS as TAB_METHODS
+
+        methods = web_api.methods()
+        self.assertEqual(methods, [AUTO_METHOD, *NUMERICAL_METHODS])
+        self.assertEqual(methods[0], "Auto")
+        self.assertIn("Adaptive Simpson", methods)
+        self.assertIs(TAB_METHODS, NUMERICAL_METHODS)
+        json.dumps(methods)
+
     def test_labels_match_workspace(self):
         from PySide6.QtWidgets import QApplication
         from qt_result_workspace import ResultWorkspace

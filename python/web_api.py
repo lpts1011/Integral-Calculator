@@ -11,7 +11,7 @@ import io
 
 import calculation
 import examples as example_data
-from calculation import AUTO_METHOD
+from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
 from result_presenter import build_result_summary, build_symbolic_steps, supports_symbolic_steps
@@ -177,6 +177,11 @@ def graph_svg(plot: list) -> str | None:
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg", facecolor=figure.get_facecolor())
     return buffer.getvalue()
+
+
+def methods() -> list[str]:
+    """The method list, as the desktop's More options combo shows it."""
+    return [AUTO_METHOD, *NUMERICAL_METHODS]
 
 
 def examples() -> list[dict]:
