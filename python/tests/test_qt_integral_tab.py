@@ -406,6 +406,23 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         self.assertFalse(self.tab.worker_running)
 
+    def test_cancel_before_comparison_delivery_does_not_show_a_dialog(self):
+        self.fill("x^2", "0", "1")
+
+        def finish(_inputs):
+            self.tab.cancel_button.click()
+            return [{"method": "Simpson", "status": "ok", "time": 0.01}]
+
+        with (
+            patch("qt_integral_tab.compare_numerical_methods", side_effect=finish),
+            patch.object(IntegralTab, "_show_comparison_dialog") as dialog,
+        ):
+            self.tab.compare_methods()
+        dialog.assert_not_called()
+        self.assertFalse(self.records)
+        self.assertFalse(self.errors)
+        self.assertFalse(self.tab.worker_running)
+
     def test_errors_come_with_hints(self):
         self.fill("sinx", "0", "1")
         self.tab.calculate()

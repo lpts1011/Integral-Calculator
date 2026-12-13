@@ -463,6 +463,8 @@ class IntegralTab(QWidget):
             self.plot_requested.emit(*request)
 
     def _finish_comparison(self, rows: list[dict], inputs) -> None:
+        if self.cancel_event.is_set():
+            return
         ok_rows = [row for row in rows if row["status"] == "ok"]
         if ok_rows:
             best = min(ok_rows, key=lambda row: row["time"])

@@ -43,6 +43,17 @@ class SymbolicTab2Tests(unittest.TestCase):
             with self.subTest(upper=upper), self.assertRaisesRegex(ValueError, "may diverge"):
                 numerical_fallback("1/x", lower, upper)
 
+    def test_improper_fallback_resolves_localized_mass_in_both_directions(self):
+        peak = "exp(-1000000*(x-0.12345)^2)"
+        for a, b, sign in (("0", "inf", 1), ("inf", "0", -1), ("-inf", "inf", 1)):
+            with self.subTest(a=a, b=b):
+                value, error = numerical_fallback(peak, a, b)
+                self.assertAlmostEqual(value, sign * math.sqrt(math.pi) / 1000, places=12)
+                self.assertLess(error, 1e-8)
+        # Reference computed after the change of variable t=1000*(x-0.12345).
+        value, _ = numerical_fallback(f"{peak}/(1+x^3+x^5)", "0", "inf")
+        self.assertAlmostEqual(value, 0.0017690745094359923, places=12)
+
     def test_fallback_obeys_cancellation_for_finite_and_infinite_limits(self):
         cancel = threading.Event()
         cancel.set()

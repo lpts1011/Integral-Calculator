@@ -9,7 +9,7 @@ from __future__ import annotations
 import heapq
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import pairwise
 
@@ -20,6 +20,11 @@ import calengine as np
 
 class CalculationCancelled(ValueError):
     pass
+
+
+def check_cancelled(cancel):
+    if cancel is not None and cancel.is_set():
+        raise CalculationCancelled("Calculation cancelled.")
 
 
 class NumericalConvergenceError(ValueError):
@@ -69,8 +74,7 @@ class EvaluationBudget:
         self.expression = getattr(function, "expression", None)
 
     def check(self):
-        if self.options.cancel is not None and self.options.cancel.is_set():
-            raise CalculationCancelled("Calculation cancelled.")
+        check_cancelled(self.options.cancel)
         if time.perf_counter() - self.started > self.options.max_seconds:
             raise NumericalConvergenceError("Time budget exceeded; convergence was not confirmed.")
 
@@ -128,8 +132,9 @@ def _oscillatory_factor_cached(expr):
     phase = trig.args[0].subs(x_sym, 0)
     if frequency.has(x_sym) or phase.has(x_sym):
         return None
+    # Dividing out a product factor preserves exp(-k*(x-c)^2). Polynomial
+    # cancellation can expand it into a product of overflowing exponentials.
     amplitude = expr / trig
-    amplitude = amplitude.cancel()
     if amplitude.has(sin, cos):
         return None
     try:
@@ -193,12 +198,37 @@ def _quad_checked(f, a, b, options, **kwargs):
     if len(output) > 3:
         raise NumericalConvergenceError(str(output[3]))
     value, error = float(output[0]), float(output[1])
+    if not math.isfinite(value) or not math.isfinite(error):
+        raise NumericalConvergenceError("Quadrature did not return a finite estimate.")
     if error > max(options.epsabs, options.epsrel * abs(value)):
         raise NumericalConvergenceError("Requested accuracy was not reached.")
     return value, error
 
 
-def _weighted_quad(budget, a, b, factor, options):
+def quad_with_breakpoints(budget, a, b, points, **weights):
+    """Split explicitly where SciPy cannot accept points (weights or infinity).
+
+    All pieces share one time and evaluation budget. Allocate the absolute
+    tolerance across pieces and check it again after signed cancellation.
+    """
+    budget.check()
+    lo, hi = sorted((a, b))
+    opts = budget.options
+    if not points:
+        return _quad_checked(budget.scalar, a, b, opts, **weights)
+    panel_opts = replace(opts, epsabs=opts.epsabs / (len(points) + 1))
+    values, errors = [], []
+    for left, right in pairwise([lo, *points, hi]):
+        value, error = _quad_checked(budget.scalar, left, right, panel_opts, **weights)
+        values.append(value)
+        errors.append(error)
+    total, error = math.fsum(values), math.fsum(errors)
+    if error > max(opts.epsabs, opts.epsrel * abs(total)):
+        raise NumericalConvergenceError("Requested accuracy was not reached.")
+    return (total if a <= b else -total), error
+
+
+def _weighted_quad(budget, a, b, factor, points):
     from numeric_methods import build_numeric_callable
 
     amplitude, kind, w, phase = factor
@@ -213,7 +243,7 @@ def _weighted_quad(budget, a, b, factor, options):
             )
         result, error = 0.0, 0.0
         for coefficient, weight in components:
-            value, estimate = _quad_checked(budget.scalar, a, b, options, weight=weight, wvar=w)
+            value, estimate = quad_with_breakpoints(budget, a, b, points, weight=weight, wvar=w)
             result += coefficient * value
             error += abs(coefficient) * estimate
         return result, error
@@ -405,7 +435,7 @@ def integrate_numerically(
                 raise ValueError(
                     "Oscillatory Quadrature requires a recognizable linear-phase sine or cosine factor."
                 )
-            value, error = _weighted_quad(f, a, b, factor, opts)
+            value, error = _weighted_quad(f, a, b, factor, points)
             parameter = {"angular_frequency": factor[2]}
         elif method == "Romberg":
             value, error = _romberg(f, a, b, opts)
