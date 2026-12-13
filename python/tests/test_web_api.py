@@ -79,6 +79,20 @@ class WebApiTests(unittest.TestCase):
         out = web_api.fallback(ctx("exp(-x^2)"), "exact")
         self.assertTrue(out["model"]["result"]["latex"].startswith(r"\approx 0.7468"))
 
+    def test_divergent_integral_keeps_its_verdict_in_the_summary(self):
+        out = web_api.exact(ctx("sqrt(1+1/x^4)"), "exact")
+        self.assertEqual(out["display"], "Divergent")
+        self.assertEqual(out["model"]["result"], {"text_key": "divergent"})
+        self.assertEqual(out["steps"], [])
+
+    def test_large_and_small_finite_improper_integrals_retain_their_exponent(self):
+        for power, exponent in ((310, 309), (-330, -331)):
+            with self.subTest(power=power):
+                out = web_api.exact(ctx(f"10^({power})*exp(-x)/(1+x^3)", "0", "inf"), "improper")
+                self.assertIn("6.28255439", out["display"])
+                self.assertIn(str(exponent), out["display"])
+                self.assertIn(f"10^{{{exponent}}}", out["model"]["result"]["latex"])
+
     def test_graph_svg_courier(self):
         svg = web_api.graph_svg(["x**2", 0.0, 1.0, None])
         self.assertTrue(svg.startswith("<?xml"))

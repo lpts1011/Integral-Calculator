@@ -5,11 +5,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from formatting import is_complicated
+from formatting import display_number, is_complicated
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_methods import indefinite_integral
 
-from solving.core.numbers import oo
+from solving.core.numbers import Float, oo
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
@@ -50,9 +50,11 @@ def _parse_expression(value: Any):
         return parse_expr(text)
 
 
-def _numeric_value(record: dict[str, Any]) -> float | None:
+def _numeric_value(record: dict[str, Any]) -> float | Float | None:
     record_type = str(record.get("type", ""))
-    if record_type in ("indefinite", "comparison"):
+    # A divergent record may retain an Integral for diagnostics. Evaluating
+    # it again can produce a huge, spurious finite estimate.
+    if record_type in ("indefinite", "comparison") or record.get("raw_type") == "divergent":
         return None
 
     candidates = [record.get("numeric_value")]
@@ -64,19 +66,21 @@ def _numeric_value(record: dict[str, Any]) -> float | None:
             continue
         try:
             if hasattr(candidate, "evalf"):
-                number = float(candidate.evalf())
+                number = display_number(candidate)
             elif isinstance(candidate, (int, float)):
                 number = float(candidate)
             else:
-                number = float(_parse_expression(candidate).evalf())
-            if math.isfinite(number):
+                number = display_number(_parse_expression(candidate))
+            if isinstance(number, Float) or math.isfinite(number):
                 return number
         except Exception:
             continue
     return None
 
 
-def _number_latex(value: float) -> str:
+def _number_latex(value: float | Float) -> str:
+    if isinstance(value, Float):
+        return rf"\approx {latex(value.evalf(12))}"
     return rf"\approx {value:.12g}"
 
 
