@@ -472,11 +472,19 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
         return {"type": "unevaluated", "expr": res}
     if _diverges(res):
         return {"type": "divergent", "expr": res}
-    try:
-        if not bool(res.is_finite):
+    finite = res.is_finite
+    if finite is False:
+        return {"type": "divergent", "expr": res}
+    if finite is None:
+        # The engine cannot always tell whether a special function is finite:
+        # exp(-x)/(1 + x^3) on [0, oo) gives a meijerg form, worth about 0.628.
+        # Unknown is not divergent, so the value decides.
+        try:
+            value = complex(res.evalf())
+        except Exception:
+            return {"type": "unevaluated", "expr": res}
+        if not (math.isfinite(value.real) and math.isfinite(value.imag)):
             return {"type": "divergent", "expr": res}
-    except Exception:
-        pass
     return {"type": "exact", "expr": tidy_result(res)}
 
 
