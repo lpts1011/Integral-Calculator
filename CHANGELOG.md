@@ -20,6 +20,13 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- A web version at https://lpts1011.github.io/Integral-Calculator/. It runs in
+  the browser with the same answers, steps and graph as the app, works offline
+  after the first visit, and can be added to the Home Screen. It has the core
+  features only: no Math Tools, History or animation.
+
 ## [7.9] - 2026-12-12
 
 ### Added

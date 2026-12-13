@@ -75,9 +75,9 @@ def run_isolated(function, args, timeout=8, cancel=None):
             if cancel is not None and cancel.is_set():
                 raise _cancelled()
             if time.monotonic() - started > timeout:
-                raise TimeoutError(
-                    f"Symbolic integration exceeded {timeout} seconds. Try numerical integration or simplify the input."
-                )
+                from symbolic_methods import symbolic_timeout_message
+
+                raise TimeoutError(symbolic_timeout_message(timeout))
             if not _PROCESS.is_alive():
                 raise RuntimeError("Symbolic worker exited without returning a result.")
         status, value = _CONNECTION.recv()

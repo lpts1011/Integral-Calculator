@@ -364,7 +364,7 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.tab.upper.set_text(upper)
         real = symbolic_methods.compute_tab1_result
         with patch(
-            "qt_integral_tab.compute_tab1_result",
+            "calculation.compute_tab1_result",
             side_effect=lambda func, lo, hi, **_kwargs: real(func, lo, hi, timeout=0),
         ):
             self.tab.calculate()
