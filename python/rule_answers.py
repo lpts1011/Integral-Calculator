@@ -36,6 +36,7 @@ METHODS = {
     "_denested": "sqrt(a + sqrt(r)) is a sum of two simple roots, as a^2 - r is a square.",
     "_nested_roots": "Take the outermost root as the new variable, which leaves a rational function.",
     "_rewritten": "An identity turns products into sums or clears the roots below the line.",
+    "_reciprocal_wave": "Set t = 1/x and evaluate the oscillatory tail by Si, Ci or Fresnel integrals.",
     "_odd": "An odd function on a symmetric interval: the two halves cancel.",
     "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
     "up to 30 digits and recognised.",
@@ -84,6 +85,15 @@ def find(func: str, lower: str = "", upper: str = "") -> dict | None:
     a, b = (nsimplify(parse_input_to_solving(text), rational=None) for text in (lower, upper))
     if a.has(Float) or b.has(Float):
         a, b = nsimplify(a, rational=True), nsimplify(b, rational=True)
+    wave = reciprocal_wave(expr, a, b)
+    if wave is not None:
+        from symbolic_methods import transformed_number
+
+        form = wave_formula(*wave)
+        checked = transformed_number(expr, float(a), float(b))
+        if checked and abs(float(form.evalf(25)) - checked[0]) <= 1e-9 * max(1e-6, abs(checked[0])):
+            return {"form": sstr(form), "number": float(form.evalf(25)), "rule": "_reciprocal_wave"}
+        return None
     form, number, rule = definite_rules.search(expr, a, b)
     if form is None and number is None:
         return None
@@ -145,6 +155,35 @@ def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
     return abs(number - value) <= 1e-2 * max(1e-3, abs(value), abs(number))
 
 
+def reciprocal_wave(expr, a, b):
+    """Match x^(-p) sin(1/x) and cosine on a positive interval touching zero."""
+    from parser_utils import x_sym
+
+    from solving import S, cos, sin
+
+    if a != 0 and b != 0:
+        return None
+    end = a if b == 0 else b
+    if not end.is_positive or not end.is_finite:
+        return None
+    power = -expr.as_powers_dict()[x_sym]
+    if power not in (1, 3 * S.Half):
+        return None
+    for wave in (sin, cos):
+        if expr == wave(1 / x_sym) / x_sym**power:
+            return wave, power, 1 / end, 1 if a == 0 else -1
+    return None
+
+
+def wave_formula(wave, power, start, orientation):
+    from solving import Ci, S, Si, fresnelc, fresnels, pi, sin, sqrt
+
+    if power == 1:
+        return orientation * (pi / 2 - Si(start) if wave == sin else -Ci(start))
+    fresnel = fresnels if wave == sin else fresnelc
+    return orientation * sqrt(2 * pi) * (S.Half - fresnel(sqrt(2 * start / pi)))
+
+
 def wanted_first(context: dict) -> bool:
     """Whether the rules should be asked before the engines: floor, huge powers, many periods, ln|u|."""
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving
@@ -163,6 +202,8 @@ def wanted_first(context: dict) -> bool:
         if expr.has(floor, ceiling):
             return True
         a, b = (parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+        if reciprocal_wave(expr, a, b) is not None:
+            return True
         if (b - a).is_finite:
             from integral_analysis import common_period
 

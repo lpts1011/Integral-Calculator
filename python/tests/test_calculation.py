@@ -24,6 +24,17 @@ def ctx(func="x^2", lower="0", upper="1", params=""):
 
 
 class CalculationTests(unittest.TestCase):
+    def test_assigned_parameters_in_limits(self):
+        request = read_context("a*x", "a=5", "0", "a")
+        self.assertEqual(request["upper"], "5")
+        self.assertEqual(choose_path("Auto", request), "exact")
+        self.assertEqual(request["resolved_func"], "5*x")
+        request = read_context("a*x", "a=5", "a+1", "a/2")
+        self.assertEqual((request["lower"], request["upper"]), ("6", "5/2"))
+        for invalid in ("b", "x"):
+            with self.assertRaises(ValueError):
+                read_context("a*x", "a=5", "0", invalid)
+
     def test_read_context_matches_tab(self):
         context = read_context(" a*x ", "a=2", "0", "1")
         self.assertEqual(context["resolved_func"], resolve_function_text("a*x", "a=2"))

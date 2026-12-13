@@ -137,6 +137,7 @@ UI = {
     "step_bounds": "Apply the bounds",
     "step_substitute": "Substitute and evaluate",
     "step_simplify": "Simplify the result",
+    "verification_inconclusive": "Independent verification inconclusive.",
     "recognized_note": "Recognised from the numerical value (30 digits).",
     "step_recognized": "Numerical recognition",
     "giac_note": "Exact result from Giac.",

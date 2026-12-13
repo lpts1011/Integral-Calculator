@@ -25,6 +25,21 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [10.6] - 2026-12-27
+
+Parameters now work in the lower and upper limits as well as the function. Try `a*x` from `0` to `a` with `a=5`. The exact answer is 125/2. Changing the slider updates the graph and both parts of the integral.
+
+### Fixed
+
+- A parameter used only in a limit keeps its row. Dragging one endpoint preserves the formula at the other end.
+- History restores the original variable, parameter values and limits, including after a numerical method comparison.
+- The Cancel button now reaches the numerical comparison in progress. Starting a new comparison gets a fresh cancellation signal.
+
+### Changed
+
+- Compare Engines shows individual results as they arrive, with verification and copying.
+- Auto checks convergence more carefully near singularities and on infinite intervals. The steps and result keep the exact sine-integral form for oscillatory examples where it is available.
+
 ## [10.5] - 2026-12-24
 
 ### Added

@@ -69,6 +69,34 @@ class _MathPage(QWidget):
                 self._render()
 
 
+class FormulaPreview(_MathPage):
+    """Read-only MathLive formula for the selected comparison row."""
+
+    def __init__(self, parent):
+        self.formula = ""
+        super().__init__("results.html", parent)
+        self.setMinimumHeight(95)
+
+    def display(self, formula):
+        self.formula = formula
+        self._render()
+
+    def _render(self):
+        self._queue_script(
+            """
+            (async formula => {
+                await customElements.whenDefined("math-field");
+                const field = document.createElement("math-field");
+                field.readOnly = true;
+                field.setValue(formula, {format: "latex", silenceNotifications: true});
+                document.body.replaceChildren(field);
+                document.body.style.overflow = "auto";
+            })("""
+            + json.dumps(self.formula)
+            + ");"
+        )
+
+
 class ResultStepsView(_MathPage):
     """The Integration Steps section of the results page, shown on its own.
 
@@ -160,7 +188,7 @@ class ResultWorkspace(_MathPage):
             return
         run_in_background(
             self._thread_pool,
-            lambda: build_methods(record),
+            lambda: build_methods(record, primary=steps[0]["steps"]),
             on_result=lambda found: (
                 len(found) > len(steps) and self._finish_steps(generation, found)
             ),
@@ -283,6 +311,7 @@ class ResultWorkspace(_MathPage):
             "step_substitute",
             "step_simplify",
             "recognized_note",
+            "verification_inconclusive",
             "step_recognized",
             "giac_note",
             "rules_note",

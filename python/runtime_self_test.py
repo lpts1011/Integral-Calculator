@@ -40,6 +40,11 @@ def run():
     if abs(symbol["numeric_value"] - 2) > 1e-10:
         raise AssertionError("Symbolic worker result mismatch")
     checks["symbolic_worker"] = True
+    request = read_context("a*x", "a=5", "0", "a")
+    answer = auto_result("exact", request, timeout=8)
+    if answer.get("raw_result") != "125/2":
+        raise AssertionError("The parameter in the upper limit lost its value")
+    checks["parameter_limit"] = answer["raw_result"]
     field = normalize_mathlive_text("root(3)(root(3)(x)-1)", FieldRole.EXPRESSION)
     context = read_context(field.calculator_text, "", "0", "1")
     result = auto_result("exact", context, timeout=8)
