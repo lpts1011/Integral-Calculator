@@ -1,3 +1,4 @@
+import math
 import random
 import unittest
 
@@ -307,6 +308,23 @@ class MathematicalValidationTests(unittest.TestCase):
 
         divergent = compute_general_integral("1/x", "1", "inf", timeout=0)
         self.assertEqual(divergent["type"], "divergent")
+
+    def test_improper_integral_with_undecided_finiteness_converges(self):
+        # The closed form is a meijerg function whose finiteness the symbolic
+        # engine cannot decide; that used to be reported as divergent.
+        from scipy.integrate import quad
+
+        result = compute_general_integral("exp(-x)/(1+x^3)", "0", "inf", timeout=0)
+        self.assertEqual(result["type"], "exact")
+        value = float(result["expr"].evalf())
+        reference, _error = quad(lambda t: math.exp(-t) / (1 + t**3), 0, math.inf)
+        self.assertTrue(math.isfinite(value))
+        self.assertEqual(f"{value:.8g}", f"{reference:.8g}")
+
+        for expression, lower in (("1/x", "1"), ("1/sqrt(x)", "1"), ("x", "0")):
+            with self.subTest(expression=expression):
+                diverging = compute_general_integral(expression, lower, "inf", timeout=0)
+                self.assertEqual(diverging["type"], "divergent")
 
 
 if __name__ == "__main__":
