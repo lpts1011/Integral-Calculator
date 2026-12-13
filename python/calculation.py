@@ -1,0 +1,246 @@
+"""Which calculation to run and what to record, without any Qt.
+
+The desktop tab and the web page both go through this module, so a given
+input takes the same path and gives the same record on either.
+"""
+
+from __future__ import annotations
+
+from formatting import format_result_for_display
+from parameter_utils import display_function_with_parameters, resolve_function_text
+from parser_utils import has_complete_limits, parse_input_to_float
+from symbolic_methods import (
+    SymbolicTimeoutError,
+    compute_general_integral,
+    compute_tab1_result,
+    numerical_fallback,
+)
+from tab2_logic import prepare_tab2_inputs, run_numerical_integration
+
+import calengine as np
+
+AUTO_METHOD = "Auto"
+# The numerical methods in the method list, after Auto, in the order shown.
+NUMERICAL_METHODS = (
+    "Adaptive Gauss-Kronrod",
+    "Oscillatory Quadrature",
+    "Trapezoidal",
+    "Simpson",
+    "Rectangle",
+    "Romberg",
+    "Gaussian Quadrature",
+    "Simpson 3/8",
+    "Adaptive Simpson",
+    "Monte Carlo",
+)
+NO_CLOSED_FORM = "(no closed-form)"
+DIVERGENT = "Divergent"
+
+
+def read_context(func_text: str, params_text: str, lower: str, upper: str) -> dict[str, str]:
+    """Strip the four inputs and resolve the parameters into the function."""
+    func_text, params_text = func_text.strip(), params_text.strip()
+    return {
+        "input_func": func_text,
+        "params_text": params_text,
+        "resolved_func": resolve_function_text(func_text, params_text),
+        "shown_func": display_function_with_parameters(func_text, params_text),
+        "lower": lower.strip(),
+        "upper": upper.strip(),
+    }
+
+
+def choose_path(method: str, context: dict[str, str]) -> str:
+    """Return "numerical", "improper" or "exact" for the chosen method and limits."""
+    if method != AUTO_METHOD:
+        return "numerical"
+    lower, upper = context["lower"], context["upper"]
+    if has_complete_limits(lower, upper) and not all(
+        np.isfinite(parse_input_to_float(bound)) for bound in (lower, upper)
+    ):
+        return "improper"
+    return "exact"
+
+
+def exact_attempt(context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+    """The exact (or improper) attempt. ``timeout=None`` runs it directly, without a process."""
+    func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
+    if choose_path(AUTO_METHOD, context) == "improper":
+        return compute_general_integral(func, lower, upper, timeout=timeout, cancel=cancel)
+    return compute_tab1_result(func, lower, upper, timeout=timeout, cancel=cancel)
+
+
+def numerical_fallback_result(context: dict[str, str], path: str, *, cancel=None) -> dict:
+    """The result to show when no exact form was found in time."""
+    func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
+    value, error = numerical_fallback(func, lower, upper, cancel=cancel)
+    if path == "improper":
+        return {"type": "unevaluated", "expr": None, "numeric": (value, error)}
+    return {
+        "kind": "definite",
+        "lower_text": lower,
+        "upper_text": upper,
+        "display_str": f"≈ {value:.10g}",
+        "raw_result": "",
+        "raw_type": "unevaluated",
+        "numeric_value": value,
+        "numeric_err": error,
+    }
+
+
+def falls_back_on_timeout(path: str, context: dict[str, str]) -> bool:
+    """Whether a timed-out exact attempt gives the numerical value (else the timeout error)."""
+    return path != "exact" or has_complete_limits(context["lower"], context["upper"])
+
+
+def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) -> dict:
+    """The exact attempt's result, or the numerical value for an improper one left unevaluated."""
+    if path == "improper" and out["type"] == "unevaluated":
+        return numerical_fallback_result(context, path, cancel=cancel)
+    return out
+
+
+def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+    """The exact attempt, then the numerical value when it times out or finds no form."""
+    try:
+        out = exact_attempt(context, timeout=timeout, cancel=cancel)
+    except SymbolicTimeoutError:
+        if not falls_back_on_timeout(path, context):
+            raise
+        return numerical_fallback_result(context, path, cancel=cancel)
+    return finish_exact(path, context, out, cancel=cancel)
+
+
+def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
+    """Run a numerical method; return ``(inputs, (value, error, segments))``."""
+    inputs = prepare_tab2_inputs(
+        context["resolved_func"],
+        method,
+        context["lower"],
+        context["upper"],
+        shown_func=context["shown_func"],
+        input_func=context["input_func"],
+        params_text=context["params_text"],
+        options={"cancel": cancel},
+    )
+    return inputs, run_numerical_integration(inputs)
+
+
+def _base(context: dict[str, str]) -> dict[str, object]:
+    return {
+        "func": context["input_func"],
+        "params": context["params_text"],
+        "shown_func": context["shown_func"],
+        "resolved_func": context["resolved_func"],
+    }
+
+
+def build_record(path: str, result, context: dict[str, str]) -> dict[str, object]:
+    """The history record for a result, plus ``display_value``, the text after "="."""
+    if path == "numerical":
+        return _numerical_record(result)
+    if path == "improper":
+        return _improper_record(result, context)
+    return _exact_record(result, context)
+
+
+def _exact_record(result: dict, context: dict[str, str]) -> dict[str, object]:
+    record = _base(context)
+    record["raw"] = result["raw_result"]
+    record["raw_type"] = str(result["raw_type"])
+    if result["kind"] == "definite":
+        display = result["display_str"]
+        if result["raw_type"] == "divergent":
+            display = DIVERGENT
+        record.update(
+            type="definite",
+            lower=result["lower_text"],
+            upper=result["upper_text"],
+            numeric_value=result["numeric_value"],
+            error=result["numeric_err"],
+            antiderivative=result.get("antiderivative"),
+            display_value=display,
+        )
+        return record
+    record.update(
+        type="indefinite",
+        numeric_value=None,
+        display_value=f"{result['raw_result']} + C" if result["closed_form"] else NO_CLOSED_FORM,
+    )
+    return record
+
+
+def _improper_record(out: dict, context: dict[str, str]) -> dict[str, object]:
+    value, error = out.get("numeric") or (None, None)
+    if out["type"] == "exact":
+        display = format_result_for_display(out["expr"])["display"]
+    elif value is not None:
+        display = f"≈ {value:.10g}"
+    else:
+        display = DIVERGENT if out["type"] == "divergent" else NO_CLOSED_FORM
+    record = _base(context)
+    record.update(
+        type="improper",
+        raw=out.get("expr") if value is None else "",
+        raw_type=out["type"],
+        lower=context["lower"],
+        upper=context["upper"],
+        numeric_value=value,
+        error=error,
+        display_value=display,
+    )
+    return record
+
+
+def _numerical_record(result) -> dict[str, object]:
+    inputs, (value, error_estimate, segments) = result
+    diagnostics = dict(segments[0].get("diagnostics", {})) if segments else {}
+    if segments:
+        parts = [part.get("diagnostics", {}) for part in segments]
+        diagnostics["evaluations"] = sum(part.get("evaluations", 0) for part in parts)
+        diagnostics["status"] = (
+            "converged"
+            if all(part.get("status") == "converged" for part in parts)
+            else "tolerance_not_met"
+        )
+    display = f"≈ {float(value):.12g}"
+    if error_estimate is not None:
+        display += f" (±{error_estimate:.1e})"
+    return {
+        "type": "numerical",
+        "func": inputs.input_func,
+        "params": inputs.params_text,
+        "shown_func": inputs.shown_func,
+        "resolved_func": inputs.func_str,
+        "raw": value,
+        "lower": inputs.lower_text,
+        "upper": inputs.upper_text,
+        "method": inputs.integration_method,
+        "error": error_estimate,
+        "diagnostics": diagnostics,
+        "segments": segments,
+        "display_value": display,
+    }
+
+
+def plot_request(path: str, result, context: dict[str, str]):
+    """``(function, lower, upper, split points)`` for the graph, or None to clear it."""
+    if path == "numerical":
+        inputs, (_value, _error, segments) = result
+        points = [segment["upper"] for segment in segments[:-1]]
+        return inputs.func_str, float(inputs.lower), float(inputs.upper), points
+    if path == "exact":
+        if result["kind"] != "definite":
+            return None
+        lower, upper = result["lower_text"], result["upper_text"]
+    else:
+        lower, upper = context["lower"], context["upper"]
+    try:
+        return (
+            context["resolved_func"],
+            parse_input_to_float(lower),
+            parse_input_to_float(upper),
+            None,
+        )
+    except Exception:
+        return None

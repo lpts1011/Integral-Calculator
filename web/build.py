@@ -1,0 +1,216 @@
+"""Build the static site into a folder (stdlib only, Python 3.10+).
+
+    python web/build.py --out web/dist [--pyodide-cache DIR] [--no-pyodide]
+
+The folder can be served as is, for example by GitHub Pages.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import shutil
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parent
+ROOT = WEB.parent
+PYTHON = ROOT / "python"
+RESOURCES = PYTHON / "math_editor" / "resources"
+
+STATIC_FILES = (
+    "index.html",
+    "app.js",
+    "worker.js",
+    "style.css",
+    "sw.js",
+    "manifest.webmanifest",
+)
+# Top-level python/*.py files the engine needs not to ship.
+EXCLUDED_MODULES = {
+    "run_tests.py",
+    "sitecustomize.py",
+    "Integral_Calculator.py",
+    "runtime_self_test.py",
+    "license_files.py",
+    "symbolic_service.py",
+}
+ENGINE_PACKAGES = ("calengine", "locales", "solving")
+MATH_EDITOR_FILES = ("__init__.py", "syntax.py")
+# THEMES["Classic"] keys that are not colours (the font gets its own stack).
+NON_COLOUR_KEYS = {"font"}
+FONT_STACK = '"Courier New", Courier, monospace'
+ZIP_TIME = (2020, 1, 1, 0, 0, 0)
+
+
+def read_version() -> str:
+    return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def classic_theme() -> dict:
+    """Read THEMES["Classic"] from theme_utils.py without importing it (it needs matplotlib)."""
+    tree = ast.parse((PYTHON / "theme_utils.py").read_text(encoding="utf-8"))
+    names: dict = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            target = node.targets[0].id
+            if target == "CLASSIC":
+                names["CLASSIC"] = ast.literal_eval(node.value)
+            elif target == "THEMES":
+                themes = eval(compile(ast.Expression(node.value), "theme_utils", "eval"), names)
+                return themes[names["CLASSIC"]]
+    raise RuntimeError("THEMES not found in theme_utils.py")
+
+
+def theme_css() -> str:
+    theme = classic_theme()
+    lines = [
+        f"  --{key.replace('_', '-')}: {value};"
+        for key, value in theme.items()
+        if key not in NON_COLOUR_KEYS
+    ]
+    lines.append(f"  --font: {FONT_STACK};")
+    return ":root {\n" + "\n".join(lines) + "\n}\n"
+
+
+def engine_files() -> list[tuple[str, Path]]:
+    files: list[tuple[str, Path]] = []
+    for path in sorted(PYTHON.glob("*.py")):
+        if path.name.startswith("qt_") or path.name in EXCLUDED_MODULES:
+            continue
+        files.append((path.name, path))
+    for package in ENGINE_PACKAGES:
+        for path in sorted((PYTHON / package).rglob("*")):
+            rel = path.relative_to(PYTHON)
+            if not path.is_file() or "tests" in rel.parts or "__pycache__" in rel.parts:
+                continue
+            if path.suffix in (".pyc", ".pyo"):
+                continue
+            files.append((rel.as_posix(), path))
+    for name in MATH_EDITOR_FILES:
+        files.append((f"math_editor/{name}", PYTHON / "math_editor" / name))
+    return files
+
+
+def write_engine_zip(target: Path) -> int:
+    files = engine_files()
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for name, path in files:
+            info = zipfile.ZipInfo(name, ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, path.read_bytes())
+    return len(files)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fetch(url: str, target: Path, expected: str) -> None:
+    if target.is_file() and sha256(target) == expected:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(target.name + ".part")
+    print(f"downloading {url}")
+    with urllib.request.urlopen(url, timeout=120) as response, partial.open("wb") as handle:
+        shutil.copyfileobj(response, handle)
+    actual = sha256(partial)
+    if actual != expected:
+        partial.unlink()
+        raise RuntimeError(f"checksum mismatch for {url}: {actual} != {expected}")
+    partial.replace(target)
+
+
+def copy_pyodide(out: Path, cache: Path, lock: dict) -> None:
+    target = out / "pyodide"
+    target.mkdir(parents=True, exist_ok=True)
+    files = {**lock["core"], **lock["packages"]}
+    version_cache = cache / lock["version"]
+    for name, expected in files.items():
+        cached = version_cache / name
+        fetch(lock["source"] + name, cached, expected)
+        shutil.copy2(cached, target / name)
+
+
+def shell_hash(out: Path, shell: list[str]) -> str:
+    """The first 8 hex digits of a SHA-256 over the shell files' paths and bytes, in order."""
+    digest = hashlib.sha256()
+    for rel in sorted(name for name in shell if name != "./"):
+        digest.update(rel.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256((out / rel).read_bytes()).digest())
+    return digest.hexdigest()[:8]
+
+
+def write_service_worker(out: Path, version: str, pyodide_version: str) -> None:
+    """Fill in sw.js: the version, the shell's content hash, the files it caches,
+    and the Pyodide version, which names the separate Pyodide cache.
+
+    The shell cache is named after the version and the hash, so any change to a
+    shell file changes sw.js and reaches returning visitors. The Pyodide files
+    are not listed: the worker takes them from pyodide-lock.json.
+    """
+    shell = ["./"]
+    for path in sorted(out.rglob("*")):
+        rel = path.relative_to(out).as_posix()
+        if path.is_file() and rel != "sw.js" and not rel.startswith("pyodide/"):
+            shell.append(rel)
+    sw = out / "sw.js"
+    text = sw.read_text(encoding="utf-8")
+    text = (
+        text.replace("__VERSION__", version)
+        .replace("__SHELL_HASH__", shell_hash(out, shell))
+        .replace("__SHELL__", json.dumps(shell, indent=2))
+        .replace("__PYODIDE_VERSION__", pyodide_version)
+    )
+    sw.write_text(text, encoding="utf-8")
+
+
+def build(out: Path, cache: Path, with_pyodide: bool) -> None:
+    version = read_version()
+    lock = json.loads((WEB / "pyodide.lock.json").read_text(encoding="utf-8"))
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+
+    for name in STATIC_FILES:
+        shutil.copy2(WEB / name, out / name)
+    shutil.copytree(WEB / "icons", out / "icons")
+
+    (out / "theme.css").write_text(theme_css(), encoding="utf-8")
+    shutil.copy2(RESOURCES / "results.html", out / "results.html")
+    shutil.copy2(RESOURCES / "mathlive.min.js", out / "mathlive.min.js")
+    shutil.copytree(RESOURCES / "fonts", out / "fonts")
+
+    count = write_engine_zip(out / "engine.zip")
+    (out / "version.json").write_text(
+        json.dumps({"version": version, "pyodide": lock["version"]}) + "\n", encoding="utf-8"
+    )
+    write_service_worker(out, version, lock["version"])
+    print(f"engine.zip: {count} files")
+    if with_pyodide:
+        copy_pyodide(out, cache, lock)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, required=True, help="output folder")
+    parser.add_argument(
+        "--pyodide-cache", type=Path, default=WEB / ".pyodide-cache", help="download cache"
+    )
+    parser.add_argument("--no-pyodide", action="store_true", help="skip the Pyodide files")
+    args = parser.parse_args(argv)
+    build(args.out.resolve(), args.pyodide_cache.resolve(), not args.no_pyodide)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

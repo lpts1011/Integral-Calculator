@@ -1,5 +1,9 @@
 # Integral Calculator
 
+**[Use it in your browser](https://lpts1011.github.io/Integral-Calculator/)** — the web
+version runs entirely in your browser, needs no install, and works offline after
+the first visit.
+
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
 [![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)

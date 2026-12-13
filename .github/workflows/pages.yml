@@ -1,0 +1,116 @@
+name: Web version
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install ruff
+        # The same pin as pyproject.toml's dev extra.
+        run: python3 -m pip install "ruff>=0.17,<0.18"
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+
+  python:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Python runtime dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r python/requirements-ci.txt
+      - name: Run Python tests
+        working-directory: python
+        run: python3 run_tests.py
+
+  web-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Python runtime dependencies
+        # The browser tests compare the page with this desktop engine
+        # (CPython with SciPy), so it needs the same requirements as test.yml,
+        # with numpy, scipy and mpmath held at the versions Pyodide ships.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r python/requirements-ci.txt -c web/tests/parity-constraints.txt
+      - name: Cache the Pyodide files
+        uses: actions/cache@v4
+        with:
+          path: web/.pyodide-cache
+          key: pyodide-${{ hashFiles('web/pyodide.lock.json') }}
+      - name: Build the site
+        # Also warms the Pyodide cache before the tests start.
+        run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/tests/package-lock.json
+      - name: Install the test tools
+        working-directory: web/tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the browser tests
+        working-directory: web/tests
+        env:
+          # global-setup.js rebuilds web/dist and runs parity_expected.py
+          # with this Python; serve.py runs with PYTHON.
+          PARITY_PYTHON: python3
+          PYTHON: python3
+          PYODIDE_CACHE: ${{ github.workspace }}/web/.pyodide-cache
+        run: npx playwright test
+      - name: Build the site again for the upload
+        # The offline test rewrites web/dist/sw.js while it runs, so publish a
+        # fresh build of this commit, not the tested folder.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: web/dist
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: web/tests/test-results/
+          if-no-files-found: ignore
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, python, web-test]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
