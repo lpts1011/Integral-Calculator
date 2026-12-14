@@ -50,7 +50,7 @@ def parse_parameter_assignments(params_text):
 
 
 @lru_cache(maxsize=256)
-def evaluate_function_with_parameters(func_str, params_text=""):
+def evaluate_function_with_parameters(func_str, params_text="", bounds=None):
     assignments = parse_parameter_assignments(params_text)
     local_dict = dict(SAFE_LOCALS)
     local_dict["x"] = x_sym
@@ -82,6 +82,13 @@ def evaluate_function_with_parameters(func_str, params_text=""):
         raise ValueError(f"Missing parameter values for: {names}")
 
     substitutions = {parameter_symbols[name]: value for name, value in assignments.items()}
+    from real_roots import nested_real_expression
+
+    nested = nested_real_expression(
+        normalize_input_text(func_str).strip(), local_dict, substitutions, bounds
+    )
+    if nested is not None:
+        return nested
     expr = simplify(expr.subs(substitutions))
     remaining = expr.free_symbols - {x_sym}
     if remaining:
@@ -91,8 +98,8 @@ def evaluate_function_with_parameters(func_str, params_text=""):
 
 
 @lru_cache(maxsize=256)
-def resolve_function_text(func_str, params_text=""):
-    return sstr(evaluate_function_with_parameters(func_str, params_text))
+def resolve_function_text(func_str, params_text="", bounds=None):
+    return sstr(evaluate_function_with_parameters(func_str, params_text, bounds))
 
 
 def display_function_with_parameters(func_str, params_text=""):

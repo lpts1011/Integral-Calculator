@@ -190,5 +190,62 @@ class RealOddRootTests(unittest.TestCase):
         self.assertAlmostEqual(build_numeric_callable(evaluate_symbolic_function(plotted))(0), -1)
 
 
+class NestedPowerTests(unittest.TestCase):
+    def test_square_root_keeps_nonnegative_magnitude(self):
+        for text in ("sqrt(x^(2/3))", "(x^(2/3))^(1/2)", "sqrt((x^(1/3))^2)"):
+            for lo, hi, expected in [
+                ("-8", "0", 12),
+                ("0", "-8", -12),
+                ("-1", "1", 1.5),
+                ("0", "8", 12),
+            ]:
+                with self.subTest(text=text, lower=lo, upper=hi):
+                    value, record = auto_value(text, lo, hi)
+                    self.assertAlmostEqual(value, expected)
+                    self.assertEqual(record["raw_type"], "exact")
+
+    def test_inverse_exponents_can_give_absolute_value(self):
+        for q in (3, 5, 7, 9, 11):
+            for p in (2, 4, -2):
+                for shift in (-1, 0, 2):
+                    text = f"((x-({shift}))^({p}/{q}))^({q}/{p})"
+                    context = ctx(text, "-10", "10")
+                    func = build_numeric_callable(
+                        evaluate_symbolic_function(context["resolved_func"])
+                    )
+                    for value in (-8.0, -0.25, 0.5, 4.0):
+                        with self.subTest(text=text, x=value):
+                            self.assertAlmostEqual(func(value), abs(value - shift), places=9)
+
+    def test_integral_signs_and_negative_exponents(self):
+        for text, expected in [
+            ("(x^(2/3))^(3/2)", 32),
+            ("(x^(2/3))^(-1/2)", 6),
+            ("(x^(1/3))^3", -32),
+        ]:
+            value, _ = auto_value(text, "-8", "0")
+            self.assertAlmostEqual(value, expected)
+
+    def test_real_domain_checked_before_powers_cancel(self):
+        for text in ("sqrt(x)^2", "(x^(1/2))^(2/3)", "sqrt(x^2-1)^2"):
+            with self.assertRaises(ValueError):
+                ctx(text, "-2", "2")
+        value, _ = auto_value("sqrt(x)^2", "0", "2")
+        self.assertEqual(value, 2)
+        with self.assertRaises(ValueError):
+            parse_input_to_solving("sqrt(-8)^2")
+
+    def test_parameters_bounds_and_graph_share_real_branch(self):
+        self.assertEqual(parse_input_to_solving("sqrt((-8)^(2/3))"), 2)
+        context = ctx("sqrt((x-a)^(2/q))", "0", "sqrt((-8)^(2/3))", "a=2,q=3")
+        result = run_numerical("Adaptive Gauss-Kronrod", context)
+        self.assertAlmostEqual(result[1][0], 0.75 * 2 ** (4 / 3), places=8)
+        text, lo, hi, _ = plot_request("numerical", result, context)
+        self.assertEqual((lo, hi), (0, 2))
+        self.assertAlmostEqual(
+            build_numeric_callable(evaluate_symbolic_function(text))(0), 2 ** (1 / 3)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
