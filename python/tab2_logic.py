@@ -3,7 +3,7 @@
 import time
 from dataclasses import dataclass, replace
 
-from integration_engine import NumericalOptions, get_options
+from integration_engine import CalculationCancelled, NumericalOptions, check_cancelled, get_options
 from interval_utils import build_subintervals, find_piecewise_breakpoints, parse_split_points
 from numeric_methods import (
     build_numeric_callable,
@@ -206,9 +206,13 @@ def compare_numerical_methods(inputs):
 
     from reference_utils import independent_reference
 
+    opts = get_options(inputs.options)
+    check_cancelled(opts.cancel)
     expr = evaluate_symbolic_function(inputs.func_str)
     f_num = build_numeric_callable(expr)
-    reference, reference_kind = independent_reference(inputs.func_str, inputs.lower, inputs.upper)
+    reference, reference_kind = independent_reference(
+        inputs.func_str, inputs.lower, inputs.upper, cancel=opts.cancel
+    )
     methods = [
         "Rectangle",
         "Trapezoidal",
@@ -221,9 +225,9 @@ def compare_numerical_methods(inputs):
         "Oscillatory Quadrature",
         "Monte Carlo",
     ]
-    opts = get_options(inputs.options)
     rows = []
     for method in methods:
+        check_cancelled(opts.cancel)
         try:
             # Warm caches and validate outside the timed repeated measurements.
             compute_segmented_numerical_integral(
@@ -238,6 +242,7 @@ def compare_numerical_methods(inputs):
             )
             times = []
             for trial in range(opts.repeats):
+                check_cancelled(opts.cancel)
                 trial_options = replace(opts, seed=opts.seed + trial)
                 started = time.perf_counter()
                 value, estimate, segments = compute_segmented_numerical_integral(
@@ -276,6 +281,8 @@ def compare_numerical_methods(inputs):
                     else "estimated_absolute_error",
                 }
             )
+        except CalculationCancelled:
+            raise
         except Exception as exc:
             rows.append(
                 {
@@ -292,4 +299,5 @@ def compare_numerical_methods(inputs):
                     "repeats": opts.repeats,
                 }
             )
+    check_cancelled(opts.cancel)
     return rows

@@ -520,7 +520,13 @@ NOT_CONVERGED_MESSAGE = (
 
 def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     """Value and error estimate when no exact form is found, or not found in time."""
-    from integration_engine import EvaluationBudget, NumericalConvergenceError, NumericalOptions
+    from integration_engine import (
+        EvaluationBudget,
+        NumericalConvergenceError,
+        NumericalOptions,
+        quad_with_breakpoints,
+        structural_points,
+    )
     from scipy.integrate import IntegrationWarning
 
     expr = evaluate_symbolic_function(func_str)
@@ -545,9 +551,12 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel))
     budget.check()
     validate_numeric_integrand(expr, f_num, lower, upper, allow_endpoint_singularities=True)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", IntegrationWarning)
-        try:
+    points = structural_points(expr, lower, upper)
+    try:
+        if points:
+            return quad_with_breakpoints(budget, lower, upper, points)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", IntegrationWarning)
             return numeric_integrate_with_error(budget.scalar, lower, upper)
-        except IntegrationWarning as exc:
-            raise ValueError(NOT_CONVERGED_MESSAGE) from exc
+    except (IntegrationWarning, NumericalConvergenceError) as exc:
+        raise ValueError(NOT_CONVERGED_MESSAGE) from exc

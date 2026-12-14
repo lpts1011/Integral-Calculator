@@ -90,6 +90,27 @@ class IntegrationReliabilityTests(unittest.TestCase):
         self.assertEqual(segments[0]["diagnostics"]["method"], "Oscillatory Quadrature")
         self.assertLess(segments[0]["diagnostics"]["evaluations"], 100)
 
+    def test_weighted_rule_resolves_narrow_and_shifted_peaks(self):
+        # Gaussian Fourier transform. Both ends are over 100 widths from the peak.
+        for center, k in ((0, 10**8), (0.12345, 10**6)):
+            expression = f"exp(-{k}*(x-{center})^2)*cos(100*x)"
+            reference = (
+                math.sqrt(math.pi / k) * math.exp(-(100**2) / (4 * k)) * math.cos(100 * center)
+            )
+            for method in ("Auto", "Oscillatory Quadrature"):
+                for a, b in ((-1, 2), (2, -1)):
+                    with self.subTest(method=method, center=center, a=a):
+                        value, error, segments = self.calculate(expression, method, a=a, b=b)
+                        self.assertAlmostEqual(value, reference if b > a else -reference, places=11)
+                        self.assertLess(error, 1e-8)
+                        self.assertEqual(segments[0]["diagnostics"]["status"], "converged")
+
+    def test_weighted_panels_share_the_evaluation_limit(self):
+        with self.assertRaisesRegex(NumericalConvergenceError, "budget"):
+            self.calculate(
+                "exp(-100000000*x^2)*cos(100*x)", a=-1, b=2, options={"max_evaluations": 64}
+            )
+
     def test_oscillatory_phase_and_negative_frequency(self):
         for text, frequency, phase in [
             ("sin(1000*x+0.3)", 1000.0, 0.3),
@@ -210,6 +231,51 @@ class IntegrationReliabilityTests(unittest.TestCase):
             self.assertEqual(row["repeats"], 2)
             self.assertAlmostEqual(row["reference"], 1 / 3, places=12)
             self.assertLessEqual(row["actual_error"], 1e-8)
+
+    def test_cancelled_comparison_stops_before_reference_and_between_trials(self):
+        cancel = threading.Event()
+        inputs = prepare_tab2_inputs("x^2", "Auto", "0", "1", options={"cancel": cancel})
+        cancel.set()
+        with patch("reference_utils.independent_reference") as reference:
+            with self.assertRaises(CalculationCancelled):
+                compare_numerical_methods(inputs)
+            reference.assert_not_called()
+        cancel.clear()
+
+        def stop(*args, **kwargs):
+            cancel.set()
+            raise CalculationCancelled()
+
+        with (
+            patch("tab2_logic.compute_segmented_numerical_integral", side_effect=stop) as attempt,
+            self.assertRaises(CalculationCancelled),
+        ):
+            compare_numerical_methods(inputs)
+        self.assertEqual(attempt.call_count, 1)
+
+    def test_cancel_interrupts_both_reference_paths(self):
+        from reference_utils import independent_reference
+
+        cancel = threading.Event()
+        with (
+            patch(
+                "symbolic_methods.compute_tab1_result", side_effect=CalculationCancelled
+            ) as solve,
+            self.assertRaises(CalculationCancelled),
+        ):
+            independent_reference("x^2", 0, 1, cancel=cancel)
+        self.assertIs(solve.call_args.kwargs["cancel"], cancel)
+
+        def sample(function, points):
+            cancel.set()
+            return function(0.5)
+
+        with (
+            patch("symbolic_methods.compute_tab1_result", side_effect=TimeoutError),
+            patch("mpmath.quad", side_effect=sample),
+            self.assertRaises(CalculationCancelled),
+        ):
+            independent_reference("x^2", 0, 1, cancel=cancel)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,9 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 - Keep the result and history consistent for divergent integrals. Improper
   integrals with a finite special-function answer now retain their value,
   including numbers outside the usual floating-point range.
+- Split intervals around narrow Gaussian peaks when integrating oscillatory
+  functions or falling back to numerical integration with infinite limits.
+- Cancel stops Compare Methods during reference calculations and timed trials.
 
 ## [7.9] - 2026-12-12
 
