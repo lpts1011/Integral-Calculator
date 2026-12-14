@@ -21,6 +21,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.3] - 2026-12-14
+
 ### Added
 
 - Auto can now change variables to evaluate integrals containing roots of a linear expression. For example, the integral of ∛(∛x − 1) from 0 to 1 gives −81/140 with the substitutions shown in Steps.
