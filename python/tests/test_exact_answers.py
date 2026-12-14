@@ -71,6 +71,11 @@ class ExactAnswers(unittest.TestCase):
             self.assertIsNone(_identify("1", "0", "1", 1))
 
     def test_fallback_preserves_value_and_provenance(self):
+        # Match desktop startup. On Windows a cold spawn and the initial
+        # imports can consume the entire optional recognition budget.
+        from symbolic_service import warm_up
+
+        warm_up()
         for path, text, hi, v in [
             ("exact", ROOT, "1", -81 / 140),
             ("improper", "1/(1+x^2)", "inf", math.pi / 2),
