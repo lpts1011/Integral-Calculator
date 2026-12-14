@@ -48,12 +48,19 @@ def _cancelled():
     return CalculationCancelled("Calculation cancelled.")
 
 
-def run_isolated(function, args, timeout=8, cancel=None):
+def run_isolated(function, args, timeout=8, cancel=None, *, deadline=None):
     global _PROCESS, _CONNECTION
+
+    def check_deadline():
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Calculation budget expired.")
+
     while not _LOCK.acquire(timeout=0.05):
+        check_deadline()
         if cancel is not None and cancel.is_set():
             raise _cancelled()
     try:
+        check_deadline()
         if _PROCESS is None or not _PROCESS.is_alive():
             _stop()
             context = multiprocessing.get_context("spawn")
@@ -64,14 +71,17 @@ def run_isolated(function, args, timeout=8, cancel=None):
             # Initialization has its own bounded allowance, outside the solve budget.
             started = time.monotonic()
             while not _CONNECTION.poll(0.05):
+                check_deadline()
                 if time.monotonic() - started > 8:
                     raise TimeoutError("Symbolic worker initialization timed out.")
                 if cancel is not None and cancel.is_set():
                     raise _cancelled()
             _CONNECTION.recv()
+        check_deadline()
         _CONNECTION.send((function, args))
         started = time.monotonic()
         while not _CONNECTION.poll(0.025):
+            check_deadline()
             if cancel is not None and cancel.is_set():
                 raise _cancelled()
             if time.monotonic() - started > timeout:

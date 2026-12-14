@@ -461,6 +461,10 @@ class IntegralTab(QWidget):
             template = (
                 f"{word}: ∫[{record['lower']}, {record['upper']}] {shown} dx {_equals(value)}"
             )
+        if record.get("raw_type") == "recognized":
+            template += f"  [{record['raw']}] " + history_word(
+                "recognized_note", str(self.text["recognized_note"])
+            )
         self._record(record, template)
         if record["type"] == "numerical":
             self._set_animation_total(record["raw"])
