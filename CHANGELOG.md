@@ -21,6 +21,14 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Fixed
+
+- Definite integrals, bounds and parameters now use real odd roots of
+  negative numbers. For example, ∫₀¹ ∛(∛x − 1) dx gives approximately
+  −0.5785714286 and ∫₋₁⁰ ∛x dx gives −3/4.
+- Numerical methods and graphs handle sign changes between sample points,
+  including narrow intervals and periodic functions.
+
 ## [8.1] - 2026-12-14
 
 ### Changed
