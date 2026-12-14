@@ -21,6 +21,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.2] - 2026-12-14
+
 ### Fixed
 
 - Definite integrals, bounds and parameters now use real odd roots of
