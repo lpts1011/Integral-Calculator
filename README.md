@@ -9,7 +9,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**v8.3 · Universal Edition** for macOS and Windows calculates definite,
+**v8.4 · Universal Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -31,11 +31,11 @@ the result, history and steps. These suggestions still need independent proof.
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v8.3.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.3/Integral-Calculator-Python-macOS-arm64-v8.3.zip).
+  [Integral-Calculator-Python-macOS-arm64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-macOS-arm64-v8.4.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v8.3.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.3/Integral-Calculator-Python-Windows-x64-v8.3.zip).
+  [Integral-Calculator-Python-Windows-x64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
   Unzip it and run `Integral_Calculator_Python.exe`.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
