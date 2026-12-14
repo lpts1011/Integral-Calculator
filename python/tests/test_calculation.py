@@ -4,6 +4,7 @@ import unittest
 import examples
 import qt_main_window
 from calculation import (
+    auto_result,
     build_record,
     choose_path,
     exact_attempt,
@@ -82,3 +83,61 @@ class CalculationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def auto_value(func, lower, upper):
+    """The value Auto shows for a definite integral, through the shared flow."""
+    context = ctx(func, lower, upper)
+    path = choose_path("Auto", context)
+    record = build_record(path, auto_result(path, context, timeout=None), context)
+    return record["numeric_value"], record
+
+
+class RealOddRootTests(unittest.TestCase):
+    """An odd root of a negative number is the real root: the cube root of -8 is -2."""
+
+    def test_cube_root_of_negative_inside_cube_root(self):
+        value, _record = auto_value("(x^(1/3)-1)^(1/3)", "0", "1")
+        self.assertAlmostEqual(value, -81 / 140, places=8)
+
+    def test_cube_root_on_negative_interval_is_real(self):
+        value, record = auto_value("x^(1/3)", "-1", "0")
+        self.assertAlmostEqual(value, -0.75, places=10)
+        self.assertNotIn("I", str(record["raw"]))
+        self.assertNotIn("(-1)", str(record["raw"]))
+
+    def test_even_numerator_odd_root(self):
+        value, _record = auto_value("x^(2/3)", "-1", "0")
+        self.assertAlmostEqual(value, 0.6, places=10)
+
+    def test_cube_root_across_zero(self):
+        value, _record = auto_value("x^(1/3)", "-1", "8")
+        self.assertAlmostEqual(value, 0.75 * 16 - 0.75, places=8)
+
+    def test_negative_odd_root_exponent(self):
+        value, _record = auto_value("x^(-1/3)", "-8", "-1")
+        self.assertAlmostEqual(value, -1.5 * (4 - 1), places=8)
+
+    def test_constant_cube_root(self):
+        value, _record = auto_value("(-8)^(1/3)", "0", "1")
+        self.assertAlmostEqual(value, -2.0, places=10)
+
+    def test_numerical_method_uses_real_root(self):
+        context = ctx("x^(1/3)", "-1", "0")
+        _inputs, (value, _error, _segments) = run_numerical("Adaptive Gauss-Kronrod", context)
+        self.assertAlmostEqual(value, -0.75, places=6)
+
+    def test_nonnegative_bases_are_unchanged(self):
+        for func, lower, upper in [("x^(1/3)", "0", "1"), ("(x+1)^(1/3)", "0", "2")]:
+            context = ctx(func, lower, upper)
+            self.assertEqual(context["resolved_func"], resolve_function_text(func, ""))
+        value, _record = auto_value("x^(1/3)", "0", "1")
+        self.assertAlmostEqual(value, 0.75, places=10)
+
+    def test_indefinite_is_unchanged(self):
+        context = ctx("x^(1/3)", "", "")
+        self.assertEqual(context["resolved_func"], resolve_function_text("x^(1/3)", ""))
+
+    def test_square_root_of_negative_still_fails(self):
+        context = ctx("sqrt(x)", "-1", "0")
+        self.assertEqual(context["resolved_func"], resolve_function_text("sqrt(x)", ""))

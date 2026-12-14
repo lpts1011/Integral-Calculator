@@ -21,6 +21,12 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Fixed
+
+- An odd root of a negative number is now the real root, so the cube root of
+  -8 is -2. ∫₀¹ (x^(1/3) − 1)^(1/3) dx gives ≈ −0.5786 instead of an error,
+  and ∫₋₁⁰ x^(1/3) dx gives −3/4 instead of a complex number.
+
 ## [8.1] - 2026-12-14
 
 ### Changed
