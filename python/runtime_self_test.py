@@ -47,6 +47,11 @@ def run():
         raise AssertionError("Nested cube root result mismatch")
     if result["raw_type"] != "exact" or result["raw_result"] != "-81/140":
         raise AssertionError("Missing root substitution")
+    positive = read_context("sqrt(x^(2/3))", "", "-8", "0")
+    magnitude = auto_result("exact", positive, timeout=8)
+    if magnitude["numeric_value"] != 12:
+        raise AssertionError("Nested real power lost its sign")
+    checks["nested_real_power"] = magnitude["numeric_value"]
     checks["root_substitution"] = result["raw_result"]
     from value_recognition import recognize_value
 
