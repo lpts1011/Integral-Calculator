@@ -9,6 +9,8 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
+![Integral Calculator with the integral of x sin(x) from 0 to 2π: the exact result −2π, confirmed by FriCAS, the graph with positive and negative area, and the worked steps with three methods to choose from](docs/images/integral-calculator-main.png)
+
 **v10.5 · Milestone Edition** for macOS calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. History and
@@ -62,6 +64,8 @@ before they are shown, and answers are labelled by source.
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
 ## Highlights
+
+![The area animation halfway: the area above the x-axis is added in green, the area below it is subtracted in red, and a line of text shows the area so far](docs/images/area-animation.png)
 
 - One screen for definite, indefinite, and improper (∞) integrals, with parameters
   such as `a=2`.
