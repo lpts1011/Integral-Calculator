@@ -260,6 +260,8 @@ class IntegralCalculatorWindow(QMainWindow):
         vboxRight.addWidget(self.steps_view, stretch=2)
 
         self.history_list = QListWidget()
+        self.history_list.setWordWrap(True)
+        self.history_list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.history_dialog = HistoryDialog(self, self.history_list)
 
         self.workspace.addWidget(self.left_workspace)

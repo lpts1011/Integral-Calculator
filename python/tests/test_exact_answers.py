@@ -1,0 +1,97 @@
+import math
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import calculation
+from integration_engine import CalculationCancelled
+from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+from result_presenter import build_result_summary, build_symbolic_steps
+from root_substitution import substitute_roots
+from step_explainer import build_steps_for_record
+from symbolic_methods import SymbolicTimeoutError
+from value_recognition import _identify, recognize_value
+
+from locales.en import UI
+from solving import Rational, simplify
+
+ROOT = "(x^(1/3)-1)^(1/3)"
+
+
+class ExactAnswers(unittest.TestCase):
+    def test_nested_roots_derived_before_recognition(self):
+        context = calculation.read_context(ROOT, "", "0", "1")
+        with patch("value_recognition.recognize_value") as identify:
+            result = calculation.auto_result("exact", context, timeout=None)
+            identify.assert_not_called()
+        record = calculation.build_record("exact", result, context)
+        self.assertEqual((record["raw_type"], record["raw"]), ("exact", "-81/140"))
+        self.assertNotIn("note_key", build_result_summary(record)["exact"])
+        steps = build_symbolic_steps(record)
+        self.assertIn("t^{3}", steps[0]["latex"])
+        self.assertIn("u=1-t", steps[2]["latex"])
+        self.assertIn(r"\frac{81}{140}", steps[-1]["latex"])
+        self.assertIn("Substitute", build_steps_for_record(record))
+
+    def test_affine_substitution_and_back_substitution(self):
+        expr = evaluate_symbolic_function("(2*x+1)^(1/3)")
+        value, _ = substitute_roots(expr, (x_sym, 0, Rational(7, 2)))
+        self.assertEqual(value, Rational(45, 8))
+        both = evaluate_symbolic_function("sqrt(2*x+1)+(2*x+1)^(1/3)")
+        primitive, steps = substitute_roots(both, x_sym)
+        self.assertIn("t^{6}", steps["change"])
+        self.assertEqual(simplify(primitive.diff(x_sym) - both), 0)
+
+    def test_reject_crossing_and_unrelated_bases(self):
+        for text in ("sqrt(x)", "sqrt(x+2)+sqrt(x+3)", "x^(1/101)"):
+            expr = evaluate_symbolic_function(text)
+            self.assertIsNone(substitute_roots(expr, (x_sym, -1, 1)))
+
+    def test_identify_simple_forms(self):
+        for f, v, expected in [
+            ("1/(1+x^2)", math.pi / 4, "pi/4"),
+            ("ln(1+x)", 2 * math.log(2) - 1, "2*ln(2)-1"),
+            ("-(1-x^(1/3))^(1/3)", -81 / 140, "-81/140"),
+        ]:
+            with self.subTest(f=f):
+                raw = _identify(f, "0", "1", v)
+                self.assertEqual(
+                    simplify(parse_input_to_solving(raw) - parse_input_to_solving(expected)), 0
+                )
+
+    def test_no_unreliable_identification(self):
+        for f, v in [
+            ("sin(x^2)", 0.3102683017233811),
+            ("exp(-x^2)", 0.746824132812427),
+            ("sin(x^2+x)", 0.4567123456),
+        ]:
+            self.assertIsNone(_identify(f, "0", "1", v))
+        with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)]):
+            self.assertIsNone(_identify("1", "0", "1", 1))
+
+    def test_fallback_preserves_value_and_provenance(self):
+        for path, text, hi, v in [
+            ("exact", ROOT, "1", -81 / 140),
+            ("improper", "1/(1+x^2)", "inf", math.pi / 2),
+        ]:
+            context = calculation.read_context(text, "", "0", hi)
+            with patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()):
+                out = calculation.auto_result(path, context, timeout=None)
+            record = calculation.build_record(path, out, context)
+            self.assertEqual(record["raw_type"], "recognized")
+            self.assertAlmostEqual(record["numeric_value"], v)
+            self.assertEqual(build_result_summary(record)["exact"]["note_key"], "recognized_note")
+            self.assertIn(UI["recognized_note"], build_steps_for_record(record))
+            self.assertEqual([s["key"] for s in build_symbolic_steps(record)], ["step_recognized"])
+
+    def test_timeout_and_cancel(self):
+        ctx = calculation.read_context("sin(x^2)", "", "0", "1")
+        with patch("value_recognition.BUDGET_SECONDS", 0.03):
+            start = time.monotonic()
+            self.assertIsNone(recognize_value(ctx, 0.3102683017233811))
+            self.assertLess(time.monotonic() - start, 1.5)
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(CalculationCancelled):
+            recognize_value(ctx, 0.3102683017233811, cancel)

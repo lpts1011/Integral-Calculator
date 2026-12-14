@@ -104,7 +104,7 @@ def _fraction_exponents(expr):
     )
 
 
-def safe_integrate(expr, *limits):
+def safe_integrate(expr, *limits, substitution=None):
     """integrate(), without the symbolic engine's internal errors.
 
     The engine can stop with an internal error on a decimal exponent:
@@ -113,16 +113,25 @@ def safe_integrate(expr, *limits):
     fails too, it is returned unevaluated, so the numerical engine answers.
     """
     try:
-        return integrate(expr, *limits)
+        result = integrate(expr, *limits)
     except Exception:
-        pass
-    exact = _fraction_exponents(expr)
-    if exact != expr:
-        try:
-            return integrate(exact, *limits)
-        except Exception:
-            pass
-    return Integral(expr, *limits)
+        result = Integral(expr, *limits)
+        exact = _fraction_exponents(expr)
+        if exact != expr:
+            with contextlib.suppress(Exception):
+                result = integrate(exact, *limits)
+    if result.has(Integral) and len(limits) == 1:
+        from root_substitution import substitute_roots
+
+        # Unsupported substitutions must leave the original fallback intact.
+        with contextlib.suppress(Exception):
+            found = substitute_roots(expr, limits[0])
+            if found is not None:
+                answer, steps = found
+                if substitution is not None:
+                    substitution.update(steps)
+                return answer
+    return result
 
 
 def indefinite_integral(func_str):
@@ -356,13 +365,14 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
 
 
 def _compute_tab1_result_direct(func_str, lower_text, upper_text):
+    substitution = {}
     shown_func = func_str
     expr = evaluate_symbolic_function(func_str)
 
     if has_complete_limits(lower_text, upper_text):
         lower = parse_input_to_solving(lower_text)
         upper = parse_input_to_solving(upper_text)
-        res = safe_integrate(expr, (x_sym, lower, upper))
+        res = safe_integrate(expr, (x_sym, lower, upper), substitution=substitution)
 
         def divergent(raw):
             return {
@@ -424,12 +434,13 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             "display_str": display_str,
             "raw_result": raw_result,
             "raw_type": raw_type,
+            "substitution": substitution if raw_type == "exact" else None,
             "numeric_value": numeric_value,
             "numeric_err": numeric_err,
             "antiderivative": sstr(antiderivative) if antiderivative is not None else None,
         }
 
-    ind = safe_integrate(expr, x_sym)
+    ind = safe_integrate(expr, x_sym, substitution=substitution)
     if isinstance(ind, Integral) or ind.has(Integral):
         return {
             "kind": "indefinite",
@@ -450,6 +461,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
         "raw_type": "exact",
         "numeric_value": None,
         "closed_form": True,
+        "substitution": substitution,
     }
 
 
