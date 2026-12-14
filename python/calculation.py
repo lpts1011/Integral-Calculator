@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from formatting import format_result_for_display
 from parameter_utils import display_function_with_parameters, resolve_function_text
-from parser_utils import evaluate_symbolic_function, has_complete_limits, parse_input_to_float
+from parser_utils import (
+    evaluate_symbolic_function,
+    has_complete_limits,
+    parse_input_to_float,
+    parse_input_to_solving,
+)
 from real_roots import real_odd_roots
 from symbolic_methods import (
     SymbolicTimeoutError,
@@ -58,7 +63,7 @@ def _with_real_roots(resolved: str, lower: str, upper: str) -> str:
     try:
         if not has_complete_limits(lower, upper):
             return resolved
-        bounds = parse_input_to_float(lower), parse_input_to_float(upper)
+        bounds = parse_input_to_solving(lower), parse_input_to_solving(upper)
     except ValueError:
         # The calculation reports the limits' problem itself.
         return resolved

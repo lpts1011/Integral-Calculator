@@ -1,77 +1,65 @@
-"""Odd roots of negative numbers as real roots: the cube root of -8 is -2.
-
-The symbolic engine reads ``b**(1/3)`` as the principal (complex) root, and the
-numerical engine gets NaN for a negative base. On a definite integral, every
-odd root whose base is negative somewhere on the interval is rewritten in its
-real form before either engine sees it. Roots whose base stays non-negative
-are left as they are, so results that were already real do not change.
-"""
+"""Real rational powers for definite integrals and real-valued input fields."""
 
 from __future__ import annotations
 
-import calengine as np
-from solving import Abs, Pow, Rational, lambdify, sign
+from solving import Abs, I, Pow, sign
 from solving.abc import x as x_sym
-
-# Points that stand for an infinite end of the interval.
-_FAR = np.logspace(-6, 6, 121)
+from solving.calculus.accumulationbounds import AccumBounds
 
 
-def _sample_points(lower: float, upper: float):
-    lo, hi = min(lower, upper), max(lower, upper)
-    if np.isfinite(lo) and np.isfinite(hi):
-        return np.unique(np.concatenate([np.linspace(lo, hi, 401), [lo, hi]]))
-    if np.isfinite(lo):
-        return np.concatenate([[lo], lo + _FAR])
-    if np.isfinite(hi):
-        return np.concatenate([[hi], hi - _FAR])
-    return np.concatenate([-_FAR[::-1], [0.0], _FAR])
+def _odd_power(node):
+    if not isinstance(node, Pow):
+        return False
+    exp = node.exp
+    return exp.is_Rational and exp.q > 1 and exp.q % 2 == 1
 
 
-def _base_values(base, points):
-    """The base's real values at the points, or None if any is not real."""
+def _base_sign(base, interval):
+    """Return 1 or -1 for a one-sided range, and 0 when a sign change is possible."""
+    if base.is_nonnegative:
+        return 1
+    if base.is_nonpositive:
+        return -1
+    if interval is None:
+        return 0
     try:
-        values = np.asarray(lambdify(x_sym, base, "numpy")(points), dtype=complex)
-    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
-        return None
-    values = np.broadcast_to(values, points.shape)
-    finite = values[np.isfinite(values)]
-    if finite.size == 0 or np.any(np.abs(finite.imag) > 1e-12 * (1 + np.abs(finite.real))):
-        return None
-    return finite.real
+        bounds = base.subs(x_sym, interval)
+        if isinstance(bounds, AccumBounds):
+            if bounds.min.is_extended_nonnegative:
+                return 1
+            if bounds.max.is_extended_nonpositive:
+                return -1
+    except (ArithmeticError, TypeError, ValueError, NotImplementedError):
+        # Some functions have no interval arithmetic implementation.
+        pass
+    return 0
 
 
-def _real_power(base, exp: Rational, values):
-    p, q = exp.p, exp.q
-    magnitude = Rational(abs(p), q)
-    if np.all(values <= 0):
-        # The base is never positive: (-1)**p * (-b)**(p/q), which the engine integrates exactly.
-        root = Pow(-base, magnitude)
-        root = root if p % 2 == 0 else -root
-    else:
-        root = Pow(Abs(base), magnitude)
-        if p % 2:
-            root = sign(base) * root
-    return 1 / root if p < 0 else root
+def real_odd_roots(expr, lower=None, upper=None):
+    """Use the reduced denominator to choose the real branch of each odd root.
 
+    Keep one-sided bases simple for symbolic integration. When the sign is
+    uncertain, evaluate it at the actual argument, including between quadrature
+    nodes and arbitrarily far out on an unbounded interval.
+    """
+    if not any(_odd_power(power) for power in expr.atoms(Pow)):
+        return expr
+    interval = None
+    if lower is not None and upper is not None:
+        lo, hi = sorted((lower, upper))
+        interval = AccumBounds(lo, hi)
 
-def real_odd_roots(expr, lower: float, upper: float):
-    """``expr`` with every odd root of a base that is negative on [lower, upper] made real."""
-    points = _sample_points(lower, upper)
+    def rewrite(power):
+        base, exp = power.base, power.exp
+        if base.has(I) or base.is_extended_real is False:
+            return power
+        direction = _base_sign(base, interval)
+        if direction == 1:
+            return power
+        magnitude = (-base if direction == -1 else Abs(base)) ** abs(exp)
+        if exp.p % 2:
+            magnitude *= -1 if direction == -1 else sign(base)
+        return 1 / magnitude if exp.p < 0 else magnitude
 
-    def visit(node):
-        if not node.args:
-            return node
-        node = node.func(*[visit(arg) for arg in node.args])
-        if not isinstance(node, Pow):
-            return node
-        exp = node.exp
-        if not exp.is_Rational or exp.is_Integer or exp.q % 2 == 0:
-            return node
-        values = _base_values(node.base, points)
-        if values is None or not np.any(values < 0):
-            return node
-        return _real_power(node.base, exp, values)
-
-    with np.errstate(all="ignore"):
-        return visit(expr)
+    # Replace from the inside out so an outer root sees its real-valued base.
+    return expr.replace(_odd_power, rewrite)

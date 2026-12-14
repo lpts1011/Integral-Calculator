@@ -23,9 +23,11 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ### Fixed
 
-- An odd root of a negative number is now the real root, so the cube root of
-  -8 is -2. ∫₀¹ (x^(1/3) − 1)^(1/3) dx gives ≈ −0.5786 instead of an error,
-  and ∫₋₁⁰ x^(1/3) dx gives −3/4 instead of a complex number.
+- Definite integrals, bounds and parameters now use real odd roots of
+  negative numbers. For example, ∫₀¹ ∛(∛x − 1) dx gives approximately
+  −0.5785714286 and ∫₋₁⁰ ∛x dx gives −3/4.
+- Numerical methods and graphs handle sign changes between sample points,
+  including narrow intervals and periodic functions.
 
 ## [8.1] - 2026-12-14
 
