@@ -6,6 +6,7 @@ when the program changes substantially:
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
 | 7 | Visual Edition | An animation of how the area adds up, and a line the mouse moves |
 | 6 | Integrated Edition | One calculator screen, four Math Tools, two languages |
 | 5 | Detailed Edition | Reliable numerical engine with full diagnostics, many tools, nine languages |
@@ -20,12 +21,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.0] - 2026-12-14
+
 ### Added
 
-- A web version at https://lpts1011.github.io/Integral-Calculator/. It runs in
-  the browser with the same answers, steps and graph as the app, works offline
-  after the first visit, and can be added to the Home Screen. It has the core
-  features only: no Math Tools, History or animation.
+- [Use Integral Calculator in your browser](https://lpts1011.github.io/Integral-Calculator/).
+  It runs calculations on your device and works offline once its files have
+  finished downloading. You can add it to your Home Screen.
+- The browser and desktop apps share the same calculation engine, integration
+  steps and graphs. History, Math Tools and animations are available on desktop.
+- Use the web toolbar to insert fractions, squares, roots, functions, π and ∞
+  in the active field. Open Help for input examples.
 
 ### Fixed
 
