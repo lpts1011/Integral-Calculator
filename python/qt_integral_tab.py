@@ -15,6 +15,7 @@ from PySide6.QtCore import Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QProgressBar,
@@ -93,15 +94,15 @@ class IntegralTab(QWidget):
         self.worker_running = False
         self.start_time: float | None = None
         self.end_time: float | None = None
-        self._comparison_dialogs: set[QDialog] = set()
+        self.m_setComparisons: set[QDialog] = set()
 
         self.math_panel = panel_factory(self)
-        for name, role, slot, key, fallback in FIELDS:
-            field = self.math_panel.create_field(
-                name, role, "", label=self._t(key, fallback), slot=slot
+        for szName, role, szSlot, szKey, szDefault in FIELDS:
+            edtMath = self.math_panel.create_field(
+                szName, role, "", label=self._t(szKey, szDefault), slot=szSlot
             )
-            field.submitted.connect(self.calculate)
-            setattr(self, name, field)
+            edtMath.submitted.connect(self.calculate)
+            setattr(self, szName, edtMath)
         self.math_panel.setMinimumHeight(290)
         if hasattr(self.math_panel, "content_height_changed"):
             # Fit the editor to its rendered fields, so no blank band is left
@@ -122,11 +123,11 @@ class IntegralTab(QWidget):
         self.compare_button = QPushButton(self)
         self.compare_button.clicked.connect(self.compare_methods)
         self.options_panel = QWidget(self)
-        options = QHBoxLayout(self.options_panel)
-        options.setContentsMargins(0, 0, 0, 0)
-        options.addWidget(self.method_label)
-        options.addWidget(self.method_combo, stretch=1)
-        options.addWidget(self.compare_button)
+        hboxOptions = QHBoxLayout(self.options_panel)
+        hboxOptions.setContentsMargins(0, 0, 0, 0)
+        hboxOptions.addWidget(self.method_label)
+        hboxOptions.addWidget(self.method_combo, stretch=1)
+        hboxOptions.addWidget(self.compare_button)
         self.options_panel.hide()
         self.options_button.toggled.connect(self.options_panel.setVisible)
 
@@ -136,10 +137,10 @@ class IntegralTab(QWidget):
         self.cancel_button = QPushButton(self)
         self.cancel_button.clicked.connect(self.cancel_event.set)
         self.busy_panel = QWidget(self)
-        busy = QHBoxLayout(self.busy_panel)
-        busy.setContentsMargins(0, 0, 0, 0)
-        busy.addWidget(self.progress_bar, stretch=1)
-        busy.addWidget(self.cancel_button)
+        hboxBusy = QHBoxLayout(self.busy_panel)
+        hboxBusy.setContentsMargins(0, 0, 0, 0)
+        hboxBusy.addWidget(self.progress_bar, stretch=1)
+        hboxBusy.addWidget(self.cancel_button)
         self.busy_panel.hide()
 
         # Shown only when a definite integral has a value and its graph is drawn.
@@ -162,30 +163,41 @@ class IntegralTab(QWidget):
         self.speed_value.setMinimumWidth(self.speed_value.fontMetrics().horizontalAdvance("0.25× "))
         self.speed_slider.valueChanged.connect(self._speed_moved)
         self.speed_panel = QWidget(self)
-        speed = QHBoxLayout(self.speed_panel)
-        speed.setContentsMargins(12, 0, 0, 0)
-        speed.addWidget(self.speed_label)
-        speed.addWidget(self.speed_slider)
-        speed.addWidget(self.speed_value)
+        hboxSpeed = QHBoxLayout(self.speed_panel)
+        hboxSpeed.setContentsMargins(12, 0, 0, 0)
+        hboxSpeed.addWidget(self.speed_label)
+        hboxSpeed.addWidget(self.speed_slider)
+        hboxSpeed.addWidget(self.speed_value)
         self.speed_panel.hide()
-        animation_row = QHBoxLayout()
-        animation_row.addStretch(1)
-        animation_row.addWidget(self.animation_button)
-        animation_row.addWidget(self.speed_panel)
-        animation_row.addStretch(1)
+        hboxAnimation = QHBoxLayout()
+        hboxAnimation.addStretch(1)
+        hboxAnimation.addWidget(self.animation_button)
+        hboxAnimation.addWidget(self.speed_panel)
+        hboxAnimation.addStretch(1)
 
-        actions = QHBoxLayout()
-        actions.addStretch(1)
-        for button in (self.calculate_button, self.options_button, self.reset_button):
-            actions.addWidget(button)
-        actions.addStretch(1)
+        hboxActions = QHBoxLayout()
+        hboxActions.addStretch(1)
+        for btnAction in (self.calculate_button, self.options_button, self.reset_button):
+            hboxActions.addWidget(btnAction)
+        hboxActions.addStretch(1)
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.math_panel)
-        layout.addLayout(actions)
-        layout.addLayout(animation_row)
-        layout.addWidget(self.options_panel)
-        layout.addWidget(self.busy_panel)
+        self.m_grpIntegral = QGroupBox(self)
+        self.m_grpIntegral.setObjectName("grpIntegral")
+        vboxInput = QVBoxLayout(self.m_grpIntegral)
+        vboxInput.setContentsMargins(10, 9, 10, 6)
+        vboxInput.setSpacing(0)
+        vboxInput.addWidget(self.math_panel)
+        self.m_lblTip = QLabel(self.m_grpIntegral)
+        self.m_lblTip.setWordWrap(True)
+        vboxInput.addWidget(self.m_lblTip)
+
+        vboxMain = QVBoxLayout(self)
+        vboxMain.setContentsMargins(0, 0, 0, 0)
+        vboxMain.addWidget(self.m_grpIntegral)
+        vboxMain.addLayout(hboxActions)
+        vboxMain.addLayout(hboxAnimation)
+        vboxMain.addWidget(self.options_panel)
+        vboxMain.addWidget(self.busy_panel)
         # Take only the height the content needs; the window puts the results
         # right below, and any spare height goes under them.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -217,11 +229,11 @@ class IntegralTab(QWidget):
         )
 
     def set_method(self, method: object) -> None:
-        index = (
+        iMethod = (
             (AUTO_METHOD, *NUMERICAL_METHODS).index(method) if method in NUMERICAL_METHODS else 0
         )
-        self.method_combo.setCurrentIndex(index)
-        if index:
+        self.method_combo.setCurrentIndex(iMethod)
+        if iMethod:
             self.options_button.setChecked(True)
 
     def insert_at_cursor(self, latex: str) -> None:
@@ -273,9 +285,9 @@ class IntegralTab(QWidget):
 
     def set_animation_available(self, available: bool) -> None:
         """Show the button when the graph is drawn and the result has a value."""
-        visible = bool(available) and self.animation_total is not None
-        self.animation_button.setVisible(visible)
-        self.speed_panel.setVisible(visible)
+        bVisible = bool(available) and self.animation_total is not None
+        self.animation_button.setVisible(bVisible)
+        self.speed_panel.setVisible(bVisible)
 
     def set_animation_speed(self, speed: float) -> None:
         """Move the slider to the offered speed nearest to ``speed``."""
@@ -292,12 +304,12 @@ class IntegralTab(QWidget):
         self._update_animation_text()
 
     def _update_animation_text(self) -> None:
-        keys = {
+        mapKeys = {
             "playing": ("animation_stop", "■ Stop"),
             "finished": ("animation_replay", "↻ Replay"),
         }
-        key, fallback = keys.get(self.animation_state, ("animation_show", "▶ Show Animation"))
-        self.animation_button.setText(self._t(key, fallback))
+        szKey, szDefault = mapKeys.get(self.animation_state, ("animation_show", "▶ Show Animation"))
+        self.animation_button.setText(self._t(szKey, szDefault))
 
     def _set_animation_total(self, value: object) -> None:
         try:
@@ -314,20 +326,20 @@ class IntegralTab(QWidget):
         if self.animation_state != "idle":
             self.animation_stop_requested.emit()
         try:
-            context = self._read_inputs()
-            method = self.selected_method()
-            path = calculation.choose_path(method, context)
-            if path == "numerical":
+            recRequest = self._read_inputs()
+            szMethod = self.selected_method()
+            szPath = calculation.choose_path(szMethod, recRequest)
+            if szPath == "numerical":
                 # Checks the inputs now, so a bad entry shows its error at once.
-                self._numerical_inputs(method, context)
+                self._numerical_inputs(szMethod, recRequest)
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
         self._begin_work()
         run_in_background(
             self.thread_pool,
-            lambda: self._work(path, method, context),
-            on_result=lambda result: (self._freeze_end(), self._finish(path, result, context)),
+            lambda: self._work(szPath, szMethod, recRequest),
+            on_result=lambda result: (self._freeze_end(), self._finish(szPath, result, recRequest)),
             on_error=lambda exc: (
                 self._freeze_end(),
                 self._show_error("integration_error", "Error in integration: ", exc),
@@ -347,15 +359,15 @@ class IntegralTab(QWidget):
         if not self._can_start():
             return
         try:
-            inputs = self._numerical_inputs(AUTO_METHOD, self._read_inputs())
+            recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs())
         except Exception as exc:
             self._show_error("comparison_error", "Error in method comparison: ", exc)
             return
         self._begin_work()
         run_in_background(
             self.thread_pool,
-            lambda: compare_numerical_methods(inputs),
-            on_result=lambda rows: (self._freeze_end(), self._finish_comparison(rows, inputs)),
+            lambda: compare_numerical_methods(recInput),
+            on_result=lambda rows: (self._freeze_end(), self._finish_comparison(rows, recInput)),
             on_error=lambda exc: (
                 self._freeze_end(),
                 self._show_error("comparison_error", "Error in method comparison: ", exc),
@@ -465,12 +477,12 @@ class IntegralTab(QWidget):
     def _finish_comparison(self, rows: list[dict], inputs) -> None:
         if self.cancel_event.is_set():
             return
-        ok_rows = [row for row in rows if row["status"] == "ok"]
-        if ok_rows:
-            best = min(ok_rows, key=lambda row: row["time"])
-            template = (
+        aPassed = [row for row in rows if row["status"] == "ok"]
+        if aPassed:
+            recBest = min(aPassed, key=lambda row: row["time"])
+            szTemplate = (
                 f"{history_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
-                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={best['method']}"
+                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={recBest['method']}"
             )
             self._record(
                 {
@@ -483,16 +495,16 @@ class IntegralTab(QWidget):
                     "lower": inputs.lower_text,
                     "upper": inputs.upper_text,
                 },
-                template,
+                szTemplate,
             )
         self._show_comparison_dialog(rows)
 
     def _show_comparison_dialog(self, rows: list[dict]) -> None:
-        dialog = QDialog(self)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        dialog.setWindowTitle(self._t("comparison_title", "Numerical Method Comparison"))
-        dialog.resize(900, 390)
-        columns = tuple(
+        dlgCompare = QDialog(self)
+        dlgCompare.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dlgCompare.setWindowTitle(self._t("comparison_title", "Numerical Method Comparison"))
+        dlgCompare.resize(900, 390)
+        aColumns = tuple(
             self.text.get(
                 "comparison_columns",
                 (
@@ -506,34 +518,36 @@ class IntegralTab(QWidget):
                 ),
             )
         )
-        table = QTableWidget(len(rows), len(columns), dialog)
-        table.setHorizontalHeaderLabels(columns)
-        for row_index, row in enumerate(rows):
-            values = (
-                row["method"],
-                "" if row["result"] is None else f"{row['result']:.10g}",
-                "" if row["error"] is None else f"{row['error']:.3e}",
-                "" if row.get("actual_error") is None else f"{row['actual_error']:.3e}",
-                f"{row['time']:.6f}s",
-                row.get("evaluations", 0),
-                row["status"],
+        tblMethods = QTableWidget(len(rows), len(aColumns), dlgCompare)
+        tblMethods.setHorizontalHeaderLabels(aColumns)
+        for iRow, recMethod in enumerate(rows):
+            aValues = (
+                recMethod["method"],
+                "" if recMethod["result"] is None else f"{recMethod['result']:.10g}",
+                "" if recMethod["error"] is None else f"{recMethod['error']:.3e}",
+                "" if recMethod.get("actual_error") is None else f"{recMethod['actual_error']:.3e}",
+                f"{recMethod['time']:.6f}s",
+                recMethod.get("evaluations", 0),
+                recMethod["status"],
             )
-            for column, value in enumerate(values):
-                table.setItem(row_index, column, QTableWidgetItem(str(value)))
-        QVBoxLayout(dialog).addWidget(table)
-        self._comparison_dialogs.add(dialog)
-        dialog_ref = weakref.ref(dialog)
+            for iCol, strCell in enumerate(aValues):
+                tblMethods.setItem(iRow, iCol, QTableWidgetItem(str(strCell)))
+        QVBoxLayout(dlgCompare).addWidget(tblMethods)
+        self.m_setComparisons.add(dlgCompare)
+        refDialog = weakref.ref(dlgCompare)
 
         def discard_dialog(*_args) -> None:
-            current = dialog_ref()
-            if current is not None:
-                self._comparison_dialogs.discard(current)
+            dlgCurrent = refDialog()
+            if dlgCurrent is not None:
+                self.m_setComparisons.discard(dlgCurrent)
 
-        dialog.destroyed.connect(discard_dialog)
-        dialog.show()
+        dlgCompare.destroyed.connect(discard_dialog)
+        dlgCompare.show()
 
     def set_language(self, text: dict[str, object]) -> None:
         self.text = dict(text)
+        self.m_grpIntegral.setTitle(self._t("integral", "Integral"))
+        self.m_lblTip.setText(self._t("entry_tip", ""))
         self.calculate_button.setText(self._t("calculate", "Calculate"))
         self.reset_button.setText(self._t("reset", "Reset"))
         self.options_button.setText(self._t("more_options", "More options"))
@@ -546,10 +560,10 @@ class IntegralTab(QWidget):
         self.speed_slider.setToolTip(
             self._t("animation_speed_tip", "Animation speed, from 0.2× to 10×")
         )
-        setter = getattr(self.math_panel, "set_field_label", None)
-        if setter is not None:
-            for name, _role, _slot, key, fallback in FIELDS:
-                setter(name, self._t(key, fallback))
+        fnSetLabel = getattr(self.math_panel, "set_field_label", None)
+        if fnSetLabel is not None:
+            for szName, _role, _slot, szKey, szDefault in FIELDS:
+                fnSetLabel(szName, self._t(szKey, szDefault))
 
 
 __all__ = ["AUTO_METHOD", "IntegralTab", "NUMERICAL_METHODS"]

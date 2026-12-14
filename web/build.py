@@ -10,12 +10,15 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import html
 import json
+import runpy
 import shutil
 import sys
 import urllib.request
 import zipfile
 from pathlib import Path
+from string import Template
 
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
@@ -23,7 +26,6 @@ PYTHON = ROOT / "python"
 RESOURCES = PYTHON / "math_editor" / "resources"
 
 STATIC_FILES = (
-    "index.html",
     "app.js",
     "worker.js",
     "style.css",
@@ -183,6 +185,14 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
 
     for name in STATIC_FILES:
         shutil.copy2(WEB / name, out / name)
+    labels = runpy.run_path(str(PYTHON / "locales" / "en.py"))["UI"]
+    page = Template((WEB / "index.html").read_text(encoding="utf-8"))
+    (out / "index.html").write_text(
+        page.substitute(
+            {key: html.escape(text) for key, text in labels.items() if isinstance(text, str)}
+        ),
+        encoding="utf-8",
+    )
     shutil.copytree(WEB / "icons", out / "icons")
 
     (out / "theme.css").write_text(theme_css(), encoding="utf-8")

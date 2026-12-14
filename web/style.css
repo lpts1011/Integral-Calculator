@@ -1,25 +1,20 @@
-/* The classic look of the desktop app. Colours come from theme.css, which the
-   build writes from theme_utils.THEMES["Classic"]. */
-
+/* Shared system colours and font come from theme.css. */
 * { box-sizing: border-box; }
-
-html {
+:root {
   color-scheme: light;
-  background: var(--bg);
+  background: #008080;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  --raised: inset 1px 1px #fff, inset -1px -1px #000, inset -2px -2px #808080;
+  --sunken: inset 1px 1px #808080, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf;
 }
-
 body {
   margin: 0;
-  min-width: 0;
-  background: var(--bg);
   color: var(--fg);
-  font: 13px/1.4 var(--font);
+  font: 14px/1.4 var(--font);
+  padding: clamp(12px, 4vh, 48px) 16px;
 }
-
 [hidden] { display: none !important; }
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -28,288 +23,249 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
+.window, dialog {
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid;
+  border-color: #dfdfdf #000 #000 #dfdfdf;
+  box-shadow: inset 1px 1px white, inset -1px -1px #808080, 2px 2px #004040;
+}
 .window {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
+  margin: 0 auto;
+  max-width: 1140px;
 }
-
-/* The window's title bar. */
-.titlebar {
-  padding: 4px 8px;
-  background: linear-gradient(to bottom, var(--accent), var(--accent-hover));
+body.maximized { padding: 0; }
+body.maximized .window { max-width: none; min-height: 100dvh; box-shadow: none; }
+.titlebar, .graph h2 {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 4px;
+  background: var(--accent);
   color: var(--accent-fg);
-  border-bottom: 1px solid var(--accent-hover);
-}
-
-.titlebar h1 {
   margin: 0;
   font: bold 14px/20px var(--font);
 }
+.titlebar h1 { margin: 0 0 0 3px; flex: 1; font: bold 16px/20px var(--font); }
+.titlebar img { image-rendering: pixelated; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 6px;
+  border-top: 1px solid white;
+  border-bottom: 1px solid #808080;
+  box-shadow: 0 1px white;
+  margin-top: 2px;
+}
+.toolbar::before, .keys::after {
+  content: "";
+  width: 2px;
+  height: 24px;
+  border-left: 1px solid white;
+  border-right: 1px solid #808080;
+}
+.keys { display: flex; gap: 2px; align-items: center; }
+.keys::after { margin-left: 9px; }
+#examples { flex: 1 1 16em; max-width: 23em; }
+
+.button {
+  appearance: none;
+  min-height: 30px;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--button-bg);
+  color: var(--button-fg);
+  box-shadow: var(--raised);
+  font: 14px var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.button:hover:not(:disabled) { color: var(--accent); }
+.button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+.button.primary { outline: 1px solid #000; font-weight: bold; color: var(--accent); }
+.button.primary:focus-visible { outline: 1px dotted #000; }
+.button:active:not(:disabled), .button[aria-expanded="true"] {
+  background: var(--accent-soft);
+  box-shadow: var(--sunken);
+}
+.button:disabled, select:disabled { color: var(--muted); cursor: default; }
+.keys .button { min-width: 40px; padding: 3px 6px; font-weight: bold; }
+.keys .button:nth-child(n+7) { color: var(--accent); font-size: 17px; }
+.caption {
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+  width: 24px;
+  padding: 0 1px 1px 0;
+  font: bold 16px/1 var(--font);
+}
+#expand::before {
+  content: "";
+  width: 11px;
+  height: 9px;
+  border: 1px solid;
+  border-top-width: 3px;
+}
+#expand[aria-pressed="true"]::before {
+  width: 8px;
+  height: 6px;
+  transform: translate(-2px, 2px);
+  box-shadow: 3px -3px var(--button-bg), 3px -4px 0 1px #000;
+}
+select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 29px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--sunken);
+  background-color: var(--entry-bg);
+  color: var(--entry-fg);
+  font: 14px var(--font);
+}
+select:focus-visible, math-field:focus-within { outline: 1px solid var(--accent); outline-offset: -2px; }
 
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 10px;
-  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 13px 10px;
 }
-
-.column {
+.column, .result {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-width: 0;
+  gap: 12px;
 }
-
-@media (min-width: 900px) {
-  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
-}
-
-/* A sunken frame: dark top-left edge, light bottom-right edge. */
-.panel,
-.graph,
-.frame,
-.error {
-  border: 1px solid var(--bevel-dark);
-  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
-}
-
 .panel {
-  padding: 10px;
-  border-color: var(--border-strong) var(--bevel-light) var(--bevel-light) var(--border-strong);
+  margin: 0;
+  padding: 8px 12px 10px;
+  min-width: 0;
+  border: 2px groove #eee;
 }
-
-/* The integral: the sign, the two limits, the function and dx. */
+legend { padding: 0 5px; font-weight: bold; }
 .integral {
   display: grid;
-  grid-template-columns: 58px minmax(82px, 112px) auto 38px minmax(0, 1fr);
+  grid-template-columns: 44px minmax(80px, 108px) minmax(0, 1fr) 30px;
   grid-template-areas:
-    "sign upper function dx ."
-    "sign lower function dx .";
-  align-items: start;
-  column-gap: 8px;
+    "sign upper function dx"
+    "sign lower function dx";
+  align-items: center;
+  column-gap: 10px;
   row-gap: 6px;
 }
-
-.integral-sign {
-  grid-area: sign;
-  align-self: center;
-  justify-self: center;
-  font: 72px/1 serif;
-}
-
-.differential {
-  grid-area: dx;
-  align-self: center;
-  font: 24px/1 var(--font);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.field > label {
-  font-size: 12px;
-  line-height: 16px;
-}
-
+.integral-sign { grid-area: sign; justify-self: center; font: 74px/1 serif; color: var(--accent); }
+.differential { grid-area: dx; font: 23px/1 var(--font); }
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.field > label { font: 13px/16px var(--font); }
 .field[data-slot="upper"] { grid-area: upper; }
 .field[data-slot="lower"] { grid-area: lower; }
-.field[data-slot="function"] {
-  grid-area: function;
-  align-self: center;
-  width: var(--function-width, 220px);
-  max-width: 100%;
-}
-.field[data-slot="parameters"] { margin-top: 6px; }
-
-/* A white field with the blue border and a sunken edge inside it. */
+.field[data-slot="function"] { grid-area: function; }
+.field[data-slot="parameters"] { margin-top: 8px; }
 math-field {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 38px;
-  padding: 7px 10px;
-  border: 1px solid var(--field-border);
+  min-height: 39px;
+  padding: 5px 8px;
+  border: 0;
   border-radius: 0;
+  box-shadow: var(--sunken);
   background: var(--entry-bg);
   color: var(--entry-fg);
-  box-shadow: inset 1px 1px 0 var(--bevel-dark), inset -1px -1px 0 var(--bevel-light);
   font-size: 20px;
 }
-
 .field[data-slot="function"] math-field { min-height: 44px; }
-
-math-field:focus-within { border-color: var(--accent); }
-
-math-field::part(virtual-keyboard-toggle),
-math-field::part(menu-toggle) { display: none; }
-
-@media (max-width: 520px) {
-  .integral {
-    grid-template-columns: 40px minmax(0, 1fr) 30px;
-    grid-template-areas:
-      "sign upper upper"
-      "sign lower lower"
-      "function function dx";
-  }
-  .integral-sign { font-size: 56px; }
-  .differential { font-size: 20px; }
-  .field[data-slot="function"] { width: 100%; }
-}
-
-select {
-  max-width: 100%;
-  min-height: 24px;
-  padding: 2px 4px;
-  border: 1px solid var(--field-border);
-  border-radius: 0;
-  background: var(--entry-bg);
-  color: var(--entry-fg);
-  font: 13px var(--font);
-}
-
-select:focus { border-color: var(--accent); outline: none; }
-select:disabled { color: var(--muted); }
-
-.link-button {
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: 12px var(--font);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.link-button::before { content: "▸ "; }
-.link-button[aria-expanded="true"]::before { content: "▾ "; }
-
-.options {
+math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { display: none; }
+.entry-tip { margin: 9px 0 0; font-size: 13px; }
+.actions, .options {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-top: 10px;
 }
-
-.actions select { flex: 1 1 12em; min-width: 0; }
-
-/* Raised XP buttons; Calculate has the heavier border. */
-.button {
-  min-height: 26px;
-  padding: 4px 12px;
-  border: 1px solid var(--accent-hover);
-  border-radius: 3px;
-  background: linear-gradient(to bottom, var(--bevel-light), var(--button-bg) 60%, var(--grid));
-  color: var(--button-fg);
-  box-shadow: inset 1px 1px 0 var(--bevel-light), inset -1px -1px 0 var(--border-strong);
-  font: 13px var(--font);
-  cursor: pointer;
-}
-
-.button:hover { border-color: var(--tab-highlight); }
-.button:active {
-  background: var(--accent-soft);
-  box-shadow: inset 1px 1px 0 var(--border-strong), inset -1px -1px 0 var(--bevel-light);
-}
-.button:focus-visible { outline: 1px dotted var(--fg); outline-offset: -4px; }
-.button:disabled {
-  background: var(--button-bg);
-  color: var(--muted);
-  border-color: var(--border-strong);
-  box-shadow: none;
-  cursor: default;
-}
-
-.button.primary {
-  border: 2px solid var(--accent-hover);
-  font-weight: bold;
-}
-
-.button.primary:hover:not(:disabled) { border-color: var(--tab-highlight); }
-
-/* Results: the summary and steps pages, and an error in their place. */
-.result {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.frame {
-  display: block;
-  width: 100%;
-  height: 96px;
-  background: var(--entry-bg);
-}
-
+.actions .button { min-width: 86px; }
+.options select { flex: 1; }
+#more-options::after { content: " »"; }
+#more-options[aria-expanded="true"]::after { content: " «"; }
+.frame { display: block; width: 100%; height: 124px; border: 0; background: var(--bg); }
+.steps .frame { height: 70px; }
 .error {
-  margin: 0;
   padding: 8px 10px;
   background: var(--entry-bg);
   color: var(--danger);
+  box-shadow: var(--sunken);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-.graph {
-  min-height: 120px;
-  background: var(--plot-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.graph { padding: 2px; background: white; box-shadow: var(--sunken); }
+.graph h2 { padding: 2px 7px; font-size: 13px; }
+.graph img { display: block; width: 100%; height: auto; }
+.graph img:not([hidden]) + .graph-empty { display: none; }
+.graph-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.6;
+  padding: 12px;
+  background:
+    linear-gradient(#808080, #808080) center / 1px 100% no-repeat,
+    linear-gradient(#808080, #808080) center / 100% 1px no-repeat,
+    linear-gradient(to bottom, #e3e3e3 1px, transparent 1px) center / 24px 24px,
+    linear-gradient(to right, #e3e3e3 1px, transparent 1px) center / 24px 24px;
 }
-
-.graph img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.steps .frame { height: 120px; }
-
-/* The status bar: sunken panels, like the desktop's. */
-.statusbar {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-top: 1px solid var(--bevel-light);
-  background: var(--bg);
-}
-
+.graph-empty span { text-align: center; padding: 4px 9px; background: white; color: var(--muted); }
+.statusbar { display: flex; gap: 3px; padding: 3px 1px 1px; font-size: 13px; }
 .status-panel {
-  min-height: 20px;
-  padding: 1px 6px;
-  border: 1px solid var(--bevel-dark);
-  border-color: var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  padding: 2px 6px;
+  border: 1px solid;
+  border-color: var(--bevel-dark) white white var(--bevel-dark);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
-
-#status { flex: 1 1 auto; min-width: 0; }
-.status-detail { flex: 0 1 auto; min-width: 0; }
+#status { flex: 1 0 auto; }
 .status-detail:empty { display: none; }
+dialog { max-width: min(460px, 94vw); color: var(--fg); }
+dialog::backdrop { background: rgb(0 0 0 / 25%); }
+dialog p { margin: 12px; }
+dialog form { text-align: center; padding: 4px 0 10px; }
 
-.footer {
-  padding: 2px 8px 6px;
-  color: var(--muted);
-  font-size: 12px;
+@media (max-width: 940px) {
+  body { padding: 10px; }
+  .window { max-width: 710px; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .toolbar { flex-wrap: wrap; gap: 5px; }
+  .toolbar::before, .keys::after { display: none; }
+}
+@media (max-width: 590px) {
+  body { padding: 0; }
+  .window { min-height: 100dvh; box-shadow: none; }
+  .layout { padding: 10px 5px; gap: 10px; }
+  .column { gap: 10px; }
+  .toolbar { padding: 5px 2px; }
+  .keys { width: 100%; }
+  .keys .button { flex: 1; min-width: 0; padding: 2px; min-height: 36px; }
+  .caption { width: 30px; min-height: 28px; }
+  #expand { display: none; }
+  #examples { max-width: 100%; min-height: 34px; }
+  .panel { padding: 4px 8px 8px; }
+  .integral {
+    grid-template-columns: 42px minmax(0, 1fr) 28px;
+    grid-template-areas: "sign upper upper" "sign lower lower" "function function dx";
+    column-gap: 6px;
+  }
+  .actions { gap: 5px; }
+  .actions .button { min-width: 0; padding: 5px 7px; font-size: 13px; min-height: 36px; }
+  .statusbar { font-size: 12px; flex-wrap: wrap; }
+  .status-detail { max-width: 100%; }
+  .status-panel { flex: 1 0 auto; }
 }

@@ -9,42 +9,52 @@
       color-scheme: light;
       --bg: #ffffff;
       --fg: #000000;
-      --muted: #6d6d6d;
-      --border: #d4d0c8;
-      --accent: #316ac5;
-      --field-border: #7f9db9;
-      --soft: #f5f4ea;
+      --muted: #404040;
+      --border: #c8c8c8;
+      --accent: #000080;
+      --field-border: #808080;
+      --soft: #e0e0e0;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); }
-    body { padding: 12px 14px 18px; font: 13px/1.45 "Courier New", Courier, monospace; }
+    body { padding: 0; font: 13px/1.45 "Courier New", Courier, monospace; }
     /* One row per value (label left, value right) so each value gets the full
        width of a narrow column; three columns once the view is wide. */
     .summary {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      border: 1px solid var(--field-border);
+      border: 2px inset var(--field-border);
       background: var(--bg);
     }
     .summary-item {
       min-width: 0;
       display: grid;
-      grid-template-columns: 16ch minmax(0, 1fr);
-      align-items: center;
-      gap: 10px;
-      padding: 7px 12px;
+      grid-template-columns: 17ch minmax(0, 1fr);
       border-bottom: 1px solid var(--border);
     }
     .summary-item:last-child { border-bottom: 0; }
-    .label { color: var(--muted); font-size: 12px; }
+    .label, .step-number {
+      display: flex;
+      align-items: center;
+      background: #c0c0c0;
+      border: 1px solid;
+      border-color: white #808080 #808080 white;
+      padding: 5px 7px;
+      font-weight: bold;
+    }
+    @media (max-width: 400px) {
+      .summary-item { display: block; }
+      .label { padding: 2px 5px; }
+    }
     @media (min-width: 760px) {
       .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(120px, .55fr); }
-      .summary-item { display: block; padding: 10px 12px; border-bottom: 0; border-right: 1px solid var(--border); }
+      .summary-item { display: block; border-bottom: 0; border-right: 1px solid var(--border); }
       .summary-item:last-child { border-right: 0; }
-      .label { margin-bottom: 4px; }
     }
-    .value { min-height: 30px; display: flex; align-items: center; overflow-x: auto; }
-    .time-value { font-size: 20px; font-variant-numeric: tabular-nums; }
+    .value { min-height: 39px; padding: 3px 8px; display: grid; align-items: center; overflow-x: auto; }
+    .value .step-detail { white-space: normal; font-size: 12px; }
+    #result math-field { color: var(--accent); }
+    .time-value { font-size: 16px; font-variant-numeric: tabular-nums; }
     math-field {
       display: block;
       min-width: min-content;
@@ -58,29 +68,18 @@
       --selection-background-color: transparent;
     }
     math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { display: none; }
-    #steps { margin-top: 12px; scroll-margin-top: 8px; }
-    .section-title { margin: 0 0 7px; font-size: 14px; font-weight: 650; }
-    .step-list { display: grid; gap: 7px; }
+    #steps { margin-top: 12px; scroll-margin-top: 8px; border: 2px inset var(--field-border); }
+    .section-title { margin: 0; padding: 3px 7px; color: white; background: var(--accent); font-size: 13px; }
+    .state { padding: 12px; }
     .step {
       display: grid;
-      grid-template-columns: 26px minmax(0, 1fr);
-      gap: 9px;
-      padding: 8px 10px;
-      border-left: 2px solid var(--accent);
-      background: var(--soft);
+      grid-template-columns: 32px minmax(0, 1fr);
+      border-bottom: 1px solid var(--border);
     }
-    .step-number {
-      width: 22px;
-      height: 22px;
-      display: grid;
-      place-items: center;
-      color: var(--accent);
-      border: 1px solid var(--accent);
-      border-radius: 50%;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .step-title { font-weight: 600; margin-bottom: 2px; }
+    .step:last-child { border-bottom: 0; }
+    .step-number { justify-content: center; align-items: start; padding-top: 6px; }
+    .step > div + div { padding: 5px 9px; overflow-x: auto; }
+    .step-title { font-weight: bold; color: var(--accent); }
     .step-detail, .state, .plain-value { color: var(--muted); }
     .step math-field { font-size: 18px; }
     [hidden] { display: none !important; }

@@ -55,6 +55,11 @@ class WebBuildTests(unittest.TestCase):
         for icon in ("icon-180.png", "icon-192.png", "icon-512.png", "icon.svg"):
             self.assertTrue((self.out / "icons" / icon).is_file(), icon)
 
+    def test_page_labels(self):
+        page = (self.out / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<title>Integral Calculator</title>", page)
+        self.assertNotRegex(page, r"\$[a-zA-Z_]+")
+
     def test_engine_zip_contents(self):
         names = self.names()
         for required in (
@@ -75,10 +80,10 @@ class WebBuildTests(unittest.TestCase):
 
     def test_theme_css_values(self):
         css = (self.out / "theme.css").read_text(encoding="utf-8")
-        self.assertIn("--bg: #ece9d8", css)
-        self.assertIn("--field-border: #7f9db9", css)
+        self.assertIn("--bg: #c0c0c0", css)
+        self.assertIn("--field-border: #808080", css)
         self.assertIn("--entry-bg: #ffffff", css)
-        self.assertIn("--accent-hover: #003c74", css)
+        self.assertIn("--accent-hover: #000040", css)
         self.assertNotIn("--font: Courier New;", css)
 
     def test_version_json(self):

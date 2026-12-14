@@ -12,11 +12,11 @@ class ThemeColourTests(unittest.TestCase):
 
     def test_classic_colours(self):
         classic = THEMES[CLASSIC]
-        self.assertEqual(classic["bg"], "#ece9d8")
-        self.assertEqual(classic["accent"], "#316ac5")
+        self.assertEqual(classic["bg"], "#c0c0c0")
+        self.assertEqual(classic["accent"], "#000080")
         self.assertEqual(classic["fg"], "#000000")
         self.assertEqual(classic["font"], "Courier New")
-        self.assertEqual(classic["field_border"], "#7f9db9")
+        self.assertEqual(classic["field_border"], "#808080")
 
 
 class StyleSheetTests(unittest.TestCase):

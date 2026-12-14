@@ -29,6 +29,40 @@ test("x squared", async ({page}) => {
   await expect(page.locator("#error")).toBeHidden();
 });
 
+test("toolbar inserts into the active field and resets to the function", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const key = (label) => page.locator(".keys").getByText(label, {exact: true});
+  await page.locator("#upper").focus();
+  await key("π").click();
+  expect(await fieldValue(page, "upper")).toBe("pi");
+  await page.locator("#reset").click();
+  await key("x²").click();
+  expect(await fieldValue(page, "function")).toBe("x^2");
+  await fill(page, {lower: "0", upper: "1", func: "x"});
+  await page.locator("#function").focus();
+  await page.keyboard.press("End");
+  await key("x²").click();
+  expect(await fieldValue(page, "function")).toBe("x^2");
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("\\frac{1}{3}");
+});
+
+test("help and window controls leave the input intact", async ({page}) => {
+  await page.goto("./");
+  await fill(page, {func: "x"});
+  await page.locator("#help").click();
+  await expect(page.locator("#help-dialog")).toBeVisible();
+  await page.locator("#help-dialog button").click();
+  await expect(page.locator("#help-dialog")).toBeHidden();
+  const size = page.locator("#expand");
+  await size.click();
+  await expect(size).toHaveAttribute("aria-pressed", "true");
+  await size.click();
+  await expect(size).toHaveAttribute("aria-pressed", "false");
+  expect(await fieldValue(page, "function")).toBe("x");
+});
+
 test("indefinite example", async ({page}) => {
   await page.goto("./");
   await waitReady(page);
