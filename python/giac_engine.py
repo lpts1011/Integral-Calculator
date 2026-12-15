@@ -29,7 +29,6 @@ from solving import (
     Float,
     Function,
     I,
-    Mul,
     Pow,
     Rational,
     erf,
@@ -121,44 +120,11 @@ class _GiacPrinter(StrPrinter):
 _Surd = Function("surd")
 
 
-def _odd_root_factor(factor):
-    """(u, p, q) for a factor Abs(u)**(p/q) with odd q > 1, else None."""
-    if factor.is_Pow and isinstance(factor.base, Abs):
-        exp = factor.exp
-        if exp.is_Rational and exp.q > 1 and exp.q % 2:
-            return factor.base.args[0], exp.p, exp.q
-    return None
-
-
-def _fold_real_root(product):
-    factors = list(product.args)
-    for factor in factors:
-        found = _odd_root_factor(factor)
-        if found is None:
-            continue
-        base, p, q = found
-        if p % 2 == 0:
-            factors.remove(factor)
-            return Mul(*factors, _Surd(base, q) ** p)
-        for partner in (sign(base), Pow(sign(base), -1)):
-            if partner in factors:
-                factors.remove(factor)
-                factors.remove(partner)
-                return Mul(*factors, _Surd(base, q) ** p)
-    return product
-
-
 def _surd_form(expr):
     """The app writes a real odd root as Abs(u)**(p/q)*sign(u); Giac writes surd(u, q)**p."""
-    expr = expr.replace(
-        lambda e: _odd_root_factor(e) is not None and e.exp.p % 2 == 0,
-        lambda e: _Surd(e.base.args[0], e.exp.q) ** e.exp.p,
-    )
-    previous = None
-    while previous != expr:
-        previous = expr
-        expr = expr.replace(lambda e: e.is_Mul and e.has(sign), _fold_real_root)
-    return expr
+    from real_roots import fold_real_roots
+
+    return fold_real_roots(expr, _Surd)
 
 
 def to_giac(expr):

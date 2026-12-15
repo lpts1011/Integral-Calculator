@@ -2,7 +2,7 @@ from error_utils import translate_message
 from formatting import pretty_math_str
 from math_extensions import convergence_report, verify_antiderivative
 from parser_utils import parse_input_to_solving, x_sym
-from symbolic_methods import indefinite_integral
+from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
@@ -103,7 +103,7 @@ def _definite_steps(record):
     try:
         lower_expr = parse_input_to_solving(str(lower))
         upper_expr = parse_input_to_solving(str(upper))
-        antiderivative = indefinite_integral(func)
+        shown, antiderivative = real_antiderivative(func, lower_expr, upper_expr)
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
         upper_value = simplify(antiderivative.subs(x_sym, upper_expr))
@@ -113,7 +113,7 @@ def _definite_steps(record):
             return DISCONTINUOUS_MESSAGE
         lines.extend(
             [
-                f"3. Antiderivative: F(x) = {pretty_math_str(antiderivative)}",
+                f"3. Antiderivative: F(x) = {pretty_math_str(shown)}",
                 f"4. Substitute upper limit: F({upper}) = {pretty_math_str(upper_value)}",
                 f"5. Substitute lower limit: F({lower}) = {pretty_math_str(lower_value)}",
                 f"6. Difference: F({upper}) - F({lower}) = {pretty_math_str(result)}",

@@ -7,7 +7,8 @@ from typing import Any
 
 from formatting import display_number, is_complicated
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
-from symbolic_methods import indefinite_integral
+from real_roots import power_form
+from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.core.numbers import Float, oo
 from solving.integrals.integrals import Integral
@@ -184,11 +185,10 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     expr = evaluate_symbolic_function(str(func))
     lower = parse_input_to_solving(str(record.get("lower", "")))
     upper = parse_input_to_solving(str(record.get("upper", "")))
-    antiderivative = (
-        evaluate_symbolic_function(record["antiderivative"])
-        if record.get("antiderivative")
-        else indefinite_integral(str(func))
-    )
+    if record.get("antiderivative"):
+        shown = antiderivative = evaluate_symbolic_function(record["antiderivative"])
+    else:
+        shown, antiderivative = real_antiderivative(str(func), lower, upper)
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
 
@@ -200,8 +200,11 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     if not ftc_matches_result(record, result):
         return []  # The antiderivative jumps inside the interval.
     return [
-        _step("step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(expr)}\,dx"),
-        _step("step_antiderivative", rf"F(x) = {latex(antiderivative)}"),
+        _step(
+            "step_setup",
+            rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(power_form(expr))}\,dx",
+        ),
+        _step("step_antiderivative", rf"F(x) = {latex(shown)}"),
         _step(
             "step_bounds",
             rf"F\!\left({latex(upper)}\right)-F\!\left({latex(lower)}\right)",

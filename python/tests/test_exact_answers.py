@@ -107,6 +107,50 @@ class ExactAnswers(unittest.TestCase):
 
 
 class SignedRootIntervals(unittest.TestCase):
+    def test_steps_when_an_odd_root_changes_sign(self):
+        for text, lo, hi, antiderivative in [
+            ("x^(1/3)", "-1", "8", r"x^{\frac{4}{3}}"),
+            ("x^(1/9) - cos(x)", "-2", "1", r"x^{\frac{10}{9}}"),
+            ("1/x^(1/3)", "-1", "8", r"x^{\frac{2}{3}}"),
+        ]:
+            with self.subTest(text=text):
+                context = calculation.read_context(text, "", lo, hi)
+                result = calculation.auto_result("exact", context, timeout=None)
+                record = calculation.build_record("exact", result, context)
+                steps = build_symbolic_steps(record)
+                self.assertTrue(steps)
+                self.assertIn(antiderivative, steps[1]["latex"])
+                self.assertNotIn("sign", " ".join(step["latex"] for step in steps))
+                self.assertNotIn("not available", build_steps_for_record(record))
+
+    def test_graph_label_uses_the_typed_roots(self):
+        from plot_utils import format_plot_expression
+
+        context = calculation.read_context("x^(1/3) - cos(x)", "", "-2", "1")
+        label = format_plot_expression(context["resolved_func"])
+        self.assertNotIn("sign", label)
+        self.assertNotIn("Abs", label)
+        self.assertIn("x^(1/3)", label)
+
+    def test_root_of_a_root_is_one_root(self):
+        # (x^(1/3))^(1/3) is the real x^(1/9); on [-2, 1] it changes sign.
+        from solving import Integer, real_root, sin
+
+        expected = Rational(9, 10) - Rational(9, 5) * real_root(2, 9) - sin(1) - sin(2)
+        for text in ("(x^(1/3))^(1/3) - cos(x)", "(x^(1/3))^(2/3) + (x^(1/5))^(1/3)"):
+            with self.subTest(text=text):
+                context = calculation.read_context(text, "", "-2", "1")
+                self.assertNotIn("Abs(sign", context["resolved_func"])
+                self.assertNotIn("sign(Abs", context["resolved_func"])
+        context = calculation.read_context("(x^(1/3))^(1/3) - cos(x)", "", "-2", "1")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "exact")
+        actual = parse_input_to_solving(result["raw_result"])
+        self.assertEqual(simplify(actual - expected), Integer(0))
+        self.assertAlmostEqual(result["numeric_value"], -2.79487594164, places=9)
+        record = calculation.build_record("exact", result, context)
+        self.assertTrue(build_symbolic_steps(record))
+
     def test_varied_bounds_and_reversed_orientation(self):
         from solving import Integer, real_root
 

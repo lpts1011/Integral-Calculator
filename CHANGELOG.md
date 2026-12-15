@@ -32,6 +32,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ### Fixed
 
+- A root of an odd root, such as (x^(1/3))^(1/3), is read as one real root, x^(1/9), so Auto gives its exact result. Steps now appear when an odd root changes sign inside the interval, for example x^(1/3) on [−1, 8], and the graph shows such roots as typed instead of with Abs and sign.
+
 - Keep the exact answer when an odd root changes sign inside the interval. The interval is split where each real root changes sign, and each piece is integrated after x = t³. On [−1, 1], the integral of (x^(1/3) − 1)^(1/3) is −99·∛2/70, and reversed or decimal bounds such as [0.5, 2] stay exact.
 
 ## [8.4] - 2026-12-15
