@@ -434,6 +434,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             " summaryShown: getComputedStyle(document.querySelector('.summary')).display !== 'none',"
             " stepsShown: getComputedStyle(document.getElementById('steps')).display !== 'none',"
             " steps: document.querySelectorAll('.step').length,"
+            " stepTitles: [...document.querySelectorAll('.step-title')].map(el => el.textContent),"
             " stepFields: document.querySelectorAll('.step math-field').length"
             " })"
         )
@@ -441,7 +442,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         def rendered(view):
             return json.loads(self._run_javascript(view, query))
 
-        self.assertTrue(self._wait_until(lambda: rendered(steps_view)["steps"] == 5))
+        self.assertTrue(self._wait_until(lambda: rendered(steps_view)["steps"] == 6))
         summary, steps = rendered(workspace), rendered(steps_view)
         # The values stay beside the calculator ...
         self.assertEqual(
@@ -455,7 +456,8 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(steps["stepsLabel"], "Integration Steps")
         self.assertFalse(steps["summaryShown"])
         self.assertTrue(steps["stepsShown"])
-        self.assertGreaterEqual(steps["stepFields"], 5)
+        self.assertGreaterEqual(steps["stepFields"], 6)
+        self.assertIn("Apply the power rule", steps["stepTitles"])
 
         # The summary view fits what it shows, with each value on its own row.
         def fitted():

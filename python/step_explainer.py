@@ -48,10 +48,10 @@ def _build_steps(record):
         from locales.en import UI
 
         return f"{record['raw']}\n{UI['recognized_note']}"
-    if record.get("exact_source") == "giac":
+    if (source := record.get("exact_source")) in ("giac", "fricas"):
         from locales.en import UI
 
-        return f"{record['raw']}\n{UI['giac_note']}"
+        return f"{record['raw']}\n{UI[f'{source}_note']}"
     if record.get("substitution"):
         text = record["substitution"]["text"]
         if record["substitution"].get("expansion"):
@@ -66,10 +66,17 @@ def _build_steps(record):
             text += f" + C\n{record['raw']} + C"
         return text
     record_type = record.get("type", "")
-    if record_type == "definite":
-        return _definite_steps(record)
-    if record_type == "indefinite":
-        return _indefinite_steps(record)
+    if record_type in ("definite", "indefinite"):
+        from result_presenter import build_symbolic_steps
+        from teaching_steps import describe_teaching_steps
+
+        from locales.en import UI
+
+        lesson = describe_teaching_steps(build_symbolic_steps(record), UI)
+        explanation = (
+            _definite_steps(record) if record_type == "definite" else _indefinite_steps(record)
+        )
+        return "\n\n".join([*lesson, explanation])
     if record_type == "numerical":
         return _numerical_steps(record)
     if record_type == "improper":

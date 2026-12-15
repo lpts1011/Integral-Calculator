@@ -128,21 +128,28 @@ def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) 
 
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """The exact attempt, then the numerical value when it times out or finds no form."""
+    timeout_error = None
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)
-    except SymbolicTimeoutError:
-        if not falls_back_on_timeout(path, context):
-            raise
-        result = numerical_fallback_result(context, path, cancel=cancel)
+    except SymbolicTimeoutError as exc:
+        if falls_back_on_timeout(path, context):
+            result = numerical_fallback_result(context, path, cancel=cancel)
+        else:
+            timeout_error = exc
+            result = {"kind": "indefinite", "raw_type": "unevaluated"}
     else:
         result = finish_exact(path, context, out, cancel=cancel)
     if result.get("raw_type", result.get("type")) != "unevaluated":
         return result
-    import giac_engine
+    from fricas_engine import fricas_integrate
+    from giac_engine import giac_integrate
 
-    form = giac_engine.giac_integrate(context, cancel)
-    if form and _matches_the_number(path, result, form):
-        return _with_giac(path, result, form)
+    for source, integrate in (("giac", giac_integrate), ("fricas", fricas_integrate)):
+        form = integrate(context, cancel)
+        if form and _matches_the_number(path, result, form):
+            return _with_external_answer(path, result, form, source)
+    if timeout_error is not None:
+        raise timeout_error
     if not context["lower"]:
         return result
     from value_recognition import recognize_value
@@ -155,10 +162,9 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
 
 
 def _matches_the_number(path: str, result: dict, form: str) -> bool:
-    """Whether a definite Giac value agrees with the converged numerical value.
+    """Whether a definite external value agrees with the converged numerical value.
 
-    Giac checks its own answer, but that check can pass anything near an
-    endpoint singularity, so the value is compared once more here.
+    The numerical result is calculated independently of the external engine.
     """
     if result.get("kind") == "indefinite":
         return True
@@ -178,13 +184,13 @@ def _matches_the_number(path: str, result: dict, form: str) -> bool:
     return _agree(value.real, float(number))
 
 
-def _with_giac(path: str, result: dict, form: str) -> dict:
-    """The unevaluated result, completed with Giac's checked exact form."""
+def _with_external_answer(path: str, result: dict, form: str, source: str) -> dict:
+    """The unevaluated result, completed with a checked external exact form."""
     from solving.parsing.solving_parser import parse_expr
 
     expr = parse_expr(form)
     if path == "improper":
-        return {**result, "type": "exact", "expr": expr, "giac": form}
+        return {**result, "type": "exact", "expr": expr, "exact_source": source}
     if result.get("kind") == "indefinite":
         from formatting import pretty_math_str
 
@@ -194,10 +200,16 @@ def _with_giac(path: str, result: dict, form: str) -> dict:
             "raw_type": "exact",
             "closed_form": True,
             "display_str": pretty_math_str(expr),
-            "giac": form,
+            "exact_source": source,
         }
     display = format_result_for_display(expr)["display"]
-    return {**result, "raw_result": form, "raw_type": "exact", "display_str": display, "giac": form}
+    return {
+        **result,
+        "raw_result": form,
+        "raw_type": "exact",
+        "display_str": display,
+        "exact_source": source,
+    }
 
 
 def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
@@ -232,8 +244,9 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         record = _improper_record(result, context)
     else:
         record = _exact_record(result, context)
-    if result.get("giac"):
-        record.update(raw_type="exact", raw=result["giac"], exact_source="giac")
+    if source := result.get("exact_source"):
+        raw = result.get("raw_result", result.get("expr"))
+        record.update(raw_type="exact", raw=str(raw), exact_source=source)
     elif result.get("recognized"):
         record.update(raw_type="recognized", raw=result["recognized"])
     elif result.get("substitution"):

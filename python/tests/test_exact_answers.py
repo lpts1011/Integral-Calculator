@@ -85,6 +85,7 @@ class ExactAnswers(unittest.TestCase):
             with (
                 patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
                 patch("giac_engine.giac_integrate", return_value=None),
+                patch("fricas_engine.fricas_integrate", return_value=None),
             ):
                 out = calculation.auto_result(path, context, timeout=None)
             record = calculation.build_record(path, out, context)
@@ -119,7 +120,8 @@ class SignedRootIntervals(unittest.TestCase):
                 record = calculation.build_record("exact", result, context)
                 steps = build_symbolic_steps(record)
                 self.assertTrue(steps)
-                self.assertIn(antiderivative, steps[1]["latex"])
+                primitive = next(step for step in steps if step["key"] == "step_antiderivative")
+                self.assertIn(antiderivative, primitive["latex"])
                 self.assertNotIn("sign", " ".join(step["latex"] for step in steps))
                 self.assertNotIn("not available", build_steps_for_record(record))
 
@@ -215,7 +217,7 @@ class GiacFallback(unittest.TestCase):
         context = calculation.read_context(ROOT, "", "", "")
         result = calculation.auto_result("exact", context, timeout=None)
         self.assertEqual(result["raw_type"], "exact")
-        self.assertTrue(result.get("giac"))
+        self.assertEqual(result.get("exact_source"), "giac")
         record = calculation.build_record("exact", result, context)
         self.assertEqual(record["exact_source"], "giac")
         self.assertEqual(record["type"], "indefinite")
@@ -264,20 +266,20 @@ class GiacFallback(unittest.TestCase):
         context = calculation.read_context("sqrt(tan(x))", "", "0", "pi/4")
         with patch("giac_engine.giac_integrate", return_value="7"):
             result = calculation.auto_result("exact", context, timeout=None)
-        self.assertNotIn("giac", result)
+        self.assertNotEqual(result.get("exact_source"), "giac")
         context = calculation.read_context("sqrt(x)*exp(-x)", "", "0", "inf")
         with (
             patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
             patch("giac_engine.giac_integrate", return_value="7"),
         ):
             out = calculation.auto_result("improper", context, timeout=None)
-        self.assertNotIn("giac", out)
+        self.assertNotEqual(out.get("exact_source"), "giac")
 
     def test_divergent_stays_divergent(self):
         context = calculation.read_context("1/x", "", "-1", "1")
         result = calculation.auto_result("exact", context, timeout=None)
         self.assertEqual(result["raw_type"], "divergent")
-        self.assertNotIn("giac", result)
+        self.assertNotEqual(result.get("exact_source"), "giac")
 
     def test_parameters_and_decimal_bounds(self):
         context = calculation.read_context("sqrt(a*tan(x))", "a=1", "0", "pi/4")

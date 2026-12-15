@@ -239,6 +239,7 @@ class IntegralTabTests(unittest.TestCase):
         with (
             patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
             patch("giac_engine.giac_integrate", return_value=None),
+            patch("fricas_engine.fricas_integrate", return_value=None),
             patch("value_recognition.recognize_value", return_value="pi/4"),
         ):
             self.tab.calculate()

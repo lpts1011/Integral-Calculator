@@ -93,6 +93,13 @@ compatible macOS Python ABIs; other source environments use the installed NumPy.
 Desktop dependencies and builds are documented in
 [python/PACKAGING.md](python/PACKAGING.md).
 
+Auto can also use a local [FriCAS](https://fricas.github.io/) installation after
+Giac. Install it with `brew install fricas`, or use a compatible FriCAS and ECL
+wheel runtime by setting `INTEGRAL_CALCULATOR_FRICAS_RUNTIME` to the directory
+containing `sage_wheels` and `passagemath_fricas`. A packaged app can also use
+the same runtime in a directory named `fricas-runtime` next to its bundle.
+The app checks candidates and labels accepted FriCAS results.
+
 The Python suite includes integration, symbolic, editor bridge, UI,
 worker cancellation/recovery, and packaging tests.
 

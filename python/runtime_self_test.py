@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def run():
-    from calculation import auto_result, read_context
+    from calculation import auto_result, build_record, read_context
     from numeric_methods import build_numeric_callable
     from parser_utils import evaluate_symbolic_function
     from PySide6.QtCore import QCoreApplication, QEvent, QTimer
@@ -64,6 +64,23 @@ def run():
     checks["giac"] = (
         giac_integral("sqrt(tan(x))", "0", "pi/4") if giac_available() else "unavailable"
     )
+    from fricas_engine import fricas_command, fricas_integrate
+    from result_presenter import build_symbolic_steps
+
+    if fricas_command():
+        form = fricas_integrate(read_context("1/(1+x^2)", "", "0", "1"))
+        if form != "pi/4":
+            raise AssertionError("FriCAS fallback returned an unexpected answer")
+        checks["fricas"] = form
+    else:
+        checks["fricas"] = "unavailable"
+
+    lesson = read_context("x*exp(x)", "", "0", "1")
+    record = build_record("exact", auto_result("exact", lesson, timeout=8), lesson)
+    lesson_keys = [step["key"] for step in build_symbolic_steps(record)]
+    if "step_parts_formula" not in lesson_keys:
+        raise AssertionError("Missing integration by parts derivation")
+    checks["teaching_steps"] = lesson_keys
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)

@@ -87,6 +87,7 @@ class ResultPresenterTests(unittest.TestCase):
             [step["key"] for step in steps],
             [
                 "step_setup",
+                "step_power_rule",
                 "step_antiderivative",
                 "step_bounds",
                 "step_substitute",
@@ -95,6 +96,27 @@ class ResultPresenterTests(unittest.TestCase):
         )
         self.assertIn(r"\frac{x^{3}}{3}", steps[1]["latex"])
         self.assertEqual(steps[-1]["latex"], r"= \frac{1}{3}")
+
+    def test_coursework_derivations_show_rules_in_both_views(self):
+        from step_explainer import build_steps_for_record
+
+        cases = [
+            ("x*exp(x)", "(x-1)*exp(x)", "step_parts_formula", "Apply integration by parts"),
+            ("2*x*cos(x^2)", "sin(x^2)", "step_substitution", "Change variables"),
+            (
+                "1/(x^2-1)",
+                "log(x-1)/2-log(x+1)/2",
+                "step_partial_fractions",
+                "Decompose into partial fractions",
+            ),
+        ]
+        for expr, answer, key, title in cases:
+            with self.subTest(expr=expr):
+                record = {"type": "indefinite", "raw_type": "exact", "func": expr, "raw": answer}
+                steps = build_symbolic_steps(record)
+                self.assertIn(key, [step["key"] for step in steps])
+                self.assertIn(title, build_steps_for_record(record))
+                self.assertEqual(steps[-1]["latex"].split("=")[-1], "0")
 
     def test_indefinite_steps_include_derivative_verification(self):
         steps = build_symbolic_steps(

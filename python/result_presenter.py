@@ -124,8 +124,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
 
     if record.get("raw_type") == "recognized":
         exact["note_key"] = "recognized_note"
-    elif record.get("exact_source") == "giac" and "latex" in exact:
-        exact["note_key"] = "giac_note"
+    elif (source := record.get("exact_source")) in ("giac", "fricas"):
+        exact["note_key"] = f"{source}_note"
 
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
@@ -192,6 +192,16 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
 
+    teaching = []
+    from teaching_steps import derive_antiderivative
+
+    lesson = derive_antiderivative(power_form(expr), x_sym)
+    if lesson is not None:
+        candidate, rules = lesson
+        # Use the displayed primitive for the bounds. Only show rules for an
+        # equivalent primitive so branch corrections or jumps are preserved.
+        if simplify(candidate - shown) == 0:
+            teaching = rules
     upper_value = simplify(antiderivative.subs(x_sym, upper))
     lower_value = simplify(antiderivative.subs(x_sym, lower))
     result = simplify(upper_value - lower_value)
@@ -204,6 +214,7 @@ def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             "step_setup",
             rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(power_form(expr))}\,dx",
         ),
+        *teaching,
         _step("step_antiderivative", rf"F(x) = {latex(shown)}"),
         _step(
             "step_bounds",
@@ -226,9 +237,16 @@ def _indefinite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     )
     if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
         return []
+    from teaching_steps import derive_antiderivative
+
+    lesson = derive_antiderivative(expr, x_sym)
+    teaching = []
+    if lesson is not None and simplify(lesson[0] - antiderivative) == 0:
+        teaching = lesson[1]
     verification = simplify(antiderivative.diff(x_sym) - expr)
     return [
         _step("step_setup", rf"\int {latex(expr)}\,dx"),
+        *teaching,
         _step("step_antiderivative", rf"F(x) = {latex(antiderivative)} + C"),
         _step(
             "step_verify",
@@ -274,8 +292,10 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             return [
                 _step("step_recognized", latex(_parse_expression(record["raw"])), "recognized_note")
             ]
-        if record.get("exact_source") == "giac":
-            return [_step("step_giac", latex(_parse_expression(record["raw"])), "giac_note")]
+        if (source := record.get("exact_source")) in ("giac", "fricas"):
+            return [
+                _step(f"step_{source}", latex(_parse_expression(record["raw"])), f"{source}_note")
+            ]
         sub = record.get("substitution")
         if sub:
             steps = [
