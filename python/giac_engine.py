@@ -21,7 +21,10 @@ from symbolic_service import run_isolated
 from solving import (
     Abs,
     E,
+    Function,
     I,
+    Mul,
+    Pow,
     Rational,
     erf,
     log,
@@ -76,7 +79,13 @@ class _GiacPrinter(StrPrinter):
             magnitude = abs(p)
             powered = root if magnitude == 1 else f"{root}^{magnitude}"
             return f"1/{powered}" if p < 0 else powered
-        return f"({self._print(base)})^({self._print(exp)})"
+        shown_base = self._print(base)
+        if not (base.is_Symbol or base.is_Function or (base.is_Integer and base > 0)):
+            shown_base = f"({shown_base})"
+        shown_exp = self._print(exp)
+        if not (exp.is_Integer and exp > 0):
+            shown_exp = f"({shown_exp})"
+        return f"{shown_base}^{shown_exp}"
 
     def _print_log(self, expr):
         return f"ln({self._print(expr.args[0])})"
@@ -97,9 +106,52 @@ class _GiacPrinter(StrPrinter):
         return f"abs({self._print(expr.args[0])})"
 
 
+_Surd = Function("surd")
+
+
+def _odd_root_factor(factor):
+    """(u, p, q) for a factor Abs(u)**(p/q) with odd q > 1, else None."""
+    if factor.is_Pow and isinstance(factor.base, Abs):
+        exp = factor.exp
+        if exp.is_Rational and exp.q > 1 and exp.q % 2:
+            return factor.base.args[0], exp.p, exp.q
+    return None
+
+
+def _fold_real_root(product):
+    factors = list(product.args)
+    for factor in factors:
+        found = _odd_root_factor(factor)
+        if found is None:
+            continue
+        base, p, q = found
+        if p % 2 == 0:
+            factors.remove(factor)
+            return Mul(*factors, _Surd(base, q) ** p)
+        for partner in (sign(base), Pow(sign(base), -1)):
+            if partner in factors:
+                factors.remove(factor)
+                factors.remove(partner)
+                return Mul(*factors, _Surd(base, q) ** p)
+    return product
+
+
+def _surd_form(expr):
+    """The app writes a real odd root as Abs(u)**(p/q)*sign(u); Giac writes surd(u, q)**p."""
+    expr = expr.replace(
+        lambda e: _odd_root_factor(e) is not None and e.exp.p % 2 == 0,
+        lambda e: _Surd(e.base.args[0], e.exp.q) ** e.exp.p,
+    )
+    previous = None
+    while previous != expr:
+        previous = expr
+        expr = expr.replace(lambda e: e.is_Mul and e.has(sign), _fold_real_root)
+    return expr
+
+
 def to_giac(expr):
     """Giac text for an expression, with odd roots as real roots (surd)."""
-    return _GiacPrinter().doprint(expr)
+    return _GiacPrinter().doprint(_surd_form(expr))
 
 
 def _surd(base, degree):
@@ -241,7 +293,8 @@ def giac_integral(func_text, lower, upper):
         command = f"integrate({to_giac(expr)},x,{to_giac(lo)},{to_giac(hi)})"
     else:
         command = f"integrate({to_giac(expr)},x)"
-    form = from_giac(run_giac(command))
+    run_text = run_giac(command)
+    form = from_giac(run_text)
     if form is None:
         return None
     if definite:
@@ -258,8 +311,44 @@ def giac_integral(func_text, lower, upper):
     elif form.free_symbols - {x_sym} or not _antiderivative_matches(expr, form):
         return None
     else:
-        form = tidy_result(form)
+        readable = _readable_antiderivative(run_text)
+        if readable is not None and _antiderivative_matches(expr, _as_real(readable)):
+            form = readable
     return sstr(form)
+
+
+def _as_real(expr):
+    from real_roots import real_odd_roots
+
+    return real_odd_roots(expr, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
+
+
+def _readable_antiderivative(text):
+    """The antiderivative written the way the user writes roots: x^(1/3), not Abs and sign.
+
+    The app reads u^(1/q) with odd q as the real root, so this is the same
+    function. Simplifying with each root held as an opaque function keeps the
+    engine from rewriting it into its own complex branch.
+    """
+    from formatting import tidy_result
+
+    try:
+        opaque = parse_expr(
+            text,
+            local_dict={**_NAMES, "surd": _Surd},
+            transformations=(*standard_transformations, convert_xor),
+        )
+        opaque = tidy_result(opaque)
+        return opaque.replace(
+            lambda e: e.func == _Surd,
+            lambda e: (
+                real_root(e.args[0], e.args[1])
+                if e.args[0].is_number
+                else Pow(e.args[0], Rational(1, int(e.args[1])))
+            ),
+        )
+    except Exception:
+        return None
 
 
 def giac_integrate(context, cancel=None):
@@ -277,3 +366,9 @@ def giac_integrate(context, cancel=None):
         raise
     except Exception:
         return None
+
+
+def warm_up_giac():
+    """Run Giac once so the first real request does not pay for loading its libraries."""
+    if giac_available():
+        run_giac("1", timeout=30)

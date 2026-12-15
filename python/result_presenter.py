@@ -123,6 +123,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
 
     if record.get("raw_type") == "recognized":
         exact["note_key"] = "recognized_note"
+    elif record.get("exact_source") == "giac" and "latex" in exact:
+        exact["note_key"] = "giac_note"
 
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
@@ -269,6 +271,8 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             return [
                 _step("step_recognized", latex(_parse_expression(record["raw"])), "recognized_note")
             ]
+        if record.get("exact_source") == "giac":
+            return [_step("step_giac", latex(_parse_expression(record["raw"])), "giac_note")]
         sub = record.get("substitution")
         if sub:
             steps = [

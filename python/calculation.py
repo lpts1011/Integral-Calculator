@@ -58,6 +58,9 @@ def read_context(func_text: str, params_text: str, lower: str, upper: str) -> di
         "input_func": func_text,
         "params_text": params_text,
         "resolved_func": _with_real_roots(resolved, bounds),
+        # Giac gets the function before the real-root rewrite; it writes odd
+        # roots as its own real roots (surd).
+        "giac_func": resolved,
         "shown_func": display_function_with_parameters(func_text, params_text),
         "lower": lower.strip(),
         "upper": upper.strip(),
@@ -132,7 +135,14 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
         result = numerical_fallback_result(context, path, cancel=cancel)
     else:
         result = finish_exact(path, context, out, cancel=cancel)
-    if result.get("raw_type", result.get("type")) != "unevaluated" or not context["lower"]:
+    if result.get("raw_type", result.get("type")) != "unevaluated":
+        return result
+    import giac_engine
+
+    form = giac_engine.giac_integrate(context, cancel)
+    if form:
+        return _with_giac(path, result, form)
+    if not context["lower"]:
         return result
     from value_recognition import recognize_value
 
@@ -141,6 +151,28 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
     if form:
         result = {**result, "recognized": form}
     return result
+
+
+def _with_giac(path: str, result: dict, form: str) -> dict:
+    """The unevaluated result, completed with Giac's checked exact form."""
+    from solving.parsing.solving_parser import parse_expr
+
+    expr = parse_expr(form)
+    if path == "improper":
+        return {**result, "type": "exact", "expr": expr, "giac": form}
+    if result.get("kind") == "indefinite":
+        from formatting import pretty_math_str
+
+        return {
+            **result,
+            "raw_result": form,
+            "raw_type": "exact",
+            "closed_form": True,
+            "display_str": pretty_math_str(expr),
+            "giac": form,
+        }
+    display = format_result_for_display(expr)["display"]
+    return {**result, "raw_result": form, "raw_type": "exact", "display_str": display, "giac": form}
 
 
 def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
@@ -175,7 +207,9 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         record = _improper_record(result, context)
     else:
         record = _exact_record(result, context)
-    if result.get("recognized"):
+    if result.get("giac"):
+        record.update(raw_type="exact", raw=result["giac"], exact_source="giac")
+    elif result.get("recognized"):
         record.update(raw_type="recognized", raw=result["recognized"])
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]

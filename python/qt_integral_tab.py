@@ -465,6 +465,8 @@ class IntegralTab(QWidget):
             template += f"  [{record['raw']}] " + history_word(
                 "recognized_note", str(self.text["recognized_note"])
             )
+        elif record.get("exact_source") == "giac":
+            template += "  " + history_word("giac_note", str(self.text["giac_note"]))
         self._record(record, template)
         if record["type"] == "numerical":
             self._set_animation_total(record["raw"])

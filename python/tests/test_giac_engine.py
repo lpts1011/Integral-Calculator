@@ -10,6 +10,7 @@ import giac_engine
 from giac_engine import from_giac, giac_available, giac_integral, giac_integrate, run_giac, to_giac
 from mpmath import mp
 from parser_utils import evaluate_symbolic_function, x_sym
+from real_roots import real_odd_roots
 
 from solving import E, erf, lambdify, pi, real_root, simplify, sqrt
 
@@ -25,6 +26,16 @@ class GiacText(unittest.TestCase):
             "1/surd(x,3)^2", to_giac(evaluate_symbolic_function("x^(-2/3)")).replace(" ", "")
         )
         self.assertEqual(to_giac(evaluate_symbolic_function("log(x)")), "ln(x)")
+
+    def test_real_root_form_back_to_surd(self):
+        rewritten = "Abs(Abs(x)**(1/3)*sign(x) - 1)**(1/3)*sign(Abs(x)**(1/3)*sign(x) - 1)"
+        text = to_giac(evaluate_symbolic_function(rewritten)).replace(" ", "")
+        self.assertIn("surd(surd(x,3)-1,3)", text)
+        self.assertNotIn("sign", text)
+        square = to_giac(evaluate_symbolic_function("Abs(x)**(2/3)")).replace(" ", "")
+        self.assertEqual(square, "surd(x,3)^2")
+        inverse = to_giac(evaluate_symbolic_function("1/(Abs(x)**(1/3)*sign(x))")).replace(" ", "")
+        self.assertNotIn("sign", inverse)
 
     def test_from_giac_maps_names(self):
         self.assertEqual(from_giac("-99/70*surd(2,3)"), -99 * real_root(2, 3) / 70)
@@ -48,11 +59,20 @@ class GiacAnswers(unittest.TestCase):
 
         antiderivative = from_giac(giac_integral(ROOT, "", ""))
         self.assertIsNotNone(antiderivative)
-        primitive = lambdify(x_sym, antiderivative, "mpmath")
+        # The app reads x^(1/3) as the real cube root.
+        real = real_odd_roots(antiderivative, -0.7, 2)
+        primitive = lambdify(x_sym, real, "mpmath")
         for point in (-0.7, 0.4, 2):
             expected = float(real_root(real_root(point, 3) - 1, 3))
             with mp.workdps(30):
                 self.assertAlmostEqual(float(mp.diff(primitive, mp.mpf(point))), expected, 8)
+
+    def test_antiderivative_reads_like_the_input(self):
+        text = giac_integral(ROOT, "", "")
+        for unwanted in ("Piecewise", "sign", "Abs"):
+            self.assertNotIn(unwanted, text)
+        self.assertIn("**(1/3)", text)
+        self.assertLess(len(text), 200)
 
     def test_infinite_limit(self):
         value = from_giac(giac_integral("sqrt(x)*exp(-x)", "0", "inf"))
@@ -88,3 +108,21 @@ class GiacProcess(unittest.TestCase):
             self.assertFalse(giac_engine.giac_available())
             context = {"giac_func": ROOT, "lower": "0", "upper": "1"}
             self.assertIsNone(giac_integrate(context))
+
+
+class GiacWarmUp(unittest.TestCase):
+    def test_warm_up_runs_giac_once_with_a_long_timeout(self):
+        with patch("giac_engine.run_giac", return_value="1") as run:
+            giac_engine.warm_up_giac()
+        run.assert_called_once()
+        self.assertGreaterEqual(run.call_args.kwargs["timeout"], 30)
+
+    def test_app_warm_up_includes_giac(self):
+        import qt_app
+
+        with (
+            patch("symbolic_service.warm_up"),
+            patch("giac_engine.warm_up_giac") as giac,
+        ):
+            qt_app._warm_up_calculations()
+        giac.assert_called_once()

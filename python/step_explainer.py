@@ -48,6 +48,10 @@ def _build_steps(record):
         from locales.en import UI
 
         return f"{record['raw']}\n{UI['recognized_note']}"
+    if record.get("exact_source") == "giac":
+        from locales.en import UI
+
+        return f"{record['raw']}\n{UI['giac_note']}"
     if record.get("substitution"):
         text = record["substitution"]["text"]
         if record["substitution"].get("expansion"):

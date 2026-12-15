@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import calculation
+from giac_engine import giac_available
 from integration_engine import CalculationCancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from result_presenter import build_result_summary, build_symbolic_steps
@@ -81,7 +82,10 @@ class ExactAnswers(unittest.TestCase):
             ("improper", "1/(1+x^2)", "inf", math.pi / 2),
         ]:
             context = calculation.read_context(text, "", "0", hi)
-            with patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()):
+            with (
+                patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+                patch("giac_engine.giac_integrate", return_value=None),
+            ):
                 out = calculation.auto_result(path, context, timeout=None)
             record = calculation.build_record(path, out, context)
             self.assertEqual(record["raw_type"], "recognized")
@@ -151,3 +155,83 @@ class SignedRootIntervals(unittest.TestCase):
         steps = build_symbolic_steps(record)
         self.assertTrue(steps)
         self.assertNotIn("not available", str(build_steps_for_record(record)).lower())
+
+
+@unittest.skipUnless(giac_available(), "Giac is not installed")
+class GiacFallback(unittest.TestCase):
+    def test_cube_root_indefinite_now_exact(self):
+        context = calculation.read_context(ROOT, "", "", "")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertTrue(result.get("giac"))
+        record = calculation.build_record("exact", result, context)
+        self.assertEqual(record["exact_source"], "giac")
+        self.assertEqual(record["type"], "indefinite")
+        self.assertTrue(record["display_value"].endswith("+ C"))
+        self.assertEqual(build_result_summary(record)["exact"]["note_key"], "giac_note")
+
+    def test_sqrt_tan_definite(self):
+        context = calculation.read_context("sqrt(tan(x))", "", "0", "pi/4")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertAlmostEqual(result["numeric_value"], 0.4874954944, places=8)
+        record = calculation.build_record("exact", result, context)
+        self.assertEqual(record["exact_source"], "giac")
+
+    def test_improper_from_giac(self):
+        context = calculation.read_context("sqrt(x)*exp(-x)", "", "0", "inf")
+        with patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()):
+            out = calculation.auto_result("improper", context, timeout=None)
+        record = calculation.build_record("improper", out, context)
+        self.assertEqual(record["exact_source"], "giac")
+        self.assertEqual(record["raw_type"], "exact")
+        self.assertAlmostEqual(record["numeric_value"], math.sqrt(math.pi) / 2, places=8)
+
+    def test_sympy_answers_skip_giac(self):
+        with patch("giac_engine.giac_integrate") as giac:
+            for text, lo, hi in [("x^2", "0", "3"), ("sin(x^2)", "0", "1")]:
+                context = calculation.read_context(text, "", lo, hi)
+                result = calculation.auto_result("exact", context, timeout=None)
+                self.assertEqual(result["raw_type"], "exact")
+            giac.assert_not_called()
+
+    def test_order_before_recognition(self):
+        context = calculation.read_context("sqrt(1-x^2)", "", "0", "1")
+        with (
+            patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            patch("giac_engine.giac_integrate", return_value="pi/4") as giac,
+            patch("value_recognition.recognize_value") as recognize,
+        ):
+            out = calculation.auto_result("exact", context, timeout=None)
+        giac.assert_called_once()
+        recognize.assert_not_called()
+        record = calculation.build_record("exact", out, context)
+        self.assertEqual((record["exact_source"], record["raw"]), ("giac", "pi/4"))
+
+    def test_divergent_stays_divergent(self):
+        context = calculation.read_context("1/x", "", "-1", "1")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "divergent")
+        self.assertNotIn("giac", result)
+
+    def test_parameters_and_decimal_bounds(self):
+        context = calculation.read_context("sqrt(a*tan(x))", "a=1", "0", "pi/4")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertAlmostEqual(result["numeric_value"], 0.4874954944, places=8)
+
+        context = calculation.read_context("sqrt(tan(x))", "", "0.1", "0.5")
+        result = calculation.auto_result("exact", context, timeout=None)
+        from symbolic_methods import numerical_fallback
+
+        value, _ = numerical_fallback("sqrt(tan(x))", "0.1", "0.5")
+        self.assertAlmostEqual(result["numeric_value"], value, places=8)
+
+    def test_steps_and_history_note(self):
+        context = calculation.read_context("sqrt(tan(x))", "", "0", "pi/4")
+        result = calculation.auto_result("exact", context, timeout=None)
+        record = calculation.build_record("exact", result, context)
+        self.assertEqual([s["key"] for s in build_symbolic_steps(record)], ["step_giac"])
+        self.assertIn(UI["giac_note"], build_steps_for_record(record))
+        self.assertEqual(UI["giac_note"], "Exact result from Giac; steps are not shown.")
+        self.assertEqual(UI["step_giac"], "Integrated by Giac")

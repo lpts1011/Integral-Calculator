@@ -180,6 +180,8 @@ class ResultWorkspace(_MathPage):
             "step_simplify",
             "recognized_note",
             "step_recognized",
+            "giac_note",
+            "step_giac",
             "step_substitution",
             "step_transformed",
             "step_verify",

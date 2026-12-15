@@ -59,6 +59,11 @@ def run():
     if form != "pi/4":
         raise AssertionError("Missing numerical recognition")
     checks["recognized"] = form
+    from giac_engine import giac_available, giac_integral
+
+    checks["giac"] = (
+        giac_integral("sqrt(tan(x))", "0", "pi/4") if giac_available() else "unavailable"
+    )
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
