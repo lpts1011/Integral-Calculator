@@ -40,8 +40,8 @@ class AppVersionTests(unittest.TestCase):
         ):
             self.assertEqual(module.app_version(), "")
 
-    def test_version_is_bundled_in_both_specs(self):
-        for spec in ("macos_app.spec", "windows_app.spec"):
+    def test_version_is_bundled_in_the_spec(self):
+        for spec in ("macos_app.spec",):
             with self.subTest(spec=spec):
                 source = (PROJECT_ROOT / spec).read_text(encoding="utf-8")
                 self.assertIn('(os.path.join(SPECPATH, "..", "VERSION"), ".")', source)

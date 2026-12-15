@@ -21,6 +21,15 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- When the bundled symbolic library finds no closed form, Auto asks Giac, the computer algebra system behind Xcas and KhiCAS. Its answer is checked numerically and marked "Exact result from Giac; steps are not shown." in the result, steps and history. For example, the indefinite integral of (x^(1/3) − 1)^(1/3) and the integral of √tan x on [0, π/4] are now exact. The macOS app includes Giac.
+
+### Changed
+
+- The project is now released under the GNU General Public License v3, because the app includes Giac.
+- Windows builds are discontinued. The project now offers the macOS app and the web calculator.
+
 ### Fixed
 
 - Keep the exact answer when an odd root changes sign inside the interval. The interval is split where each real root changes sign, and each piece is integrated after x = t³. On [−1, 1], the integral of (x^(1/3) − 1)^(1/3) is −99·∛2/70, and reversed or decimal bounds such as [0.5, 2] stay exact.

@@ -1,0 +1,14 @@
+Giac (the computer algebra system behind Xcas and KhiCAS)
+Copyright (c) 2002-2023 B. Parisse and others.
+Released under the GNU General Public License, version 3 or (at your option)
+any later version (GPL-3.0-or-later).
+
+The macOS app runs the giac program and its libraries from the
+passagemath-giac 10.8.16 wheel (https://pypi.org/project/passagemath-giac/),
+which is released under the GNU General Public License, version 2 or later.
+Giac's sources are at https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html
+and the wheel's sources at https://github.com/passagemath/passagemath.
+
+Because the app includes Giac, the app as a whole is distributed under the
+GNU General Public License, version 3. The full text is in the LICENSE file.
+Giac also includes BSD-licensed parts (LAPACK, ATLAS, TinyMT).

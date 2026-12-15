@@ -3,13 +3,12 @@
 [Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
-[![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![Python 3.13 | 3.14](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)](https://www.python.org/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.4 · Universal Edition** for macOS and Windows calculates definite,
+**v8.4 · Universal Edition** for macOS calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -28,15 +27,21 @@ estimate is available, the app checks for a short formula using two
 high-precision methods. A recognition note marks these suggestions in
 the result, history and steps. These suggestions still need independent proof.
 
+When the bundled symbolic library finds no closed form, Auto asks
+[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html), the
+computer algebra system behind Xcas and KhiCAS. Its answer is checked
+numerically and labelled "Exact result from Giac".
+
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
   [Integral-Calculator-Python-macOS-arm64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-macOS-arm64-v8.4.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
-  Unzip it and run `Integral_Calculator_Python.exe`.
+- **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)
+  runs on any device.
+
+The desktop app is made for macOS only.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
@@ -101,11 +106,12 @@ Bug reports, ideas and pull requests are welcome. See
 [GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) record
 each version with its changes and source code; see [CHANGELOG.md](CHANGELOG.md)
 for the full history. Built apps are linked under [Download](#download) and are
-not attached to every release. Qt 6.11 requires macOS 13+. Windows builds are
-available through the root Build Windows EXE workflow. Generated binary
+not attached to every release. Qt 6.11 requires macOS 13+. Generated binary
 artifacts stay outside Git history.
 
 ## License
 
-Original project code uses the [MIT License](LICENSE). Vendored dependencies retain
-their licenses in [LICENSES](LICENSES), and both desktop apps include them.
+The project is released under the [GNU General Public License v3](LICENSE),
+because the macOS app includes Giac, which is GPL software. Vendored
+dependencies keep their own licenses in [LICENSES](LICENSES), and the app
+includes them.

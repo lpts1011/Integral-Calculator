@@ -34,9 +34,53 @@ def _git(root, *args):
     )
 
 
+def _repo_text(relative):
+    """A file's text from the working tree, or from the last commit when sparse checkout hides it."""
+    path = PROJECT_ROOT.parent / relative
+    if path.exists():
+        return path.read_text(encoding="utf-8")
+    done = subprocess.run(
+        ["git", "-C", str(PROJECT_ROOT.parent), "show", f"HEAD:{relative}"],
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+class ProjectLicenseTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_project_license_is_gpl_v3(self):
+        text = _repo_text("LICENSE")
+        self.assertTrue(text.lstrip().startswith("GNU GENERAL PUBLIC LICENSE"))
+        self.assertIn("Version 3, 29 June 2007", text)
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_giac_notice_is_bundled(self):
+        text = _repo_text("LICENSES/giac_gpl_notice.txt")
+        self.assertIsNotNone(text)
+        self.assertIn("Giac", text)
+        self.assertIn("GPL", text)
+
+    def test_readme_names_gpl_and_only_mac_and_web(self):
+        readme = (PROJECT_ROOT.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn("GPL", readme)
+        self.assertNotIn("license-MIT", readme)
+        self.assertNotIn("Windows", readme)
+
+    def test_windows_builds_are_removed(self):
+        for relative in (
+            "python/windows_app.spec",
+            "python/build_windows_app.bat",
+            "python/requirements-windows.txt",
+            ".github/workflows/windows.yml",
+        ):
+            with self.subTest(relative=relative):
+                self.assertFalse((PROJECT_ROOT.parent / relative).exists())
+
+
 class LicenseFilesTests(unittest.TestCase):
-    def test_both_apps_bundle_the_licenses(self):
-        for spec in ("macos_app.spec", "windows_app.spec"):
+    def test_the_app_bundles_the_licenses(self):
+        for spec in ("macos_app.spec",):
             with self.subTest(spec=spec):
                 source = (PROJECT_ROOT / spec).read_text(encoding="utf-8")
                 self.assertIn("from license_files import license_datas", source)

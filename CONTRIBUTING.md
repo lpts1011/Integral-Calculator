@@ -48,4 +48,4 @@ On Linux without a display, run the tests with `QT_QPA_PLATFORM=offscreen`.
   updates `VERSION`, the build scripts, the README and the CHANGELOG.
 
 By contributing, you agree that your work is released under the
-[MIT License](LICENSE).
+[GNU General Public License v3](LICENSE).

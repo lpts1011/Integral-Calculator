@@ -14,7 +14,7 @@ refresh that exact bundle from its npm package, run:
 
 The vendor script verifies MathLive `0.110.0`, writes the JavaScript checksum,
 copies the required fonts, and preserves the license in the top-level
-`LICENSES` folder. Both desktop build scripts bundle `math_editor/resources`
+`LICENSES` folder. The macOS build bundles `math_editor/resources`
 into the application, and put `LICENSE` and `LICENSES` in the app's
 `LICENSES` folder.
 
@@ -122,29 +122,13 @@ need dedicated sandbox entitlements and full regression testing. Keep the
 Developer ID DMG target independent so App Store restrictions cannot change the
 behavior of the direct-download edition.
 
-## Windows `.exe`
+## Giac
 
-PyInstaller is not a cross-compiler, so build the Windows version on a Windows
-computer.
-
-From this folder on Windows, run:
-
-```bat
-build_windows_app.bat
-```
-
-The generated executable is:
-
-```text
-dist\Integral_Calculator_Python\Integral_Calculator_Python.exe
-```
-
-Keep the whole `dist\Integral_Calculator_Python` folder together when moving the
-program to another Windows computer, because the `.exe` uses the DLLs and
-Python packages beside it.
-
-You can also build it from GitHub Actions from the repository root. Run the `Build Windows EXE` workflow, then download the
-`Integral-Calculator-Windows` artifact.
+The macOS app bundles the `giac` program from the `passagemath-giac` wheel. Install it
+with `pip install --no-deps passagemath-giac==10.8.16`; only the program and the
+libraries it loads are used. `macos_app.spec` lists the program, and PyInstaller
+collects its libraries into `Frameworks/passagemath_giac/.dylibs`. The packaged
+self-test checks it under `giac`.
 
 ## Runtime Stack
 
@@ -169,5 +153,3 @@ The same flags work with `python Integral_Calculator.py`. This test runs offscre
 and records checks in the requested JSON file; it exits with a nonzero status if
 a check fails. The public v5 ZIP is ad-hoc signed and not Apple-notarized; the
 Developer ID/notarization build path above requires the user's own credentials.
-Windows packaging uses installed platform-compatible NumPy rather than copying
-macOS native extensions.
