@@ -14,7 +14,7 @@ refresh that exact bundle from its npm package, run:
 
 The vendor script verifies MathLive `0.110.0`, writes the JavaScript checksum,
 copies the required fonts, and preserves the license in the top-level
-`LICENSES` folder. Both desktop build scripts bundle `math_editor/resources`
+`LICENSES` folder. The macOS build bundles `math_editor/resources`
 into the application, and put `LICENSE` and `LICENSES` in the app's
 `LICENSES` folder.
 
@@ -90,7 +90,7 @@ xcrun notarytool store-credentials "integral-calculator-notary" \
 Then create a formal release:
 
 ```bash
-APP_VERSION=8.4 \
+APP_VERSION=8.5 \
 DEVELOPER_ID_APPLICATION="Developer ID Application: YOUR NAME (TEAM_ID)" \
 NOTARY_PROFILE="integral-calculator-notary" \
 ./build_macos_release.sh
@@ -122,29 +122,13 @@ need dedicated sandbox entitlements and full regression testing. Keep the
 Developer ID DMG target independent so App Store restrictions cannot change the
 behavior of the direct-download edition.
 
-## Windows `.exe`
+## Giac
 
-PyInstaller is not a cross-compiler, so build the Windows version on a Windows
-computer.
-
-From this folder on Windows, run:
-
-```bat
-build_windows_app.bat
-```
-
-The generated executable is:
-
-```text
-dist\Integral_Calculator_Python\Integral_Calculator_Python.exe
-```
-
-Keep the whole `dist\Integral_Calculator_Python` folder together when moving the
-program to another Windows computer, because the `.exe` uses the DLLs and
-Python packages beside it.
-
-You can also build it from GitHub Actions from the repository root. Run the `Build Windows EXE` workflow, then download the
-`Integral-Calculator-Windows` artifact.
+The macOS app bundles the `giac` program from the `passagemath-giac` wheel. Install it
+with `pip install --no-deps passagemath-giac==10.8.16`; only the program and the
+libraries it loads are used. `macos_app.spec` lists the program, and PyInstaller
+collects its libraries into `Frameworks/passagemath_giac/.dylibs`. The packaged
+self-test checks it under `giac`.
 
 ## Runtime Stack
 
@@ -169,5 +153,21 @@ The same flags work with `python Integral_Calculator.py`. This test runs offscre
 and records checks in the requested JSON file; it exits with a nonzero status if
 a check fails. The public v5 ZIP is ad-hoc signed and not Apple-notarized; the
 Developer ID/notarization build path above requires the user's own credentials.
-Windows packaging uses installed platform-compatible NumPy rather than copying
-macOS native extensions.
+
+
+## Optional symbolic engines
+
+The release app has built-in symbolic and numerical engines. To enable the
+Giac and FriCAS fallbacks, use a native Apple silicon Python 3.13 or 3.14.
+Run these commands next to the extracted app and then reopen it:
+
+```sh
+python3 -m pip install --no-deps --target giac-runtime passagemath-giac==10.8.16
+python3 -m pip install --no-deps --target fricas-runtime passagemath-fricas==10.8.16 passagemath-ecl==10.8.16
+```
+
+FriCAS installed with Homebrew can also be detected automatically. Remove an
+optional runtime by moving its folder.
+
+For local builds, Giac can be bundled from the pinned wheel. Set
+INTEGRAL_CALCULATOR_BUNDLE_GIAC=0 to build the app with separate runtimes.

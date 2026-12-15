@@ -2,7 +2,7 @@ from error_utils import translate_message
 from formatting import pretty_math_str
 from math_extensions import convergence_report, verify_antiderivative
 from parser_utils import parse_input_to_solving, x_sym
-from symbolic_methods import indefinite_integral
+from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
@@ -62,14 +62,29 @@ def _build_steps(record):
             text += f" + C\n{record['raw']} + C"
         return text
     record_type = record.get("type", "")
-    if record_type == "definite":
-        return _definite_steps(record)
-    if record_type == "indefinite":
-        return _indefinite_steps(record)
+    if record_type in ("definite", "indefinite", "improper"):
+        from result_presenter import build_symbolic_steps
+        from teaching_steps import describe_teaching_steps
+
+        from locales.en import UI
+
+        lesson = describe_teaching_steps(build_symbolic_steps(record), UI)
+        if source := record.get("exact_source"):
+            final = f"{record['raw']}\\n{UI[f'{source}_note']}"
+            return "\\n\\n".join([*lesson, final])
+        explanations = {
+            "definite": _definite_steps,
+            "indefinite": _indefinite_steps,
+            "improper": _improper_steps,
+        }
+        if lesson and record_type == "improper":
+            return "\\n\\n".join([*lesson, f"Result = {record['raw']}"])
+        explanation = explanations[record_type](record)
+        if lesson and explanation in (STEPS_UNAVAILABLE_MESSAGE, DISCONTINUOUS_MESSAGE):
+            explanation = f"Result = {record['raw']}"
+        return "\\n\\n".join([*lesson, explanation])
     if record_type == "numerical":
         return _numerical_steps(record)
-    if record_type == "improper":
-        return _improper_steps(record)
     if record_type == "comparison":
         return _comparison_steps(record)
     return _generic_steps(record)
@@ -99,7 +114,7 @@ def _definite_steps(record):
     try:
         lower_expr = parse_input_to_solving(str(lower))
         upper_expr = parse_input_to_solving(str(upper))
-        antiderivative = indefinite_integral(func)
+        shown, antiderivative = real_antiderivative(func, lower_expr, upper_expr)
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
         upper_value = simplify(antiderivative.subs(x_sym, upper_expr))
@@ -109,7 +124,7 @@ def _definite_steps(record):
             return DISCONTINUOUS_MESSAGE
         lines.extend(
             [
-                f"3. Antiderivative: F(x) = {pretty_math_str(antiderivative)}",
+                f"3. Antiderivative: F(x) = {pretty_math_str(shown)}",
                 f"4. Substitute upper limit: F({upper}) = {pretty_math_str(upper_value)}",
                 f"5. Substitute lower limit: F({lower}) = {pretty_math_str(lower_value)}",
                 f"6. Difference: F({upper}) - F({lower}) = {pretty_math_str(result)}",

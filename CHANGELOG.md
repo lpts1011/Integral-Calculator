@@ -21,6 +21,22 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.5] - 2026-12-15
+
+### Added
+
+- Show Steps shows the integration rules it can verify, including substitution, partial fractions, cyclic integration by parts, trigonometric substitution, quadratic radicals, piecewise integrals and one-sided limits. For eˣ sin(x), it shows both applications of integration by parts and how to solve for the original integral.
+- Auto can ask optional local Giac and FriCAS for exact results. It checks candidates before showing them and labels their source. Both runtimes can be installed beside the macOS app.
+
+### Changed
+
+- The desktop project uses the GNU General Public License v3. New desktop builds target macOS.
+
+### Fixed
+
+- Exact odd-root integrals survive sign changes and reversed or decimal limits. The integral of ∛(∛x − 1) from −1 to 1 is −99·∛2/70.
+- Nested real odd roots simplify before integration. The graph preserves familiar root notation and evaluates on the real branch.
+
 ## [8.4] - 2026-12-15
 
 ### Fixed

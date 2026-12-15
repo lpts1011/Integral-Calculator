@@ -3,13 +3,12 @@
 [Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
-[![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![Python 3.13 | 3.14](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)](https://www.python.org/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.4 · Universal Edition** for macOS and Windows calculates definite,
+**v8.5 · Universal Edition** for macOS calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -28,15 +27,25 @@ estimate is available, the app checks for a short formula using two
 high-precision methods. A recognition note marks these suggestions in
 the result, history and steps. These suggestions still need independent proof.
 
+Show Steps explains the rules it can verify, including repeated integration by
+parts, trigonometric substitution, partial fractions and piecewise integration.
+
+Auto can also check candidates from optional local
+[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html) and
+[FriCAS](https://fricas.github.io/) runtimes. Their results are labelled by source.
+See [Optional symbolic engines](python/PACKAGING.md#optional-symbolic-engines)
+for setup beside the downloaded app.
+
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-macOS-arm64-v8.4.zip).
+  [Integral-Calculator-Python-macOS-arm64-v8.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.5/Integral-Calculator-Python-macOS-arm64-v8.5.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
-  Unzip it and run `Integral_Calculator_Python.exe`.
+- **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)
+  runs on any device.
+
+The desktop app is made for macOS only.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
@@ -88,6 +97,13 @@ compatible macOS Python ABIs; other source environments use the installed NumPy.
 Desktop dependencies and builds are documented in
 [python/PACKAGING.md](python/PACKAGING.md).
 
+Auto can also use a local [FriCAS](https://fricas.github.io/) installation after
+Giac. Install it with `brew install fricas`, or use a compatible FriCAS and ECL
+wheel runtime by setting `INTEGRAL_CALCULATOR_FRICAS_RUNTIME` to the directory
+containing `sage_wheels` and `passagemath_fricas`. A packaged app can also use
+the same runtime in a directory named `fricas-runtime` next to its bundle.
+The app checks candidates and labels accepted FriCAS results.
+
 The Python suite includes integration, symbolic, editor bridge, UI,
 worker cancellation/recovery, and packaging tests.
 
@@ -101,11 +117,12 @@ Bug reports, ideas and pull requests are welcome. See
 [GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) record
 each version with its changes and source code; see [CHANGELOG.md](CHANGELOG.md)
 for the full history. Built apps are linked under [Download](#download) and are
-not attached to every release. Qt 6.11 requires macOS 13+. Windows builds are
-available through the root Build Windows EXE workflow. Generated binary
+not attached to every release. Qt 6.11 requires macOS 13+. Generated binary
 artifacts stay outside Git history.
 
 ## License
 
-Original project code uses the [MIT License](LICENSE). Vendored dependencies retain
-their licenses in [LICENSES](LICENSES), and both desktop apps include them.
+The project is released under the [GNU General Public License v3](LICENSE),
+because the macOS app includes Giac, which is GPL software. Vendored
+dependencies keep their own licenses in [LICENSES](LICENSES), and the app
+includes them.

@@ -7,9 +7,33 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "8.4").strip()
+app_version = os.environ.get("APP_VERSION", "8.5").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
+def giac_datas():
+    """The giac program from the passagemath-giac wheel.
+
+    PyInstaller sees that it is a Mach-O program: it collects the libraries it
+    loads into Frameworks/passagemath_giac/.dylibs and points the program's
+    rpath at them, so only the program itself is listed here.
+    """
+    import importlib.util
+    from pathlib import Path
+
+    if os.environ.get("INTEGRAL_CALCULATOR_BUNDLE_GIAC", "1") == "0":
+        return []
+    spec = importlib.util.find_spec("passagemath_giac")
+    if spec is None or not spec.submodule_search_locations:
+        raise SystemExit(
+            "passagemath-giac is not installed: pip install --no-deps passagemath-giac==10.8.16"
+        )
+    package = Path(next(iter(spec.submodule_search_locations)))
+    program = package.parent / "sage_wheels" / "bin" / "giac"
+    if not program.is_file():
+        raise SystemExit(f"The giac program is missing under {package.parent}")
+    return [(str(program), "giac/sage_wheels/bin")]
+
+
 hiddenimports = [
     "locales.en",
     "matplotlib.backends.backend_qtagg",
@@ -29,6 +53,7 @@ a = Analysis(
         ("math_editor/resources", "math_editor/resources"),
         (os.path.join(SPECPATH, "..", "VERSION"), "."),
         *license_datas(os.path.join(SPECPATH, "build", "licenses")),
+        *giac_datas(),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],
