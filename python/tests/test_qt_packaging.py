@@ -62,6 +62,17 @@ class QtPackagingTests(unittest.TestCase):
         self.assertNotIn("favorite", source.lower())
         self.assertNotIn("export", source.lower())
 
+    def test_macos_app_and_ci_bundle_giac(self):
+        spec = (PROJECT_ROOT / "macos_app.spec").read_text(encoding="utf-8")
+        self.assertIn("*giac_datas()", spec)
+        self.assertIn('"giac/sage_wheels/bin"', spec)
+        workflow = (PROJECT_ROOT.parent / ".github" / "workflows" / "test.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("pip install --no-deps passagemath-giac==10.8.16", workflow)
+        engine = (PROJECT_ROOT / "giac_engine.py").read_text(encoding="utf-8")
+        self.assertIn('"giac" / "sage_wheels" / "bin" / "giac"', engine)
+
     def test_specs_bundle_live_editor_and_qt_webengine(self):
         for filename in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(filename=filename):
