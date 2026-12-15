@@ -81,6 +81,12 @@ def run():
     if "step_parts_formula" not in lesson_keys:
         raise AssertionError("Missing integration by parts derivation")
     checks["teaching_steps"] = lesson_keys
+    cycle = read_context("exp(x)*sin(x)", "", "", "")
+    cycle_record = build_record("exact", auto_result("exact", cycle, timeout=8), cycle)
+    cycle_keys = [step["key"] for step in build_symbolic_steps(cycle_record)]
+    if cycle_keys.count("step_parts_formula") != 2 or "step_isolate_integral" not in cycle_keys:
+        raise AssertionError("Missing cyclic integration by parts derivation")
+    checks["cyclic_parts"] = True
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)

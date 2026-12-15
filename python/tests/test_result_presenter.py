@@ -118,6 +118,68 @@ class ResultPresenterTests(unittest.TestCase):
                 self.assertIn(title, build_steps_for_record(record))
                 self.assertEqual(steps[-1]["latex"].split("=")[-1], "0")
 
+    def test_cyclic_parts_reaches_the_original_integral_and_solves_for_it(self):
+        import calculation
+
+        for f, lower, upper in [
+            ("exp(x)*sin(x)", "", ""),
+            ("exp(2*x)*cos(3*x)", "0", "1"),
+            ("exp(-x)*sin(2*x)", "1", "-1"),
+        ]:
+            with self.subTest(function=f, bounds=(lower, upper)):
+                context = calculation.read_context(f, "", lower, upper)
+                out = calculation.auto_result("exact", context, timeout=None)
+                record = calculation.build_record("exact", out, context)
+                keys = [step["key"] for step in build_symbolic_steps(record)]
+                self.assertEqual(keys.count("step_parts_formula"), 2)
+                self.assertLess(
+                    keys.index("step_cycle_returns"), keys.index("step_isolate_integral")
+                )
+                self.assertIn("step_verify" if not lower else "step_bounds", keys)
+
+    def test_rules_for_radicals_trig_and_piecewise_integrands(self):
+        cases = [
+            ("sqrt(4-x^2)", "x*sqrt(4-x^2)/2+2*asin(x/2)", "step_reduce_radical"),
+            ("(1+x^2)^(-3/2)", "x/sqrt(x^2+1)", "step_trig_substitution"),
+            ("1/sqrt(x^2-4)", "log(x+sqrt(x^2-4))", "step_equivalent_primitive"),
+        ]
+        for expr, answer, key in cases:
+            with self.subTest(function=expr):
+                record = {"type": "indefinite", "raw_type": "exact", "raw": answer, "func": expr}
+                self.assertIn(key, [step["key"] for step in build_symbolic_steps(record)])
+        record = {
+            "type": "definite",
+            "raw_type": "exact",
+            "raw": "4",
+            "numeric_value": 4,
+            "func": "abs(x-1)",
+            "lower": "-1",
+            "upper": "3",
+        }
+        steps = build_symbolic_steps(record)
+        self.assertEqual([s["key"] for s in steps].count("step_piecewise"), 2)
+        self.assertIn("step_piecewise_join", [s["key"] for s in steps])
+
+    def test_improper_derivation_evaluates_limits_but_does_not_cross_poles(self):
+        for f, lo, hi, answer, complete in [
+            ("exp(-x)", "0", "inf", "1", True),
+            ("exp(-x^2)", "-inf", "inf", "sqrt(pi)", True),
+            ("1/x^2", "-inf", "inf", "0", False),
+        ]:
+            with self.subTest(function=f):
+                record = {
+                    "type": "improper",
+                    "raw_type": "exact",
+                    "raw": answer,
+                    "func": f,
+                    "lower": lo,
+                    "upper": hi,
+                }
+                self.assertEqual(
+                    any(s["key"] == "step_evaluate_limits" for s in build_symbolic_steps(record)),
+                    complete,
+                )
+
     def test_indefinite_steps_include_derivative_verification(self):
         steps = build_symbolic_steps(
             {

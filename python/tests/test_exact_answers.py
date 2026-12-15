@@ -300,5 +300,5 @@ class GiacFallback(unittest.TestCase):
         record = calculation.build_record("exact", result, context)
         self.assertEqual([s["key"] for s in build_symbolic_steps(record)], ["step_giac"])
         self.assertIn(UI["giac_note"], build_steps_for_record(record))
-        self.assertEqual(UI["giac_note"], "Exact result from Giac; steps are not shown.")
+        self.assertEqual(UI["giac_note"], "Exact result from Giac.")
         self.assertEqual(UI["step_giac"], "Integrated by Giac")

@@ -199,6 +199,6 @@ def fricas_integrate(context, cancel=None):
             )
     except CalculationCancelled:
         raise
-    except (OSError, ValueError, RuntimeError, TimeoutError):
+    except (EOFError, OSError, ValueError, RuntimeError, TimeoutError):
         return None
     return None

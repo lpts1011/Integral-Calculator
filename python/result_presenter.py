@@ -7,7 +7,7 @@ from typing import Any
 
 from formatting import display_number, is_complicated
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
-from real_roots import power_form
+from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.core.numbers import Float, oo
@@ -180,74 +180,128 @@ def _step(key: str, formula: str, detail_key: str | None = None) -> dict[str, st
     return item
 
 
-def _definite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
-    func = record.get("resolved_func") or record.get("func", "")
-    expr = evaluate_symbolic_function(str(func))
-    lower = parse_input_to_solving(str(record.get("lower", "")))
-    upper = parse_input_to_solving(str(record.get("upper", "")))
-    if record.get("antiderivative"):
-        shown = antiderivative = evaluate_symbolic_function(record["antiderivative"])
-    else:
-        shown, antiderivative = real_antiderivative(str(func), lower, upper)
-    if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
-        return []
+def _matches_exact_result(record, value):
+    """Use the original exact form if possible, with numeric checking for old history."""
+    raw = record.get("raw")
+    if raw is not None:
+        expected = _parse_expression(raw)
+        if expected.is_number and not expected.has(Float):
+            return simplify(value - expected) == 0
+    from step_explainer import ftc_matches_result
 
-    teaching = []
+    return ftc_matches_result(record, value)
+
+
+def _definite_steps(record, *, require_derivation=False):
     from teaching_steps import derive_antiderivative
 
-    lesson = derive_antiderivative(power_form(expr), x_sym)
+    func = record.get("resolved_func") or record.get("func", "")
+    expr = evaluate_symbolic_function(str(func))
+    displayed_expr = power_form(expr)
+    lower = parse_input_to_solving(str(record.get("lower", "")))
+    upper = parse_input_to_solving(str(record.get("upper", "")))
+    lesson = derive_antiderivative(displayed_expr, x_sym)
+    teaching = []
     if lesson is not None:
-        candidate, rules = lesson
-        # Use the displayed primitive for the bounds. Only show rules for an
-        # equivalent primitive so branch corrections or jumps are preserved.
-        if simplify(candidate - shown) == 0:
-            teaching = rules
-    upper_value = simplify(antiderivative.subs(x_sym, upper))
-    lower_value = simplify(antiderivative.subs(x_sym, lower))
+        candidate, steps = lesson
+        real = real_odd_roots(candidate, lower, upper) if displayed_expr != expr else candidate
+        hi = simplify(real.subs(x_sym, upper))
+        lo = simplify(real.subs(x_sym, lower))
+        if all(value.is_finite is True for value in (hi, lo)) and _matches_exact_result(
+            record, hi - lo
+        ):
+            shown = candidate
+            upper_value, lower_value = hi, lo
+            teaching = steps
+    if not teaching:
+        if require_derivation:
+            return []
+        if record.get("antiderivative"):
+            shown = antiderivative = evaluate_symbolic_function(record["antiderivative"])
+        else:
+            shown, antiderivative = real_antiderivative(str(func), lower, upper)
+        if antiderivative.has(Integral):
+            return []
+        upper_value = simplify(antiderivative.subs(x_sym, upper))
+        lower_value = simplify(antiderivative.subs(x_sym, lower))
     result = simplify(upper_value - lower_value)
     from step_explainer import ftc_matches_result
 
-    if not ftc_matches_result(record, result):
-        return []  # The antiderivative jumps inside the interval.
+    if not ftc_matches_result(record, result) or result.is_finite is False:
+        return []  # For example, the primitive jumps on the interval.
     return [
         _step(
-            "step_setup",
-            rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(power_form(expr))}\,dx",
+            "step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(displayed_expr)}\,dx"
         ),
         *teaching,
-        _step("step_antiderivative", rf"F(x) = {latex(shown)}"),
+        _step(
+            "step_antiderivative",
+            rf"F(x)={latex(shown)}",
+            None if teaching else "derivation_unavailable",
+        ),
         _step(
             "step_bounds",
             rf"F\!\left({latex(upper)}\right)-F\!\left({latex(lower)}\right)",
             "fundamental_theorem",
         ),
-        _step(
-            "step_substitute",
-            rf"{latex(upper_value)}-\left({latex(lower_value)}\right)",
-        ),
+        _step("step_substitute", rf"{latex(upper_value)}-\left({latex(lower_value)}\right)"),
         _step("step_simplify", rf"= {latex(result)}"),
     ]
 
 
-def _indefinite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
+def _indefinite_steps(record, *, require_derivation=False):
+    from teaching_steps import derive_antiderivative
+
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
     antiderivative = (
         _parse_expression(record["raw"]) if record.get("raw") else indefinite_integral(str(func))
     )
-    if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
+    if antiderivative.has(Integral):
         return []
-    from teaching_steps import derive_antiderivative
-
-    lesson = derive_antiderivative(expr, x_sym)
     teaching = []
-    if lesson is not None and simplify(lesson[0] - antiderivative) == 0:
-        teaching = lesson[1]
+    lesson = derive_antiderivative(expr, x_sym)
+    if lesson is not None:
+        candidate, steps = lesson
+        difference = simplify(candidate - antiderivative)
+        if difference.has(x_sym):
+            from solving import Piecewise, Symbol, piecewise_fold
+
+            if candidate.has(Piecewise):
+                real = Symbol(x_sym.name, real=True)
+                difference = simplify(
+                    piecewise_fold(difference.xreplace({x_sym: real}).rewrite(Piecewise))
+                )
+        if (
+            not difference.free_symbols
+            and difference.is_real is True
+            and difference.is_finite is True
+        ):
+            teaching = steps
+            if difference != 0:
+                equivalent = _step(
+                    "step_equivalent_primitive",
+                    rf"\left({latex(candidate)}\right)-\left({latex(antiderivative)}\right)={latex(difference)}",
+                )
+                equivalent["text"] = f"({candidate}) − ({antiderivative}) = {difference}"
+                teaching.append(equivalent)
+            elif candidate != antiderivative:
+                equivalent = _step(
+                    "step_rewrite_primitive", rf"{latex(candidate)}={latex(antiderivative)}"
+                )
+                equivalent["text"] = f"{candidate} = {antiderivative}"
+                teaching.append(equivalent)
+    if require_derivation and not teaching:
+        return []
     verification = simplify(antiderivative.diff(x_sym) - expr)
     return [
         _step("step_setup", rf"\int {latex(expr)}\,dx"),
         *teaching,
-        _step("step_antiderivative", rf"F(x) = {latex(antiderivative)} + C"),
+        _step(
+            "step_antiderivative",
+            rf"F(x) = {latex(antiderivative)} + C",
+            None if teaching else "derivation_unavailable",
+        ),
         _step(
             "step_verify",
             rf"\frac{{d}}{{dx}}\left({latex(antiderivative)}\right)-{latex(expr)}={latex(verification)}",
@@ -255,17 +309,70 @@ def _indefinite_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
-def _improper_steps(record: dict[str, Any]) -> list[dict[str, str]]:
+def _continuous_on(expr, interval):
+    from solving import S, erf, erfc, erfi, fresnelc, fresnels
+    from solving.calculus.util import continuous_domain
+
+    if expr.is_Add or expr.is_Mul or expr.func in (erf, erfc, erfi, fresnelc, fresnels):
+        return all(_continuous_on(arg, interval) for arg in expr.args)
+    return interval.is_subset(continuous_domain(expr, x_sym, S.Reals)) is True
+
+
+def _improper_steps(record, *, require_derivation=False):
+    from teaching_steps import derive_antiderivative
+
+    from solving import Interval, limit
+
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
     lower = parse_input_to_solving(str(record.get("lower", "")))
     upper = parse_input_to_solving(str(record.get("upper", "")))
     result = _parse_expression(record.get("raw"))
-    return [
+    setup = [
         _step("step_setup", rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(expr)}\,dx"),
         _step("step_improper_limit", _improper_limit_latex(expr, lower, upper)),
-        _step("step_simplify", rf"= {latex(result)}"),
     ]
+    lesson = derive_antiderivative(expr, x_sym)
+    if lesson is not None:
+        primitive, rules = lesson
+        lo, hi = sorted((lower, upper))
+        interval = Interval.open(lo, hi)
+        try:
+            # A single difference of limits is valid only on a continuous branch.
+            if all(_continuous_on(f, interval) for f in (expr, primitive)):
+                forward = lower == lo
+                left_dir, right_dir = ("+", "-") if forward else ("-", "+")
+                a = limit(primitive, x_sym, lower, dir=left_dir)
+                b = limit(primitive, x_sym, upper, dir=right_dir)
+                if (
+                    a.is_finite is True
+                    and b.is_finite is True
+                    and _matches_exact_result(record, b - a)
+                ):
+                    upper_point = (
+                        latex(upper) if upper in (oo, -oo) else f"{latex(upper)}^{{{right_dir}}}"
+                    )
+                    lower_point = (
+                        latex(lower) if lower in (oo, -oo) else f"{latex(lower)}^{{{left_dir}}}"
+                    )
+                    evaluated = _step(
+                        "step_evaluate_limits",
+                        rf"\lim_{{x\to {upper_point}}}F(x)-\lim_{{x\to {lower_point}}}F(x)"
+                        rf"={latex(b)}-\left({latex(a)}\right)",
+                    )
+                    evaluated["text"] = f"Upper limit of F minus lower limit of F = {b} − ({a})"
+                    return [
+                        *setup,
+                        *rules,
+                        _step("step_antiderivative", rf"F(x)={latex(primitive)}"),
+                        evaluated,
+                        _step("step_simplify", rf"={latex(result)}"),
+                    ]
+        except (ValueError, TypeError, NotImplementedError):
+            pass
+    if require_derivation:
+        return []
+    return [*setup, _step("step_calculated_value", latex(result), "derivation_unavailable")]
 
 
 def _improper_limit_latex(expr, lower, upper) -> str:
@@ -292,10 +399,6 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             return [
                 _step("step_recognized", latex(_parse_expression(record["raw"])), "recognized_note")
             ]
-        if (source := record.get("exact_source")) in ("giac", "fricas"):
-            return [
-                _step(f"step_{source}", latex(_parse_expression(record["raw"])), f"{source}_note")
-            ]
         sub = record.get("substitution")
         if sub:
             steps = [
@@ -318,12 +421,22 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
                     _step("step_simplify", latex(_parse_expression(record["raw"])) + r" + C")
                 )
             return steps
-        if record_type == "definite":
-            return _definite_steps(record)
-        if record_type == "indefinite":
-            return _indefinite_steps(record)
-        if record_type == "improper":
-            return _improper_steps(record)
+        builder = {
+            "definite": _definite_steps,
+            "indefinite": _indefinite_steps,
+            "improper": _improper_steps,
+        }[record_type]
+        source = record.get("exact_source")
+        if source in ("giac", "fricas"):
+            steps = builder(record, require_derivation=True)
+            return steps or [
+                _step(
+                    f"step_{source}",
+                    latex(_parse_expression(record["raw"])),
+                    "external_derivation_unavailable",
+                )
+            ]
+        return builder(record)
     except Exception:
         return []
     return []

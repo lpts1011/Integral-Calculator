@@ -55,7 +55,12 @@ class FriCASFallbackTests(unittest.TestCase):
                 record = calculation.build_record(path, result, context)
                 self.assertEqual((record["exact_source"], record["raw"]), ("fricas", expected))
                 self.assertEqual(build_result_summary(record)["exact"]["note_key"], "fricas_note")
-                self.assertEqual(build_symbolic_steps(record)[0]["key"], "step_fricas")
+                rules = {
+                    "1/(1+x^2)": "step_bounds",
+                    "exp(-x)": "step_evaluate_limits",
+                    "x*exp(x)": "step_parts_formula",
+                }
+                self.assertIn(rules[text], [step["key"] for step in build_symbolic_steps(record)])
 
     @unittest.skipUnless(fricas_engine.fricas_command(), "FriCAS is unavailable")
     def test_rejects_pole_as_exact_value(self):
