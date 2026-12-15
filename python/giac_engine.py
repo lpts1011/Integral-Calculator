@@ -10,6 +10,7 @@ import importlib.util
 import math
 import os
 import resource
+import shutil
 import signal
 import subprocess
 import sys
@@ -54,7 +55,14 @@ def giac_program():
     """The bundled giac program: inside the app when frozen, else the installed wheel."""
     if getattr(sys, "frozen", False):
         path = Path(getattr(sys, "_MEIPASS", "")) / "giac" / "sage_wheels" / "bin" / "giac"
-        return path if path.is_file() else None
+        if path.is_file():
+            return path
+        runtime = Path(sys.executable).resolve().parents[3] / "giac-runtime"
+        program = runtime / "sage_wheels" / "bin" / "giac"
+        if program.is_file():
+            return program
+        installed = shutil.which("giac")
+        return Path(installed) if installed else None
     try:
         spec = importlib.util.find_spec("passagemath_giac")
     except (ImportError, ValueError):

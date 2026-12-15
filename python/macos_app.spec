@@ -7,7 +7,7 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "8.4").strip()
+app_version = os.environ.get("APP_VERSION", "8.5").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
 def giac_datas():
@@ -20,6 +20,8 @@ def giac_datas():
     import importlib.util
     from pathlib import Path
 
+    if os.environ.get("INTEGRAL_CALCULATOR_BUNDLE_GIAC", "1") == "0":
+        return []
     spec = importlib.util.find_spec("passagemath_giac")
     if spec is None or not spec.submodule_search_locations:
         raise SystemExit(

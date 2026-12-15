@@ -8,7 +8,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.4 · Universal Edition** for macOS calculates definite,
+**v8.5 · Universal Edition** for macOS calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -27,15 +27,19 @@ estimate is available, the app checks for a short formula using two
 high-precision methods. A recognition note marks these suggestions in
 the result, history and steps. These suggestions still need independent proof.
 
-When the bundled symbolic library finds no closed form, Auto asks
-[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html), the
-computer algebra system behind Xcas and KhiCAS. Its answer is checked
-numerically and labelled "Exact result from Giac".
+Show Steps explains the rules it can verify, including repeated integration by
+parts, trigonometric substitution, partial fractions and piecewise integration.
+
+Auto can also check candidates from optional local
+[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html) and
+[FriCAS](https://fricas.github.io/) runtimes. Their results are labelled by source.
+See [Optional symbolic engines](python/PACKAGING.md#optional-symbolic-engines)
+for setup beside the downloaded app.
 
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v8.4.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-macOS-arm64-v8.4.zip).
+  [Integral-Calculator-Python-macOS-arm64-v8.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.5/Integral-Calculator-Python-macOS-arm64-v8.5.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
 - **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)

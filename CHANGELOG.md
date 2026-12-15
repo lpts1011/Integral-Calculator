@@ -21,20 +21,21 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [8.5] - 2026-12-15
+
 ### Added
 
-- When the bundled symbolic library finds no closed form, Auto asks Giac, the computer algebra system behind Xcas and KhiCAS. Its answer is checked numerically and marked "Exact result from Giac; steps are not shown." in the result, steps and history. For example, the indefinite integral of (x^(1/3) − 1)^(1/3) and the integral of √tan x on [0, π/4] are now exact. The macOS app includes Giac.
+- Show Steps shows the integration rules it can verify, including substitution, partial fractions, cyclic integration by parts, trigonometric substitution, quadratic radicals, piecewise integrals and one-sided limits. For eˣ sin(x), it shows both applications of integration by parts and how to solve for the original integral.
+- Auto can ask optional local Giac and FriCAS for exact results. It checks candidates before showing them and labels their source. Both runtimes can be installed beside the macOS app.
 
 ### Changed
 
-- The project is now released under the GNU General Public License v3, because the app includes Giac.
-- Windows builds are discontinued. The project now offers the macOS app and the web calculator.
+- The desktop project uses the GNU General Public License v3. New desktop builds target macOS.
 
 ### Fixed
 
-- A root of an odd root, such as (x^(1/3))^(1/3), is read as one real root, x^(1/9), so Auto gives its exact result. Steps now appear when an odd root changes sign inside the interval, for example x^(1/3) on [−1, 8], and the graph shows such roots as typed instead of with Abs and sign.
-
-- Keep the exact answer when an odd root changes sign inside the interval. The interval is split where each real root changes sign, and each piece is integrated after x = t³. On [−1, 1], the integral of (x^(1/3) − 1)^(1/3) is −99·∛2/70, and reversed or decimal bounds such as [0.5, 2] stay exact.
+- Exact odd-root integrals survive sign changes and reversed or decimal limits. The integral of ∛(∛x − 1) from −1 to 1 is −99·∛2/70.
+- Nested real odd roots simplify before integration. The graph preserves familiar root notation and evaluates on the real branch.
 
 ## [8.4] - 2026-12-15
 

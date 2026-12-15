@@ -90,7 +90,7 @@ xcrun notarytool store-credentials "integral-calculator-notary" \
 Then create a formal release:
 
 ```bash
-APP_VERSION=8.4 \
+APP_VERSION=8.5 \
 DEVELOPER_ID_APPLICATION="Developer ID Application: YOUR NAME (TEAM_ID)" \
 NOTARY_PROFILE="integral-calculator-notary" \
 ./build_macos_release.sh
@@ -153,3 +153,21 @@ The same flags work with `python Integral_Calculator.py`. This test runs offscre
 and records checks in the requested JSON file; it exits with a nonzero status if
 a check fails. The public v5 ZIP is ad-hoc signed and not Apple-notarized; the
 Developer ID/notarization build path above requires the user's own credentials.
+
+
+## Optional symbolic engines
+
+The release app has built-in symbolic and numerical engines. To enable the
+Giac and FriCAS fallbacks, use a native Apple silicon Python 3.13 or 3.14.
+Run these commands next to the extracted app and then reopen it:
+
+```sh
+python3 -m pip install --no-deps --target giac-runtime passagemath-giac==10.8.16
+python3 -m pip install --no-deps --target fricas-runtime passagemath-fricas==10.8.16 passagemath-ecl==10.8.16
+```
+
+FriCAS installed with Homebrew can also be detected automatically. Remove an
+optional runtime by moving its folder.
+
+For local builds, Giac can be bundled from the pinned wheel. Set
+INTEGRAL_CALCULATOR_BUNDLE_GIAC=0 to build the app with separate runtimes.
