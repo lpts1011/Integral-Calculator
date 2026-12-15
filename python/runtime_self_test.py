@@ -87,6 +87,13 @@ def run():
     if cycle_keys.count("step_parts_formula") != 2 or "step_isolate_integral" not in cycle_keys:
         raise AssertionError("Missing cyclic integration by parts derivation")
     checks["cyclic_parts"] = True
+    textbook = read_context("x^5*sqrt(4+3*x^3)", "", "0", "1")
+    textbook_record = build_record("exact", auto_result("exact", textbook, timeout=8), textbook)
+    if not any(
+        step["key"] == "step_rubi_binomial" for step in build_symbolic_steps(textbook_record)
+    ):
+        raise AssertionError("Missing Rubi binomial substitution")
+    checks["rubi_teaching"] = True
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)

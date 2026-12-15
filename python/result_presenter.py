@@ -11,6 +11,7 @@ from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.core.numbers import Float, oo
+from solving.core.singleton import S
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
@@ -186,7 +187,9 @@ def _matches_exact_result(record, value):
     if raw is not None:
         expected = _parse_expression(raw)
         if expected.is_number and not expected.has(Float):
-            return simplify(value - expected) == 0
+            from teaching_steps import equivalent_expressions
+
+            return equivalent_expressions(value, expected)
     from step_explainer import ftc_matches_result
 
     return ftc_matches_result(record, value)
@@ -250,7 +253,7 @@ def _definite_steps(record, *, require_derivation=False):
 
 
 def _indefinite_steps(record, *, require_derivation=False):
-    from teaching_steps import derive_antiderivative
+    from teaching_steps import derive_antiderivative, equivalent_expressions
 
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
@@ -263,7 +266,10 @@ def _indefinite_steps(record, *, require_derivation=False):
     lesson = derive_antiderivative(expr, x_sym)
     if lesson is not None:
         candidate, steps = lesson
-        difference = simplify(candidate - antiderivative)
+        if equivalent_expressions(candidate, antiderivative):
+            difference = S.Zero
+        else:
+            difference = simplify(candidate - antiderivative)
         if difference.has(x_sym):
             from solving import Piecewise, Symbol, piecewise_fold
 
@@ -291,9 +297,22 @@ def _indefinite_steps(record, *, require_derivation=False):
                 )
                 equivalent["text"] = f"{candidate} = {antiderivative}"
                 teaching.append(equivalent)
+        elif equivalent_expressions(antiderivative.diff(x_sym), expr):
+            # Different logarithmic or inverse-trigonometric branches can have
+            # different constants on different connected intervals.
+            teaching = steps
+            equivalent = _step(
+                "step_compare_primitives",
+                rf"\frac{{d}}{{dx}}\left[\left({latex(candidate)}\right)-"
+                rf"\left({latex(antiderivative)}\right)\right]=0",
+            )
+            equivalent["text"] = (
+                "Both antiderivatives have the same derivative on each common interval."
+            )
+            teaching.append(equivalent)
     if require_derivation and not teaching:
         return []
-    verification = simplify(antiderivative.diff(x_sym) - expr)
+    verification = S.Zero if teaching else simplify(antiderivative.diff(x_sym) - expr)
     return [
         _step("step_setup", rf"\int {latex(expr)}\,dx"),
         *teaching,
