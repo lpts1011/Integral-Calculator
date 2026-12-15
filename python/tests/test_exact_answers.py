@@ -100,3 +100,54 @@ class ExactAnswers(unittest.TestCase):
         cancel.set()
         with self.assertRaises(CalculationCancelled):
             recognize_value(ctx, 0.3102683017233811, cancel)
+
+
+class SignedRootIntervals(unittest.TestCase):
+    def test_varied_bounds_and_reversed_orientation(self):
+        from solving import Integer, real_root
+
+        for lo, hi, expected in [
+            (-1, 1, -99 * real_root(2, 3) / 70),
+            (0, 8, Rational(36, 7)),
+            (-8, 8, (801 - 1107 * real_root(3, 3)) / 140),
+        ]:
+            for left, right, sign in [(lo, hi, 1), (hi, lo, -1)]:
+                with self.subTest(lower=left, upper=right):
+                    context = calculation.read_context(ROOT, "", str(left), str(right))
+                    result = calculation.auto_result("exact", context, timeout=None)
+                    self.assertEqual(result["raw_type"], "exact")
+                    actual = parse_input_to_solving(result["raw_result"])
+                    self.assertEqual(simplify(actual - sign * expected), Integer(0))
+                    self.assertAlmostEqual(
+                        result["numeric_value"], float(sign * expected), places=8
+                    )
+                    self.assertTrue(result["substitution"])
+
+    def test_fifth_root_and_affine_shift(self):
+        from solving import Integer
+
+        for text, lo, hi in [
+            ("(x^(1/5)-1)^(1/3)", -1, 1),
+            ("((2*x+1)^(1/3)-1)^(1/3)", -1, 0),
+        ]:
+            context = calculation.read_context(text, "", str(lo), str(hi))
+            expr = evaluate_symbolic_function(context["resolved_func"])
+            found = substitute_roots(expr, (x_sym, Integer(lo), Integer(hi)))
+            self.assertIsNotNone(found)
+            from symbolic_methods import numerical_fallback
+
+            value, _ = numerical_fallback(context["resolved_func"], str(lo), str(hi))
+            self.assertAlmostEqual(float(found[0]), value, places=7)
+
+    def test_decimal_bounds_and_steps(self):
+        context = calculation.read_context(ROOT, "", "0.5", "2")
+        result = calculation.auto_result("exact", context, timeout=None)
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertAlmostEqual(result["numeric_value"], 0.2799037010514268, places=9)
+
+        context = calculation.read_context(ROOT, "", "-1", "1")
+        result = calculation.auto_result("exact", context, timeout=None)
+        record = calculation.build_record("exact", result, context)
+        steps = build_symbolic_steps(record)
+        self.assertTrue(steps)
+        self.assertNotIn("not available", str(build_steps_for_record(record)).lower())
