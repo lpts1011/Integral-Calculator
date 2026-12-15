@@ -158,6 +158,14 @@ class SignedRootIntervals(unittest.TestCase):
 
 
 @unittest.skipUnless(giac_available(), "Giac is not installed")
+def setUpModule():
+    if giac_available():
+        # The first run after installing the wheel loads the libraries cold.
+        from giac_engine import warm_up_giac
+
+        warm_up_giac()
+
+
 class GiacFallback(unittest.TestCase):
     def test_cube_root_indefinite_now_exact(self):
         context = calculation.read_context(ROOT, "", "", "")
@@ -207,6 +215,19 @@ class GiacFallback(unittest.TestCase):
         recognize.assert_not_called()
         record = calculation.build_record("exact", out, context)
         self.assertEqual((record["exact_source"], record["raw"]), ("giac", "pi/4"))
+
+    def test_giac_value_must_match_the_quadrature(self):
+        context = calculation.read_context("sqrt(tan(x))", "", "0", "pi/4")
+        with patch("giac_engine.giac_integrate", return_value="7"):
+            result = calculation.auto_result("exact", context, timeout=None)
+        self.assertNotIn("giac", result)
+        context = calculation.read_context("sqrt(x)*exp(-x)", "", "0", "inf")
+        with (
+            patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
+            patch("giac_engine.giac_integrate", return_value="7"),
+        ):
+            out = calculation.auto_result("improper", context, timeout=None)
+        self.assertNotIn("giac", out)
 
     def test_divergent_stays_divergent(self):
         context = calculation.read_context("1/x", "", "-1", "1")

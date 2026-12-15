@@ -61,6 +61,43 @@ class ProjectLicenseTests(unittest.TestCase):
         self.assertIn("Giac", text)
         self.assertIn("GPL", text)
 
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_giac_notice_names_every_bundled_library(self):
+        import importlib.util
+
+        spec = importlib.util.find_spec("passagemath_giac")
+        if spec is None:
+            self.skipTest("passagemath-giac is not installed")
+        folder = Path(next(iter(spec.submodule_search_locations))) / ".dylibs"
+        names = {
+            "libgiac": "Giac",
+            "libpari": "PARI",
+            "libgsl": "GSL",
+            "libgslcblas": "GSL",
+            "libglpk": "GLPK",
+            "libreadline": "readline",
+            "libgmp": "GMP",
+            "libmpfr": "MPFR",
+            "libmpfi": "MPFI",
+            "libecm": "GMP-ECM",
+            "libintl": "gettext",
+            "libgfortran": "libgfortran",
+            "libquadmath": "libquadmath",
+            "libcurl": "curl",
+            "libssl": "OpenSSL",
+            "libcrypto": "OpenSSL",
+            "libopenblasp": "OpenBLAS",
+            "libprimesieve": "primesieve",
+            "libcliquer": "cliquer",
+            "libz": "zlib",
+        }
+        notice = _repo_text("LICENSES/giac_gpl_notice.txt")
+        for library in sorted(folder.glob("*.dylib")):
+            stem = library.name.split(".")[0].split("-")[0]
+            with self.subTest(library=library.name):
+                self.assertIn(stem, names, "a new library needs its notice")
+                self.assertIn(names[stem], notice)
+
     def test_readme_names_gpl_and_only_mac_and_web(self):
         readme = (PROJECT_ROOT.parent / "README.md").read_text(encoding="utf-8")
         self.assertIn("GPL", readme)

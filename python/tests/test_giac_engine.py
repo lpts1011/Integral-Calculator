@@ -1,6 +1,7 @@
 import os
 import stat
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -8,13 +9,46 @@ from unittest.mock import patch
 
 import giac_engine
 from giac_engine import from_giac, giac_available, giac_integral, giac_integrate, run_giac, to_giac
+from integration_engine import CalculationCancelled
 from mpmath import mp
 from parser_utils import evaluate_symbolic_function, x_sym
 from real_roots import real_odd_roots
+from symbolic_service import run_isolated
 
-from solving import E, erf, lambdify, pi, real_root, simplify, sqrt
+from solving import E, Float, Rational, erf, lambdify, pi, real_root, simplify, sqrt
+from solving.parsing.solving_parser import parse_expr
 
 ROOT = "(x^(1/3)-1)^(1/3)"
+
+
+def setUpModule():
+    # The first run after installing the wheel loads the libraries cold.
+    giac_engine.warm_up_giac()
+
+
+def _sleeping_program(folder):
+    script = Path(folder) / "giac"
+    pid_file = Path(folder) / "pid"
+    script.write_text(f"#!/bin/sh\necho $$ > '{pid_file}'\nexec sleep 30\n")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    return script, pid_file
+
+
+def _run_program(program):
+    # Runs in the isolated worker, which has its own giac_engine module.
+    with patch("giac_engine.giac_program", return_value=Path(program)):
+        return run_giac("1", timeout=30)
+
+
+def _gone(pid, seconds=3):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
 
 
 class GiacText(unittest.TestCase):
@@ -26,6 +60,12 @@ class GiacText(unittest.TestCase):
             "1/surd(x,3)^2", to_giac(evaluate_symbolic_function("x^(-2/3)")).replace(" ", "")
         )
         self.assertEqual(to_giac(evaluate_symbolic_function("log(x)")), "ln(x)")
+
+    def test_even_root_powers_are_grouped(self):
+        # Giac reads a^b^c as a^(b^c), so the root is grouped before the power.
+        x = evaluate_symbolic_function("x")
+        self.assertEqual(to_giac(x ** Rational(3, 4)).replace(" ", ""), "((x)^(1/4))^3")
+        self.assertEqual(to_giac(x ** Rational(-3, 4)).replace(" ", ""), "1/((x)^(1/4))^3")
 
     def test_real_root_form_back_to_surd(self):
         rewritten = "Abs(Abs(x)**(1/3)*sign(x) - 1)**(1/3)*sign(Abs(x)**(1/3)*sign(x) - 1)"
@@ -78,6 +118,16 @@ class GiacAnswers(unittest.TestCase):
         value = from_giac(giac_integral("sqrt(x)*exp(-x)", "0", "inf"))
         self.assertEqual(simplify(value - sqrt(pi) / 2), 0)
 
+    def test_decimal_limits_give_a_closed_form(self):
+        form = giac_integral("sqrt(tan(x))", "0.1", "0.5")
+        self.assertIsNotNone(form)
+        self.assertFalse(parse_expr(form).has(Float))
+        self.assertAlmostEqual(float(parse_expr(form).evalf()), 0.2190407530765168, places=12)
+
+    def test_numeric_output_is_not_exact(self):
+        with patch("giac_engine.run_giac", return_value="0.487495494399"):
+            self.assertIsNone(giac_integral("sqrt(tan(x))", "0", "pi/4"))
+
     def test_rejects_wrong_value(self):
         for wrong in ["81/280+81*i*sqrt(3)/280", "1/2"]:
             with self.subTest(wrong=wrong), patch("giac_engine.run_giac", return_value=wrong):
@@ -102,6 +152,31 @@ class GiacProcess(unittest.TestCase):
             pid = int(pid_file.read_text())
             with self.assertRaises(ProcessLookupError):
                 os.kill(pid, 0)
+
+    def test_cancel_kills_the_program(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script, pid_file = _sleeping_program(folder)
+            cancel = threading.Event()
+            threading.Timer(1.5, cancel.set).start()
+            with self.assertRaises(CalculationCancelled):
+                run_isolated(_run_program, (str(script),), timeout=30, cancel=cancel)
+            self.assertTrue(_gone(int(pid_file.read_text())))
+
+    def test_leaves_no_files_in_the_working_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "giac"
+            script.write_text("#!/bin/sh\ntouch session.tex\necho 1\n")
+            script.chmod(script.stat().st_mode | stat.S_IEXEC)
+            work = Path(folder) / "work"
+            work.mkdir()
+            here = os.getcwd()
+            os.chdir(work)
+            try:
+                with patch("giac_engine.giac_program", return_value=script):
+                    self.assertEqual(run_giac("1"), "1")
+            finally:
+                os.chdir(here)
+            self.assertEqual(os.listdir(work), [])
 
     def test_missing_program(self):
         with patch("giac_engine.giac_program", return_value=None):

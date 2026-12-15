@@ -8,8 +8,13 @@ answer is checked numerically before it is shown.
 
 import importlib.util
 import math
+import os
+import resource
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from functools import cache
 from pathlib import Path
@@ -21,6 +26,7 @@ from symbolic_service import run_isolated
 from solving import (
     Abs,
     E,
+    Float,
     Function,
     I,
     Mul,
@@ -77,7 +83,13 @@ class _GiacPrinter(StrPrinter):
             else:
                 root = f"({self._print(base)})^(1/{q})"
             magnitude = abs(p)
-            powered = root if magnitude == 1 else f"{root}^{magnitude}"
+            if magnitude == 1:
+                powered = root
+            elif root.startswith("("):
+                # Giac reads a^b^c as a^(b^c), so group the root first.
+                powered = f"({root})^{magnitude}"
+            else:
+                powered = f"{root}^{magnitude}"
             return f"1/{powered}" if p < 0 else powered
         shown_base = self._print(base)
         if not (base.is_Symbol or base.is_Function or (base.is_Integer and base > 0)):
@@ -192,27 +204,67 @@ def from_giac(text):
         return None
 
 
+def _limit_program(seconds):
+    """Limits set in the giac process itself, so they hold even if the worker that started it dies."""
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
+        signal.alarm(seconds)
+
+    return limit
+
+
+def _stop_with_worker(process):
+    """Kill giac when the worker is terminated (Cancel or the time budget).
+
+    Returns a function that restores the previous handler.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def terminate(signum, frame):
+        process.kill()
+        signal.signal(signal.SIGTERM, previous)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    signal.signal(signal.SIGTERM, terminate)
+    return lambda: signal.signal(signal.SIGTERM, previous)
+
+
 def run_giac(command, timeout=PROGRAM_SECONDS):
     """The last output line of ``giac '<command>'``, or None if it fails or runs too long."""
     program = giac_program()
     if program is None:
         return None
-    try:
-        done = subprocess.run(
-            [str(program), command],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            stdin=subprocess.DEVNULL,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if done.returncode != 0:
+    # giac writes session.tex into its working folder.
+    with tempfile.TemporaryDirectory(prefix="giac-") as folder:
+        try:
+            process = subprocess.Popen(
+                [str(program), command],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                cwd=folder,
+                start_new_session=True,
+                preexec_fn=_limit_program(math.ceil(timeout) + 1),
+            )
+        except OSError:
+            return None
+        restore = _stop_with_worker(process)
+        try:
+            output, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            return None
+        finally:
+            restore()
+    if process.returncode != 0:
         return None
     lines = [
-        line.strip()
-        for line in done.stdout.splitlines()
-        if line.strip() and not line.startswith("//")
+        line.strip() for line in output.splitlines() if line.strip() and not line.startswith("//")
     ]
     return lines[-1] if lines else None
 
@@ -279,6 +331,12 @@ def _antiderivative_matches(expr, form):
     return checked >= 3
 
 
+def _exact_limit(value):
+    from solving import nsimplify
+
+    return nsimplify(value, rational=True) if value.has(Float) else value
+
+
 def giac_integral(func_text, lower, upper):
     """A checked exact integral from Giac as text, or None.
 
@@ -289,13 +347,14 @@ def giac_integral(func_text, lower, upper):
     expr = evaluate_symbolic_function(func_text)
     definite = bool(lower.strip()) and bool(upper.strip())
     if definite:
-        lo, hi = parse_input_to_solving(lower), parse_input_to_solving(upper)
+        # Decimal limits are sent as fractions; with floats Giac answers numerically.
+        lo, hi = (_exact_limit(parse_input_to_solving(v)) for v in (lower, upper))
         command = f"integrate({to_giac(expr)},x,{to_giac(lo)},{to_giac(hi)})"
     else:
         command = f"integrate({to_giac(expr)},x)"
     run_text = run_giac(command)
     form = from_giac(run_text)
-    if form is None:
+    if form is None or form.has(Float):
         return None
     if definite:
         if form.free_symbols:
