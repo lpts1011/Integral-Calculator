@@ -38,6 +38,9 @@ def main() -> int:
     wndMain = IntegralCalculatorWindow()
     wndMain.show()
     start_warm_up()
+    from fricas_session import stop_fricas
+
+    appCalc.aboutToQuit.connect(stop_fricas)
     return appCalc.exec()
 
 

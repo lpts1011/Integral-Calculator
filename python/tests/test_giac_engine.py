@@ -147,8 +147,10 @@ class GiacProcess(unittest.TestCase):
             script.chmod(script.stat().st_mode | stat.S_IEXEC)
             with patch("giac_engine.giac_program", return_value=script):
                 start = time.monotonic()
-                self.assertIsNone(run_giac("1", timeout=0.5))
-                self.assertLess(time.monotonic() - start, 2)
+                # Starting the stand-in program takes 0.3-0.7 s here, so a 0.5 s
+                # limit sometimes stopped it before it wrote its pid.
+                self.assertIsNone(run_giac("1", timeout=1.5))
+                self.assertLess(time.monotonic() - start, 3)
             pid = int(pid_file.read_text())
             with self.assertRaises(ProcessLookupError):
                 os.kill(pid, 0)

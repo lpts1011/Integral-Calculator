@@ -8,6 +8,8 @@ import time
 import weakref
 
 import calculation
+import fricas_check
+import fricas_session
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
@@ -36,6 +38,9 @@ from tab2_logic import compare_numerical_methods, prepare_tab2_inputs
 import calengine as np
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole
+
+# The FriCAS check runs beside the calculation; tests replace this to hold it.
+run_fricas_in_background = run_in_background
 
 FIELDS = (
     # (attribute and field id, role, editor slot, text key, English label)
@@ -68,6 +73,9 @@ class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
     history_record = Signal(object)
+    # (calc_id, answer): FriCAS's value for a definite integral, for the result box.
+    fricas_answer_ready = Signal(int, object)
+    fricas_check_started = Signal(int)
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
@@ -91,6 +99,9 @@ class IntegralTab(QWidget):
         self.text = dict(text or ui_text("English"))
         self.thread_pool = thread_pool or QThreadPool.globalInstance()
         self.cancel_event = threading.Event()
+        self.calc_id = 0
+        self._fricas_cancel: threading.Event | None = None
+        self._fricas_pending = False
         self.worker_running = False
         self.start_time: float | None = None
         self.end_time: float | None = None
@@ -136,6 +147,7 @@ class IntegralTab(QWidget):
         self.progress_bar.setRange(0, 0)
         self.cancel_button = QPushButton(self)
         self.cancel_button.clicked.connect(self.cancel_event.set)
+        self.cancel_button.clicked.connect(self._cancel_fricas_check)
         self.busy_panel = QWidget(self)
         hboxBusy = QHBoxLayout(self.busy_panel)
         hboxBusy.setContentsMargins(0, 0, 0, 0)
@@ -254,6 +266,7 @@ class IntegralTab(QWidget):
         self.set_method(record.get("method", AUTO_METHOD))
 
     def reset(self) -> None:
+        self._cancel_fricas_check()
         self.clear_inputs()
         self.set_method(AUTO_METHOD)
         self.options_button.setChecked(False)
@@ -335,6 +348,7 @@ class IntegralTab(QWidget):
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
+        self._start_fricas_check(szPath, recRequest)
         self._begin_work()
         run_in_background(
             self.thread_pool,
@@ -358,6 +372,7 @@ class IntegralTab(QWidget):
     def compare_methods(self) -> None:
         if not self._can_start():
             return
+        self._start_fricas_check("numerical", {})
         try:
             recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs())
         except Exception as exc:
@@ -374,6 +389,38 @@ class IntegralTab(QWidget):
             ),
             on_finished=self._finish_work,
         )
+
+    def _start_fricas_check(self, path: str, context: dict[str, str]) -> None:
+        """Ask FriCAS for a definite value beside the calculation, never before it."""
+        self.calc_id += 1
+        self._cancel_fricas_check()
+        self._fricas_pending = False
+        if path not in ("exact", "improper") or not (context.get("lower") and context.get("upper")):
+            return
+        if fricas_session.fricas_command() is None:
+            return
+        cancel = threading.Event()
+        self._fricas_cancel = cancel
+        self._fricas_pending = True
+        calc_id = self.calc_id
+        self.fricas_check_started.emit(calc_id)
+        run_fricas_in_background(
+            self.thread_pool,
+            lambda: fricas_check.definite_answer(context, cancel),
+            on_result=lambda answer: self._deliver_fricas(calc_id, answer),
+            on_error=lambda error: self._deliver_fricas(
+                calc_id, None if is_cancellation(error) else {"state": "no_form"}
+            ),
+        )
+
+    def _deliver_fricas(self, calc_id: int, answer) -> None:
+        if calc_id == self.calc_id and answer is not None:
+            self.fricas_answer_ready.emit(calc_id, answer)
+
+    def _cancel_fricas_check(self) -> None:
+        if self._fricas_cancel is not None:
+            self._fricas_cancel.set()
+            self._fricas_cancel = None
 
     def _can_start(self) -> bool:
         if not self.worker_running:
@@ -441,6 +488,9 @@ class IntegralTab(QWidget):
 
     def _finish(self, path: str, result, context: dict[str, str]) -> None:
         record = calculation.build_record(path, result, context)
+        record["calc_id"] = self.calc_id
+        if self._fricas_pending:
+            record["fricas_pending"] = True
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
             value = history_word("divergent", "Divergent")

@@ -320,6 +320,18 @@ class IntegralCalculatorWindow(QMainWindow):
             lambda item: self.refill_and_compute_history_row(self.history_list.row(item))
         )
         self.calculator.history_record.connect(self.add_history)
+        # The FriCAS verification box: started with the calculation, filled later.
+        for signal_name, slot_name in (
+            ("fricas_check_started", "expect_fricas_answer"),
+            ("fricas_answer_ready", "set_fricas_answer"),
+        ):
+            signal = getattr(self.calculator, signal_name, None)
+            slot = getattr(self.result_workspace, slot_name, None)
+            if signal is not None and slot is not None:
+                signal.connect(slot)
+        checked = getattr(self.result_workspace, "fricas_checked", None)
+        if checked is not None:
+            checked.connect(self._note_fricas_check)
         self.calculator.plot_requested.connect(self.plot_function)
         self.calculator.plot_clear_requested.connect(self.clear_plot)
         self.calculator.reset_requested.connect(self.reset_inputs)
@@ -337,6 +349,23 @@ class IntegralCalculatorWindow(QMainWindow):
             self.history.pop(0)
             self.history_list.takeItem(0)
         self._show_record(record)
+
+    def _note_fricas_check(self, record: dict[str, Any], check: dict[str, Any]) -> None:
+        """Keep FriCAS's verdict with its record; note it in the newest history row."""
+        record["fricas_check"] = dict(check)
+        if not self.history or self.history[-1] is not record:
+            return
+        state = check.get("state")
+        if state == "checking":
+            return
+        label = str(self.text.get(f"fricas_{state}", f"FriCAS: {state}"))
+        note = f"  [{label} {check['text']}]" if check.get("text") else f"  [{label}]"
+        record["display"] = str(record.get("display", "")) + note
+        if "display_template" in record:
+            record["display_template"] = str(record["display_template"]) + note
+        item = self.history_list.item(self.history_list.count() - 1)
+        if item is not None:
+            item.setText(record["display"])
 
     def _show_record(self, record: dict[str, Any] | None) -> None:
         self.last_record = record

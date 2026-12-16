@@ -86,12 +86,13 @@ def compare(answer, record):
     if not _matches_the_number(path, result, answer["form"]):
         return {"state": "no_form"}
     if shown is None:
-        return {"state": "found", "latex": latex(form)}
-    if abs(value - shown_value) <= SAME * max(1.0, abs(shown_value)) and _same_high(form, shown):
+        return {"state": "found", "latex": latex(form), "text": sstr(form)}
+    if _same_high(form, shown):
         return {"state": "agrees", "latex": None if sstr(form) == sstr(shown) else latex(form)}
     return {
         "state": "differs",
         "latex": latex(form),
+        "text": sstr(form),
         "fricas_value": _digits(value),
         "shown_value": _digits(shown_value),
     }
