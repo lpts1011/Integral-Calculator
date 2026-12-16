@@ -263,7 +263,9 @@ def _indefinite_steps(record, *, require_derivation=False):
     if antiderivative.has(Integral):
         return []
     teaching = []
-    lesson = derive_antiderivative(expr, x_sym)
+    cached = record.get("teaching_steps")
+    # The calculation already derived this answer; its steps end at record["raw"].
+    lesson = (antiderivative, list(cached)) if cached else derive_antiderivative(expr, x_sym)
     if lesson is not None:
         candidate, steps = lesson
         if equivalent_expressions(candidate, antiderivative):

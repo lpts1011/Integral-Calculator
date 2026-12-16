@@ -49,6 +49,8 @@ class FriCASFallbackTests(unittest.TestCase):
                 self.subTest(text=text),
                 patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError),
                 patch("giac_engine.giac_integrate", return_value=None),
+                # Option B: the teaching rules answer x*exp(x) before FriCAS is asked.
+                patch("calculation._derive_lesson", return_value=None),
             ):
                 context = calculation.read_context(text, "", lower, upper)
                 result = calculation.auto_result(path, context, timeout=None)

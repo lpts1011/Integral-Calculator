@@ -126,8 +126,139 @@ def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) 
     return out
 
 
+TEACHING_SECONDS = 1.5
+QUICK_SYMPY_SECONDS = 1.0
+
+
+def _derive_lesson(func_text: str):
+    """``(antiderivative text, steps)`` from the teaching rules, or None (runs in the worker)."""
+    from parser_utils import evaluate_symbolic_function, x_sym
+    from teaching_steps import derive_antiderivative
+
+    lesson = derive_antiderivative(evaluate_symbolic_function(func_text), x_sym)
+    if lesson is None:
+        return None
+    candidate, steps = lesson
+    return sstr(candidate), steps
+
+
+def _parse_answer(text: str):
+    """An engine's answer text; unlike user input it may name special functions."""
+    from solving.parsing.solving_parser import parse_expr
+
+    return parse_expr(text)
+
+
+def _real_branch_ok(func_text: str, form_text: str) -> bool:
+    """Whether an antiderivative is right where the app reads odd roots as real roots."""
+    from answer_checks import SAMPLE_POINTS, antiderivative_matches
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    from solving import Pow
+
+    expr = evaluate_symbolic_function(func_text)
+    odd_root = any(
+        p.base.has(x_sym) and p.exp.is_Rational and p.exp.q > 1 and p.exp.q % 2
+        for p in expr.atoms(Pow)
+    )
+    if not odd_root:
+        return True
+    try:
+        form = _parse_answer(form_text)
+    except Exception:
+        return False
+    real = real_odd_roots(form, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
+    return antiderivative_matches(expr, real)
+
+
+def _exact(out: dict | None, func: str) -> bool:
+    return bool(out) and out.get("raw_type") == "exact" and _real_branch_ok(func, out["raw_result"])
+
+
+def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+    """Option B: teaching rules, a quick SymPy try, FriCAS, full SymPy, then Giac.
+
+    Every exact answer must be right on the real branch when the integrand has
+    an odd root, whichever engine found it.
+    """
+    import time
+
+    from formatting import pretty_math_str
+    from integration_engine import CalculationCancelled
+    from symbolic_service import run_isolated
+
+    func = context["resolved_func"]
+    started = time.monotonic()
+    try:
+        if timeout is None:
+            lesson = _derive_lesson(func)
+        else:
+            lesson = run_isolated(_derive_lesson, (func,), TEACHING_SECONDS, cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        lesson = None
+    if lesson is not None and _real_branch_ok(func, lesson[0]):
+        text, steps = lesson
+        return {
+            "kind": "indefinite",
+            "shown_func": func,
+            "display_str": pretty_math_str(_parse_answer(text)),
+            "raw_result": text,
+            "raw_type": "exact",
+            "numeric_value": None,
+            "closed_form": True,
+            "teaching_steps": steps,
+        }
+    unevaluated = {
+        "kind": "indefinite",
+        "shown_func": func,
+        "display_str": "(no closed-form)",
+        "raw_result": "",
+        "raw_type": "unevaluated",
+        "numeric_value": None,
+        "closed_form": False,
+    }
+    timeout_error = None
+    quick = None
+    try:
+        quick = exact_attempt(
+            context, timeout=None if timeout is None else QUICK_SYMPY_SECONDS, cancel=cancel
+        )
+    except SymbolicTimeoutError as exc:
+        timeout_error = exc
+    if _exact(quick, func):
+        return quick
+    from fricas_engine import fricas_integrate
+
+    form = fricas_integrate(context, cancel)
+    if form and _real_branch_ok(func, form):
+        return _with_external_answer("exact", unevaluated, form, "fricas")
+    if timeout_error is not None and timeout is not None:
+        remaining = timeout - (time.monotonic() - started)
+        try:
+            quick = exact_attempt(context, timeout=max(remaining, 1.0), cancel=cancel)
+            timeout_error = None
+        except SymbolicTimeoutError as exc:
+            timeout_error = exc
+        if _exact(quick, func):
+            return quick
+    from giac_engine import giac_integrate
+
+    form = giac_integrate(context, cancel)
+    if form and _real_branch_ok(func, form):
+        return _with_external_answer("exact", unevaluated, form, "giac")
+    if timeout_error is not None:
+        raise timeout_error
+    if quick and quick.get("raw_type") == "unevaluated":
+        return quick
+    return unevaluated
+
+
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """The exact attempt, then the numerical value when it times out or finds no form."""
+    if path == "exact" and not context["lower"]:
+        return _indefinite_result(context, timeout=timeout, cancel=cancel)
     timeout_error = None
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)
@@ -249,6 +380,8 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         record.update(raw_type="exact", raw=str(raw), exact_source=source)
     elif result.get("recognized"):
         record.update(raw_type="recognized", raw=result["recognized"])
+    elif result.get("teaching_steps"):
+        record["teaching_steps"] = result["teaching_steps"]
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]
     return record
