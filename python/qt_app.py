@@ -19,6 +19,10 @@ def _warm_up_calculations() -> None:
     # The first Giac run loads about 60 MB of libraries; do it before the
     # first calculation needs it.
     warm_up_giac()
+    from fricas_session import warm_up_fricas
+
+    # FriCAS stays running; starting it now saves about 0.7 s on first use.
+    warm_up_fricas()
     import scipy.integrate  # noqa: F401
     import scipy.optimize  # noqa: F401
 

@@ -1,17 +1,14 @@
 """Run an optional local FriCAS and accept only verified exact expressions."""
 
-import importlib.util
 import os
 import re
-import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import time
 from contextlib import suppress
-from pathlib import Path
 
+from fricas_session import BUDGET_SECONDS, fricas_command  # noqa: F401 - re-exported
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import SAFE_LOCALS, evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -19,49 +16,8 @@ from symbolic_service import run_isolated
 from solving import Abs, Float, I, Integral, Piecewise, Pow, oo, sign, simplify, sstr
 from solving.printing.str import StrPrinter
 
-BUDGET_SECONDS = 7.0
 ANSWER = re.compile(r'^\s*\(\d+\)\s*"([0-9A-Za-z%*+()/^ .,\n-]+)"\s*Type: String', re.M)
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*")
-
-
-def _wheel_runtime(root):
-    targets = sorted((root / "sage_wheels/lib/fricas/target").glob("*/bin/FRICASsys"))
-    modules = sorted((root / "sage_wheels/lib").glob("ecl-*/cmp.fas"))
-    libs = root / "passagemath_fricas/.dylibs"
-    if len(targets) == len(modules) == 1 and libs.is_dir():
-        env = dict(
-            os.environ,
-            FRICAS=str(targets[0].parent.parent),
-            ECLDIR=str(modules[0].parent) + "/",
-            # ECL modules must share the copy of libecl loaded by FRICASsys.
-            DYLD_LIBRARY_PATH=str(libs),
-        )
-        return [str(targets[0])], env
-    return None
-
-
-def fricas_command():
-    staged = os.environ.get("INTEGRAL_CALCULATOR_FRICAS_RUNTIME")
-    if getattr(sys, "frozen", False):
-        local_runtime = Path(sys.executable).resolve().parents[3] / "fricas-runtime"
-    else:
-        local_runtime = Path(__file__).resolve().parent / "build/fricas-wheel/runtime"
-    if staged:
-        return _wheel_runtime(Path(staged).expanduser().resolve())
-    if runtime := _wheel_runtime(local_runtime):
-        return runtime
-    packaged = importlib.util.find_spec("passagemath_fricas")
-    if packaged and packaged.submodule_search_locations:
-        root = Path(next(iter(packaged.submodule_search_locations))).parent
-        runtime = _wheel_runtime(root)
-        if runtime:
-            return runtime
-    program = shutil.which("fricas")
-    if program is None and Path("/opt/homebrew/bin/fricas").is_file():
-        program = "/opt/homebrew/bin/fricas"
-    if program:
-        return [program, "-nosman", "-noht", "-noclef"], None
-    return None
 
 
 class _FriCASPrinter(StrPrinter):
