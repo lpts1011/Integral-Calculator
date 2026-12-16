@@ -27,9 +27,20 @@ def _warm_up_calculations() -> None:
     import scipy.optimize  # noqa: F401
 
 
+def _preload_fricas() -> None:
+    from pathlib import Path
+
+    from fricas_session import preload_modules
+
+    # Once per install: see preload_modules. Low priority, never in the way.
+    preload_modules(Path.home() / "Library" / "Caches" / "Integral Calculator")
+
+
 def start_warm_up() -> None:
     """Load calculation engines once the window is visible so first answers are fast."""
     threading.Thread(target=_warm_up_calculations, name="calculation-warm-up", daemon=True).start()
+    if getattr(sys, "frozen", False):
+        threading.Thread(target=_preload_fricas, name="fricas-preload", daemon=True).start()
 
 
 def main() -> int:

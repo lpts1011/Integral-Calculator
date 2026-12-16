@@ -133,7 +133,9 @@ class ResultWorkspace(_MathPage):
         self._model = build_result_summary(record)
         if record and isinstance(record.get("fricas_check"), dict):
             self._model["fricas_check"] = dict(record["fricas_check"])
-        elif record and record.get("fricas_pending") and record.get("calc_id") == self._live_calc_id:
+        elif (
+            record and record.get("fricas_pending") and record.get("calc_id") == self._live_calc_id
+        ):
             self._model["fricas_check"] = {"state": "checking"}
         self._render()
         self._compare_fricas()

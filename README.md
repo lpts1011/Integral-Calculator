@@ -30,11 +30,14 @@ the result, history and steps. These suggestions still need independent proof.
 Show Steps explains the rules it can verify, including repeated integration by
 parts, trigonometric substitution, partial fractions and piecewise integration.
 
-Auto can also check candidates from optional local
-[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html) and
-[FriCAS](https://fricas.github.io/) runtimes. Their results are labelled by source.
-See [Optional symbolic engines](python/PACKAGING.md#optional-symbolic-engines)
-for setup beside the downloaded app.
+The macOS app includes [FriCAS](https://fricas.github.io/) and
+[Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html).
+Indefinite integrals come from the checked teaching rules when they apply and
+otherwise from FriCAS, whose integrator solves more antiderivatives than the
+other engines here. For a definite integral, FriCAS computes the value beside
+the main calculation, and a FriCAS verification row says whether it agrees,
+found an exact value the main result lacks, or gives a different value. Every
+answer is checked before it is shown and labelled by source.
 
 ## Download
 
@@ -97,12 +100,10 @@ compatible macOS Python ABIs; other source environments use the installed NumPy.
 Desktop dependencies and builds are documented in
 [python/PACKAGING.md](python/PACKAGING.md).
 
-Auto can also use a local [FriCAS](https://fricas.github.io/) installation after
-Giac. Install it with `brew install fricas`, or use a compatible FriCAS and ECL
-wheel runtime by setting `INTEGRAL_CALCULATOR_FRICAS_RUNTIME` to the directory
-containing `sage_wheels` and `passagemath_fricas`. A packaged app can also use
-the same runtime in a directory named `fricas-runtime` next to its bundle.
-The app checks candidates and labels accepted FriCAS results.
+From source, FriCAS is found in `python/build/fricas-wheel/runtime`, in a
+directory named by `INTEGRAL_CALCULATOR_FRICAS_RUNTIME`, in an installed
+`passagemath-fricas` wheel, or from Homebrew (`brew install fricas`). See
+[python/PACKAGING.md](python/PACKAGING.md#fricas).
 
 The Python suite includes integration, symbolic, editor bridge, UI,
 worker cancellation/recovery, and packaging tests.
@@ -123,6 +124,7 @@ artifacts stay outside Git history.
 ## License
 
 The project is released under the [GNU General Public License v3](LICENSE),
-because the macOS app includes Giac, which is GPL software. Vendored
+because the macOS app includes Giac, which is GPL software. It also includes
+FriCAS (BSD-3-Clause) and ECL (LGPL-2.1-or-later). Vendored
 dependencies keep their own licenses in [LICENSES](LICENSES), and the app
 includes them.

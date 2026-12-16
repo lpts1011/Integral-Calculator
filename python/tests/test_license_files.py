@@ -62,6 +62,20 @@ class ProjectLicenseTests(unittest.TestCase):
         self.assertIn("GPL", text)
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_fricas_and_ecl_notices(self):
+        fricas = _repo_text("LICENSES/fricas_bsd_license.txt")
+        self.assertIsNotNone(fricas)
+        self.assertIn("FriCAS", fricas)
+        self.assertIn("BSD-3-Clause", fricas)
+        ecl = _repo_text("LICENSES/ecl_lgpl_notice.txt")
+        self.assertIsNotNone(ecl)
+        self.assertIn("LGPL-2.1-or-later", ecl)
+        for library in ("libecl", "libgmp", "libgc", "libffi"):
+            with self.subTest(library=library):
+                self.assertIn(library, ecl)
+        self.assertIn("FriCAS", _repo_text("README.md"))
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_giac_notice_names_every_bundled_library(self):
         import importlib.util
 

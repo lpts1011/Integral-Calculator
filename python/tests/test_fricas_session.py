@@ -129,5 +129,71 @@ class FriCASRuntimeLookupTests(unittest.TestCase):
         )
 
 
+def _fake_runtime(folder, program_text="#!/bin/sh\ncat > /dev/null\necho 'Value = 3'\n"):
+    runtime = Path(folder) / "fricas-runtime"
+    target = runtime / "sage_wheels/lib/fricas/target/x"
+    (target / "bin").mkdir(parents=True)
+    (target / "algebra").mkdir()
+    program = target / "bin/FRICASsys"
+    program.write_text(program_text)
+    program.chmod(0o755)
+    (runtime / "sage_wheels/lib/ecl-1").mkdir(parents=True)
+    (runtime / "sage_wheels/lib/ecl-1/cmp.fas").write_text("")
+    (runtime / "passagemath_fricas/.dylibs").mkdir(parents=True)
+    return runtime
+
+
+class FriCASBundleLookupTests(unittest.TestCase):
+    def test_runtime_in_the_app_resources_is_found_when_frozen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            contents = Path(folder) / "App.app/Contents"
+            (contents / "MacOS").mkdir(parents=True)
+            runtime = _fake_runtime(contents / "Resources")
+            with (
+                patch.dict(os.environ, {}, clear=False) as env,
+                patch.object(sys, "frozen", True, create=True),
+                patch.object(sys, "_MEIPASS", str(contents / "Frameworks"), create=True),
+                patch.object(sys, "executable", str(contents / "MacOS/App")),
+            ):
+                env.pop("INTEGRAL_CALCULATOR_FRICAS_RUNTIME", None)
+                command = fricas_session.fricas_command()
+            self.assertEqual(
+                Path(command[0][0]).resolve(),
+                (runtime / "sage_wheels/lib/fricas/target/x/bin/FRICASsys").resolve(),
+            )
+
+
+class FriCASPreloadTests(unittest.TestCase):
+    def test_preload_runs_once_and_leaves_a_marker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "stdin.txt"
+            runtime = _fake_runtime(folder, f"#!/bin/sh\ncat > '{log}'\necho 'Value = 3'\n")
+            marks = Path(folder) / "marks"
+            with patch.dict(os.environ, {"INTEGRAL_CALCULATOR_FRICAS_RUNTIME": str(runtime)}):
+                self.assertTrue(fricas_session.preload_modules(marks))
+                sent = log.read_text()
+                self.assertIn("algebra/*.fas", sent)
+                self.assertIn("(load f", sent)
+                self.assertEqual(len(list(marks.iterdir())), 1)
+                log.unlink()
+                self.assertTrue(fricas_session.preload_modules(marks))
+                self.assertFalse(log.exists())
+
+    def test_failed_preload_leaves_no_marker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = _fake_runtime(folder, "#!/bin/sh\ncat > /dev/null\nexit 3\n")
+            marks = Path(folder) / "marks"
+            with patch.dict(os.environ, {"INTEGRAL_CALCULATOR_FRICAS_RUNTIME": str(runtime)}):
+                self.assertFalse(fricas_session.preload_modules(marks))
+            self.assertFalse(marks.exists() and any(marks.iterdir()))
+
+    def test_no_preload_without_fricas(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("fricas_session.fricas_command", return_value=None),
+        ):
+            self.assertFalse(fricas_session.preload_modules(Path(folder)))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,18 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- The macOS app includes FriCAS. It stays running in the background, so a request takes a fraction of a second.
+- A FriCAS verification row for definite integrals in Auto. FriCAS computes the value beside the main calculation, which never waits for it, and the row says whether it agrees, found an exact value, gives a different value, found no closed form, or ran out of time. The verdict is added to the history.
+- FriCAS answers with Fresnel, exponential, logarithmic, sine and cosine integrals, the error function, dilogarithms, Gamma and Bessel functions are accepted after checking.
+
+### Changed
+
+- Indefinite integrals come from the checked teaching rules when they apply, so the answer is the last line of the steps; otherwise from FriCAS, then SymPy and Giac.
+- Odd roots such as x^(1/5)/(1+x) and tan(x)^(1/3) are sent to FriCAS; every indefinite answer for an odd root, whichever engine found it, must be right for negative x too.
+- On the first launch after installing, the app loads FriCAS's compiled modules once in the background (several minutes, at low priority). Until then FriCAS can run out of time; the other engines still answer.
+
 ## [8.5] - 2026-12-15
 
 ### Added

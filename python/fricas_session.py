@@ -7,6 +7,7 @@ goes away if the app is killed.
 """
 
 import atexit
+import hashlib
 import importlib.util
 import os
 import re
@@ -55,9 +56,12 @@ def fricas_command():
     if staged:
         return _wheel_runtime(Path(staged).expanduser().resolve())
     if getattr(sys, "frozen", False):
+        executable = Path(sys.executable).resolve()
         places = [
+            # Contents/Resources/fricas-runtime, copied in by build_macos_app.sh.
+            executable.parents[1] / "Resources" / "fricas-runtime",
             Path(getattr(sys, "_MEIPASS", "")) / "fricas-runtime",
-            Path(sys.executable).resolve().parents[3] / "fricas-runtime",
+            executable.parents[3] / "fricas-runtime",
         ]
     else:
         places = [Path(__file__).resolve().parent / "build/fricas-wheel/runtime"]
@@ -226,9 +230,74 @@ def warm_up_fricas():
         default_session().evaluate(["1"], timeout=STARTUP_SECONDS)
 
 
+PRELOAD_SECONDS = 1800.0
+_PRELOAD = None
+
+
+def preload_modules(marker_dir, timeout=PRELOAD_SECONDS):
+    """Load every compiled FriCAS module once, in a separate low-priority process.
+
+    macOS examines each of FriCAS's ~1,400 compiled modules the first time any
+    process loads it, about 0.3 s each (measured 2026-12-16: 7 minutes for all
+    of them, 13-15 s for a first integral). After that loading is instant for
+    every process, so a fresh install would otherwise time out for minutes.
+    A marker file per runtime makes this happen once. Returns True when done.
+    """
+    global _PRELOAD
+    invocation = fricas_command()
+    if invocation is None:
+        return False
+    argv, env = invocation
+    algebra = Path(argv[0]).resolve().parent.parent / "algebra"
+    if not algebra.is_dir():
+        return False
+    program = Path(argv[0]).resolve()
+    key = f"{program}|{program.stat().st_mtime_ns}".encode()
+    marker = Path(marker_dir) / f"fricas-modules-{hashlib.sha256(key).hexdigest()[:16]}"
+    if marker.exists():
+        return True
+    pattern = str(algebra / "*.fas").replace("\\", "\\\\").replace('"', '\\"')
+    command = (
+        f'(let ((n 0)) (dolist (f (directory "{pattern}")) '
+        "(ignore-errors (load f :verbose nil)) (incf n)) n)"
+    )
+    with tempfile.TemporaryDirectory(prefix="fricas-preload-") as folder:
+        process = subprocess.Popen(
+            argv,
+            cwd=folder,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        )
+        _PRELOAD = process
+        with suppress(OSError):
+            os.setpriority(os.PRIO_PROCESS, process.pid, 10)
+        try:
+            output, _ = process.communicate(f")lisp {command}\n)quit\n", timeout=timeout)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            return False
+        finally:
+            _PRELOAD = None
+    if process.returncode != 0 or "Value = " not in output:
+        return False
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("done\n")
+    return True
+
+
 def stop_fricas():
     if _DEFAULT is not None:
         _DEFAULT.stop()
+    process = _PRELOAD
+    if process is not None and process.poll() is None:
+        with suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 atexit.register(stop_fricas)

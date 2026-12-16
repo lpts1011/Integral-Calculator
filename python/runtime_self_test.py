@@ -64,14 +64,20 @@ def run():
     checks["giac"] = (
         giac_integral("sqrt(tan(x))", "0", "pi/4") if giac_available() else "unavailable"
     )
-    from fricas_engine import fricas_command, fricas_integrate
+    from fricas_engine import fricas_antiderivative, fricas_command, fricas_definite
+    from fricas_session import default_session
     from result_presenter import build_symbolic_steps
 
     if fricas_command():
-        form = fricas_integrate(read_context("1/(1+x^2)", "", "0", "1"))
-        if form != "pi/4":
-            raise AssertionError("FriCAS fallback returned an unexpected answer")
-        checks["fricas"] = form
+        # A fresh install loads FriCAS's modules slowly the first time, so
+        # these first requests get a long allowance.
+        for warm in ("integrate(1/(1+x^2),x=0..1)", "integrate(sin(x^2),x)"):
+            default_session().evaluate([warm], timeout=180)
+        definite = fricas_definite("1/(1+x^2)", "0", "1")
+        primitive = fricas_antiderivative("sin(x**2)")
+        if definite != "pi/4" or "fresnels" not in (primitive or ""):
+            raise AssertionError(f"FriCAS returned unexpected answers: {definite}, {primitive}")
+        checks["fricas"] = {"definite": definite, "antiderivative": primitive}
     else:
         checks["fricas"] = "unavailable"
 
