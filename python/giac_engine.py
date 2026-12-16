@@ -20,6 +20,7 @@ import time
 from functools import cache
 from pathlib import Path
 
+from answer_checks import SAMPLE_POINTS, antiderivative_matches
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -47,7 +48,6 @@ from solving.printing.str import StrPrinter
 GIAC_BUDGET_SECONDS = 5.0
 PROGRAM_SECONDS = 4.5
 REJECTED_WORDS = ("integrate", "undef", "?", "infinity", "NaN", "Integral")
-SAMPLE_POINTS = (-2.3, -0.7, 0.4, 1.3, 2.9)
 
 
 @cache
@@ -276,35 +276,6 @@ def _definite_matches(expr, lower, upper, func_text, lower_text, upper_text, val
     return numeric is not None and _agree(numeric, value)
 
 
-def _antiderivative_matches(expr, form):
-    from mpmath import mp
-    from real_roots import real_odd_roots
-
-    from solving import lambdify
-
-    # Real roots appear as Abs(u)**(1/q)*sign(u), which differentiate badly
-    # symbolically, so the answer is differentiated numerically at 30 digits.
-    real = real_odd_roots(expr, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
-    function = lambdify(x_sym, real, "mpmath")
-    primitive = lambdify(x_sym, form, "mpmath")
-    checked = 0
-    for point in SAMPLE_POINTS:
-        try:
-            with mp.workdps(30):
-                wanted = complex(function(mp.mpf(point)))
-                got = complex(mp.diff(primitive, mp.mpf(point)))
-        except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
-            continue
-        if not all(math.isfinite(v.real) and math.isfinite(v.imag) for v in (wanted, got)):
-            continue
-        if abs(wanted.imag) > 1e-12 * (1 + abs(wanted.real)):
-            continue
-        if abs(got - wanted) > 1e-8 * (1 + abs(wanted)):
-            return False
-        checked += 1
-    return checked >= 3
-
-
 def _exact_limit(value):
     from solving import nsimplify
 
@@ -341,11 +312,11 @@ def giac_integral(func_text, lower, upper):
             form = form.expand(complex=True)
             if form.has(I):
                 return None
-    elif form.free_symbols - {x_sym} or not _antiderivative_matches(expr, form):
+    elif form.free_symbols - {x_sym} or not antiderivative_matches(expr, form):
         return None
     else:
         readable = _readable_antiderivative(run_text)
-        if readable is not None and _antiderivative_matches(expr, _as_real(readable)):
+        if readable is not None and antiderivative_matches(expr, _as_real(readable)):
             form = readable
     return sstr(form)
 

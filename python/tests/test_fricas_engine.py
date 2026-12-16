@@ -66,3 +66,92 @@ class FriCASFallbackTests(unittest.TestCase):
     def test_rejects_pole_as_exact_value(self):
         context = calculation.read_context("1/x", "", "-1", "1")
         self.assertIsNone(fricas_engine.fricas_integrate(context))
+
+
+NEEDS_FRICAS = unittest.skipUnless(fricas_engine.fricas_command(), "FriCAS is unavailable")
+
+
+def _checked(func_text, text):
+    from answer_checks import antiderivative_matches
+    from parser_utils import evaluate_symbolic_function
+    from real_roots import real_odd_roots
+
+    form = evaluate_symbolic_function(text)
+    return antiderivative_matches(
+        evaluate_symbolic_function(func_text), real_odd_roots(form, -2.3, 2.9)
+    )
+
+
+class FriCASAnswerTests(unittest.TestCase):
+    def test_names_map_to_sympy_functions(self):
+        from answer_checks import antiderivative_matches
+        from parser_utils import x_sym
+
+        from solving import Ci, Ei, Si, erf, erfi, li, polylog, sin
+
+        fresnel = fricas_engine.from_fricas("fresnelS(x*(2/pi())^(1/2))/((2/pi())^(1/2))")
+        self.assertTrue(antiderivative_matches(sin(x_sym**2), fresnel))
+        dilog = fricas_engine.from_fricas("dilog(x+1)")
+        self.assertAlmostEqual(
+            complex(dilog.subs(x_sym, 0.3).evalf(25)),
+            complex(polylog(2, -0.3).evalf(25)),
+            places=20,
+        )
+        for name, function in (
+            ("Ei", Ei),
+            ("li", li),
+            ("Si", Si),
+            ("Ci", Ci),
+            ("erf", erf),
+            ("erfi", erfi),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(fricas_engine.from_fricas(f"{name}(x)"), function(x_sym))
+
+    def test_unknown_names_are_dropped(self):
+        for text in (
+            "ellipticF(x,2)",
+            "kelvinBer(0,x)",
+            "integral(log(x)/(x+1),x::Symbol)",
+            "%i*x",
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(fricas_engine.from_fricas(text))
+
+    @NEEDS_FRICAS
+    def test_odd_roots_are_sent_and_checked_on_the_real_branch(self):
+        answered = 0
+        for text in ("(x^(1/3)-1)^(1/3)", "x^(1/5)/(1+x)", "tan(x)^(1/3)", "x^(1/3)"):
+            with self.subTest(text=text):
+                func = calculation.read_context(text, "", "", "")["resolved_func"]
+                form = fricas_engine.fricas_antiderivative(func)
+                if form is not None:
+                    answered += 1
+                    self.assertTrue(_checked(func, form))
+        # x^(1/3) at least must now come back (it used to be refused unsent).
+        self.assertGreaterEqual(answered, 1)
+
+    @NEEDS_FRICAS
+    def test_special_function_answer_is_accepted(self):
+        self.assertIn("fresnels", fricas_engine.fricas_antiderivative("sin(x**2)"))
+
+    @NEEDS_FRICAS
+    def test_definite_by_own_subtraction(self):
+        from parser_utils import evaluate_symbolic_function
+
+        value = fricas_engine.fricas_definite("sqrt(tan(x))", "0", "pi/4")
+        self.assertAlmostEqual(float(evaluate_symbolic_function(value).evalf()), 0.4874954944, 10)
+        reverse = fricas_engine.fricas_definite("1/(1+x^2)", "1", "0")
+        self.assertAlmostEqual(float(evaluate_symbolic_function(reverse).evalf()), -math.pi / 4, 12)
+
+    @NEEDS_FRICAS
+    def test_jump_inside_the_interval_is_rejected(self):
+        from parser_utils import evaluate_symbolic_function
+
+        wanted = 2 * math.pi / math.sqrt(3)
+        form = fricas_engine.fricas_definite("1/(2+cos(x))", "0", "2*pi")
+        if form is not None:
+            agrees = calculation._matches_the_number("exact", {"numeric_value": wanted}, form)
+            value = float(evaluate_symbolic_function(form).evalf())
+            self.assertEqual(agrees, abs(value - wanted) < 1e-9)
+        self.assertFalse(calculation._matches_the_number("exact", {"numeric_value": wanted}, "0"))
