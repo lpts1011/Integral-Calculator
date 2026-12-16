@@ -106,6 +106,26 @@ class FriCASSessionTests(unittest.TestCase):
         pid = int(child.stdout.split()[0])
         self.assertTrue(_gone(pid, 5))
 
+    def test_busy_fricas_dies_with_the_app(self):
+        # FriCAS reads its input only between commands, so a busy one used to
+        # outlive a killed app until its work was done.
+        script = (
+            "import os, signal, sys, threading, time\n"
+            f"sys.path.insert(0, {str(Path(fricas_session.__file__).parent)!r})\n"
+            "import fricas_session\n"
+            "s = fricas_session.default_session()\n"
+            "s.evaluate(['1'])\n"
+            "print(s.pid, flush=True)\n"
+            "threading.Thread(target=lambda: s.evaluate([')lisp (sleep 60)', '1'], timeout=90), daemon=True).start()\n"
+            "time.sleep(1)\n"
+            "os.kill(os.getpid(), signal.SIGKILL)\n"
+        )
+        child = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=60
+        )
+        pid = int(child.stdout.split()[0])
+        self.assertTrue(_gone(pid, 5))
+
 
 class FriCASRuntimeLookupTests(unittest.TestCase):
     def test_bundled_runtime_is_found_first_when_frozen(self):
@@ -186,6 +206,23 @@ class FriCASPreloadTests(unittest.TestCase):
             with patch.dict(os.environ, {"INTEGRAL_CALCULATOR_FRICAS_RUNTIME": str(runtime)}):
                 self.assertFalse(fricas_session.preload_modules(marks))
             self.assertFalse(marks.exists() and any(marks.iterdir()))
+
+    def test_preload_dies_with_the_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pid_file = Path(folder) / "pid"
+            runtime = _fake_runtime(folder, f"#!/bin/sh\necho $$ > '{pid_file}'\nexec sleep 60\n")
+            script = (
+                "import os, signal, sys, threading, time\n"
+                f"sys.path.insert(0, {str(Path(fricas_session.__file__).parent)!r})\n"
+                f"os.environ['INTEGRAL_CALCULATOR_FRICAS_RUNTIME'] = {str(runtime)!r}\n"
+                "import fricas_session\n"
+                f"threading.Thread(target=fricas_session.preload_modules, args=({folder!r},), daemon=True).start()\n"
+                "time.sleep(1.5)\n"
+                "os.kill(os.getpid(), signal.SIGKILL)\n"
+            )
+            subprocess.run([sys.executable, "-c", script], timeout=60)
+            pid = int(pid_file.read_text())
+            self.assertTrue(_gone(pid, 5))
 
     def test_no_preload_without_fricas(self):
         with (

@@ -131,6 +131,10 @@ class FriCASAnswerTests(unittest.TestCase):
         self.assertGreaterEqual(answered, 1)
 
     @NEEDS_FRICAS
+    def test_short_domain_answer_is_accepted(self):
+        self.assertIn("asin", fricas_engine.fricas_antiderivative("asin(x)"))
+
+    @NEEDS_FRICAS
     def test_special_function_answer_is_accepted(self):
         self.assertIn("fresnels", fricas_engine.fricas_antiderivative("sin(x**2)"))
 

@@ -36,8 +36,9 @@ Indefinite integrals come from the checked teaching rules when they apply and
 otherwise from FriCAS, whose integrator solves more antiderivatives than the
 other engines here. For a definite integral, FriCAS computes the value beside
 the main calculation, and a FriCAS verification row says whether it agrees,
-found an exact value the main result lacks, or gives a different value. Every
-answer is checked before it is shown and labelled by source.
+found an exact value the main result lacks, or gives a different value. FriCAS
+and Giac answers, and every indefinite answer for an odd root, are checked
+before they are shown, and answers are labelled by source.
 
 ## Download
 

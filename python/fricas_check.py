@@ -23,15 +23,31 @@ def definite_answer(context, cancel=None):
         return None
     from fricas_engine import fricas_definite
 
+    func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     try:
-        form = fricas_definite(context["resolved_func"], context["lower"], context["upper"], cancel)
+        form = fricas_definite(func, lower, upper, cancel)
     except CalculationCancelled:
         raise
     except TimeoutError:
         return {"state": "timeout"}
     except Exception:
         return {"state": "no_form"}
-    return {"form": form} if form else {"state": "no_form"}
+    if not form:
+        return {"state": "no_form"}
+    # The shown result's own number is that result evaluated, so FriCAS is
+    # judged against an independent quadrature; without it a wrong shown value
+    # could never be reported.
+    from symbolic_methods import numerical_fallback
+
+    try:
+        number, _error = numerical_fallback(func, lower, upper, cancel=cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        number = None
+    if number is not None and not math.isfinite(number):
+        number = None
+    return {"form": form, "number": number}
 
 
 def _parse(text):
@@ -54,9 +70,10 @@ def _digits(value):
 def compare(answer, record):
     """What the FriCAS verification box says about ``record`` given FriCAS's answer.
 
-    The FriCAS value must first agree with the converged number (or, for an
-    exact improper result without one, with the shown value); otherwise it is
-    treated as no closed form. Values are then compared at 30 digits.
+    The FriCAS value must first agree with the independent quadrature in
+    ``answer["number"]`` (or, when that did not converge, with the record's
+    number or the shown value); otherwise it is treated as no closed form.
+    Values are then compared at 30 digits.
     """
     if "state" in answer:
         return {"state": answer["state"]}
@@ -71,7 +88,9 @@ def compare(answer, record):
             shown_value = _value(shown)
         except Exception:
             shown = None
-    number = record.get("numeric_value")
+    number = answer.get("number")
+    if number is None:
+        number = record.get("numeric_value")
     if number is None and shown is not None:
         number = shown_value
     if number is None:

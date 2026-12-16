@@ -20,7 +20,7 @@ import time
 from functools import cache
 from pathlib import Path
 
-from answer_checks import SAMPLE_POINTS, antiderivative_matches
+from answer_checks import CHECK_RANGE, antiderivative_matches
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -324,7 +324,7 @@ def giac_integral(func_text, lower, upper):
 def _as_real(expr):
     from real_roots import real_odd_roots
 
-    return real_odd_roots(expr, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
+    return real_odd_roots(expr, *CHECK_RANGE)
 
 
 def _readable_antiderivative(text):

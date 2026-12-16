@@ -148,6 +148,44 @@ class OptionBTests(unittest.TestCase):
         self.assertEqual(record["raw_type"], "exact")
         self.assertIn("fresnels", record["raw"])
 
+    def test_polar_answers_do_not_raise(self):
+        # SymPy writes these with exp_polar, which the numeric check cannot evaluate.
+        for text in ("(x^2+1)^(1/3)", "x^(1/3)*exp(x)", "(1+x^3)^(1/3)", "(x-3)^(1/3)*log(x-2)"):
+            with self.subTest(text=text):
+                record = _record(text)
+                self.assertIn(record["raw_type"], ("exact", "unevaluated"))
+        self.assertEqual(_record("(x^2+1)^(1/3)")["raw_type"], "exact")
+
+    def test_check_survives_functions_mpmath_lacks(self):
+        from solving import I, exp_polar, pi
+
+        self.assertFalse(antiderivative_matches(x_sym, x_sym * exp_polar(I * pi)))
+
+    def test_narrow_domain_answers_are_kept(self):
+        self.assertEqual(_record("x^(2/3)*log(x-1)")["raw_type"], "exact")
+        self.assertTrue(
+            antiderivative_matches(
+                evaluate_symbolic_function("asin(x)"),
+                evaluate_symbolic_function("sqrt(1-x^2) + x*asin(x)"),
+            )
+        )
+
+    def test_slow_fricas_leaves_sympy_its_time(self):
+        # SymPy needs about 2 s for this one; a FriCAS that runs out its time
+        # (as in the first minutes after an install) must not take that away.
+        def slow(context, cancel=None, **_kwargs):
+            time.sleep(7)
+            return None
+
+        context = calculation.read_context("x^6*exp(x)*sin(x)*cos(x)", "", "", "")
+        with (
+            patch("calculation._derive_lesson", return_value=None),
+            patch("fricas_engine.fricas_integrate", side_effect=slow),
+            patch("giac_engine.giac_integrate", return_value=None),
+        ):
+            result = calculation.auto_result("exact", context, timeout=8)
+        self.assertEqual(result["raw_type"], "exact")
+
     def test_textbook_speed(self):
         times = []
         for text in TEXTBOOK:

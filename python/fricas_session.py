@@ -82,12 +82,39 @@ def fricas_command():
     return None
 
 
+def _watchdog(pid):
+    """A tiny shell that kills FriCAS's process group once this app's end of its pipe closes.
+
+    FriCAS reads its input only between commands, so on its own a busy FriCAS
+    would outlive a crashed app until its work was done. The operating system
+    closes the pipe when the app dies, however it dies.
+    """
+    return subprocess.Popen(
+        ["/bin/sh", "-c", 'read _; kill -KILL -- "-$1" 2>/dev/null', "fricas-watchdog", str(pid)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def _release(watchdog):
+    """Let a watchdog finish: it kills its group (already gone or going) and exits."""
+    if watchdog is None:
+        return
+    with suppress(Exception):
+        watchdog.stdin.close()
+    with suppress(Exception):
+        watchdog.wait(2)
+
+
 class FriCASSession:
     """A resident FriCAS; one request at a time."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._process = None
+        self._watchdog = None
         self._folder = None
         self._count = 0
 
@@ -164,6 +191,7 @@ class FriCASSession:
             bufsize=0,
             start_new_session=True,
         )
+        self._watchdog = _watchdog(self._process.pid)
         if self._exchange(")set output length 245\n", "READY", STARTUP_SECONDS, cancel) is None:
             self._kill()
             raise OSError("FriCAS did not start")
@@ -194,6 +222,8 @@ class FriCASSession:
 
     def _kill(self):
         process, self._process = self._process, None
+        watchdog, self._watchdog = self._watchdog, None
+        _release(watchdog)
         if process is None:
             return
         with suppress(ProcessLookupError, PermissionError):
@@ -273,6 +303,7 @@ def preload_modules(marker_dir, timeout=PRELOAD_SECONDS):
             start_new_session=True,
         )
         _PRELOAD = process
+        watchdog = _watchdog(process.pid)
         with suppress(OSError):
             os.setpriority(os.PRIO_PROCESS, process.pid, 10)
         try:
@@ -284,6 +315,7 @@ def preload_modules(marker_dir, timeout=PRELOAD_SECONDS):
             return False
         finally:
             _PRELOAD = None
+            _release(watchdog)
     if process.returncode != 0 or "Value = " not in output:
         return False
     marker.parent.mkdir(parents=True, exist_ok=True)

@@ -69,6 +69,32 @@ class CompareTests(unittest.TestCase):
                     fricas_check.compare({"state": state}, _record("pi/4")), {"state": state}
                 )
 
+    def test_wrong_shown_value_is_flagged_end_to_end(self):
+        # The shown exact value pi/3 is wrong; its record carries pi/3 evaluated as
+        # its number, so FriCAS must be judged against an independent quadrature.
+        context = calculation.read_context("1/(1+x^2)", "", "0", "1")
+        wrong = {
+            "kind": "definite",
+            "shown_func": context["resolved_func"],
+            "lower_text": "0",
+            "upper_text": "1",
+            "display_str": "pi/3",
+            "raw_result": "pi/3",
+            "raw_type": "exact",
+            "numeric_value": math.pi / 3,
+            "numeric_err": 0.0,
+        }
+        record = calculation.build_record("exact", wrong, context)
+        with (
+            patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
+            patch("fricas_engine.fricas_definite", return_value="pi/4"),
+        ):
+            answer = fricas_check.definite_answer(context)
+        check = fricas_check.compare(answer, record)
+        self.assertEqual(check["state"], "differs")
+        self.assertTrue(check["fricas_value"].startswith("0.785398"))
+        self.assertTrue(check["shown_value"].startswith("1.04719"))
+
     def test_definite_chain_no_longer_calls_fricas(self):
         context = calculation.read_context("1/(1+x^2)", "", "0", "1")
         with (

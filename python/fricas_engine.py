@@ -4,7 +4,7 @@ import re
 from contextlib import suppress
 
 import fricas_session
-from answer_checks import SAMPLE_POINTS, antiderivative_matches
+from answer_checks import CHECK_RANGE, antiderivative_matches
 from fricas_session import BUDGET_SECONDS, default_session
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import SAFE_LOCALS, evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -137,12 +137,12 @@ def _sendable(func_text):
     return expr, _FriCASPrinter().doprint(sent)
 
 
-def _ask(lines, cancel):
-    text = default_session().evaluate(lines, timeout=BUDGET_SECONDS, cancel=cancel)
+def _ask(lines, cancel, timeout=BUDGET_SECONDS):
+    text = default_session().evaluate(lines, timeout=timeout, cancel=cancel)
     return from_fricas(text) if text else None
 
 
-def fricas_antiderivative(func_text, cancel=None):
+def fricas_antiderivative(func_text, cancel=None, timeout=BUDGET_SECONDS):
     """A checked antiderivative from FriCAS as text, or None.
 
     Raises CalculationCancelled and TimeoutError from the session.
@@ -150,10 +150,10 @@ def fricas_antiderivative(func_text, cancel=None):
     expr, sent = _sendable(func_text)
     if sent is None:
         return None
-    form = _ask([f"integrate({sent},x)"], cancel)
+    form = _ask([f"integrate({sent},x)"], cancel, timeout)
     if form is None or form.free_symbols - {x_sym}:
         return None
-    real = real_odd_roots(form, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
+    real = real_odd_roots(form, *CHECK_RANGE)
     return sstr(form) if antiderivative_matches(expr, real) else None
 
 
@@ -223,7 +223,7 @@ def _subtracted(sent, a, b, low, high, cancel):
     return ends[0] - ends[1]
 
 
-def fricas_integrate(context, cancel=None):
+def fricas_integrate(context, cancel=None, timeout=BUDGET_SECONDS):
     """FriCAS's checked answer for an Auto calculation, or None (timeouts too)."""
     check_cancelled(cancel)
     if fricas_command() is None:
@@ -233,7 +233,7 @@ def fricas_integrate(context, cancel=None):
             return fricas_definite(
                 context["resolved_func"], context["lower"], context["upper"], cancel
             )
-        return fricas_antiderivative(context["resolved_func"], cancel)
+        return fricas_antiderivative(context["resolved_func"], cancel, timeout)
     except CalculationCancelled:
         raise
     except Exception:

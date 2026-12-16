@@ -128,6 +128,8 @@ def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) 
 
 TEACHING_SECONDS = 1.5
 QUICK_SYMPY_SECONDS = 1.0
+# FriCAS's share of an indefinite calculation; SymPy keeps the rest of its time.
+INDEFINITE_FRICAS_SECONDS = 4.0
 
 
 def _derive_lesson(func_text: str):
@@ -150,25 +152,28 @@ def _parse_answer(text: str):
 
 
 def _real_branch_ok(func_text: str, form_text: str) -> bool:
-    """Whether an antiderivative is right where the app reads odd roots as real roots."""
-    from answer_checks import SAMPLE_POINTS, antiderivative_matches
+    """Whether an antiderivative is right where the app reads odd roots as real roots.
+
+    Anything that cannot be checked counts as not verified, never as an error.
+    """
+    from answer_checks import CHECK_RANGE, antiderivative_matches
     from parser_utils import evaluate_symbolic_function, x_sym
 
-    from solving import Pow
+    from solving import Pow, oo
 
-    expr = evaluate_symbolic_function(func_text)
-    odd_root = any(
-        p.base.has(x_sym) and p.exp.is_Rational and p.exp.q > 1 and p.exp.q % 2
-        for p in expr.atoms(Pow)
-    )
-    if not odd_root:
-        return True
     try:
+        expr = evaluate_symbolic_function(func_text)
+        odd_root = any(
+            p.base.has(x_sym) and p.exp.is_Rational and p.exp.q > 1 and p.exp.q % 2
+            for p in expr.atoms(Pow)
+        )
+        # With every odd-root base positive, e.g. (x^2 + 1)^(1/3), both readings agree.
+        if not odd_root or real_odd_roots(expr, -oo, oo) == expr:
+            return True
         form = _parse_answer(form_text)
+        return antiderivative_matches(expr, real_odd_roots(form, *CHECK_RANGE))
     except Exception:
         return False
-    real = real_odd_roots(form, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
-    return antiderivative_matches(expr, real)
 
 
 def _exact(out: dict | None, func: str) -> bool:
@@ -181,14 +186,11 @@ def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel
     Every exact answer must be right on the real branch when the integrand has
     an odd root, whichever engine found it.
     """
-    import time
-
     from formatting import pretty_math_str
     from integration_engine import CalculationCancelled
     from symbolic_service import run_isolated
 
     func = context["resolved_func"]
-    started = time.monotonic()
     try:
         if timeout is None:
             lesson = _derive_lesson(func)
@@ -231,13 +233,14 @@ def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel
         return quick
     from fricas_engine import fricas_integrate
 
-    form = fricas_integrate(context, cancel)
+    form = fricas_integrate(context, cancel, timeout=INDEFINITE_FRICAS_SECONDS)
     if form and _real_branch_ok(func, form):
         return _with_external_answer("exact", unevaluated, form, "fricas")
     if timeout_error is not None and timeout is not None:
-        remaining = timeout - (time.monotonic() - started)
+        # SymPy keeps the time it had before FriCAS was asked: a slow FriCAS,
+        # as in the first minutes after an install, must not cost an answer.
         try:
-            quick = exact_attempt(context, timeout=max(remaining, 1.0), cancel=cancel)
+            quick = exact_attempt(context, timeout=timeout - QUICK_SYMPY_SECONDS, cancel=cancel)
             timeout_error = None
         except SymbolicTimeoutError as exc:
             timeout_error = exc
