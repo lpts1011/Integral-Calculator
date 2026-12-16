@@ -272,13 +272,13 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
         result = finish_exact(path, context, out, cancel=cancel)
     if result.get("raw_type", result.get("type")) != "unevaluated":
         return result
-    from fricas_engine import fricas_integrate
     from giac_engine import giac_integrate
 
-    for source, integrate in (("giac", giac_integrate), ("fricas", fricas_integrate)):
-        form = integrate(context, cancel)
-        if form and _matches_the_number(path, result, form):
-            return _with_external_answer(path, result, form, source)
+    # FriCAS is not asked here: it runs beside the calculation and its value
+    # goes to the FriCAS verification box (fricas_check), so this never waits.
+    form = giac_integrate(context, cancel)
+    if form and _matches_the_number(path, result, form):
+        return _with_external_answer(path, result, form, "giac")
     if timeout_error is not None:
         raise timeout_error
     if not context["lower"]:

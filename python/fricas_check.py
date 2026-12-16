@@ -1,0 +1,107 @@
+"""FriCAS's definite value, computed beside the main result and compared with it.
+
+The main result never waits for this. ``definite_answer`` runs when the
+calculation starts; ``compare`` turns its answer into what the FriCAS
+verification box says once the shown result is known.
+"""
+
+import math
+
+import fricas_session
+from integration_engine import CalculationCancelled
+
+DIGITS = 30
+SAME = 1e-20
+
+
+def definite_answer(context, cancel=None):
+    """``{"form": text}``, ``{"state": "no_form"}`` or ``{"state": "timeout"}``.
+
+    None when FriCAS is not available. Raises CalculationCancelled.
+    """
+    if fricas_session.fricas_command() is None:
+        return None
+    from fricas_engine import fricas_definite
+
+    try:
+        form = fricas_definite(context["resolved_func"], context["lower"], context["upper"], cancel)
+    except CalculationCancelled:
+        raise
+    except TimeoutError:
+        return {"state": "timeout"}
+    except Exception:
+        return {"state": "no_form"}
+    return {"form": form} if form else {"state": "no_form"}
+
+
+def _parse(text):
+    from solving.parsing.solving_parser import parse_expr
+
+    return parse_expr(str(text))
+
+
+def _value(expr):
+    value = complex(expr.evalf(DIGITS))
+    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
+        raise ValueError("not a real number")
+    return value.real
+
+
+def _digits(value):
+    return f"{value:.12g}"
+
+
+def compare(answer, record):
+    """What the FriCAS verification box says about ``record`` given FriCAS's answer.
+
+    The FriCAS value must first agree with the converged number (or, for an
+    exact improper result without one, with the shown value); otherwise it is
+    treated as no closed form. Values are then compared at 30 digits.
+    """
+    if "state" in answer:
+        return {"state": answer["state"]}
+    from calculation import _matches_the_number
+
+    from solving import latex, sstr
+
+    shown = None
+    if record.get("raw_type") in ("exact", "recognized") and str(record.get("raw") or ""):
+        try:
+            shown = _parse(record["raw"])
+            shown_value = _value(shown)
+        except Exception:
+            shown = None
+    number = record.get("numeric_value")
+    if number is None and shown is not None:
+        number = shown_value
+    if number is None:
+        return {"state": "no_form"}
+    path = "improper" if record.get("type") == "improper" else "exact"
+    result = {"numeric": (number, None)} if path == "improper" else {"numeric_value": number}
+    try:
+        form = _parse(answer["form"])
+        value = _value(form)
+    except Exception:
+        return {"state": "no_form"}
+    if not _matches_the_number(path, result, answer["form"]):
+        return {"state": "no_form"}
+    if shown is None:
+        return {"state": "found", "latex": latex(form)}
+    if abs(value - shown_value) <= SAME * max(1.0, abs(shown_value)) and _same_high(form, shown):
+        return {"state": "agrees", "latex": None if sstr(form) == sstr(shown) else latex(form)}
+    return {
+        "state": "differs",
+        "latex": latex(form),
+        "fricas_value": _digits(value),
+        "shown_value": _digits(shown_value),
+    }
+
+
+def _same_high(first, second):
+    """Agreement at 30 significant digits (floats alone keep about 16)."""
+    try:
+        difference = abs((first - second).evalf(DIGITS))
+        scale = max(1, abs(second.evalf(DIGITS)))
+        return bool(difference <= SAME * scale)
+    except Exception:
+        return False

@@ -40,9 +40,8 @@ class FriCASFallbackTests(unittest.TestCase):
 
     @unittest.skipUnless(fricas_engine.fricas_command(), "FriCAS is unavailable")
     def test_real_fricas_through_auto_and_the_result_workspace(self):
+        # Definite integrals no longer ask FriCAS in the chain (see test_fricas_check).
         for text, lower, upper, path, expected in [
-            ("1/(1+x^2)", "1", "0", "exact", "-pi/4"),
-            ("exp(-x)", "0", "inf", "improper", "1"),
             ("x*exp(x)", "", "", "exact", "(x - 1)*exp(x)"),
         ]:
             with (
@@ -58,8 +57,6 @@ class FriCASFallbackTests(unittest.TestCase):
                 self.assertEqual((record["exact_source"], record["raw"]), ("fricas", expected))
                 self.assertEqual(build_result_summary(record)["exact"]["note_key"], "fricas_note")
                 rules = {
-                    "1/(1+x^2)": "step_bounds",
-                    "exp(-x)": "step_evaluate_limits",
                     "x*exp(x)": "step_parts_formula",
                 }
                 self.assertIn(rules[text], [step["key"] for step in build_symbolic_steps(record)])
