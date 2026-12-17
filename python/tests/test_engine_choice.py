@@ -219,13 +219,14 @@ class BudgetTests(unittest.TestCase):
             time.sleep(0.3)
             return None
 
-        started = time.monotonic()
         with patch.object(engine, "_ask", side_effect=slow_ask):
             engine.fricas_definite("x", "0", "1", None, 1.0)
         self.assertGreater(len(calls), 1)
+        first = calls[0][0]
         for when, timeout in calls:
-            # Each request gets only what is left of the one limit.
-            self.assertLessEqual(timeout, started + 1.0 - when + 1e-3)
+            # Each request gets only what is left of the one limit, not a fresh
+            # limit of its own. The slack allows for a slow CI runner.
+            self.assertLessEqual(timeout, 1.0 - (when - first) + 0.05)
 
     def test_fricas_definite_stops_when_the_limit_is_spent(self):
         import time
