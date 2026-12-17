@@ -142,10 +142,12 @@ def _ask(lines, cancel, timeout=BUDGET_SECONDS):
     return from_fricas(text) if text else None
 
 
-def fricas_antiderivative(func_text, cancel=None, timeout=BUDGET_SECONDS):
+def fricas_antiderivative(func_text, cancel=None, timeout=BUDGET_SECONDS, *, checked=True):
     """A checked antiderivative from FriCAS as text, or None.
 
-    Raises CalculationCancelled and TimeoutError from the session.
+    ``checked=False`` returns FriCAS's answer unchecked, for a caller that
+    checks it and shows the verdict. Raises CalculationCancelled and
+    TimeoutError from the session.
     """
     expr, sent = _sendable(func_text)
     if sent is None:
@@ -153,6 +155,8 @@ def fricas_antiderivative(func_text, cancel=None, timeout=BUDGET_SECONDS):
     form = _ask([f"integrate({sent},x)"], cancel, timeout)
     if form is None or form.free_symbols - {x_sym}:
         return None
+    if not checked:
+        return sstr(form)
     real = real_odd_roots(form, *CHECK_RANGE)
     return sstr(form) if antiderivative_matches(expr, real) else None
 
@@ -177,7 +181,7 @@ def _usable(value):
     )
 
 
-def fricas_definite(func_text, lower, upper, cancel=None):
+def fricas_definite(func_text, lower, upper, cancel=None, timeout=BUDGET_SECONDS):
     """FriCAS's exact definite integral as text, or None.
 
     First FriCAS's own definite integral; failing that, its antiderivative F
@@ -195,16 +199,16 @@ def fricas_definite(func_text, lower, upper, cancel=None):
         a, b = b, a
     printer = _FriCASPrinter()
     low, high = _bound(a, printer), _bound(b, printer)
-    value = _ask([f"integrate({sent},x=({low})..({high}))"], cancel)
+    value = _ask([f"integrate({sent},x=({low})..({high}))"], cancel, timeout)
     if not _usable(value):
-        value = _subtracted(sent, a, b, low, high, cancel)
+        value = _subtracted(sent, a, b, low, high, cancel, timeout)
     if not _usable(value):
         return None
     return sstr(-value if reverse else value)
 
 
-def _subtracted(sent, a, b, low, high, cancel):
-    primitive = _ask([f"integrate({sent},x)"], cancel)
+def _subtracted(sent, a, b, low, high, cancel, timeout=BUDGET_SECONDS):
+    primitive = _ask([f"integrate({sent},x)"], cancel, timeout)
     if primitive is None or primitive.free_symbols - {x_sym}:
         return None
     ends = []
@@ -216,7 +220,9 @@ def _subtracted(sent, a, b, low, high, cancel):
                 value = real.subs(x_sym, end)
         if not _usable(value):
             limit = "" if end in (oo, -oo) else f',"{side}"'
-            value = _ask([f"ff := integrate({sent},x)", f"limit(ff,x=({text}){limit})"], cancel)
+            value = _ask(
+                [f"ff := integrate({sent},x)", f"limit(ff,x=({text}){limit})"], cancel, timeout
+            )
         if not _usable(value):
             return None
         ends.append(value)

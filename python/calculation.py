@@ -387,6 +387,10 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         record["teaching_steps"] = result["teaching_steps"]
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]
+    # Complex mode: which engine was asked, and its check or why it gave nothing.
+    for key in ("engine", "engine_check", "engine_failure"):
+        if key in result:
+            record[key] = result[key]
     return record
 
 

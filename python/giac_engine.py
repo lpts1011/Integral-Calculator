@@ -288,10 +288,11 @@ def _exact_limit(value):
     return nsimplify(value, rational=True) if value.has(Float) else value
 
 
-def giac_integral(func_text, lower, upper):
+def giac_integral(func_text, lower, upper, checked=True):
     """A checked exact integral from Giac as text, or None.
 
-    Empty limits mean the indefinite integral.
+    Empty limits mean the indefinite integral. ``checked=False`` skips the
+    numerical checks, for a caller that checks the answer and shows the verdict.
     """
     from formatting import tidy_result
 
@@ -311,14 +312,16 @@ def giac_integral(func_text, lower, upper):
         if form.free_symbols:
             return None
         value = _real_value(form)
-        if value is None or not _definite_matches(expr, lo, hi, func_text, lower, upper, value):
+        if value is None:
+            return None
+        if checked and not _definite_matches(expr, lo, hi, func_text, lower, upper, value):
             return None
         form = tidy_result(form)
         if form.has(I):
             form = form.expand(complex=True)
             if form.has(I):
                 return None
-    elif form.free_symbols - {x_sym} or not antiderivative_matches(expr, form):
+    elif form.free_symbols - {x_sym} or (checked and not antiderivative_matches(expr, form)):
         return None
     else:
         readable = _readable_antiderivative(run_text)

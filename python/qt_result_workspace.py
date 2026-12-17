@@ -277,6 +277,13 @@ class ResultWorkspace(_MathPage):
             "fricas_differs",
             "fricas_no_form",
             "fricas_timeout",
+            "engine_note",
+            "engine_check_failed",
+            "engine_check_unavailable",
+            "engine_no_form",
+            "engine_not_covered",
+            "engine_timeout",
+            "engine_unavailable",
         )
         return {key: str(self._text.get(key, key.replace("_", " ").title())) for key in keys}
 

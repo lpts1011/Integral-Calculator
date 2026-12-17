@@ -53,6 +53,7 @@
     }
     .value { min-height: 39px; padding: 3px 8px; display: grid; align-items: center; overflow-x: auto; }
     .value .step-detail { white-space: normal; font-size: 12px; }
+    .step-detail.warning { color: #b00000; font-weight: bold; }
     #result math-field { color: var(--accent); }
     #fricas.warning .plain-value { color: #b00000; font-weight: bold; }
     .time-value { font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -106,6 +107,11 @@
   (() => {
     let current = null;
 
+    // Complex mode's messages name the engine that was asked.
+    function withEngine(label, item) {
+      return String(label || '').replace('{engine}', item.engine || '');
+    }
+
     function setMath(container, item, labels) {
       container.replaceChildren();
       if (item && item.latex) {
@@ -118,14 +124,15 @@
         if (item.detail || item.note_key) {
           const detail = document.createElement('div');
           detail.className = 'step-detail';
-          detail.textContent = item.note_key ? labels[item.note_key] : item.detail;
+          if (item.note_class) detail.classList.add(item.note_class);
+          detail.textContent = item.note_key ? withEngine(labels[item.note_key], item) : item.detail;
           container.appendChild(detail);
         }
         return;
       }
       const text = document.createElement('span');
       text.className = 'plain-value';
-      text.textContent = item && item.text_key ? labels[item.text_key] : (item && item.text) || '';
+      text.textContent = item && item.text_key ? withEngine(labels[item.text_key], item) : (item && item.text) || '';
       container.appendChild(text);
     }
 

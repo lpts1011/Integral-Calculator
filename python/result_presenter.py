@@ -127,6 +127,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         exact["note_key"] = "recognized_note"
     elif (source := record.get("exact_source")) in ("giac", "fricas"):
         exact["note_key"] = f"{source}_note"
+    elif record.get("engine") and not record.get("engine_failure"):
+        exact.update(_engine_note(record))
 
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
@@ -140,6 +142,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 f"{diagnostics.get('status', 'unknown')}; "
                 f"{diagnostics.get('evaluations', 0)} evaluations; "
                 f"{diagnostics.get('error_kind', 'estimated error')}"
+                f"{_steps_used(diagnostics.get('parameters'))}"
             )
     elif record_type == "indefinite" and "latex" in exact:
         result = {"latex": rf"F(x) = {exact['latex']}"}
@@ -150,6 +153,10 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     elif unavailable:
         result = {"text_key": "not_available"}
     else:
+        result = dict(exact)
+    if failure := record.get("engine_failure"):
+        # Complex mode asked one engine, and it gave nothing: say why, in both boxes.
+        exact = {"text_key": f"engine_{failure}", "engine": _engine_name(record)}
         result = dict(exact)
 
     elapsed = record.get("elapsed")
@@ -166,6 +173,36 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         "steps": [],
         "steps_state": "loading" if supports_symbolic_steps(record) else "hidden",
     }
+
+
+def _engine_name(record: dict[str, Any]) -> str:
+    from engine_choice import ENGINE_NAMES
+
+    return ENGINE_NAMES.get(str(record.get("engine")), str(record.get("engine")))
+
+
+def _engine_note(record: dict[str, Any]) -> dict[str, str]:
+    """Complex mode names the engine; a failed check is shown as a warning."""
+    check = record.get("engine_check")
+    if check == "failed":
+        return {
+            "note_key": "engine_check_failed",
+            "engine": _engine_name(record),
+            "note_class": "warning",
+        }
+    key = "engine_check_unavailable" if check == "unchecked" else "engine_note"
+    return {"note_key": key, "engine": _engine_name(record)}
+
+
+def _steps_used(parameters: Any) -> str:
+    """The subintervals or samples a numerical method used, for the result detail."""
+    if not isinstance(parameters, dict):
+        return ""
+    if "intervals" in parameters:
+        return f"; n = {parameters['intervals']}, Δx = {parameters['step']:.6g}"
+    if "samples" in parameters:
+        return f"; {parameters['samples']} samples"
+    return ""
 
 
 def supports_symbolic_steps(record: dict[str, Any] | None) -> bool:
@@ -453,7 +490,7 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             "indefinite": _indefinite_steps,
             "improper": _improper_steps,
         }[record_type]
-        source = record.get("exact_source")
+        source = record.get("exact_source") or record.get("engine")
         if source in ("giac", "fricas"):
             steps = builder(record, require_derivation=True)
             return steps or [
