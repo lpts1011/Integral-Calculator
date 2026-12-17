@@ -7,7 +7,6 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import qt_integral_tab
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 from qt_integral_tab import AUTO_METHOD, IntegralTab
 
@@ -69,27 +68,31 @@ class ComplexModeTests(unittest.TestCase):
 
     # Symbolic tab.
 
-    def test_engine_list_greys_out_engines_without_a_runtime(self):
+    def test_engine_cards_name_each_strength_and_grey_out_missing_runtimes(self):
         with (
             patch("giac_engine.giac_available", return_value=False),
             patch("fricas_session.fricas_command", return_value=None),
         ):
             tab = IntegralTab(panel_factory=FakeMathEditorPanel)
         self.addCleanup(tab.deleteLater)
-        combo = tab.engine_combo
-        names = [combo.itemText(i) for i in range(combo.count())]
-        self.assertEqual(names, ["SymPy", "Rubi rules", "FriCAS", "Giac (KhiCAS)"])
-        model = combo.model()
-        enabled = [model.item(i).isEnabled() for i in range(combo.count())]
-        self.assertEqual(enabled, [True, True, False, False])
-        self.assertEqual(
-            combo.itemData(2, Qt.ItemDataRole.ToolTipRole), "Not available on this computer"
-        )
+        cards = tab.engine_cards
+        self.assertEqual(list(cards), ["sympy", "rubi", "fricas", "giac"])
+        self.assertEqual(cards["sympy"].text(), "SymPy\nGeneral purpose · steps")
+        self.assertEqual(cards["fricas"].text(), "FriCAS\nNot available on this computer")
+        self.assertEqual([card.isEnabled() for card in cards.values()], [True, True, False, False])
+        self.assertIn("special functions", tab.engine_cards["fricas"].toolTip())
+        self.assertTrue(cards["sympy"].isChecked())
+        self.assertEqual(tab.selected_engine(), "sympy")
+
+    def test_choosing_a_card_selects_its_engine(self):
+        self.tab.engine_cards["rubi"].click()
+        self.assertEqual(self.tab.selected_engine(), "rubi")
+        self.assertFalse(self.tab.engine_cards["sympy"].isChecked())
 
     def test_symbolic_tab_runs_only_the_chosen_engine(self):
         self.fill("x*exp(x)", "0", "1")
         self.complex()
-        self.tab.engine_combo.setCurrentIndex(1)  # Rubi rules
+        self.tab.engine_cards["rubi"].click()
         with (
             patch("calculation.auto_result") as auto,
             patch("fricas_check.definite_answer") as fricas_box,
@@ -107,7 +110,7 @@ class ComplexModeTests(unittest.TestCase):
     def test_an_engine_without_an_answer_says_so_in_history(self):
         self.fill("x^x")
         self.complex()
-        self.tab.engine_combo.setCurrentIndex(1)
+        self.tab.engine_cards["rubi"].click()
         self.tab.calculate()
         record = self.records[-1]
         self.assertEqual(record["engine_failure"], "not_covered")
@@ -155,6 +158,36 @@ class ComplexModeTests(unittest.TestCase):
                 self.assertEqual(self.tab.step_note.isHidden(), uses_step)
         self.assertEqual(self.tab.step_note.text(), "This method chooses its own steps")
 
+    def test_the_method_shows_its_formula_and_error_behaviour(self):
+        from complex_mode_info import METHOD_INFO
+
+        self.complex(1)
+        for method in ("Simpson", "Romberg", "Monte Carlo"):
+            with self.subTest(method=method):
+                self.tab.numerical_combo.setCurrentText(method)
+                self.assertEqual(self.tab.method_formula.text(), METHOD_INFO[method][0])
+                self.assertEqual(self.tab.method_error.text(), METHOD_INFO[method][1])
+
+    def test_the_step_preview_follows_the_step_method_and_limits(self):
+        self.fill("x^2", "0", "1")
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.step_edit.setText("0.1")
+        self.assertEqual(self.tab.step_preview.text(), "n = 10 subintervals, Δx = 0.1")
+        self.assertFalse(self.tab.step_preview.isHidden())
+        self.tab.upper.set_text("2")
+        self.tab.upper.changed.emit("2")
+        self.assertEqual(self.tab.step_preview.text(), "n = 20 subintervals, Δx = 0.1")
+        self.tab.numerical_combo.setCurrentText("Simpson 3/8")
+        self.assertEqual(
+            self.tab.step_preview.text(),
+            "n = 21 subintervals (Simpson 3/8 needs a multiple of 3), Δx = 0.0952381",
+        )
+        self.tab.step_edit.setText("-1")
+        self.assertEqual(self.tab.step_preview.text(), "Step size must be a positive number")
+        self.tab.numerical_combo.setCurrentText("Romberg")
+        self.assertTrue(self.tab.step_preview.isHidden())
+
     def test_the_step_size_sets_the_number_of_subintervals(self):
         self.fill("x^2", "0", "1")
         self.complex(1)
@@ -186,6 +219,27 @@ class ComplexModeTests(unittest.TestCase):
 
         detail = build_result_summary(self.records[-1])["result"]["detail"]
         self.assertIn("n = 20", detail)
+
+    def test_fixed_rules_send_their_pieces_to_the_graph(self):
+        shapes = []
+        self.tab.rule_shapes_requested.connect(shapes.append)
+        self.fill("x^2", "0", "1")
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.step_edit.setText("0.1")
+        self.tab.calculate()
+        self.assertEqual(len(shapes[-1].polygons), 10)
+        self.tab.numerical_combo.setCurrentText("Romberg")
+        self.tab.calculate()
+        self.assertEqual(len(shapes), 1)  # Romberg has no fixed pieces.
+
+    def test_simple_mode_draws_no_pieces(self):
+        shapes = []
+        self.tab.rule_shapes_requested.connect(shapes.append)
+        self.fill("x^2", "0", "1")
+        self.tab.set_method("Trapezoidal")
+        self.tab.calculate()
+        self.assertEqual(shapes, [])
 
     def test_an_empty_step_keeps_the_method_default(self):
         self.fill("x^2", "0", "1")
@@ -230,6 +284,36 @@ class ComplexModeTests(unittest.TestCase):
         ):
             self.tab.complex_compare_button.click()
         self.assertEqual(compare.call_args.args[0].delta, 0.25)
+
+    def comparison_table(self, rows):
+        from PySide6.QtWidgets import QTableWidget
+
+        self.tab._show_comparison_dialog(rows)
+        dialog = next(iter(self.tab.m_setComparisons))
+        self.addCleanup(dialog.close)
+        table = dialog.findChild(QTableWidget)
+        headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
+        methods = [table.item(i, 0).text() for i in range(table.rowCount())]
+        return headers, methods, table
+
+    def comparison_rows(self):
+        def row(method, error, time):
+            return {"method": method, "result": 1.0, "error": error, "time": time, "status": "ok"}
+
+        return [row("Trapezoidal", 1e-4, 0.001), row("Simpson", 1e-9, 0.002)]
+
+    def test_complex_mode_compare_is_sorted_and_marked(self):
+        self.complex(1)
+        headers, methods, table = self.comparison_table(self.comparison_rows())
+        self.assertEqual(headers[-1], "Note")
+        self.assertEqual(methods, ["Simpson", "Trapezoidal"])
+        self.assertEqual(table.item(0, len(headers) - 1).text(), "★ Most accurate")
+        self.assertEqual(table.item(1, len(headers) - 1).text(), "⚡ Fastest")
+
+    def test_simple_mode_compare_is_unchanged(self):
+        headers, methods, _table = self.comparison_table(self.comparison_rows())
+        self.assertNotIn("Note", headers)
+        self.assertEqual(methods, ["Trapezoidal", "Simpson"])
 
     # History.
 
@@ -325,3 +409,61 @@ class WindowModeTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / "qt_app.py").read_text(encoding="utf-8")
         self.assertIn('QSettings("Peichi Li", "Integral Calculator")', source)
         self.assertIn("settings=", source)
+
+
+class RuleOverlayTests(unittest.TestCase):
+    """The graph shows the rectangles, trapezoids or curved pieces a fixed rule used."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from complex_mode_info import rule_shapes
+        from qt_plot import QtPlotWidget
+
+        self.plot = QtPlotWidget()
+        self.addCleanup(self.plot.deleteLater)
+        segment = {"lower": 0.0, "upper": 1.0, "diagnostics": {"parameters": {"intervals": 4}}}
+        self.shapes = rule_shapes("x**2", "Trapezoidal", [segment])
+
+    def drawn(self, gid):
+        artists = [*self.plot.axes.patches, *self.plot.axes.lines, *self.plot.axes.texts]
+        return [artist for artist in artists if artist.get_gid() == gid]
+
+    def test_pieces_and_sample_points_are_drawn(self):
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self.plot.set_rule_overlay(self.shapes)
+        self.assertEqual(len(self.drawn("rule_shape")), 4)
+        self.assertEqual(len(self.drawn("rule_points")), 1)
+
+    def test_pieces_survive_a_redraw_and_go_with_a_new_graph(self):
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self.plot.set_rule_overlay(self.shapes)
+        self.plot._render_plot((0.0, 0.5))  # as after a zoom
+        self.assertEqual(len(self.drawn("rule_shape")), 4)
+        self.plot.plot_function("x", 0.0, 1.0)
+        self.assertEqual(self.drawn("rule_shape"), [])
+        self.plot.set_rule_overlay(self.shapes)
+        self.plot.clear()
+        self.assertEqual(self.drawn("rule_shape"), [])
+
+    def test_too_many_pieces_leave_a_note(self):
+        from complex_mode_info import Shapes
+
+        self.plot.plot_function("x**2", 0.0, 1.0)
+        self.plot.set_rule_overlay(Shapes([], ([], []), "n = 2000: too many subintervals to draw"))
+        notes = self.drawn("rule_note")
+        self.assertEqual(
+            [note.get_text() for note in notes], ["n = 2000: too many subintervals to draw"]
+        )
+
+    def test_the_window_passes_the_pieces_to_the_graph(self):
+        from qt_main_window import IntegralCalculatorWindow
+
+        window = IntegralCalculatorWindow(panel_factory=FakeMathEditorPanel)
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        window.plot_function("x**2", 0.0, 1.0)
+        window.calculator.rule_shapes_requested.emit(self.shapes)
+        self.assertIs(window.plot_widget._rule_overlay, self.shapes)

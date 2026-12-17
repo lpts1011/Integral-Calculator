@@ -350,6 +350,11 @@ class IntegralCalculatorWindow(QMainWindow):
             checked.connect(self._note_fricas_check)
         self.calculator.plot_requested.connect(self.plot_function)
         self.calculator.plot_clear_requested.connect(self.clear_plot)
+        # Complex mode: the pieces a fixed rule used, drawn over the graph.
+        shapes = getattr(self.calculator, "rule_shapes_requested", None)
+        overlay = getattr(self.plot_widget, "set_rule_overlay", None)
+        if shapes is not None and overlay is not None:
+            shapes.connect(overlay)
         self.calculator.reset_requested.connect(self.reset_inputs)
         self.calculator.animation_requested.connect(self.toggle_area_animation)
         self.calculator.animation_stop_requested.connect(self.plot_widget.stop_area_animation)

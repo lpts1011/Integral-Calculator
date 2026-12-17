@@ -27,7 +27,8 @@ class EngineSummaryTests(unittest.TestCase):
     def test_a_checked_answer_names_its_engine(self):
         exact = build_result_summary(definite(engine="fricas", engine_check="passed"))["exact"]
         self.assertEqual((exact["note_key"], exact["engine"]), ("engine_note", "FriCAS"))
-        self.assertNotIn("note_class", exact)
+        # A green badge: the answer was checked.
+        self.assertEqual(exact["note_class"], "ok")
 
     def test_a_failed_check_is_a_warning(self):
         exact = build_result_summary(definite(engine="giac", engine_check="failed"))["exact"]
@@ -45,6 +46,7 @@ class EngineSummaryTests(unittest.TestCase):
     def test_an_unchecked_answer_says_so(self):
         exact = build_result_summary(definite(engine="sympy", engine_check="unchecked"))["exact"]
         self.assertEqual(exact["note_key"], "engine_check_unavailable")
+        self.assertNotIn("note_class", exact)
 
     def test_no_answer_says_why_in_both_boxes(self):
         record = {
@@ -192,3 +194,13 @@ class DivergentNoteTests(unittest.TestCase):
         self.assertEqual(en.UI["engine_divergent"], "{engine} finds that the integral diverges.")
         workspace = (PROJECT / "qt_result_workspace.py").read_text(encoding="utf-8")
         self.assertIn('"engine_divergent"', workspace)
+
+
+class BadgeTextTests(unittest.TestCase):
+    def test_badges_say_who_answered_and_whether_it_was_checked(self):
+        self.assertEqual(en.UI["engine_note"], "✓ {engine} · checked numerically")
+        self.assertEqual(
+            en.UI["engine_check_unavailable"], "{engine} · no numerical value to check against"
+        )
+        page = (PROJECT / "math_editor" / "resources" / "results.html").read_text(encoding="utf-8")
+        self.assertIn(".step-detail.ok", page)
