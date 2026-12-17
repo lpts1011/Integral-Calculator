@@ -100,6 +100,12 @@ def numerical_fallback_result(context: dict[str, str], path: str, *, cancel=None
     """The result to show when no exact form was found in time."""
     func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     value, error = numerical_fallback(func, lower, upper, cancel=cancel)
+    return number_result(context, path, value, error)
+
+
+def number_result(context: dict[str, str], path: str, value: float, error) -> dict:
+    """A definite or improper result that holds only its numerical value."""
+    lower, upper = context["lower"], context["upper"]
     if path == "improper":
         return {"type": "unevaluated", "expr": None, "numeric": (value, error)}
     return {

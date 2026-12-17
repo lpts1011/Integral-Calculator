@@ -154,6 +154,9 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         result = {"text_key": "not_available"}
     else:
         result = dict(exact)
+    if record.get("exact_pending"):
+        # Auto shows the number while it keeps looking for an exact form.
+        exact = {"text_key": "exact_searching"}
     if failure := record.get("engine_failure"):
         # Complex mode asked one engine, and it gave nothing: say why, in both boxes.
         exact = {"text_key": f"engine_{failure}", "engine": _engine_name(record)}
@@ -171,7 +174,11 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         "result": result,
         "elapsed": elapsed,
         "steps": [],
-        "steps_state": "loading" if supports_symbolic_steps(record) else "hidden",
+        "steps_state": (
+            "loading"
+            if supports_symbolic_steps(record) or record.get("exact_pending")
+            else "hidden"
+        ),
     }
 
 

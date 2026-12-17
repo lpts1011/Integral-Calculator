@@ -151,6 +151,7 @@ UI = {
     "step_not_used": "This method chooses its own steps",
     "engine_unavailable_tip": "Not available on this computer",
     "engine_check_failed_history": "(did not pass the numerical check)",
+    "exact_searching": "Looking for an exact form…",
     "engine_note": "Exact result from {engine}.",
     "engine_check_failed": "⚠ {engine}'s answer did not pass the numerical check.",
     "engine_check_unavailable": "From {engine}; there is no numerical value to check it against.",

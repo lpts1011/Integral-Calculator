@@ -11,11 +11,12 @@ import calculation
 import engine_choice
 import fricas_check
 import fricas_session
+import symbolic_methods
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from engine_choice import ENGINE_NAMES, SYMBOLIC_ENGINES
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
-from PySide6.QtCore import Qt, QThreadPool, Signal
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -55,6 +56,10 @@ FIELDS = (
 )
 
 
+# Auto shows the numerical value when the exact search takes longer than this, and
+# keeps looking; quick exact answers appear without a number first.
+NUMBER_FIRST_DELAY_MS = 500
+
 # The methods whose subintervals (or samples) come from complex mode's step size Δx;
 # the others choose their own steps.
 STEP_METHODS = ("Trapezoidal", "Simpson", "Rectangle", "Simpson 3/8", "Monte Carlo")
@@ -81,6 +86,8 @@ class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
     history_record = Signal(object)
+    # Auto's numerical value while the exact search goes on: shown, not recorded.
+    provisional_record = Signal(object)
     # (calc_id, answer): FriCAS's value for a definite integral, for the result box.
     fricas_answer_ready = Signal(int, object)
     fricas_check_started = Signal(int)
@@ -114,6 +121,15 @@ class IntegralTab(QWidget):
         self.start_time: float | None = None
         self.end_time: float | None = None
         self.m_setComparisons: set[QDialog] = set()
+        # Number first: the calculation whose exact result is still awaited, what
+        # to integrate numerically for it, and the number shown meanwhile.
+        self._awaiting_exact: int | None = None
+        self._number_request: tuple[str, dict[str, str]] | None = None
+        self._provisional: dict[str, object] | None = None
+        self._number_timer = QTimer(self)
+        self._number_timer.setSingleShot(True)
+        self._number_timer.setInterval(NUMBER_FIRST_DELAY_MS)
+        self._number_timer.timeout.connect(self._show_number_first)
 
         self.math_panel = panel_factory(self)
         for szName, role, szSlot, szKey, szDefault in FIELDS:
@@ -365,6 +381,8 @@ class IntegralTab(QWidget):
 
     def reset(self) -> None:
         self._cancel_fricas_check()
+        self._number_timer.stop()
+        self._awaiting_exact = None
         self.clear_inputs()
         self.set_method(AUTO_METHOD)
         self.options_button.setChecked(False)
@@ -469,6 +487,7 @@ class IntegralTab(QWidget):
             return
         # The FriCAS verification box belongs to Auto; complex mode asked one engine.
         self._start_fricas_check(szPath if self._mode == "simple" else "numerical", recRequest)
+        self._expect_exact(szPath, recRequest)
         self._begin_work()
         run_in_background(
             self.thread_pool,
@@ -479,10 +498,69 @@ class IntegralTab(QWidget):
             ),
             on_error=lambda exc: (
                 self._freeze_end(),
+                self._end_exact_search(),
                 self._show_error("integration_error", "Error in integration: ", exc),
             ),
             on_finished=self._finish_work,
         )
+
+    # Number first (simple mode, Auto, both limits).
+
+    def _expect_exact(self, path: str, context: dict[str, str]) -> None:
+        self._awaiting_exact = self.calc_id
+        self._provisional = None
+        bNumberFirst = (
+            self._mode == "simple"
+            and path in ("exact", "improper")
+            and bool(context.get("lower") and context.get("upper"))
+        )
+        self._number_request = (path, context) if bNumberFirst else None
+        if bNumberFirst:
+            self._number_timer.start()
+        else:
+            self._number_timer.stop()
+
+    def _show_number_first(self) -> None:
+        """The exact search is taking a while: integrate numerically meanwhile."""
+        if (
+            not self.worker_running
+            or self._awaiting_exact != self.calc_id
+            or self._number_request is None
+        ):
+            return
+        calc_id = self.calc_id
+        path, context = self._number_request
+        cancel = self.cancel_event
+        run_in_background(
+            self.thread_pool,
+            lambda: symbolic_methods.numerical_fallback(
+                context["resolved_func"], context["lower"], context["upper"], cancel=cancel
+            ),
+            on_result=lambda number: self._deliver_number(calc_id, path, context, number),
+            on_error=lambda _error: None,  # The exact search still reports its own result.
+        )
+
+    def _deliver_number(self, calc_id: int, path: str, context: dict[str, str], number) -> None:
+        if calc_id != self._awaiting_exact:
+            return  # The final result is already shown.
+        value, error = number
+        result = calculation.number_result(context, path, value, error)
+        record = calculation.build_record(path, result, context)
+        record.update(calc_id=calc_id, exact_pending=True, elapsed=self.elapsed_seconds())
+        self._provisional = record
+        self.provisional_record.emit(record)
+        request = calculation.plot_request(path, result, context)
+        if request is not None:
+            self.plot_requested.emit(*request)
+
+    def _end_exact_search(self) -> None:
+        """Stopped or failed: a number already shown stays, no longer marked as searching."""
+        self._awaiting_exact = None
+        self._number_timer.stop()
+        if self._provisional is not None:
+            record = {k: v for k, v in self._provisional.items() if k != "exact_pending"}
+            self._provisional = None
+            self.provisional_record.emit(record)
 
     def _work(self, path: str, method: str, context: dict[str, str], delta: str = ""):
         if path == "numerical":
@@ -616,6 +694,9 @@ class IntegralTab(QWidget):
     # Results. The main window renders them; this screen records and plots them.
 
     def _finish(self, path: str, result, context: dict[str, str], *, delta: str = "") -> None:
+        self._awaiting_exact = None
+        self._number_timer.stop()
+        self._provisional = None
         record = calculation.build_record(path, result, context)
         record["calc_id"] = self.calc_id
         if self._fricas_pending:

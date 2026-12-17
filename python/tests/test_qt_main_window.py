@@ -54,6 +54,7 @@ class _FakeField:
 
 class _FakeCalculator(QWidget):
     history_record = Signal(object)
+    provisional_record = Signal(object)
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()

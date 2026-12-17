@@ -277,6 +277,7 @@ class ResultWorkspace(_MathPage):
             "fricas_differs",
             "fricas_no_form",
             "fricas_timeout",
+            "exact_searching",
             "engine_note",
             "engine_check_failed",
             "engine_check_unavailable",

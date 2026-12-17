@@ -332,6 +332,10 @@ class IntegralCalculatorWindow(QMainWindow):
             lambda item: self.refill_and_compute_history_row(self.history_list.row(item))
         )
         self.calculator.history_record.connect(self.add_history)
+        # Auto's number, shown while the exact search goes on; not a history row.
+        provisional = getattr(self.calculator, "provisional_record", None)
+        if provisional is not None:
+            provisional.connect(self._show_record)
         # The FriCAS verification box: started with the calculation, filled later.
         for signal_name, slot_name in (
             ("fricas_check_started", "expect_fricas_answer"),
