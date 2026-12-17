@@ -25,8 +25,6 @@ ENGINE_NAMES = {
     "fricas": "FriCAS",
     "giac": "Giac (KhiCAS)",
 }
-# The Rubi rules give F(x); a definite value then needs F(b) - F(a).
-MIN_DIFFERENCE_SECONDS = 1.0
 
 
 def engine_available(engine: str) -> bool:
@@ -58,6 +56,8 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
         raise
     except TimeoutError:
         return _failure(engine, path, context, "timeout")
+    except _NoFiniteValue:
+        return _failure(engine, path, context, "no_form")
     except Exception:
         if engine == "sympy":
             raise  # SymPy's errors (bad input, divergence) read as they do in Auto.
@@ -74,6 +74,10 @@ def _sympy_result(path, context, timeout, cancel):
     out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
     kind = out.get("type") if path == "improper" else out.get("raw_type")
     return out if kind in ("exact", "divergent") else None
+
+
+class _NoFiniteValue(Exception):
+    """The Rubi rules gave F(x), but F has no finite value at an end."""
 
 
 class _Lesson(str):
@@ -97,9 +101,14 @@ def _rubi_form(path, context, timeout, cancel):
         form = _Lesson(text)
         form.steps = steps
         return form
-    remaining = max(MIN_DIFFERENCE_SECONDS, timeout - (time.monotonic() - started))
+    remaining = timeout - (time.monotonic() - started)
+    if remaining <= 0:
+        raise TimeoutError("The Rubi rules did not finish in time.")
     args = (text, context["lower"], context["upper"])
-    return run_isolated(antiderivative_difference, args, remaining, cancel)
+    value = run_isolated(antiderivative_difference, args, remaining, cancel)
+    if value is None:
+        raise _NoFiniteValue
+    return value
 
 
 def _fricas_form(path, context, timeout, cancel):
@@ -157,11 +166,11 @@ def antiderivative_difference(form_text: str, lower_text: str, upper_text: str) 
 
 
 def _finite_real(value) -> bool:
+    """Decided numerically: SymPy cannot always tell that a value such as Si(1) is real."""
     return (
         value is not None
         and not getattr(value, "free_symbols", True)
-        and value.is_real is True
-        and value.is_finite is True
+        and _real_number(value) is not None
     )
 
 
@@ -261,12 +270,49 @@ def _check(path, context, result, cancel) -> str:
     except CalculationCancelled:
         raise
     except Exception:
-        return "unchecked"
+        number = None
     if number is None or not math.isfinite(number):
-        return "unchecked"
+        # The quadrature refuses a singularity inside the interval. An
+        # antiderivative that jumps there gives a finite but wrong value, so
+        # integrate up to each singular point from both sides instead.
+        across = _value_across_singularities(context)
+        if across is None:
+            return "unchecked"
+        number, error = across
+        if not math.isfinite(number) or error > 1e-6 * max(1.0, abs(number)):
+            return "failed"  # The integral does not converge there.
     if value is None:
         return "failed"
     return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
+
+
+def _value_across_singularities(context):
+    """Tanh-sinh quadrature split at the singular points inside (a, b): (value, error) or None."""
+    try:
+        from mpmath import mp, quad
+        from parser_utils import evaluate_symbolic_function, parse_input_to_float, x_sym
+
+        from solving import Interval, lambdify, singularities
+
+        lower = parse_input_to_float(context["lower"])
+        upper = parse_input_to_float(context["upper"])
+        if not (math.isfinite(lower) and math.isfinite(upper)) or lower == upper:
+            return None
+        sign = 1 if lower < upper else -1
+        lower, upper = sorted((lower, upper))
+        expr = evaluate_symbolic_function(context["resolved_func"])
+        points = singularities(expr, x_sym, Interval.open(lower, upper))
+        if not points.is_FiniteSet or not points:
+            return None
+        cuts = sorted(float(point) for point in points)
+        function = lambdify(x_sym, expr, "mpmath")
+        with mp.workdps(20):
+            value, error = quad(
+                lambda t: mp.re(function(t)), [lower, *cuts, upper], error=True, maxdegree=8
+            )
+        return sign * float(value), float(error)
+    except Exception:
+        return None
 
 
 def _parsed(text):

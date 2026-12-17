@@ -121,19 +121,24 @@
         field.setAttribute('tabindex', '-1');
         field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
         container.appendChild(field);
-        if (item.detail || item.note_key) {
-          const detail = document.createElement('div');
-          detail.className = 'step-detail';
-          if (item.note_class) detail.classList.add(item.note_class);
-          detail.textContent = item.note_key ? withEngine(labels[item.note_key], item) : item.detail;
-          container.appendChild(detail);
-        }
+        addNote(container, item, labels);
         return;
       }
       const text = document.createElement('span');
       text.className = 'plain-value';
       text.textContent = item && item.text_key ? withEngine(labels[item.text_key], item) : (item && item.text) || '';
       container.appendChild(text);
+      // A value shown as text (say, too complex to typeset) keeps its note and warning.
+      if (item && item.note_key) addNote(container, item, labels);
+    }
+
+    function addNote(container, item, labels) {
+      if (!item.detail && !item.note_key) return;
+      const detail = document.createElement('div');
+      detail.className = 'step-detail';
+      if (item.note_class) detail.classList.add(item.note_class);
+      detail.textContent = item.note_key ? withEngine(labels[item.note_key], item) : item.detail;
+      container.appendChild(detail);
     }
 
     const FRICAS_LABELS = {

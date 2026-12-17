@@ -133,6 +133,83 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(run("fricas", "x", "0", "1")["engine_failure"], "timeout")
 
 
+class JumpTests(unittest.TestCase):
+    """Review finding 1: an antiderivative that jumps at a pole gives a wrong finite value."""
+
+    def test_rubi_value_across_a_pole_fails_its_check(self):
+        result = run("rubi", "1/x^2", "-1", "1")
+        self.assertEqual(result["engine_check"], "failed")
+
+    def test_any_engine_value_across_a_pole_fails_its_check(self):
+        with (
+            patch.object(engine_choice, "_fricas_form", return_value="-2"),
+            patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
+        ):
+            result = run("fricas", "1/x^2", "-1", "1")
+        self.assertEqual(result["engine_check"], "failed")
+
+    def test_an_integrable_interior_singularity_still_passes(self):
+        with (
+            patch.object(engine_choice, "_fricas_form", return_value="6"),
+            patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
+        ):
+            result = run("fricas", "x^(-2/3)", "-1", "1")
+        self.assertIn(result["engine_check"], ("passed", "unchecked"))
+        self.assertNotEqual(result["engine_check"], "failed")
+
+
+class SpecialEndTests(unittest.TestCase):
+    """Review finding 3: ends whose value SymPy cannot call real symbolically."""
+
+    def test_rubi_definite_with_a_sine_integral(self):
+        result = run("rubi", "sin(x)/x", "0", "1")
+        self.assertEqual(result["engine_check"], "passed")
+        self.assertAlmostEqual(result["numeric_value"], 0.946083070367183, places=10)
+
+    def test_ends_without_a_finite_value_are_not_called_uncovered(self):
+        result = run("rubi", "1/x", "1", "oo")
+        self.assertEqual(result["engine_failure"], "no_form")
+
+
+class BudgetTests(unittest.TestCase):
+    """Review finding 4: FriCAS keeps to one time limit across its requests."""
+
+    def test_fricas_definite_shares_one_deadline(self):
+        import time
+
+        import fricas_engine as engine
+
+        calls = []
+
+        def slow_ask(lines, cancel, timeout):
+            calls.append((time.monotonic(), timeout))
+            time.sleep(0.3)
+            return None
+
+        started = time.monotonic()
+        with patch.object(engine, "_ask", side_effect=slow_ask):
+            engine.fricas_definite("x", "0", "1", None, 1.0)
+        self.assertGreater(len(calls), 1)
+        for when, timeout in calls:
+            # Each request gets only what is left of the one limit.
+            self.assertLessEqual(timeout, started + 1.0 - when + 1e-3)
+
+    def test_fricas_definite_stops_when_the_limit_is_spent(self):
+        import time
+
+        import fricas_engine as engine
+
+        def slow_ask(lines, cancel, timeout):
+            time.sleep(timeout + 0.01)
+            return None
+
+        with (
+            patch.object(engine, "_ask", side_effect=slow_ask),
+            self.assertRaises(TimeoutError),
+        ):
+            engine.fricas_definite("x", "0", "1", None, 0.2)
+
+
 class DifferenceTests(unittest.TestCase):
     def test_finite_ends(self):
         self.assertEqual(engine_choice.antiderivative_difference("x**2/2", "0", "1"), "1/2")

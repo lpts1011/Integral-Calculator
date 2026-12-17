@@ -35,6 +35,13 @@ class EngineSummaryTests(unittest.TestCase):
         self.assertEqual((exact["engine"], exact["note_class"]), ("Giac (KhiCAS)", "warning"))
         self.assertIn("latex", exact)
 
+    def test_a_complicated_value_keeps_its_warning(self):
+        # Review finding 2: the exact box falls back to text for special functions.
+        record = definite(raw="sqrt(pi)*erf(1)", engine="fricas", engine_check="failed")
+        exact = build_result_summary(record)["exact"]
+        self.assertEqual(exact.get("text_key"), "exact_too_complex")
+        self.assertEqual(exact["note_class"], "warning")
+
     def test_an_unchecked_answer_says_so(self):
         exact = build_result_summary(definite(engine="sympy", engine_check="unchecked"))["exact"]
         self.assertEqual(exact["note_key"], "engine_check_unavailable")
@@ -68,6 +75,7 @@ class NumericalDetailTests(unittest.TestCase):
     def record(self, parameters):
         return {
             "type": "numerical",
+            "mode": "complex",
             "raw": 0.5,
             "method": "Trapezoidal",
             "diagnostics": {
@@ -109,6 +117,59 @@ class EngineTextTests(unittest.TestCase):
                 self.assertIn(f'"{key}"', workspace)
         self.assertIn("replace('{engine}'", page)
         self.assertIn(".step-detail.warning", page)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class PageNoteTests(unittest.TestCase):
+    """The real results page shows the engine note under a text value too (finding 2)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def wait(self, predicate, seconds=15):
+        import time
+
+        from PySide6.QtCore import QEventLoop
+
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if predicate():
+                return True
+            self.app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
+        return bool(predicate())
+
+    def javascript(self, workspace, script):
+        out = []
+        workspace.view.page().runJavaScript(script, 0, out.append)
+        self.assertTrue(self.wait(lambda: out))
+        return out[0]
+
+    def test_failed_check_warning_under_a_text_value(self):
+        from qt_result_workspace import ResultWorkspace
+
+        workspace = ResultWorkspace()
+        self.addCleanup(workspace.deleteLater)
+        self.addCleanup(workspace.steps_view.deleteLater)
+        self.assertTrue(self.wait(workspace.is_ready))
+        workspace.set_text(en.UI)
+        workspace.set_record(
+            definite(raw="sqrt(pi)*erf(1)", engine="fricas", engine_check="failed")
+        )
+        read = "(document.querySelector('#exact .step-detail.warning') || {}).textContent || ''"
+        self.assertTrue(
+            self.wait(lambda: "did not pass" in self.javascript(workspace, read)),
+            self.javascript(workspace, "document.getElementById('exact').textContent"),
+        )
+        self.assertIn("FriCAS", self.javascript(workspace, read))
 
 
 if __name__ == "__main__":

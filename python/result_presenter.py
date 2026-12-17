@@ -142,7 +142,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 f"{diagnostics.get('status', 'unknown')}; "
                 f"{diagnostics.get('evaluations', 0)} evaluations; "
                 f"{diagnostics.get('error_kind', 'estimated error')}"
-                f"{_steps_used(diagnostics.get('parameters'))}"
+                f"{_steps_used(record) if record.get('mode') == 'complex' else ''}"
             )
     elif record_type == "indefinite" and "latex" in exact:
         result = {"latex": rf"F(x) = {exact['latex']}"}
@@ -194,14 +194,19 @@ def _engine_note(record: dict[str, Any]) -> dict[str, str]:
     return {"note_key": key, "engine": _engine_name(record)}
 
 
-def _steps_used(parameters: Any) -> str:
-    """The subintervals or samples a numerical method used, for the result detail."""
-    if not isinstance(parameters, dict):
-        return ""
-    if "intervals" in parameters:
-        return f"; n = {parameters['intervals']}, Δx = {parameters['step']:.6g}"
-    if "samples" in parameters:
-        return f"; {parameters['samples']} samples"
+def _steps_used(record: dict[str, Any]) -> str:
+    """Complex mode's detail: the subintervals or samples used, over every piece of a split interval."""
+    pieces = [
+        (segment.get("diagnostics") or {}).get("parameters")
+        for segment in record.get("segments") or []
+    ] or [(record.get("diagnostics") or {}).get("parameters")]
+    pieces = [piece for piece in pieces if isinstance(piece, dict)]
+    if pieces and all("intervals" in piece for piece in pieces):
+        n = sum(int(piece["intervals"]) for piece in pieces)
+        steps = {f"{piece['step']:.6g}" for piece in pieces}
+        return f"; n = {n}" + (f", Δx = {steps.pop()}" if len(steps) == 1 else "")
+    if pieces and all("samples" in piece for piece in pieces):
+        return f"; {sum(int(piece['samples']) for piece in pieces)} samples"
     return ""
 
 

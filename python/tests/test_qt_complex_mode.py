@@ -167,6 +167,26 @@ class ComplexModeTests(unittest.TestCase):
         self.assertEqual(record["delta"], "0.1")
         self.assertIn("Numerical (Trapezoidal, Δx = 0.1)", record["display"])
 
+    def test_simple_mode_numerical_detail_is_unchanged(self):
+        self.fill("x^2", "0", "1")
+        self.tab.set_method("Trapezoidal")
+        self.tab.calculate()
+        from result_presenter import build_result_summary
+
+        detail = build_result_summary(self.records[-1])["result"]["detail"]
+        self.assertNotIn("n =", detail)
+
+    def test_n_counts_every_piece_of_a_split_interval(self):
+        self.fill("abs(x)", "-1", "1")
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.step_edit.setText("0.1")
+        self.tab.calculate()
+        from result_presenter import build_result_summary
+
+        detail = build_result_summary(self.records[-1])["result"]["detail"]
+        self.assertIn("n = 20", detail)
+
     def test_an_empty_step_keeps_the_method_default(self):
         self.fill("x^2", "0", "1")
         self.complex(1)
@@ -215,9 +235,10 @@ class ComplexModeTests(unittest.TestCase):
 
     def test_refill_brings_back_the_engine_or_the_method_and_step(self):
         self.complex()
-        self.tab.refill({"func": "x", "lower": "0", "upper": "1", "engine": "giac"})
+        # The Rubi rules exist everywhere; Giac is greyed out on Windows.
+        self.tab.refill({"func": "x", "lower": "0", "upper": "1", "engine": "rubi"})
         self.assertEqual(self.tab.mode_tabs.currentIndex(), 0)
-        self.assertEqual(self.tab.selected_engine(), "giac")
+        self.assertEqual(self.tab.selected_engine(), "rubi")
         self.tab.refill(
             {"func": "x", "lower": "0", "upper": "1", "method": "Simpson", "delta": "0.2"}
         )

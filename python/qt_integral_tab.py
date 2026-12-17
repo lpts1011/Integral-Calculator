@@ -622,6 +622,8 @@ class IntegralTab(QWidget):
             record["fricas_pending"] = True
         if delta:
             record["delta"] = delta
+        if self._mode == "complex":
+            record["mode"] = "complex"
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
             value = history_word("divergent", "Divergent")

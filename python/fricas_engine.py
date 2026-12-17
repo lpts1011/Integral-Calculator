@@ -1,6 +1,7 @@
 """Ask the resident FriCAS for exact integrals and keep only checked answers."""
 
 import re
+import time
 from contextlib import suppress
 
 import fricas_session
@@ -199,16 +200,25 @@ def fricas_definite(func_text, lower, upper, cancel=None, timeout=BUDGET_SECONDS
         a, b = b, a
     printer = _FriCASPrinter()
     low, high = _bound(a, printer), _bound(b, printer)
-    value = _ask([f"integrate({sent},x=({low})..({high}))"], cancel, timeout)
+    # One time limit for every request below, not one each.
+    deadline = time.monotonic() + timeout
+    value = _ask([f"integrate({sent},x=({low})..({high}))"], cancel, _left(deadline))
     if not _usable(value):
-        value = _subtracted(sent, a, b, low, high, cancel, timeout)
+        value = _subtracted(sent, a, b, low, high, cancel, deadline)
     if not _usable(value):
         return None
     return sstr(-value if reverse else value)
 
 
-def _subtracted(sent, a, b, low, high, cancel, timeout=BUDGET_SECONDS):
-    primitive = _ask([f"integrate({sent},x)"], cancel, timeout)
+def _left(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("FriCAS did not finish in time.")
+    return remaining
+
+
+def _subtracted(sent, a, b, low, high, cancel, deadline):
+    primitive = _ask([f"integrate({sent},x)"], cancel, _left(deadline))
     if primitive is None or primitive.free_symbols - {x_sym}:
         return None
     ends = []
@@ -221,7 +231,9 @@ def _subtracted(sent, a, b, low, high, cancel, timeout=BUDGET_SECONDS):
         if not _usable(value):
             limit = "" if end in (oo, -oo) else f',"{side}"'
             value = _ask(
-                [f"ff := integrate({sent},x)", f"limit(ff,x=({text}){limit})"], cancel, timeout
+                [f"ff := integrate({sent},x)", f"limit(ff,x=({text}){limit})"],
+                cancel,
+                _left(deadline),
             )
         if not _usable(value):
             return None
