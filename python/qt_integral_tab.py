@@ -180,7 +180,9 @@ class IntegralTab(QWidget):
         self.step_label = QLabel(wndNumerical)
         self.step_edit = QLineEdit(wndNumerical)
         self.step_edit.setObjectName("stepSizeField")
-        self.step_edit.setMaximumWidth(120)
+        self.step_edit.setFixedWidth(
+            self.step_edit.fontMetrics().horizontalAdvance("0.000001") + 24
+        )
         self.step_edit.returnPressed.connect(self.calculate)
         self.complex_compare_button = QPushButton(wndNumerical)
         self.complex_compare_button.clicked.connect(self.compare_methods)
