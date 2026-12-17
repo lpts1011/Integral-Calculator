@@ -21,13 +21,15 @@ def definite_answer(context, cancel=None):
     """
     if fricas_session.fricas_command() is None:
         return None
-    from fricas_engine import fricas_definite
+    from fricas_engine import FriCASDiverges, fricas_definite
 
     func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     try:
         form = fricas_definite(func, lower, upper, cancel)
     except CalculationCancelled:
         raise
+    except FriCASDiverges:
+        return {"state": "diverges"}
     except TimeoutError:
         return {"state": "timeout"}
     except Exception:
@@ -75,6 +77,17 @@ def compare(answer, record):
     number or the shown value); otherwise it is treated as no closed form.
     Values are then compared at 30 digits.
     """
+    divergent = record.get("raw_type") == "divergent"
+    if answer.get("state") == "diverges":
+        if divergent:
+            return {"state": "agrees_diverges"}
+        shown = record.get("numeric_value") is not None or record.get("raw_type") in (
+            "exact",
+            "recognized",
+        )
+        return {"state": "says_diverges" if shown else "diverges"}
+    if answer.get("state") == "no_form" and divergent:
+        return {"state": "no_finite"}
     if "state" in answer:
         return {"state": answer["state"]}
     from calculation import _matches_the_number

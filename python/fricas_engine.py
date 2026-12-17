@@ -138,8 +138,18 @@ def _sendable(func_text):
     return expr, _FriCASPrinter().doprint(sent)
 
 
+class FriCASDiverges(Exception):
+    """FriCAS gives an infinite value for a definite integral."""
+
+
+# FriCAS's InputForm for the two infinities, read as SymPy's.
+_INFINITIES = {"plusInfinity()": oo, "minusInfinity()": -oo}
+
+
 def _ask(lines, cancel, timeout=BUDGET_SECONDS):
     text = default_session().evaluate(lines, timeout=timeout, cancel=cancel)
+    if text and "".join(text.split()) in _INFINITIES:
+        return _INFINITIES["".join(text.split())]
     return from_fricas(text) if text else None
 
 
@@ -203,6 +213,8 @@ def fricas_definite(func_text, lower, upper, cancel=None, timeout=BUDGET_SECONDS
     # One time limit for every request below, not one each.
     deadline = time.monotonic() + timeout
     value = _ask([f"integrate({sent},x=({low})..({high}))"], cancel, _left(deadline))
+    if value in (oo, -oo):
+        raise FriCASDiverges
     if not _usable(value):
         value = _subtracted(sent, a, b, low, high, cancel, deadline)
     if not _usable(value):
@@ -235,10 +247,15 @@ def _subtracted(sent, a, b, low, high, cancel, deadline):
                 cancel,
                 _left(deadline),
             )
-        if not _usable(value):
+        if not _usable(value) and value not in (oo, -oo):
             return None
         ends.append(value)
-    return ends[0] - ends[1]
+    difference = ends[0] - ends[1]
+    if difference in (oo, -oo):
+        # F tends to infinity at an end, so the integral grows without bound
+        # there. Infinity minus infinity (nan) says nothing.
+        raise FriCASDiverges
+    return difference if _usable(difference) else None
 
 
 def fricas_integrate(context, cancel=None, timeout=BUDGET_SECONDS):
@@ -261,6 +278,7 @@ def fricas_integrate(context, cancel=None, timeout=BUDGET_SECONDS):
 __all__ = [
     "BUDGET_SECONDS",
     "FRICAS_NAMES",
+    "FriCASDiverges",
     "fricas_antiderivative",
     "fricas_command",
     "fricas_definite",
