@@ -188,6 +188,32 @@ class ComplexModeTests(unittest.TestCase):
         self.tab.numerical_combo.setCurrentText("Romberg")
         self.assertTrue(self.tab.step_preview.isHidden())
 
+    def test_the_preview_follows_refill_reset_and_the_function(self):
+        # Real editor fields do not report programmatic changes (review finding 2).
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.step_edit.setText("0.1")
+        self.tab.refill(
+            {"func": "x", "lower": "0", "upper": "2", "method": "Trapezoidal", "delta": "0.1"}
+        )
+        self.assertEqual(self.tab.step_preview.text(), "n = 20 subintervals, Δx = 0.1")
+        self.tab.function.set_text("Piecewise((x, x < 1), (x**2, True))")
+        self.tab.function.changed.emit("")
+        self.assertIn("in 2 pieces", self.tab.step_preview.text())
+        self.tab.reset()
+        self.assertTrue(self.tab.step_preview.isHidden())
+
+    def test_the_preview_follows_an_example(self):
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.step_edit.setText("0.5")
+        # What the window's apply_example does.
+        self.tab.set_function_text("x^2")
+        self.tab.lower.set_text("0")
+        self.tab.upper.set_text("3")
+        self.tab.set_method("Auto")
+        self.assertEqual(self.tab.step_preview.text(), "n = 6 subintervals, Δx = 0.5")
+
     def test_the_step_size_sets_the_number_of_subintervals(self):
         self.fill("x^2", "0", "1")
         self.complex(1)

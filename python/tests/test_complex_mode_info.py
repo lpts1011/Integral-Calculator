@@ -136,10 +136,6 @@ class ShapeTests(unittest.TestCase):
             self.assertTrue(all(math.isfinite(y) for y in ys))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class RankingTests(unittest.TestCase):
     def row(self, method, error, time, status="ok", actual=None):
         return {
@@ -173,3 +169,92 @@ class RankingTests(unittest.TestCase):
         rows = [self.row("A", 1e-3, 0.002), self.row("B", 1e-6, 0.001)]
         ranked = info.rank_comparison(rows)
         self.assertEqual(ranked[0], (rows[1], "★ Most accurate · ⚡ Fastest"))
+
+
+PIECEWISE = "Piecewise((x, x < 0), (x**2 + 1, True))"
+
+
+class SplitIntervalTests(unittest.TestCase):
+    """Review finding 1: the engine splits at formula changes and uses Δx on each piece."""
+
+    def test_each_piece_gets_its_own_subintervals(self):
+        self.assertEqual(
+            info.step_preview("Trapezoidal", "-1", "1", "0.4", PIECEWISE),
+            "n = 3 + 3 = 6 subintervals in 2 pieces (split where the formula changes)",
+        )
+
+    def test_defaults_apply_to_each_piece(self):
+        self.assertEqual(
+            info.step_preview("Trapezoidal", "-1", "1", "", PIECEWISE),
+            "Default: n = 2000 + 2000 = 4000 subintervals in 2 pieces (split where the formula changes)",
+        )
+
+    def test_monte_carlo_samples_add_up(self):
+        self.assertEqual(
+            info.step_preview("Monte Carlo", "-1", "1", "0.01", PIECEWISE),
+            "8000 samples in 2 pieces (split where the formula changes)",
+        )
+
+    def test_a_function_without_breakpoints_reads_as_before(self):
+        self.assertEqual(
+            info.step_preview("Trapezoidal", "0", "1", "0.1", "x**2"),
+            "n = 10 subintervals, Δx = 0.1",
+        )
+
+    def test_a_function_that_cannot_be_read_falls_back_to_one_interval(self):
+        self.assertEqual(
+            info.step_preview("Trapezoidal", "0", "1", "0.1", "sin("),
+            "n = 10 subintervals, Δx = 0.1",
+        )
+
+
+class BudgetPreviewTests(unittest.TestCase):
+    """The preview warns before a step size exceeds the evaluation limit."""
+
+    def test_too_small_a_step_is_flagged(self):
+        self.assertEqual(
+            info.step_preview("Trapezoidal", "0", "1", "1e-6"),
+            "n = 1000000 subintervals, Δx = 1e-06 · Too many: the limit is 200000 evaluations",
+        )
+
+    def test_monte_carlo_too(self):
+        self.assertTrue(
+            info.step_preview("Monte Carlo", "0", "1", "1e-5").endswith(
+                "· Too many: the limit is 200000 evaluations"
+            )
+        )
+
+    def test_a_step_within_the_limit_has_no_warning(self):
+        self.assertNotIn("Too many", info.step_preview("Trapezoidal", "0", "1", "1e-5"))
+
+
+class JumpShapeTests(unittest.TestCase):
+    """Review finding 3: at a jump each piece uses its own side's value, as the engine does."""
+
+    def segments(self):
+        def segment(lower, upper, n):
+            return {"lower": lower, "upper": upper, "diagnostics": {"parameters": {"intervals": n}}}
+
+        return [segment(-1.0, 0.0, 2), segment(0.0, 1.0, 2)]
+
+    def area(self, shapes):
+        total = 0.0
+        for xs, ys in shapes.polygons:
+            total += abs(
+                0.5 * sum(xs[i] * ys[i + 1] - xs[i + 1] * ys[i] for i in range(len(xs) - 1))
+            )
+        return total
+
+    def test_trapezoids_at_a_jump_match_the_computed_value(self):
+        shapes = info.rule_shapes(
+            "Piecewise((0, x < 0), (1, True))", "Trapezoidal", self.segments()
+        )
+        self.assertAlmostEqual(self.area(shapes), 1.0, places=9)
+
+    def test_simpson_at_a_jump_matches_the_computed_value(self):
+        shapes = info.rule_shapes("Piecewise((0, x < 0), (1, True))", "Simpson", self.segments())
+        self.assertAlmostEqual(self.area(shapes), 1.0, places=3)
+
+
+if __name__ == "__main__":
+    unittest.main()

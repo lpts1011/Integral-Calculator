@@ -241,9 +241,9 @@ class IntegralTab(QWidget):
         self.mode_tabs.hide()
         self.numerical_combo.currentTextChanged.connect(self._update_step_field)
         self.step_edit.textChanged.connect(self._update_step_preview)
-        for edtLimit in (self.lower, self.upper):
-            if hasattr(edtLimit, "changed"):
-                edtLimit.changed.connect(self._update_step_preview)
+        for edtField in (self.lower, self.upper, self.function, self.parameters):
+            if hasattr(edtField, "changed"):
+                edtField.changed.connect(self._update_step_preview)
         self._update_step_field()
 
         # Shown only while a calculation runs.
@@ -352,6 +352,8 @@ class IntegralTab(QWidget):
         self.method_combo.setCurrentIndex(iMethod)
         if iMethod:
             self.options_button.setChecked(True)
+        # Examples fill the fields and then set the method; refresh complex mode's preview.
+        self._update_step_preview()
 
     # Simple mode is Auto with the Options row; complex mode is the two tabs.
 
@@ -364,6 +366,7 @@ class IntegralTab(QWidget):
         self.mode_tabs.setVisible(bComplex)
         self.options_button.setVisible(not bComplex)
         self.options_panel.setVisible(not bComplex and self.options_button.isChecked())
+        self._update_step_preview()
 
     def selected_engine(self) -> str:
         return next(e for e, btnCard in self.engine_cards.items() if btnCard.isChecked())
@@ -389,11 +392,19 @@ class IntegralTab(QWidget):
         self._update_step_preview()
 
     def _update_step_preview(self, *_args) -> None:
+        if self._mode != "complex":
+            return  # Hidden in simple mode; set_mode refreshes it on the way in.
+        try:
+            # The function decides where the engine splits the interval.
+            szFunction = self._read_inputs()["resolved_func"]
+        except Exception:
+            szFunction = ""
         szPreview = step_preview(
             self.numerical_combo.currentText(),
             self.lower.get_text(),
             self.upper.get_text(),
             self.step_edit.text(),
+            szFunction,
         )
         self.step_preview.setText(szPreview)
         self.step_preview.setVisible(bool(szPreview))
@@ -407,6 +418,8 @@ class IntegralTab(QWidget):
     def clear_inputs(self) -> None:
         for name, *_rest in FIELDS:
             getattr(self, name).clear()
+        # Programmatic changes do not reach the fields' changed signal.
+        self._update_step_preview()
 
     def refill(self, record: dict[str, object]) -> None:
         self.function.set_text(record.get("func", ""))
@@ -424,6 +437,7 @@ class IntegralTab(QWidget):
             btnCard = self.engine_cards.get(str(record.get("engine")))
             if btnCard is not None and btnCard.isEnabled():
                 btnCard.setChecked(True)
+        self._update_step_preview()
 
     def reset(self) -> None:
         self._cancel_fricas_check()
@@ -433,6 +447,7 @@ class IntegralTab(QWidget):
         self.set_method(AUTO_METHOD)
         self.options_button.setChecked(False)
         self.step_edit.clear()
+        self._update_step_preview()
         self.plot_clear_requested.emit()
 
     # Calculation lifecycle.

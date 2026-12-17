@@ -89,7 +89,8 @@ def _panels(method: str, n: int) -> int:
     return n
 
 
-def _width(lower: str, upper: str) -> float | None:
+def _pieces(lower: str, upper: str, func: str) -> list[float] | None:
+    """The widths the engine integrates separately: split where the formula changes."""
     from parser_utils import parse_input_to_float
 
     if not (lower.strip() and upper.strip()):
@@ -100,41 +101,77 @@ def _width(lower: str, upper: str) -> float | None:
         return None
     if not (math.isfinite(a) and math.isfinite(b)) or a == b:
         return None
-    return abs(b - a)
+    points = []
+    if func.strip():
+        try:
+            from interval_utils import find_piecewise_breakpoints
+            from parser_utils import evaluate_symbolic_function
+
+            points = find_piecewise_breakpoints(evaluate_symbolic_function(func), a, b)
+        except Exception:
+            points = []
+    from interval_utils import build_subintervals
+
+    return [abs(right - left) for left, right in build_subintervals(a, b, points)]
 
 
-def step_preview(method: str, lower: str, upper: str, delta: str) -> str:
+def _evaluations(method: str, n: int) -> int:
+    """Function evaluations for n panels, the coarse error estimate included."""
+    half = _panels(method, max(1, n // 2))
+    if method == "Rectangle":
+        return n + half
+    return n + 1 if half * 2 == n else n + 1 + half + 1
+
+
+def step_preview(method: str, lower: str, upper: str, delta: str, func: str = "") -> str:
     """What the step size will do for ``method`` on these limits, or "" when there is nothing to say."""
     if method not in _DEFAULT_PANELS and method != "Monte Carlo":
         return ""
-    width = _width(lower, upper)
-    if width is None:
+    widths = _pieces(lower, upper, func)
+    if not widths:
         return ""
-    if not delta.strip():
-        if method == "Monte Carlo":
-            return f"Default: {_DEFAULT_SAMPLES} samples"
-        n = _DEFAULT_PANELS[method]
-        return f"Default: n = {n} subintervals, Δx = {width / n:.6g}"
-    from parser_utils import parse_input_to_float
+    step = None
+    if delta.strip():
+        from parser_utils import parse_input_to_float
 
-    try:
-        step = parse_input_to_float(delta)
-    except Exception:
-        return BAD_STEP
-    if not math.isfinite(step) or step <= 0:
-        return BAD_STEP
-    asked = max(2, math.ceil(width / step))
+        try:
+            step = parse_input_to_float(delta)
+        except Exception:
+            return BAD_STEP
+        if not math.isfinite(step) or step <= 0:
+            return BAD_STEP
+    split = f" in {len(widths)} pieces (split where the formula changes)" if len(widths) > 1 else ""
+    default = "Default: " if step is None else ""
     if method == "Monte Carlo":
-        return f"{max(4000, asked * 20)} samples"
-    n = _panels(method, asked)
+        samples = [
+            _DEFAULT_SAMPLES if step is None else max(4000, max(2, math.ceil(w / step)) * 20)
+            for w in widths
+        ]
+        return f"{default}{sum(samples)} samples{split}{_budget(sum(samples))}"
+    asked = [
+        _DEFAULT_PANELS[method] if step is None else max(2, math.ceil(w / step)) for w in widths
+    ]
+    counts = [_panels(method, n) for n in asked]
     why = ""
-    if n != asked:
+    if counts != asked:
         why = (
             " (Simpson needs an even n)"
             if method == "Simpson"
             else " (Simpson 3/8 needs a multiple of 3)"
         )
-    return f"n = {n} subintervals{why}, Δx = {width / n:.6g}"
+    total = sum(counts)
+    budget = _budget(sum(_evaluations(method, n) for n in counts))
+    if len(counts) > 1:
+        added = " + ".join(str(n) for n in counts)
+        return f"{default}n = {added} = {total} subintervals{why}{split}{budget}"
+    return f"{default}n = {total} subintervals{why}, Δx = {widths[0] / total:.6g}{budget}"
+
+
+def _budget(evaluations: int) -> str:
+    from integration_engine import NumericalOptions
+
+    limit = NumericalOptions().max_evaluations
+    return f" · Too many: the limit is {limit} evaluations" if evaluations > limit else ""
 
 
 class Shapes(NamedTuple):
@@ -172,12 +209,19 @@ def rule_shapes(func: str, method: str, segments: list) -> Shapes | None:
         return np.broadcast_to(ys, np.shape(xs)).astype(float)
 
     polygons, point_x, point_y = [], [], []
-    for segment in segments:
+    for index, segment in enumerate(segments):
         n = _segment_panels(segment)
         a, b = sorted((float(segment["lower"]), float(segment["upper"])))
         if n < 1 or a == b:
             continue
         nodes = np.linspace(a, b, n + 1)
+        # Inner segment ends are where the formula changes; like the engine, each
+        # piece uses its own side's value there.
+        lookup = nodes.copy()
+        if index > 0:
+            lookup[0] = np.nextafter(a, b)
+        if index < len(segments) - 1:
+            lookup[-1] = np.nextafter(b, a)
         if method == "Rectangle":
             samples = (nodes[:-1] + nodes[1:]) / 2
             heights = values(samples)
@@ -186,7 +230,7 @@ def rule_shapes(func: str, method: str, segments: list) -> Shapes | None:
                     polygons.append(([left, left, right, right, left], [0, height, height, 0, 0]))
         else:
             samples = nodes
-            heights = values(nodes)
+            heights = values(lookup)
             step = _PIECE[method]
             for start in range(0, n - step + 1, step):
                 xs, ys = nodes[start : start + step + 1], heights[start : start + step + 1]
