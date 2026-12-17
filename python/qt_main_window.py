@@ -7,7 +7,7 @@ from typing import Any
 
 from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
-from PySide6.QtCore import QSize, Qt, QThreadPool
+from PySide6.QtCore import QSettings, QSize, Qt, QThreadPool
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -96,8 +96,11 @@ class IntegralCalculatorWindow(QMainWindow):
         panel_factory: Callable[..., Any] | None = None,
         plot_factory: Callable[[QWidget], QWidget] = QtPlotWidget,
         result_workspace_factory: Callable[[QWidget], QWidget] = ResultWorkspace,
+        settings: QSettings | None = None,
     ) -> None:
         super().__init__(parent)
+        # Where the Simple/Complex choice is kept; None keeps it for this window only.
+        self.settings = settings
         self.history: list[dict[str, Any]] = []
         self.last_record: dict[str, Any] | None = None
         self.theme_name = CLASSIC
@@ -123,6 +126,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self._build_status_bar()
         self._connect_workflows()
         self.change_language(self.language)  # Also applies the theme.
+        if self.settings is not None and self.settings.value("mode") == "complex":
+            self.mode_action.setChecked(True)
 
     def _new_action(
         self,
@@ -154,6 +159,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.usage_action = self._new_action(shortcuts=(keyStd.HelpContents,))
         self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
         self.help_action = self._new_action()
+        # Simple mode is Auto; complex mode lets the user pick the engine or method.
+        self.mode_action = self._new_action(checkable=True, shortcuts=("Ctrl+Shift+M",))
         # Calculate has a button already; the shortcut works from any field.
         self.calculate_action = self._new_action(shortcuts=("Ctrl+Return", "Ctrl+Enter"))
         self.addAction(self.calculate_action)
@@ -169,6 +176,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.addActions(
             [self.steps_action, self.history_action, self.math_keyboard_action]
         )
+        self.view_menu.addSeparator()
+        self.view_menu.addAction(self.mode_action)
 
         self.tools_menu = mnuBar.addMenu("")
         self.tools_menu.addActions([self.math_tools_action, self.examples_action])
@@ -192,6 +201,7 @@ class IntegralCalculatorWindow(QMainWindow):
                 self.history_action,
                 self.math_tools_action,
                 self.examples_action,
+                self.mode_action,
             ]
         )
         wndSpacer = QWidget(self.toolbar)
@@ -210,6 +220,7 @@ class IntegralCalculatorWindow(QMainWindow):
             "tools": self.math_tools_action,
             "examples": self.examples_action,
             "help": self.help_action,
+            "mode": self.mode_action,
         }
         for szIcon, actItem in self._icon_actions.items():
             actItem.setIcon(toolbar_icon(szIcon))
@@ -312,6 +323,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_action.triggered.connect(self.show_steps)
         self.history_action.triggered.connect(self.show_history)
         self.math_tools_action.triggered.connect(self.show_math_tools)
+        self.mode_action.toggled.connect(self.set_complex_mode)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
         self.history_list.itemClicked.connect(
             lambda item: self.refill_history_row(self.history_list.row(item))
@@ -340,6 +352,14 @@ class IntegralCalculatorWindow(QMainWindow):
         self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
         self.calculator.animation_speed_changed.connect(self.plot_widget.set_animation_speed)
         self.plot_widget.set_animation_speed(self.calculator.animation_speed)
+
+    def set_complex_mode(self, complex_mode: bool) -> None:
+        mode = "complex" if complex_mode else "simple"
+        setter = getattr(self.calculator, "set_mode", None)
+        if setter is not None:
+            setter(mode)
+        if self.settings is not None:
+            self.settings.setValue("mode", mode)
 
     def add_history(self, record: dict[str, Any]) -> None:
         self.history.append(record)
@@ -555,6 +575,13 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_action.setText(label("show_steps", "Show Steps"))
         self.history_action.setText(label("history", "History"))
         self.math_tools_action.setText(label("math_tools", "Math Tools"))
+        self.mode_action.setText(label("complex_mode", "Complex Mode"))
+        self.mode_action.setToolTip(
+            label(
+                "complex_mode_tip",
+                "Choose the symbolic engine or the numerical method and step yourself",
+            )
+        )
         self.calculate_action.setText(label("calculate", "Calculate"))
         self.plot_widget.set_labels(self.text)
         self.history_dialog.set_text(

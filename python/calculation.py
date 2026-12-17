@@ -346,13 +346,17 @@ def _with_external_answer(path: str, result: dict, form: str, source: str) -> di
     }
 
 
-def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
-    """Run a numerical method; return ``(inputs, (value, error, segments))``."""
+def run_numerical(method: str, context: dict[str, str], *, cancel=None, delta_text="") -> tuple:
+    """Run a numerical method; return ``(inputs, (value, error, segments))``.
+
+    ``delta_text`` is complex mode's step size Δx; empty keeps the method's default.
+    """
     inputs = prepare_tab2_inputs(
         context["resolved_func"],
         method,
         context["lower"],
         context["upper"],
+        delta_text,
         shown_func=context["shown_func"],
         input_func=context["input_func"],
         params_text=context["params_text"],

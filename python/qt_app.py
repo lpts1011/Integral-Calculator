@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import threading
 
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from qt_main_window import IntegralCalculatorWindow
 from qt_style import configure_application
@@ -46,7 +47,7 @@ def start_warm_up() -> None:
 def main() -> int:
     appCalc = QApplication.instance() or QApplication(sys.argv)
     configure_application(appCalc)
-    wndMain = IntegralCalculatorWindow()
+    wndMain = IntegralCalculatorWindow(settings=QSettings("Peichi Li", "Integral Calculator"))
     wndMain.show()
     start_warm_up()
     from fricas_session import stop_fricas

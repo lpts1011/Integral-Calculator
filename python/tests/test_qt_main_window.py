@@ -501,7 +501,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [w.steps_action, w.history_action, w.math_keyboard_action],
+            [w.steps_action, w.history_action, w.math_keyboard_action, w.mode_action],
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
@@ -514,7 +514,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(w, "language_actions"))
         self.assertEqual(
             [a.text().replace("&", "") for a in w.view_menu.actions()],
-            ["Show Steps", "History", "Math Keyboard"],
+            ["Show Steps", "History", "Math Keyboard", "", "Complex Mode"],
         )
 
     def test_toolbar_shows_the_common_actions(self):
@@ -530,6 +530,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 w.history_action,
                 w.math_tools_action,
                 w.examples_action,
+                w.mode_action,
                 w.help_action,
             ],
         )

@@ -8,9 +8,11 @@ import time
 import weakref
 
 import calculation
+import engine_choice
 import fricas_check
 import fricas_session
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
+from engine_choice import ENGINE_NAMES, SYMBOLIC_ENGINES
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
 from PySide6.QtCore import Qt, QThreadPool, Signal
@@ -20,12 +22,14 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QProgressBar,
     QPushButton,
     QSizePolicy,
     QSlider,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -50,6 +54,10 @@ FIELDS = (
     ("parameters", FieldRole.PARAMETERS, "parameters", "parameters", "Parameters:"),
 )
 
+
+# The methods whose subintervals (or samples) come from complex mode's step size Δx;
+# the others choose their own steps.
+STEP_METHODS = ("Trapezoidal", "Simpson", "Rectangle", "Simpson 3/8", "Monte Carlo")
 
 _HISTORY_WORD = re.compile(r"⟦([a-z_]+)\|([^⟧]*)⟧")
 
@@ -142,6 +150,53 @@ class IntegralTab(QWidget):
         self.options_panel.hide()
         self.options_button.toggled.connect(self.options_panel.setVisible)
 
+        # Complex mode replaces the Options row: the Symbolic tab runs one chosen
+        # engine, the Numerical tab one chosen method with a step size.
+        self._mode = "simple"
+        self.mode_tabs = QTabWidget(self)
+        self.mode_tabs.setObjectName("complexModeTabs")
+        wndSymbolic = QWidget(self.mode_tabs)
+        hboxSymbolic = QHBoxLayout(wndSymbolic)
+        self.engine_label = QLabel(wndSymbolic)
+        self.engine_combo = QComboBox(wndSymbolic)
+        for szEngine in SYMBOLIC_ENGINES:
+            self.engine_combo.addItem(ENGINE_NAMES[szEngine], szEngine)
+        # Engines without a runtime (Giac and FriCAS on Windows) stay listed, greyed out.
+        self._unavailable_engines = [
+            iEngine
+            for iEngine, szEngine in enumerate(SYMBOLIC_ENGINES)
+            if not engine_choice.engine_available(szEngine)
+        ]
+        for iEngine in self._unavailable_engines:
+            self.engine_combo.model().item(iEngine).setEnabled(False)
+        hboxSymbolic.addWidget(self.engine_label)
+        hboxSymbolic.addWidget(self.engine_combo, stretch=1)
+        wndNumerical = QWidget(self.mode_tabs)
+        vboxNumerical = QVBoxLayout(wndNumerical)
+        hboxNumerical = QHBoxLayout()
+        self.numerical_label = QLabel(wndNumerical)
+        self.numerical_combo = QComboBox(wndNumerical)
+        self.numerical_combo.addItems(NUMERICAL_METHODS)
+        self.step_label = QLabel(wndNumerical)
+        self.step_edit = QLineEdit(wndNumerical)
+        self.step_edit.setObjectName("stepSizeField")
+        self.step_edit.setMaximumWidth(120)
+        self.step_edit.returnPressed.connect(self.calculate)
+        self.complex_compare_button = QPushButton(wndNumerical)
+        self.complex_compare_button.clicked.connect(self.compare_methods)
+        for wndItem in (self.numerical_label, self.numerical_combo, self.step_label):
+            hboxNumerical.addWidget(wndItem, stretch=1 if wndItem is self.numerical_combo else 0)
+        hboxNumerical.addWidget(self.step_edit)
+        hboxNumerical.addWidget(self.complex_compare_button)
+        self.step_note = QLabel(wndNumerical)
+        vboxNumerical.addLayout(hboxNumerical)
+        vboxNumerical.addWidget(self.step_note)
+        self.mode_tabs.addTab(wndSymbolic, "")
+        self.mode_tabs.addTab(wndNumerical, "")
+        self.mode_tabs.hide()
+        self.numerical_combo.currentTextChanged.connect(self._update_step_field)
+        self._update_step_field()
+
         # Shown only while a calculation runs.
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setRange(0, 0)
@@ -209,6 +264,7 @@ class IntegralTab(QWidget):
         vboxMain.addLayout(hboxActions)
         vboxMain.addLayout(hboxAnimation)
         vboxMain.addWidget(self.options_panel)
+        vboxMain.addWidget(self.mode_tabs)
         vboxMain.addWidget(self.busy_panel)
         # Take only the height the content needs; the window puts the results
         # right below, and any spare height goes under them.
@@ -248,6 +304,36 @@ class IntegralTab(QWidget):
         if iMethod:
             self.options_button.setChecked(True)
 
+    # Simple mode is Auto with the Options row; complex mode is the two tabs.
+
+    def mode(self) -> str:
+        return self._mode
+
+    def set_mode(self, mode: str) -> None:
+        self._mode = "complex" if mode == "complex" else "simple"
+        bComplex = self._mode == "complex"
+        self.mode_tabs.setVisible(bComplex)
+        self.options_button.setVisible(not bComplex)
+        self.options_panel.setVisible(not bComplex and self.options_button.isChecked())
+
+    def selected_engine(self) -> str:
+        return str(self.engine_combo.currentData())
+
+    def _complex_symbolic(self) -> bool:
+        return self._mode == "complex" and self.mode_tabs.currentIndex() == 0
+
+    def _chosen_method(self) -> tuple[str, str]:
+        """The numerical method (or Auto) and the step size Δx, empty for the default."""
+        if self._mode != "complex":
+            return self.selected_method(), ""
+        szMethod = self.numerical_combo.currentText()
+        return szMethod, self.step_edit.text().strip() if szMethod in STEP_METHODS else ""
+
+    def _update_step_field(self) -> None:
+        bUsesStep = self.numerical_combo.currentText() in STEP_METHODS
+        self.step_edit.setEnabled(bUsesStep)
+        self.step_note.setVisible(not bUsesStep)
+
     def insert_at_cursor(self, latex: str) -> None:
         self.math_panel.insert_latex(latex)
 
@@ -263,13 +349,24 @@ class IntegralTab(QWidget):
         self.parameters.set_text(record.get("params", ""))
         self.lower.set_text(record.get("lower", ""))
         self.upper.set_text(record.get("upper", ""))
-        self.set_method(record.get("method", AUTO_METHOD))
+        if self._mode != "complex":
+            self.set_method(record.get("method", AUTO_METHOD))
+        elif record.get("method") in NUMERICAL_METHODS:
+            self.mode_tabs.setCurrentIndex(1)
+            self.numerical_combo.setCurrentText(str(record["method"]))
+            self.step_edit.setText(str(record.get("delta", "")))
+        else:
+            self.mode_tabs.setCurrentIndex(0)
+            iEngine = self.engine_combo.findData(record.get("engine"))
+            if iEngine >= 0 and iEngine not in self._unavailable_engines:
+                self.engine_combo.setCurrentIndex(iEngine)
 
     def reset(self) -> None:
         self._cancel_fricas_check()
         self.clear_inputs()
         self.set_method(AUTO_METHOD)
         self.options_button.setChecked(False)
+        self.step_edit.clear()
         self.plot_clear_requested.emit()
 
     # Calculation lifecycle.
@@ -282,12 +379,13 @@ class IntegralTab(QWidget):
             self.upper.get_text(),
         )
 
-    def _numerical_inputs(self, method: str, context: dict[str, str]):
+    def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):
         return prepare_tab2_inputs(
             context["resolved_func"],
             method,
             context["lower"],
             context["upper"],
+            delta_text,
             shown_func=context["shown_func"],
             input_func=context["input_func"],
             params_text=context["params_text"],
@@ -340,20 +438,43 @@ class IntegralTab(QWidget):
             self.animation_stop_requested.emit()
         try:
             recRequest = self._read_inputs()
-            szMethod = self.selected_method()
-            szPath = calculation.choose_path(szMethod, recRequest)
-            if szPath == "numerical":
-                # Checks the inputs now, so a bad entry shows its error at once.
-                self._numerical_inputs(szMethod, recRequest)
+            szDelta = ""
+            if self._complex_symbolic():
+                szEngine = self.selected_engine()
+                szPath = calculation.choose_path(AUTO_METHOD, recRequest)
+
+                def fnWork():
+                    return engine_choice.engine_result(
+                        szEngine,
+                        szPath,
+                        recRequest,
+                        timeout=SYMBOLIC_TIMEOUT_SECONDS,
+                        cancel=self.cancel_event,
+                    )
+
+            else:
+                szMethod, szDelta = self._chosen_method()
+                szPath = calculation.choose_path(szMethod, recRequest)
+                if szPath == "numerical":
+                    # Checks the inputs now, so a bad entry shows its error at once.
+                    self._numerical_inputs(szMethod, recRequest, szDelta)
+
+                def fnWork():
+                    return self._work(szPath, szMethod, recRequest, szDelta)
+
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
-        self._start_fricas_check(szPath, recRequest)
+        # The FriCAS verification box belongs to Auto; complex mode asked one engine.
+        self._start_fricas_check(szPath if self._mode == "simple" else "numerical", recRequest)
         self._begin_work()
         run_in_background(
             self.thread_pool,
-            lambda: self._work(szPath, szMethod, recRequest),
-            on_result=lambda result: (self._freeze_end(), self._finish(szPath, result, recRequest)),
+            fnWork,
+            on_result=lambda result: (
+                self._freeze_end(),
+                self._finish(szPath, result, recRequest, delta=szDelta),
+            ),
             on_error=lambda exc: (
                 self._freeze_end(),
                 self._show_error("integration_error", "Error in integration: ", exc),
@@ -361,9 +482,11 @@ class IntegralTab(QWidget):
             on_finished=self._finish_work,
         )
 
-    def _work(self, path: str, method: str, context: dict[str, str]):
+    def _work(self, path: str, method: str, context: dict[str, str], delta: str = ""):
         if path == "numerical":
-            return calculation.run_numerical(method, context, cancel=self.cancel_event)
+            return calculation.run_numerical(
+                method, context, cancel=self.cancel_event, delta_text=delta
+            )
         # Auto: when no exact form is found in time, give the numerical value instead.
         return calculation.auto_result(
             path, context, timeout=SYMBOLIC_TIMEOUT_SECONDS, cancel=self.cancel_event
@@ -374,7 +497,8 @@ class IntegralTab(QWidget):
             return
         self._start_fricas_check("numerical", {})
         try:
-            recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs())
+            szDelta = self.step_edit.text().strip() if self._mode == "complex" else ""
+            recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs(), szDelta)
         except Exception as exc:
             self._show_error("comparison_error", "Error in method comparison: ", exc)
             return
@@ -446,6 +570,9 @@ class IntegralTab(QWidget):
         self.busy_changed.emit(False)
 
     def method_text(self) -> str:
+        if self._mode == "complex":
+            combo = self.engine_combo if self._complex_symbolic() else self.numerical_combo
+            return combo.currentText()
         return self.method_combo.currentText()
 
     def _freeze_end(self) -> None:
@@ -486,30 +613,41 @@ class IntegralTab(QWidget):
 
     # Results. The main window renders them; this screen records and plots them.
 
-    def _finish(self, path: str, result, context: dict[str, str]) -> None:
+    def _finish(self, path: str, result, context: dict[str, str], *, delta: str = "") -> None:
         record = calculation.build_record(path, result, context)
         record["calc_id"] = self.calc_id
         if self._fricas_pending:
             record["fricas_pending"] = True
+        if delta:
+            record["delta"] = delta
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
             value = history_word("divergent", "Divergent")
         shown = record["shown_func"]
+        # Complex mode: the engine that was asked, and why it gave nothing if it did not.
+        szEngine = record.get("engine")
+        szTag = f" [{ENGINE_NAMES.get(szEngine, szEngine)}]" if szEngine else ""
+        if failure := record.get("engine_failure"):
+            szWhy = self._t(f"engine_{failure}", failure)
+            szWhy = szWhy.replace("{engine}", ENGINE_NAMES.get(szEngine, str(szEngine)))
         if record["type"] == "numerical":
+            szStep = f", Δx = {delta}" if delta else ""
             template = (
-                f"{history_word('history_numerical', 'Numerical')} ({record['method']}): "
+                f"{history_word('history_numerical', 'Numerical')} ({record['method']}{szStep}): "
                 f"∫[{record['lower']}, {record['upper']}] {shown} dx {value}"
             )
         elif record["type"] == "indefinite":
-            template = f"{history_word('history_indefinite', 'Indefinite')}: ∫ {shown} dx = {value}"
+            szAnswer = f"— {szWhy}" if failure else f"= {value}"
+            template = f"{history_word('history_indefinite', 'Indefinite')}{szTag}: ∫ {shown} dx {szAnswer}"
         else:
             word = (
                 history_word("history_definite", "Definite")
                 if record["type"] == "definite"
                 else history_word("history_improper", "Improper")
             )
+            szAnswer = f"— {szWhy}" if failure else _equals(value)
             template = (
-                f"{word}: ∫[{record['lower']}, {record['upper']}] {shown} dx {_equals(value)}"
+                f"{word}{szTag}: ∫[{record['lower']}, {record['upper']}] {shown} dx {szAnswer}"
             )
         if record.get("raw_type") == "recognized":
             template += f"  [{record['raw']}] " + history_word(
@@ -518,6 +656,10 @@ class IntegralTab(QWidget):
         elif (source := record.get("exact_source")) in ("giac", "fricas"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
+        if record.get("engine_check") == "failed":
+            template += "  " + history_word(
+                "engine_check_failed_history", "(did not pass the numerical check)"
+            )
         self._record(record, template)
         if record["type"] == "numerical":
             self._set_animation_total(record["raw"])
@@ -611,6 +753,17 @@ class IntegralTab(QWidget):
         self.method_label.setText(self._t("method", "Method:"))
         self.method_combo.setItemText(0, self._t("method_auto", "Auto (exact when possible)"))
         self.compare_button.setText(self._t("compare_methods", "Compare Methods"))
+        self.mode_tabs.setTabText(0, self._t("mode_symbolic", "Symbolic"))
+        self.mode_tabs.setTabText(1, self._t("mode_numerical", "Numerical"))
+        self.engine_label.setText(self._t("engine", "Engine:"))
+        szUnavailable = self._t("engine_unavailable_tip", "Not available on this computer")
+        for iEngine in self._unavailable_engines:
+            self.engine_combo.setItemData(iEngine, szUnavailable, Qt.ItemDataRole.ToolTipRole)
+        self.numerical_label.setText(self._t("method", "Method:"))
+        self.step_label.setText(self._t("step_size", "Step size Δx:"))
+        self.step_edit.setPlaceholderText(self._t("step_default", "default"))
+        self.step_note.setText(self._t("step_not_used", "This method chooses its own steps"))
+        self.complex_compare_button.setText(self._t("compare_methods", "Compare Methods"))
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
         self._update_animation_text()
         self.speed_label.setText(self._t("animation_speed", "Speed:"))
