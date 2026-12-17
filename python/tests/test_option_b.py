@@ -71,8 +71,7 @@ class OptionBTests(unittest.TestCase):
                 self.assertTrue(record.get("teaching_steps"))
                 self.assertNotIn("exact_source", record)
                 steps = build_symbolic_steps(record)
-                shown = [s for s in steps if s["key"] == "step_antiderivative"][-1]
-                self.assertIn("C", shown["latex"])
+                self.assertTrue(steps[-1]["latex"].endswith("+ C"))
                 answer = evaluate_symbolic_function(record["raw"])
                 derivative = simplify(
                     answer.diff(x_sym) - evaluate_symbolic_function(record["resolved_func"])

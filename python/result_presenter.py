@@ -314,20 +314,26 @@ def _indefinite_steps(record, *, require_derivation=False):
             teaching.append(equivalent)
     if require_derivation and not teaching:
         return []
-    verification = S.Zero if teaching else simplify(antiderivative.diff(x_sym) - expr)
+    setup = _step("step_setup", rf"\int {latex(expr)}\,dx")
+    if teaching and teaching[-1]["key"] not in _STEPS_NOT_ENDING_AT_THE_ANSWER:
+        # The derivation's last line already reads "integral = answer".
+        final = {**teaching[-1], "latex": teaching[-1]["latex"] + " + C"}
+        if "text" in final:
+            final["text"] += " + C"
+        return [setup, *teaching[:-1], final]
     return [
-        _step("step_setup", rf"\int {latex(expr)}\,dx"),
+        setup,
         *teaching,
         _step(
             "step_antiderivative",
             rf"F(x) = {latex(antiderivative)} + C",
             None if teaching else "derivation_unavailable",
         ),
-        _step(
-            "step_verify",
-            rf"\frac{{d}}{{dx}}\left({latex(antiderivative)}\right)-{latex(expr)}={latex(verification)}",
-        ),
     ]
+
+
+# Lines that compare two antiderivatives instead of ending at the shown one.
+_STEPS_NOT_ENDING_AT_THE_ANSWER = ("step_equivalent_primitive", "step_compare_primitives")
 
 
 def _continuous_on(expr, interval):
