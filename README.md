@@ -71,6 +71,10 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
   numerical methods (adaptive Gauss–Kronrod, oscillatory quadrature, adaptive
   Simpson, Romberg, Gaussian quadrature, fixed rules, and seeded Monte Carlo)
   and a side-by-side method comparison.
+- **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its
+  **Symbolic** tab runs one engine (SymPy, the Rubi rules, FriCAS or Giac) with
+  no fallback, checks the answer and warns when the check fails. Its
+  **Numerical** tab runs one method with an optional step size Δx.
 - Numerical results report the method, evaluation count, convergence status, and
   a clearly labeled error estimate.
 - Structural narrow-peak detection, bounded periodic singularity search,
