@@ -36,6 +36,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 - Indefinite integrals come from the checked teaching rules when they apply, so the answer is the last line of the steps; otherwise from FriCAS, then SymPy and Giac.
 - Odd roots such as x^(1/5)/(1+x) and tan(x)^(1/3) are sent to FriCAS; every indefinite answer for an odd root, whichever engine found it, must be right for negative x too.
 - On the first launch after installing, the app loads FriCAS's compiled modules once in the background (several minutes, at low priority). Until then FriCAS can run out of time; the other engines still answer.
+- When Auto's exact search for a definite or improper integral takes more than half a second, the numerical value is shown at once with "Looking for an exact form…", and the exact result replaces it when the search ends. ∫₀^2π sin(x²)eˣ dx now shows its value in about 0.5 s instead of 6–7 s. Cancelling keeps the value.
 - Show Steps for an indefinite integral ends at the answer. The repeated "Find an antiderivative" line and the "Differentiate to verify" line are gone; every answer is still checked before it is shown.
 
 ## [8.5] - 2026-12-15
