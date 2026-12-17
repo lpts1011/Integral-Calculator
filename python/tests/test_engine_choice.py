@@ -158,6 +158,28 @@ class JumpTests(unittest.TestCase):
         self.assertNotEqual(result["engine_check"], "failed")
 
 
+class FriCASDivergenceTests(unittest.TestCase):
+    """Complex mode's FriCAS engine says "Divergent", not "found no closed form"."""
+
+    def test_fricas_divergence_is_a_divergent_result(self):
+        with (
+            patch.object(engine_choice, "_fricas_form", side_effect=fricas_engine.FriCASDiverges),
+            patch("fricas_session.fricas_command", return_value=(["fricas"], None)),
+        ):
+            result = run("fricas", "1/x^2", "0", "oo")
+        self.assertNotIn("engine_failure", result)
+        self.assertEqual((result["type"], result["engine"]), ("divergent", "fricas"))
+        self.assertEqual(result["engine_check"], "unchecked")
+        record = calculation.build_record("improper", result, context("1/x^2", "0", "oo"))
+        self.assertEqual(record["display_value"], calculation.DIVERGENT)
+
+    @NEEDS_FRICAS
+    def test_real_fricas_on_the_screenshot_integral(self):
+        self.assertEqual(run("fricas", "1/x^2", "0", "oo")["type"], "divergent")
+        definite = run("fricas", "1/x^2", "0", "1")
+        self.assertEqual((definite["kind"], definite["raw_type"]), ("definite", "divergent"))
+
+
 class SpecialEndTests(unittest.TestCase):
     """Review finding 3: ends whose value SymPy cannot call real symbolically."""
 
@@ -166,9 +188,20 @@ class SpecialEndTests(unittest.TestCase):
         self.assertEqual(result["engine_check"], "passed")
         self.assertAlmostEqual(result["numeric_value"], 0.946083070367183, places=10)
 
-    def test_ends_without_a_finite_value_are_not_called_uncovered(self):
+    def test_an_antiderivative_tending_to_infinity_means_divergence(self):
+        # log(x) grows without bound, so the integral of 1/x on [1, oo) diverges.
         result = run("rubi", "1/x", "1", "oo")
-        self.assertEqual(result["engine_failure"], "no_form")
+        self.assertNotIn("engine_failure", result)
+        self.assertEqual(result["type"], "divergent")
+        record = calculation.build_record("improper", result, context("1/x", "1", "oo"))
+        self.assertEqual(record["display_value"], calculation.DIVERGENT)
+        self.assertEqual(record["engine"], "rubi")
+
+    def test_rubi_definite_divergence(self):
+        result = run("rubi", "1/x^2", "0", "1")
+        self.assertEqual((result["kind"], result["raw_type"]), ("definite", "divergent"))
+        record = calculation.build_record("exact", result, context("1/x^2", "0", "1"))
+        self.assertEqual(record["display_value"], calculation.DIVERGENT)
 
 
 class BudgetTests(unittest.TestCase):
@@ -220,8 +253,13 @@ class DifferenceTests(unittest.TestCase):
     def test_infinite_end_uses_a_limit(self):
         self.assertEqual(engine_choice.antiderivative_difference("-exp(-x)", "0", "oo"), "1")
 
-    def test_an_infinite_end_value_gives_none(self):
-        self.assertIsNone(engine_choice.antiderivative_difference("log(x)", "0", "1"))
+    def test_an_infinite_end_value_means_divergence(self):
+        self.assertEqual(
+            engine_choice.antiderivative_difference("log(x)", "0", "1"), engine_choice.DIVERGES
+        )
+
+    def test_infinity_minus_infinity_gives_none(self):
+        self.assertIsNone(engine_choice.antiderivative_difference("x**2", "-oo", "oo"))
 
     def test_a_singular_finite_end_uses_a_one_sided_limit(self):
         # sqrt(x)*log(x) is undefined at 0 but tends to 0 from the right.

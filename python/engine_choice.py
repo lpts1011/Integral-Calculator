@@ -16,9 +16,12 @@ import time
 from contextlib import suppress
 
 import calculation
+from fricas_engine import FriCASDiverges
 from integration_engine import CalculationCancelled
 
 SYMBOLIC_ENGINES = ("sympy", "rubi", "fricas", "giac")
+# What antiderivative_difference returns when F tends to infinity at an end.
+DIVERGES = "divergent"
 ENGINE_NAMES = {
     "sympy": "SymPy",
     "rubi": "Rubi rules",
@@ -58,6 +61,9 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
         return _failure(engine, path, context, "timeout")
     except _NoFiniteValue:
         return _failure(engine, path, context, "no_form")
+    except (_Diverges, FriCASDiverges):
+        result = _divergent(path, context)
+        return {**result, "engine": engine, "engine_check": _check(path, context, result, cancel)}
     except Exception:
         if engine == "sympy":
             raise  # SymPy's errors (bad input, divergence) read as they do in Auto.
@@ -78,6 +84,10 @@ def _sympy_result(path, context, timeout, cancel):
 
 class _NoFiniteValue(Exception):
     """The Rubi rules gave F(x), but F has no finite value at an end."""
+
+
+class _Diverges(Exception):
+    """The Rubi rules' F(x) tends to infinity at an end: the integral diverges."""
 
 
 class _Lesson(str):
@@ -106,6 +116,8 @@ def _rubi_form(path, context, timeout, cancel):
         raise TimeoutError("The Rubi rules did not finish in time.")
     args = (text, context["lower"], context["upper"])
     value = run_isolated(antiderivative_difference, args, remaining, cancel)
+    if value == DIVERGES:
+        raise _Diverges
     if value is None:
         raise _NoFiniteValue
     return value
@@ -135,14 +147,16 @@ _FORMS = {"rubi": "_rubi_form", "fricas": "_fricas_form", "giac": "_giac_form"}
 def antiderivative_difference(form_text: str, lower_text: str, upper_text: str) -> str | None:
     """F(b) - F(a) on the real branch, with one-sided limits at infinite or singular ends.
 
-    None when an end has no finite real value. An F that jumps inside the
-    interval gives a wrong difference here; the numerical check reports it.
+    DIVERGES when F tends to infinity at an end (but not infinity minus
+    infinity), None when an end has no finite real value otherwise. An F that
+    jumps inside the interval gives a wrong difference here; the numerical
+    check reports it.
     """
     from formatting import tidy_result
     from parser_utils import parse_input_to_solving, x_sym
     from real_roots import real_odd_roots
 
-    from solving import limit, sstr
+    from solving import limit, oo, sstr
 
     form = calculation._parse_answer(form_text)
     a, b = parse_input_to_solving(lower_text), parse_input_to_solving(upper_text)
@@ -159,10 +173,13 @@ def antiderivative_difference(form_text: str, lower_text: str, upper_text: str) 
         if not _finite_real(value):
             with suppress(Exception):
                 value = limit(real, x_sym, end, side)
-        if not _finite_real(value):
+        if not _finite_real(value) and value not in (oo, -oo):
             return None
         ends.append(value)
-    return sstr(tidy_result(sign * (ends[0] - ends[1])))
+    difference = ends[0] - ends[1]
+    if any(end in (oo, -oo) for end in ends):
+        return DIVERGES if difference in (oo, -oo) else None
+    return sstr(tidy_result(sign * difference))
 
 
 def _finite_real(value) -> bool:
@@ -201,6 +218,21 @@ def _from_form(path, context, form: str) -> dict:
         "raw_result": str(form),
         "raw_type": "exact",
         "numeric_value": _real_number(expr),
+        "numeric_err": None,
+    }
+
+
+def _divergent(path, context) -> dict:
+    if path == "improper":
+        return {"type": "divergent", "expr": None, "numeric": None}
+    return {
+        "kind": "definite",
+        "lower_text": context["lower"],
+        "upper_text": context["upper"],
+        "display_str": calculation.DIVERGENT,
+        "raw_result": "",
+        "raw_type": "divergent",
+        "numeric_value": None,
         "numeric_err": None,
     }
 
@@ -323,6 +355,7 @@ def _parsed(text):
 
 
 __all__ = [
+    "DIVERGES",
     "ENGINE_NAMES",
     "SYMBOLIC_ENGINES",
     "antiderivative_difference",

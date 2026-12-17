@@ -283,6 +283,7 @@ class ResultWorkspace(_MathPage):
             "fricas_no_finite",
             "exact_searching",
             "engine_note",
+            "engine_divergent",
             "engine_check_failed",
             "engine_check_unavailable",
             "engine_no_form",

@@ -197,6 +197,8 @@ def _engine_note(record: dict[str, Any]) -> dict[str, str]:
             "engine": _engine_name(record),
             "note_class": "warning",
         }
+    if record.get("raw_type") == "divergent":
+        return {"note_key": "engine_divergent", "engine": _engine_name(record)}
     key = "engine_check_unavailable" if check == "unchecked" else "engine_note"
     return {"note_key": key, "engine": _engine_name(record)}
 

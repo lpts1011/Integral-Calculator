@@ -157,6 +157,7 @@ UI = {
     "engine_check_failed_history": "(did not pass the numerical check)",
     "exact_searching": "Looking for an exact form…",
     "engine_note": "Exact result from {engine}.",
+    "engine_divergent": "{engine} finds that the integral diverges.",
     "engine_check_failed": "⚠ {engine}'s answer did not pass the numerical check.",
     "engine_check_unavailable": "From {engine}; there is no numerical value to check it against.",
     "engine_no_form": "{engine} found no closed form",

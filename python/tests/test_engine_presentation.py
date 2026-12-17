@@ -174,3 +174,21 @@ class PageNoteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DivergentNoteTests(unittest.TestCase):
+    def test_a_divergent_answer_names_its_engine_plainly(self):
+        record = {
+            "type": "improper",
+            "raw": "",
+            "raw_type": "divergent",
+            "numeric_value": None,
+            "engine": "fricas",
+            "engine_check": "unchecked",
+        }
+        summary = build_result_summary(record)
+        self.assertEqual(summary["exact"]["note_key"], "engine_divergent")
+        self.assertEqual(summary["result"], {"text_key": "divergent"})
+        self.assertEqual(en.UI["engine_divergent"], "{engine} finds that the integral diverges.")
+        workspace = (PROJECT / "qt_result_workspace.py").read_text(encoding="utf-8")
+        self.assertIn('"engine_divergent"', workspace)
