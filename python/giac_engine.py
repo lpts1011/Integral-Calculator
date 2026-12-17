@@ -9,7 +9,6 @@ answer is checked numerically before it is shown.
 import importlib.util
 import math
 import os
-import resource
 import shutil
 import signal
 import subprocess
@@ -52,7 +51,12 @@ REJECTED_WORDS = ("integrate", "undef", "?", "infinity", "NaN", "Integral")
 
 @cache
 def giac_program():
-    """The bundled giac program: inside the app when frozen, else the installed wheel."""
+    """The bundled giac program: inside the app when frozen, else the installed wheel.
+
+    None on Windows: the passagemath-giac wheel is built for macOS and Linux only.
+    """
+    if sys.platform == "win32":
+        return None
     if getattr(sys, "frozen", False):
         path = Path(getattr(sys, "_MEIPASS", "")) / "giac" / "sage_wheels" / "bin" / "giac"
         if path.is_file():
@@ -182,6 +186,8 @@ def _limit_program(seconds):
     """Limits set in the giac process itself, so they hold even if the worker that started it dies."""
 
     def limit():
+        import resource  # Not on Windows, where Giac is never started.
+
         resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
         signal.alarm(seconds)
 

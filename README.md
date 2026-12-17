@@ -3,12 +3,13 @@
 [Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
+[![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![Python 3.13 | 3.14](https://img.shields.io/badge/python-3.13%20%7C%203.14-blue)](https://www.python.org/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v8.5 · Universal Edition** for macOS calculates definite,
+**v8.5 · Universal Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. Math Tools, History and
 area animations are included. The desktop app works offline.
@@ -46,10 +47,15 @@ before they are shown, and answers are labelled by source.
   [Integral-Calculator-Python-macOS-arm64-v8.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.5/Integral-Calculator-Python-macOS-arm64-v8.5.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
+- **Windows** (x64): build it with the root **Build Windows EXE** workflow or
+  `python/build_windows_app.bat`, then run `Integral_Calculator_Python.exe`.
+  The last published Windows build is
+  [v8.4](https://github.com/lpts1011/Integral-Calculator/releases/download/v8.4/Integral-Calculator-Python-Windows-x64-v8.4.zip).
+  The Windows build has no Giac or FriCAS, because neither has a Windows
+  package; it uses SymPy and the Rubi teaching rules, and those two engines
+  appear greyed out in complex mode.
 - **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)
   runs on any device.
-
-The desktop app is made for macOS only.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 
@@ -119,7 +125,8 @@ Bug reports, ideas and pull requests are welcome. See
 [GitHub Releases](https://github.com/lpts1011/Integral-Calculator/releases) record
 each version with its changes and source code; see [CHANGELOG.md](CHANGELOG.md)
 for the full history. Built apps are linked under [Download](#download) and are
-not attached to every release. Qt 6.11 requires macOS 13+. Generated binary
+not attached to every release. Qt 6.11 requires macOS 13+. Windows builds are
+available through the root Build Windows EXE workflow. Generated binary
 artifacts stay outside Git history.
 
 ## License

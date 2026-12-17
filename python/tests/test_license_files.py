@@ -112,26 +112,17 @@ class ProjectLicenseTests(unittest.TestCase):
                 self.assertIn(stem, names, "a new library needs its notice")
                 self.assertIn(names[stem], notice)
 
-    def test_readme_names_gpl_and_only_mac_and_web(self):
+    def test_readme_names_gpl_and_the_windows_engines(self):
         readme = (PROJECT_ROOT.parent / "README.md").read_text(encoding="utf-8")
         self.assertIn("GPL", readme)
         self.assertNotIn("license-MIT", readme)
-        self.assertNotIn("Windows", readme)
-
-    def test_windows_builds_are_removed(self):
-        for relative in (
-            "python/windows_app.spec",
-            "python/build_windows_app.bat",
-            "python/requirements-windows.txt",
-            ".github/workflows/windows.yml",
-        ):
-            with self.subTest(relative=relative):
-                self.assertFalse((PROJECT_ROOT.parent / relative).exists())
+        self.assertIn("Windows", readme)
+        self.assertIn("Windows build has no Giac or FriCAS", readme)
 
 
 class LicenseFilesTests(unittest.TestCase):
     def test_the_app_bundles_the_licenses(self):
-        for spec in ("macos_app.spec",):
+        for spec in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(spec=spec):
                 source = (PROJECT_ROOT / spec).read_text(encoding="utf-8")
                 self.assertIn("from license_files import license_datas", source)

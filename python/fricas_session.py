@@ -50,8 +50,11 @@ def fricas_command():
 
     Order: a runtime named by INTEGRAL_CALCULATOR_FRICAS_RUNTIME; in the app,
     the bundled copy and then one next to the app; in a checkout, the local
-    build; the installed wheel; Homebrew.
+    build; the installed wheel; Homebrew. None on Windows, which has no
+    FriCAS wheel and none of the process groups this session relies on.
     """
+    if sys.platform == "win32":
+        return None
     staged = os.environ.get("INTEGRAL_CALCULATOR_FRICAS_RUNTIME")
     if staged:
         return _wheel_runtime(Path(staged).expanduser().resolve())

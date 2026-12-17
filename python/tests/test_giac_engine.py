@@ -20,6 +20,10 @@ from solving.parsing.solving_parser import parse_expr
 
 ROOT = "(x^(1/3)-1)^(1/3)"
 
+if os.name != "posix":
+    # Giac and FriCAS are not offered on Windows, and these tests use shell scripts.
+    raise unittest.SkipTest("Giac and FriCAS run on macOS and Linux only")
+
 
 def setUpModule():
     # The first run after installing the wheel loads the libraries cold.

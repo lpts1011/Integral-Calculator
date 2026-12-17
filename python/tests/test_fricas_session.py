@@ -15,6 +15,10 @@ from integration_engine import CalculationCancelled
 
 NEEDS_FRICAS = unittest.skipUnless(fricas_session.fricas_command(), "FriCAS is unavailable")
 
+if os.name != "posix":
+    # Giac and FriCAS are not offered on Windows, and these tests use shell scripts.
+    raise unittest.SkipTest("Giac and FriCAS run on macOS and Linux only")
+
 
 def _gone(pid, seconds):
     end = time.monotonic() + seconds

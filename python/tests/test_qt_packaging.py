@@ -91,7 +91,7 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn("preload_modules", app)
 
     def test_specs_bundle_live_editor_and_qt_webengine(self):
-        for filename in ("macos_app.spec",):
+        for filename in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(filename=filename):
                 source = (PROJECT_ROOT / filename).read_text(encoding="utf-8")
                 self.assertIn(
@@ -160,7 +160,7 @@ class QtPackagingTests(unittest.TestCase):
         self.assertIn('"CFBundleVersion": app_version', source)
 
     def test_specs_exclude_inactive_tk_runtime(self):
-        for filename in ("macos_app.spec",):
+        for filename in ("macos_app.spec", "windows_app.spec"):
             with self.subTest(filename=filename):
                 source = (PROJECT_ROOT / filename).read_text(encoding="utf-8")
                 self.assertIn('"_tkinter"', source)

@@ -148,6 +148,39 @@ them all once in a separate low-priority process and leaves a marker in
 Until then a FriCAS request can run out of time. The packaged self-test checks
 FriCAS under `fricas`.
 
+## Windows `.exe`
+
+PyInstaller is not a cross-compiler, so build the Windows version on a Windows
+computer.
+
+From this folder on Windows, run:
+
+```bat
+build_windows_app.bat
+```
+
+The generated executable is:
+
+```text
+dist\Integral_Calculator_Python\Integral_Calculator_Python.exe
+```
+
+Keep the whole `dist\Integral_Calculator_Python` folder together when moving the
+program to another Windows computer, because the `.exe` uses the DLLs and
+Python packages beside it.
+
+You can also build it from GitHub Actions from the repository root. Run the
+`Build Windows EXE` workflow, then download the `Integral-Calculator-Windows`
+artifact.
+
+The Windows build has no Giac or FriCAS: `passagemath-giac`,
+`passagemath-fricas` and `passagemath-ecl` publish macOS and Linux wheels only,
+and the FriCAS session relies on POSIX process groups. Auto uses SymPy and the
+Rubi teaching rules there, no FriCAS verification row appears, and complex mode
+shows Giac and FriCAS greyed out. Windows packaging uses installed
+platform-compatible NumPy rather than copying macOS native extensions; the
+`hooks` folder keeps PyInstaller from collecting the vendored macOS copy.
+
 ## Runtime Stack
 
 The production entry point is the PySide6 application. Matplotlib uses QtAgg,
