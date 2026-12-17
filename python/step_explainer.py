@@ -1,11 +1,10 @@
 from error_utils import translate_message
 from formatting import pretty_math_str
-from math_extensions import convergence_report, verify_antiderivative
+from math_extensions import convergence_report
 from parser_utils import parse_input_to_solving, x_sym
 from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.integrals.integrals import Integral
-from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
 
 STEPS_UNAVAILABLE_MESSAGE = "Antiderivative not found, N/A"
@@ -148,15 +147,7 @@ def _indefinite_steps(record):
         antiderivative = indefinite_integral(func)
         if isinstance(antiderivative, Integral) or antiderivative.has(Integral):
             return STEPS_UNAVAILABLE_MESSAGE
-        verification = verify_antiderivative(func, sstr(antiderivative))
-        lines.extend(
-            [
-                f"2. Antiderivative: F(x) = {pretty_math_str(antiderivative)} + C",
-                "3. Differentiate to verify:",
-                f"   d/dx F(x) - f(x) = {verification['difference']}",
-                f"4. Verification: {'passed' if verification['ok'] else 'needs review'}",
-            ]
-        )
+        lines.append(f"2. Antiderivative: F(x) = {pretty_math_str(antiderivative)} + C")
     except Exception:
         return STEPS_UNAVAILABLE_MESSAGE
     return "\n".join(lines)

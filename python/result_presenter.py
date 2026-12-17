@@ -11,6 +11,7 @@ from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
 
 from solving.core.numbers import Float, oo
+from solving.core.singleton import S
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
@@ -126,6 +127,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         exact["note_key"] = "recognized_note"
     elif (source := record.get("exact_source")) in ("giac", "fricas"):
         exact["note_key"] = f"{source}_note"
+    elif record.get("engine") and not record.get("engine_failure"):
+        exact.update(_engine_note(record))
 
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
@@ -139,6 +142,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 f"{diagnostics.get('status', 'unknown')}; "
                 f"{diagnostics.get('evaluations', 0)} evaluations; "
                 f"{diagnostics.get('error_kind', 'estimated error')}"
+                f"{_steps_used(record) if record.get('mode') == 'complex' else ''}"
             )
     elif record_type == "indefinite" and "latex" in exact:
         result = {"latex": rf"F(x) = {exact['latex']}"}
@@ -149,6 +153,13 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     elif unavailable:
         result = {"text_key": "not_available"}
     else:
+        result = dict(exact)
+    if record.get("exact_pending"):
+        # Auto shows the number while it keeps looking for an exact form.
+        exact = {"text_key": "exact_searching"}
+    if failure := record.get("engine_failure"):
+        # Complex mode asked one engine, and it gave nothing: say why, in both boxes.
+        exact = {"text_key": f"engine_{failure}", "engine": _engine_name(record)}
         result = dict(exact)
 
     elapsed = record.get("elapsed")
@@ -163,8 +174,50 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         "result": result,
         "elapsed": elapsed,
         "steps": [],
-        "steps_state": "loading" if supports_symbolic_steps(record) else "hidden",
+        "steps_state": (
+            "loading"
+            if supports_symbolic_steps(record) or record.get("exact_pending")
+            else "hidden"
+        ),
     }
+
+
+def _engine_name(record: dict[str, Any]) -> str:
+    from engine_choice import ENGINE_NAMES
+
+    return ENGINE_NAMES.get(str(record.get("engine")), str(record.get("engine")))
+
+
+def _engine_note(record: dict[str, Any]) -> dict[str, str]:
+    """Complex mode names the engine; a failed check is shown as a warning."""
+    check = record.get("engine_check")
+    if check == "failed":
+        return {
+            "note_key": "engine_check_failed",
+            "engine": _engine_name(record),
+            "note_class": "warning",
+        }
+    if record.get("raw_type") == "divergent":
+        return {"note_key": "engine_divergent", "engine": _engine_name(record)}
+    if check == "unchecked":
+        return {"note_key": "engine_check_unavailable", "engine": _engine_name(record)}
+    return {"note_key": "engine_note", "engine": _engine_name(record), "note_class": "ok"}
+
+
+def _steps_used(record: dict[str, Any]) -> str:
+    """Complex mode's detail: the subintervals or samples used, over every piece of a split interval."""
+    pieces = [
+        (segment.get("diagnostics") or {}).get("parameters")
+        for segment in record.get("segments") or []
+    ] or [(record.get("diagnostics") or {}).get("parameters")]
+    pieces = [piece for piece in pieces if isinstance(piece, dict)]
+    if pieces and all("intervals" in piece for piece in pieces):
+        n = sum(int(piece["intervals"]) for piece in pieces)
+        steps = {f"{piece['step']:.6g}" for piece in pieces}
+        return f"; n = {n}" + (f", Δx = {steps.pop()}" if len(steps) == 1 else "")
+    if pieces and all("samples" in piece for piece in pieces):
+        return f"; {sum(int(piece['samples']) for piece in pieces)} samples"
+    return ""
 
 
 def supports_symbolic_steps(record: dict[str, Any] | None) -> bool:
@@ -186,7 +239,9 @@ def _matches_exact_result(record, value):
     if raw is not None:
         expected = _parse_expression(raw)
         if expected.is_number and not expected.has(Float):
-            return simplify(value - expected) == 0
+            from teaching_steps import equivalent_expressions
+
+            return equivalent_expressions(value, expected)
     from step_explainer import ftc_matches_result
 
     return ftc_matches_result(record, value)
@@ -250,7 +305,7 @@ def _definite_steps(record, *, require_derivation=False):
 
 
 def _indefinite_steps(record, *, require_derivation=False):
-    from teaching_steps import derive_antiderivative
+    from teaching_steps import derive_antiderivative, equivalent_expressions
 
     func = record.get("resolved_func") or record.get("func", "")
     expr = evaluate_symbolic_function(str(func))
@@ -260,10 +315,15 @@ def _indefinite_steps(record, *, require_derivation=False):
     if antiderivative.has(Integral):
         return []
     teaching = []
-    lesson = derive_antiderivative(expr, x_sym)
+    cached = record.get("teaching_steps")
+    # The calculation already derived this answer; its steps end at record["raw"].
+    lesson = (antiderivative, list(cached)) if cached else derive_antiderivative(expr, x_sym)
     if lesson is not None:
         candidate, steps = lesson
-        difference = simplify(candidate - antiderivative)
+        if equivalent_expressions(candidate, antiderivative):
+            difference = S.Zero
+        else:
+            difference = simplify(candidate - antiderivative)
         if difference.has(x_sym):
             from solving import Piecewise, Symbol, piecewise_fold
 
@@ -291,22 +351,41 @@ def _indefinite_steps(record, *, require_derivation=False):
                 )
                 equivalent["text"] = f"{candidate} = {antiderivative}"
                 teaching.append(equivalent)
+        elif equivalent_expressions(antiderivative.diff(x_sym), expr):
+            # Different logarithmic or inverse-trigonometric branches can have
+            # different constants on different connected intervals.
+            teaching = steps
+            equivalent = _step(
+                "step_compare_primitives",
+                rf"\frac{{d}}{{dx}}\left[\left({latex(candidate)}\right)-"
+                rf"\left({latex(antiderivative)}\right)\right]=0",
+            )
+            equivalent["text"] = (
+                "Both antiderivatives have the same derivative on each common interval."
+            )
+            teaching.append(equivalent)
     if require_derivation and not teaching:
         return []
-    verification = simplify(antiderivative.diff(x_sym) - expr)
+    setup = _step("step_setup", rf"\int {latex(expr)}\,dx")
+    if teaching and teaching[-1]["key"] not in _STEPS_NOT_ENDING_AT_THE_ANSWER:
+        # The derivation's last line already reads "integral = answer".
+        final = {**teaching[-1], "latex": teaching[-1]["latex"] + " + C"}
+        if "text" in final:
+            final["text"] += " + C"
+        return [setup, *teaching[:-1], final]
     return [
-        _step("step_setup", rf"\int {latex(expr)}\,dx"),
+        setup,
         *teaching,
         _step(
             "step_antiderivative",
             rf"F(x) = {latex(antiderivative)} + C",
             None if teaching else "derivation_unavailable",
         ),
-        _step(
-            "step_verify",
-            rf"\frac{{d}}{{dx}}\left({latex(antiderivative)}\right)-{latex(expr)}={latex(verification)}",
-        ),
     ]
+
+
+# Lines that compare two antiderivatives instead of ending at the shown one.
+_STEPS_NOT_ENDING_AT_THE_ANSWER = ("step_equivalent_primitive", "step_compare_primitives")
 
 
 def _continuous_on(expr, interval):
@@ -426,7 +505,7 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             "indefinite": _indefinite_steps,
             "improper": _improper_steps,
         }[record_type]
-        source = record.get("exact_source")
+        source = record.get("exact_source") or record.get("engine")
         if source in ("giac", "fricas"):
             steps = builder(record, require_derivation=True)
             return steps or [

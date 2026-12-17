@@ -1,0 +1,20 @@
+Embeddable Common Lisp (ECL), the Lisp system FriCAS runs on
+Copyright (c) 2019-2024 Daniel Kochmański and Marius Gerbershagen, and others.
+Released under the GNU Lesser General Public License, version 2.1 or (at your
+option) any later version (LGPL-2.1-or-later).
+
+The macOS app includes ECL 26.5.5 from the passagemath-ecl 10.8.16 and
+passagemath-fricas 10.8.16 wheels. ECL's full license texts (LICENSE and
+COPYING) are inside the app at
+Contents/Resources/fricas-runtime/sage_wheels/lib/ecl-26.5.5/. ECL's sources are
+at https://ecl.common-lisp.dev/ and the wheels' sources are at
+https://github.com/passagemath/passagemath.
+
+The libraries are separate files in
+Contents/Resources/fricas-runtime/passagemath_fricas/.dylibs and can be
+replaced with compatible builds. The bundled libraries and their licenses:
+
+- Embeddable Common Lisp (libecl): LGPL-2.1-or-later
+- GNU Multiple Precision Arithmetic Library, GMP (libgmp): LGPL-3.0-or-later or GPL-2.0-or-later
+- Boehm-Demers-Weiser garbage collector (libgc): the bdwgc license (MIT style)
+- libffi (libffi): MIT

@@ -131,6 +131,11 @@ def safe_integrate(expr, *limits, substitution=None):
                 if substitution is not None:
                     substitution.update(steps)
                 return answer
+        if limits[0] == x_sym:
+            from teaching_steps import derive_rubi_antiderivative
+
+            if lesson := derive_rubi_antiderivative(expr, x_sym):
+                return lesson[0]
     return result
 
 

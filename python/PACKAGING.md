@@ -130,6 +130,57 @@ libraries it loads are used. `macos_app.spec` lists the program, and PyInstaller
 collects its libraries into `Frameworks/passagemath_giac/.dylibs`. The packaged
 self-test checks it under `giac`.
 
+## FriCAS
+
+The macOS app includes FriCAS from the `passagemath-fricas` and `passagemath-ecl`
+wheels. Install the runtime once with
+`pip install --no-deps --target build/fricas-wheel/runtime passagemath-fricas==10.8.16 passagemath-ecl==10.8.16`
+(run in `python/`). `build_macos_app.sh` copies it to
+`Contents/Resources/fricas-runtime` as plain files, leaving out Maxima, the FriCAS
+sources, its help and graphics files and the wheel metadata (232 MB to 142 MB).
+Set `INTEGRAL_CALCULATOR_FRICAS_RUNTIME` to copy another runtime, or
+`INTEGRAL_CALCULATOR_BUNDLE_FRICAS=0` to build without FriCAS.
+
+macOS examines each of FriCAS's ~1,400 compiled modules the first time any
+process loads it, about 0.3 s each. On its first launch the app therefore loads
+them all once in a separate low-priority process and leaves a marker in
+`~/Library/Caches/Integral Calculator`; this took 7 minutes on the build machine.
+Until then a FriCAS request can run out of time. The packaged self-test checks
+FriCAS under `fricas`.
+
+## Windows `.exe`
+
+PyInstaller is not a cross-compiler, so build the Windows version on a Windows
+computer.
+
+From this folder on Windows, run:
+
+```bat
+build_windows_app.bat
+```
+
+The generated executable is:
+
+```text
+dist\Integral_Calculator_Python\Integral_Calculator_Python.exe
+```
+
+Keep the whole `dist\Integral_Calculator_Python` folder together when moving the
+program to another Windows computer, because the `.exe` uses the DLLs and
+Python packages beside it.
+
+You can also build it from GitHub Actions from the repository root. Run the
+`Build Windows EXE` workflow, then download the `Integral-Calculator-Windows`
+artifact.
+
+The Windows build has no Giac or FriCAS: `passagemath-giac`,
+`passagemath-fricas` and `passagemath-ecl` publish macOS and Linux wheels only,
+and the FriCAS session relies on POSIX process groups. Auto uses SymPy and the
+Rubi teaching rules there, no FriCAS verification row appears, and complex mode
+shows Giac and FriCAS greyed out. Windows packaging uses installed
+platform-compatible NumPy rather than copying macOS native extensions; the
+`hooks` folder keeps PyInstaller from collecting the vendored macOS copy.
+
 ## Runtime Stack
 
 The production entry point is the PySide6 application. Matplotlib uses QtAgg,
@@ -157,8 +208,8 @@ Developer ID/notarization build path above requires the user's own credentials.
 
 ## Optional symbolic engines
 
-The release app has built-in symbolic and numerical engines. To enable the
-Giac and FriCAS fallbacks, use a native Apple silicon Python 3.13 or 3.14.
+The release app includes Giac and FriCAS. An app built without them can use
+runtimes installed next to it; use a native Apple silicon Python 3.13 or 3.14.
 Run these commands next to the extracted app and then reopen it:
 
 ```sh

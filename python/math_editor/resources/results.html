@@ -53,7 +53,10 @@
     }
     .value { min-height: 39px; padding: 3px 8px; display: grid; align-items: center; overflow-x: auto; }
     .value .step-detail { white-space: normal; font-size: 12px; }
+    .step-detail.warning { color: #b00000; font-weight: bold; }
+    .step-detail.ok { color: #006400; font-weight: bold; }
     #result math-field { color: var(--accent); }
+    #fricas.warning .plain-value { color: #b00000; font-weight: bold; }
     .time-value { font-size: 16px; font-variant-numeric: tabular-nums; }
     math-field {
       display: block;
@@ -95,6 +98,7 @@
     <div class="summary-item"><div class="label" id="exact-label"></div><div class="value" id="exact"></div></div>
     <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
     <div class="summary-item"><div class="label" id="time-label"></div><div class="value time-value" id="elapsed"></div></div>
+    <div class="summary-item" id="fricas-item" hidden><div class="label" id="fricas-label"></div><div class="value" id="fricas"></div></div>
   </section>
   <section id="steps" hidden>
     <h2 class="section-title" id="steps-label"></h2>
@@ -103,6 +107,11 @@
   <script>
   (() => {
     let current = null;
+
+    // Complex mode's messages name the engine that was asked.
+    function withEngine(label, item) {
+      return String(label || '').replace('{engine}', item.engine || '');
+    }
 
     function setMath(container, item, labels) {
       container.replaceChildren();
@@ -113,18 +122,60 @@
         field.setAttribute('tabindex', '-1');
         field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
         container.appendChild(field);
-        if (item.detail || item.note_key) {
-          const detail = document.createElement('div');
-          detail.className = 'step-detail';
-          detail.textContent = item.note_key ? labels[item.note_key] : item.detail;
-          container.appendChild(detail);
-        }
+        addNote(container, item, labels);
         return;
       }
       const text = document.createElement('span');
       text.className = 'plain-value';
-      text.textContent = item && item.text_key ? labels[item.text_key] : (item && item.text) || '';
+      text.textContent = item && item.text_key ? withEngine(labels[item.text_key], item) : (item && item.text) || '';
       container.appendChild(text);
+      // A value shown as text (say, too complex to typeset) keeps its note and warning.
+      if (item && item.note_key) addNote(container, item, labels);
+    }
+
+    function addNote(container, item, labels) {
+      if (!item.detail && !item.note_key) return;
+      const detail = document.createElement('div');
+      detail.className = 'step-detail';
+      if (item.note_class) detail.classList.add(item.note_class);
+      detail.textContent = item.note_key ? withEngine(labels[item.note_key], item) : item.detail;
+      container.appendChild(detail);
+    }
+
+    const FRICAS_LABELS = {
+      checking: 'fricas_checking', agrees: 'fricas_agrees', found: 'fricas_found',
+      differs: 'fricas_differs', no_form: 'fricas_no_form', timeout: 'fricas_timeout',
+      agrees_diverges: 'fricas_agrees_diverges', says_diverges: 'fricas_says_diverges',
+      diverges: 'fricas_diverges', no_finite: 'fricas_no_finite',
+    };
+
+    // FriCAS's verdict on a definite result; it arrives after the result itself.
+    function renderFricas(check, labels) {
+      const row = document.getElementById('fricas-item');
+      const box = document.getElementById('fricas');
+      row.hidden = !check;
+      box.replaceChildren();
+      if (!check) return;
+      document.getElementById('fricas-label').textContent = labels.fricas_verification;
+      box.classList.toggle('warning', ['differs', 'says_diverges'].includes(check.state));
+      const text = document.createElement('span');
+      text.className = 'plain-value';
+      text.textContent = labels[FRICAS_LABELS[check.state]] || '';
+      box.appendChild(text);
+      if (check.latex) {
+        const field = document.createElement('math-field');
+        field.readOnly = true;
+        field.setAttribute('read-only', '');
+        field.setAttribute('tabindex', '-1');
+        field.setValue(check.latex, {format: 'latex', silenceNotifications: true});
+        box.appendChild(field);
+      }
+      if (check.state === 'differs') {
+        const detail = document.createElement('div');
+        detail.className = 'step-detail';
+        detail.textContent = `FriCAS ≈ ${check.fricas_value}; shown ≈ ${check.shown_value}`;
+        box.appendChild(detail);
+      }
     }
 
     function renderSteps(model, labels, part) {
@@ -192,6 +243,7 @@
       elapsed.classList.toggle('time-value', timed);
       elapsed.classList.toggle('plain-value', !timed);
       elapsed.textContent = timed ? `${Number(model.elapsed).toFixed(3)} s` : labels.not_available;
+      renderFricas(model.fricas_check, labels);
       renderSteps(model, labels, part);
     }
 

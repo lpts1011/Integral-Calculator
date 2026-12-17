@@ -9,7 +9,6 @@ answer is checked numerically before it is shown.
 import importlib.util
 import math
 import os
-import resource
 import shutil
 import signal
 import subprocess
@@ -20,6 +19,7 @@ import time
 from functools import cache
 from pathlib import Path
 
+from answer_checks import CHECK_RANGE, antiderivative_matches
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -47,12 +47,16 @@ from solving.printing.str import StrPrinter
 GIAC_BUDGET_SECONDS = 5.0
 PROGRAM_SECONDS = 4.5
 REJECTED_WORDS = ("integrate", "undef", "?", "infinity", "NaN", "Integral")
-SAMPLE_POINTS = (-2.3, -0.7, 0.4, 1.3, 2.9)
 
 
 @cache
 def giac_program():
-    """The bundled giac program: inside the app when frozen, else the installed wheel."""
+    """The bundled giac program: inside the app when frozen, else the installed wheel.
+
+    None on Windows: the passagemath-giac wheel is built for macOS and Linux only.
+    """
+    if sys.platform == "win32":
+        return None
     if getattr(sys, "frozen", False):
         path = Path(getattr(sys, "_MEIPASS", "")) / "giac" / "sage_wheels" / "bin" / "giac"
         if path.is_file():
@@ -182,6 +186,8 @@ def _limit_program(seconds):
     """Limits set in the giac process itself, so they hold even if the worker that started it dies."""
 
     def limit():
+        import resource  # Not on Windows, where Giac is never started.
+
         resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
         signal.alarm(seconds)
 
@@ -276,45 +282,17 @@ def _definite_matches(expr, lower, upper, func_text, lower_text, upper_text, val
     return numeric is not None and _agree(numeric, value)
 
 
-def _antiderivative_matches(expr, form):
-    from mpmath import mp
-    from real_roots import real_odd_roots
-
-    from solving import lambdify
-
-    # Real roots appear as Abs(u)**(1/q)*sign(u), which differentiate badly
-    # symbolically, so the answer is differentiated numerically at 30 digits.
-    real = real_odd_roots(expr, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
-    function = lambdify(x_sym, real, "mpmath")
-    primitive = lambdify(x_sym, form, "mpmath")
-    checked = 0
-    for point in SAMPLE_POINTS:
-        try:
-            with mp.workdps(30):
-                wanted = complex(function(mp.mpf(point)))
-                got = complex(mp.diff(primitive, mp.mpf(point)))
-        except (TypeError, ValueError, ZeroDivisionError, ArithmeticError):
-            continue
-        if not all(math.isfinite(v.real) and math.isfinite(v.imag) for v in (wanted, got)):
-            continue
-        if abs(wanted.imag) > 1e-12 * (1 + abs(wanted.real)):
-            continue
-        if abs(got - wanted) > 1e-8 * (1 + abs(wanted)):
-            return False
-        checked += 1
-    return checked >= 3
-
-
 def _exact_limit(value):
     from solving import nsimplify
 
     return nsimplify(value, rational=True) if value.has(Float) else value
 
 
-def giac_integral(func_text, lower, upper):
+def giac_integral(func_text, lower, upper, checked=True):
     """A checked exact integral from Giac as text, or None.
 
-    Empty limits mean the indefinite integral.
+    Empty limits mean the indefinite integral. ``checked=False`` skips the
+    numerical checks, for a caller that checks the answer and shows the verdict.
     """
     from formatting import tidy_result
 
@@ -334,18 +312,20 @@ def giac_integral(func_text, lower, upper):
         if form.free_symbols:
             return None
         value = _real_value(form)
-        if value is None or not _definite_matches(expr, lo, hi, func_text, lower, upper, value):
+        if value is None:
+            return None
+        if checked and not _definite_matches(expr, lo, hi, func_text, lower, upper, value):
             return None
         form = tidy_result(form)
         if form.has(I):
             form = form.expand(complex=True)
             if form.has(I):
                 return None
-    elif form.free_symbols - {x_sym} or not _antiderivative_matches(expr, form):
+    elif form.free_symbols - {x_sym} or (checked and not antiderivative_matches(expr, form)):
         return None
     else:
         readable = _readable_antiderivative(run_text)
-        if readable is not None and _antiderivative_matches(expr, _as_real(readable)):
+        if readable is not None and antiderivative_matches(expr, _as_real(readable)):
             form = readable
     return sstr(form)
 
@@ -353,7 +333,7 @@ def giac_integral(func_text, lower, upper):
 def _as_real(expr):
     from real_roots import real_odd_roots
 
-    return real_odd_roots(expr, min(SAMPLE_POINTS), max(SAMPLE_POINTS))
+    return real_odd_roots(expr, *CHECK_RANGE)
 
 
 def _readable_antiderivative(text):

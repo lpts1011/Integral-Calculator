@@ -100,6 +100,12 @@ def numerical_fallback_result(context: dict[str, str], path: str, *, cancel=None
     """The result to show when no exact form was found in time."""
     func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     value, error = numerical_fallback(func, lower, upper, cancel=cancel)
+    return number_result(context, path, value, error)
+
+
+def number_result(context: dict[str, str], path: str, value: float, error) -> dict:
+    """A definite or improper result that holds only its numerical value."""
+    lower, upper = context["lower"], context["upper"]
     if path == "improper":
         return {"type": "unevaluated", "expr": None, "numeric": (value, error)}
     return {
@@ -126,8 +132,142 @@ def finish_exact(path: str, context: dict[str, str], out: dict, *, cancel=None) 
     return out
 
 
+TEACHING_SECONDS = 1.5
+QUICK_SYMPY_SECONDS = 1.0
+# FriCAS's share of an indefinite calculation; SymPy keeps the rest of its time.
+INDEFINITE_FRICAS_SECONDS = 4.0
+
+
+def _derive_lesson(func_text: str):
+    """``(antiderivative text, steps)`` from the teaching rules, or None (runs in the worker)."""
+    from parser_utils import evaluate_symbolic_function, x_sym
+    from teaching_steps import derive_antiderivative
+
+    lesson = derive_antiderivative(evaluate_symbolic_function(func_text), x_sym)
+    if lesson is None:
+        return None
+    candidate, steps = lesson
+    return sstr(candidate), steps
+
+
+def _parse_answer(text: str):
+    """An engine's answer text; unlike user input it may name special functions."""
+    from solving.parsing.solving_parser import parse_expr
+
+    return parse_expr(text)
+
+
+def _real_branch_ok(func_text: str, form_text: str) -> bool:
+    """Whether an antiderivative is right where the app reads odd roots as real roots.
+
+    Anything that cannot be checked counts as not verified, never as an error.
+    """
+    from answer_checks import CHECK_RANGE, antiderivative_matches
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    from solving import Pow, oo
+
+    try:
+        expr = evaluate_symbolic_function(func_text)
+        odd_root = any(
+            p.base.has(x_sym) and p.exp.is_Rational and p.exp.q > 1 and p.exp.q % 2
+            for p in expr.atoms(Pow)
+        )
+        # With every odd-root base positive, e.g. (x^2 + 1)^(1/3), both readings agree.
+        if not odd_root or real_odd_roots(expr, -oo, oo) == expr:
+            return True
+        form = _parse_answer(form_text)
+        return antiderivative_matches(expr, real_odd_roots(form, *CHECK_RANGE))
+    except Exception:
+        return False
+
+
+def _exact(out: dict | None, func: str) -> bool:
+    return bool(out) and out.get("raw_type") == "exact" and _real_branch_ok(func, out["raw_result"])
+
+
+def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+    """Option B: teaching rules, a quick SymPy try, FriCAS, full SymPy, then Giac.
+
+    Every exact answer must be right on the real branch when the integrand has
+    an odd root, whichever engine found it.
+    """
+    from formatting import pretty_math_str
+    from integration_engine import CalculationCancelled
+    from symbolic_service import run_isolated
+
+    func = context["resolved_func"]
+    try:
+        if timeout is None:
+            lesson = _derive_lesson(func)
+        else:
+            lesson = run_isolated(_derive_lesson, (func,), TEACHING_SECONDS, cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        lesson = None
+    if lesson is not None and _real_branch_ok(func, lesson[0]):
+        text, steps = lesson
+        return {
+            "kind": "indefinite",
+            "shown_func": func,
+            "display_str": pretty_math_str(_parse_answer(text)),
+            "raw_result": text,
+            "raw_type": "exact",
+            "numeric_value": None,
+            "closed_form": True,
+            "teaching_steps": steps,
+        }
+    unevaluated = {
+        "kind": "indefinite",
+        "shown_func": func,
+        "display_str": "(no closed-form)",
+        "raw_result": "",
+        "raw_type": "unevaluated",
+        "numeric_value": None,
+        "closed_form": False,
+    }
+    timeout_error = None
+    quick = None
+    try:
+        quick = exact_attempt(
+            context, timeout=None if timeout is None else QUICK_SYMPY_SECONDS, cancel=cancel
+        )
+    except SymbolicTimeoutError as exc:
+        timeout_error = exc
+    if _exact(quick, func):
+        return quick
+    from fricas_engine import fricas_integrate
+
+    form = fricas_integrate(context, cancel, timeout=INDEFINITE_FRICAS_SECONDS)
+    if form and _real_branch_ok(func, form):
+        return _with_external_answer("exact", unevaluated, form, "fricas")
+    if timeout_error is not None and timeout is not None:
+        # SymPy keeps the time it had before FriCAS was asked: a slow FriCAS,
+        # as in the first minutes after an install, must not cost an answer.
+        try:
+            quick = exact_attempt(context, timeout=timeout - QUICK_SYMPY_SECONDS, cancel=cancel)
+            timeout_error = None
+        except SymbolicTimeoutError as exc:
+            timeout_error = exc
+        if _exact(quick, func):
+            return quick
+    from giac_engine import giac_integrate
+
+    form = giac_integrate(context, cancel)
+    if form and _real_branch_ok(func, form):
+        return _with_external_answer("exact", unevaluated, form, "giac")
+    if timeout_error is not None:
+        raise timeout_error
+    if quick and quick.get("raw_type") == "unevaluated":
+        return quick
+    return unevaluated
+
+
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """The exact attempt, then the numerical value when it times out or finds no form."""
+    if path == "exact" and not context["lower"]:
+        return _indefinite_result(context, timeout=timeout, cancel=cancel)
     timeout_error = None
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)
@@ -141,13 +281,13 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
         result = finish_exact(path, context, out, cancel=cancel)
     if result.get("raw_type", result.get("type")) != "unevaluated":
         return result
-    from fricas_engine import fricas_integrate
     from giac_engine import giac_integrate
 
-    for source, integrate in (("giac", giac_integrate), ("fricas", fricas_integrate)):
-        form = integrate(context, cancel)
-        if form and _matches_the_number(path, result, form):
-            return _with_external_answer(path, result, form, source)
+    # FriCAS is not asked here: it runs beside the calculation and its value
+    # goes to the FriCAS verification box (fricas_check), so this never waits.
+    form = giac_integrate(context, cancel)
+    if form and _matches_the_number(path, result, form):
+        return _with_external_answer(path, result, form, "giac")
     if timeout_error is not None:
         raise timeout_error
     if not context["lower"]:
@@ -212,13 +352,17 @@ def _with_external_answer(path: str, result: dict, form: str, source: str) -> di
     }
 
 
-def run_numerical(method: str, context: dict[str, str], *, cancel=None) -> tuple:
-    """Run a numerical method; return ``(inputs, (value, error, segments))``."""
+def run_numerical(method: str, context: dict[str, str], *, cancel=None, delta_text="") -> tuple:
+    """Run a numerical method; return ``(inputs, (value, error, segments))``.
+
+    ``delta_text`` is complex mode's step size Δx; empty keeps the method's default.
+    """
     inputs = prepare_tab2_inputs(
         context["resolved_func"],
         method,
         context["lower"],
         context["upper"],
+        delta_text,
         shown_func=context["shown_func"],
         input_func=context["input_func"],
         params_text=context["params_text"],
@@ -249,8 +393,14 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         record.update(raw_type="exact", raw=str(raw), exact_source=source)
     elif result.get("recognized"):
         record.update(raw_type="recognized", raw=result["recognized"])
+    elif result.get("teaching_steps"):
+        record["teaching_steps"] = result["teaching_steps"]
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]
+    # Complex mode: which engine was asked, and its check or why it gave nothing.
+    for key in ("engine", "engine_check", "engine_failure"):
+        if key in result:
+            record[key] = result[key]
     return record
 
 

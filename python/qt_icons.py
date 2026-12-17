@@ -26,6 +26,7 @@ ICON_COLOURS: dict[str, str] = {
     "tools": "#800080",
     "examples": "#ffff00",
     "help": "#000080",
+    "mode": "#008080",
 }
 
 
@@ -113,6 +114,19 @@ def _help(p: QPainter, colour: QColor) -> None:
     p.drawEllipse(QPointF(12, 17), 1.2, 1.2)
 
 
+def _mode(p: QPainter, colour: QColor) -> None:
+    """Two tabbed pages: complex mode's Symbolic and Numerical tabs."""
+    _style(p, _WHITE, _GREY)
+    p.drawRect(QRectF(11.5, 3.5, 8, 4))
+    _style(p, colour)
+    back = _path((3.5, 20.5), (3.5, 3.5), (10.5, 3.5), (10.5, 7.5), (20.5, 7.5), (20.5, 20.5))
+    back.closeSubpath()
+    p.drawPath(back)
+    _stroke(p, _WHITE, 1.6)
+    for y in (12, 16):
+        p.drawLine(QPointF(7, y), QPointF(17, y))
+
+
 _DRAWINGS: dict[str, Callable[[QPainter, QColor], None]] = {
     "keyboard": _keyboard,
     "steps": _steps,
@@ -120,6 +134,7 @@ _DRAWINGS: dict[str, Callable[[QPainter, QColor], None]] = {
     "tools": _tools,
     "examples": _examples,
     "help": _help,
+    "mode": _mode,
 }
 ICON_NAMES = tuple(_DRAWINGS)
 
