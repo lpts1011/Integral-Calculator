@@ -25,13 +25,58 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [10.0] - 2026-12-18
 
+The tenth generation is about trusting the answer: every integral is analysed
+before any engine runs, every candidate answer passes one shared check, and
+the steps explain themselves.
+
+### Added
+
+- **Analysis** above the steps, for every integral. It names the points where
+  the integrand is not continuous and says how it behaves there (a pole that
+  makes the integral diverge, an integrable singularity, a bounded jump), the
+  parts of the interval where the integrand is not real, how it decays at an
+  infinite limit, and any odd or even symmetry or whole number of periods. For
+  an antiderivative it gives the intervals on which it holds.
+- A pole inside the interval now makes the result divergent in Auto and in
+  every Complex Mode engine before any engine runs, so ∫₋₁¹ 1/x² dx and
+  ∫₀³ tan x dx are divergent and never F(b) − F(a).
+- An odd integrand on an interval symmetric about 0 whose parts converge is
+  exactly 0, labelled "Exact by symmetry".
+- **Several methods** in Show Steps, up to five, chosen with buttons above the
+  steps: other checked derivations (another substitution, integration by
+  parts with another u), the symmetry argument, and the composite Simpson rule
+  beside the exact value.
+- **An explanation for every step.** Substitution and integration by parts
+  name their own u, du, dv and v; every other step says which rule or
+  identity allows it.
+- **Compare Engines** in Complex Mode's Symbolic tab runs SymPy, the Rubi
+  rules, FriCAS and Giac on the same integral and lists each answer, its time
+  and its check, with a line saying whether the checked engines agree. An
+  answer that failed the check is listed there, marked, and nowhere else.
+
 ### Changed
 
-- The tenth generation focuses on integration. Math Tools has been removed. Examples remain on the toolbar and in Help.
-- Auto and Complex Mode detect rational poles before evaluating endpoints. A failed numerical check suppresses the candidate. Insufficient evidence is reported separately.
-- A verified FriCAS answer can complete a numerical result in Auto. The macOS build retains all four calculation options.
-- Compare Methods ranks accuracy only against a common reference and ignores disabled step inputs.
-- Desktop packages omit unused QML imports.
+- Every candidate answer, from any engine and any path, is judged by one check
+  (`verification.py`): an antiderivative must differentiate back to the
+  integrand on the real branch, and a definite value must agree with an
+  independent numerical value, taken across singular points when needed.
+- Complex Mode no longer shows an answer that fails the check; the result says
+  that the engine's answer did not pass. A time-out, no closed form, a failed
+  check and divergence are reported as different outcomes.
+- A FriCAS value that passes the check now fills an Auto result that had only a
+  number.
+- Compare Methods marks the most accurate method only when every method was
+  measured against the same reference value, and no longer reads the step box
+  of a method that does not use it.
+- An infinite limit in the Numerical tab now says to use the Symbolic tab.
+- All four symbolic engines stay. Each solves integrals the others do not.
+- The macOS app leaves out the Qt Quick, QML, 3D, charts, multimedia and other
+  Qt frameworks it never uses.
+
+### Removed
+
+- Math Tools (area, area between curves, polar area, arc length and volume, and
+  integration techniques). Examples stay on the toolbar and in Help.
 
 ## [9.0] - 2026-12-18
 

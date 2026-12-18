@@ -72,9 +72,16 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
   numerical methods (adaptive Gauss–Kronrod, oscillatory quadrature, adaptive
   Simpson, Romberg, Gaussian quadrature, fixed rules, and seeded Monte Carlo)
   and a side-by-side method comparison.
+- **Analysis** of every integral before it is calculated: singular points and
+  how the integrand behaves there, where it is not real, convergence at
+  infinite limits, odd or even symmetry and periods. A pole inside the interval
+  makes the integral divergent at once.
+- **Show Steps** explains why each step is allowed and offers several methods
+  for one integral, including the symmetry argument and a numerical rule.
 - **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its
   **Symbolic** tab runs one engine (SymPy, the Rubi rules, FriCAS or Giac) with
-  no fallback and withholds answers that fail verification. Its
+  no fallback and withholds answers that fail verification; **Compare Engines**
+  runs all four and lists each answer with its check. Its
   **Numerical** tab runs one method with an optional step size Δx.
 - Numerical results report the method, evaluation count, convergence status, and
   a clearly labeled error estimate.

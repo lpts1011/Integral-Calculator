@@ -100,6 +100,23 @@ def run():
     ):
         raise AssertionError("Missing Rubi binomial substitution")
     checks["rubi_teaching"] = True
+    pole = read_context("tan(x)", "", "0", "3")
+    if auto_result("exact", pole, timeout=8).get("raw_type") != "divergent":
+        raise AssertionError("The analysis did not find the pole of tan(x) at pi/2")
+    from result_presenter import build_methods
+
+    even = read_context("x^2", "", "-1", "1")
+    methods = build_methods(build_record("exact", auto_result("exact", even, timeout=8), even))
+    labels = [method["label"] for method in methods]
+    if "Symmetry" not in labels or not all(step.get("why") for step in methods[0]["steps"]):
+        raise AssertionError(f"Missing methods or explanations: {labels}")
+    checks["analysis_and_methods"] = labels
+    from engine_choice import compare_engines
+
+    comparison = compare_engines("exact", read_context("x^2", "", "0", "1"), timeout=8)
+    checks["engine_comparison"] = {row["engine"]: row["verdict"] for row in comparison["rows"]}
+    if checks["engine_comparison"]["sympy"] != "verified":
+        raise AssertionError(f"Engine comparison failed: {checks['engine_comparison']}")
     checks["real_odd_roots"] = result["numeric_value"]
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
