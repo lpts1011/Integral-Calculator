@@ -23,6 +23,23 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
+## [Unreleased]
+
+### Added
+
+- Drag the a and b lines on the graph to change the limits. While dragging, the
+  shaded area follows and a corner label shows the approximate value; on release
+  the limits are written into the fields (snapping to integers, multiples of π/4
+  or −a when close) and the integral is calculated again. The graph leaves 10 %
+  room on each side so the lines can be grabbed.
+- Parameter sliders under the graph, one for each parameter with a numeric
+  value. Dragging previews the graph; letting go writes the value and
+  recalculates. Each range starts at the value ± 5 and can be typed in.
+- The Cauchy principal value of an integral that diverges at poles inside a
+  finite interval, shown under Divergent (for 1/x on [−1, 1] it is 0), with two
+  steps in Show Steps and a note in the History. It is never shown as the value
+  of the integral.
+
 ## [10.0] - 2026-12-18
 
 The tenth generation is about trusting the answer: one scheduler analyses every

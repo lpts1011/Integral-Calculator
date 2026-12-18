@@ -75,7 +75,11 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 - **Analysis** of every integral before it is calculated: singular points and
   how the integrand behaves there, where it is not real, convergence at
   infinite limits, odd or even symmetry and periods. A pole inside the interval
-  makes the integral divergent at once.
+  makes the integral divergent at once. When such an integral has a **Cauchy
+  principal value** (1/x on [−1, 1] has 0), it is shown under Divergent.
+- **Drag the limits** on the graph: the shaded area and an approximate value
+  follow the a and b lines, and letting go calculates the new integral.
+  **Parameter sliders** under the graph do the same for values such as `a=2`.
 - **Show Steps** explains why each step is allowed and offers several methods
   for one integral, including the symmetry argument and a numerical rule.
 - **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its
