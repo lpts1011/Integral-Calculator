@@ -116,6 +116,9 @@ class _FakeCalculator(QWidget):
     def calculate(self):
         self.calculate_calls += 1
 
+    def apply_dragged_limits(self, lower, upper, span=None):
+        self.dragged = (lower, upper, span)
+
     def reset(self):
         self.reset_calls += 1
         self.function_text = ""
@@ -129,6 +132,7 @@ class _FakeCalculator(QWidget):
 
 class _FakePlot(QWidget):
     animation_state_changed = Signal(str)
+    limits_dragged = Signal(float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -411,6 +415,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.close()
         self.window.deleteLater()
         QApplication.processEvents()
+
+    def test_dragged_limits_reach_the_calculator(self):
+        self.window.plot_widget.limits_dragged.emit(0.0, 0.5)
+        self.assertEqual(self.calculator.dragged, (0.0, 0.5, None))
 
     def test_workspace_has_one_toolbar_one_calculator_and_history(self):
         self.assertEqual(len(self.window.findChildren(type(self.window.toolbar))), 1)

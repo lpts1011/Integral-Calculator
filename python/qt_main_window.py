@@ -342,6 +342,10 @@ class IntegralCalculatorWindow(QMainWindow):
             checked.connect(self._note_fricas_check)
         self.calculator.plot_requested.connect(self.plot_function)
         self.calculator.plot_clear_requested.connect(self.clear_plot)
+        # The a and b lines dragged on the graph become the limits, then a new result.
+        dragged = getattr(self.plot_widget, "limits_dragged", None)
+        if dragged is not None and hasattr(self.calculator, "apply_dragged_limits"):
+            dragged.connect(self._limits_dragged)
         # Complex mode: the pieces a fixed rule used, drawn over the graph.
         shapes = getattr(self.calculator, "rule_shapes_requested", None)
         overlay = getattr(self.plot_widget, "set_rule_overlay", None)
@@ -353,6 +357,14 @@ class IntegralCalculatorWindow(QMainWindow):
         self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
         self.calculator.animation_speed_changed.connect(self.plot_widget.set_animation_speed)
         self.plot_widget.set_animation_speed(self.calculator.animation_speed)
+
+    def _limits_dragged(self, lower: float, upper: float) -> None:
+        axes = getattr(self.plot_widget, "axes", None)
+        span = None
+        if axes is not None:
+            left, right = axes.get_xlim()
+            span = abs(right - left)
+        self.calculator.apply_dragged_limits(lower, upper, span=span)
 
     def set_complex_mode(self, complex_mode: bool) -> None:
         mode = "complex" if complex_mode else "simple"

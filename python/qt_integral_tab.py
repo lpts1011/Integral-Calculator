@@ -91,6 +91,33 @@ def _equals(display: str) -> str:
     return display if display.startswith("≈") else f"= {display}"
 
 
+def _same_value(text: str, value: float) -> bool:
+    """True when a limit's text already stands for ``value``."""
+    from parser_utils import parse_input_to_solving
+
+    try:
+        current = float(parse_input_to_solving(text))
+    except Exception:
+        return False
+    return abs(current - value) <= 1e-9 * max(1.0, abs(value))
+
+
+def _negated(text: str | None) -> str | None:
+    """−text as the fields write it ("pi/4" → "-pi/4"), or None."""
+    if not text:
+        return None
+    from parser_utils import parse_input_to_solving
+
+    from solving import Float, sstr
+
+    try:
+        value = parse_input_to_solving(text)
+    except Exception:
+        return None
+    # A decimal is written again from its value (0.37, not 0.370000000000000).
+    return None if value.has(Float) else sstr(-value)
+
+
 def _pv_display(pv: dict) -> str:
     """The principal value as the history shows it: 0, ln(2), or ≈ 0.04506123812."""
     if pv.get("raw"):
@@ -138,6 +165,8 @@ class IntegralTab(QWidget):
         self.text = dict(text or ui_text("English"))
         self.thread_pool = thread_pool or QThreadPool.globalInstance()
         self.cancel_event = threading.Event()
+        # A drag or slider release during a calculation: stop it and start again.
+        self._restart_pending = False
         self.calc_id = 0
         self._fricas_cancel: threading.Event | None = None
         self._fricas_pending = False
@@ -798,6 +827,46 @@ class IntegralTab(QWidget):
         self.worker_running = False
         self.busy_panel.hide()
         self.busy_changed.emit(False)
+        if self._restart_pending:
+            self._restart_pending = False
+            QTimer.singleShot(0, self.calculate)
+
+    # The graph's drags and the parameter sliders hand values back here.
+
+    def recalculate(self) -> None:
+        """Calculate now; if a calculation runs, cancel it and start once it has stopped."""
+        if not self.worker_running:
+            self.calculate()
+            return
+        self._restart_pending = True
+        self.cancel_event.set()
+
+    def apply_dragged_limits(self, lower: float, upper: float, span: float | None = None) -> None:
+        """Write limits dragged on the graph into the fields, then recalculate.
+
+        A limit that did not move keeps its text (pi/4 stays pi/4); a moved one
+        snaps to a round value near it (see interactive_values.snap_text).
+        """
+        from interactive_values import snap_text
+
+        if span is None or not span > 0:
+            span = abs(upper - lower) * (1 + 2 * 0.1) or 1.0
+        fields = {"lower": (self.lower, lower), "upper": (self.upper, upper)}
+        texts = {}
+        for role, (field, value) in fields.items():
+            if _same_value(field.get_text(), value):
+                texts[role] = field.get_text()
+        for role, (_field, value) in fields.items():
+            if role in texts:
+                continue
+            other = "upper" if role == "lower" else "lower"
+            other_value = fields[other][1]
+            texts[role] = snap_text(
+                value, span, mirror=-other_value, mirror_text=_negated(texts.get(other))
+            )
+        self.lower.set_text(texts["lower"])
+        self.upper.set_text(texts["upper"])
+        self.recalculate()
 
     def method_text(self) -> str:
         if self._mode == "complex":
