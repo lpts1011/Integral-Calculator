@@ -397,6 +397,49 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertEqual(panel.error_message, "The local math editor could not start.")
         self.assertFalse(panel.has_plain_text_fallback())
 
+    def test_steps_view_shows_the_analysis_methods_and_explanations(self):
+        import calculation
+
+        context = calculation.read_context("x^2", "", "-1", "1")
+        result = calculation.auto_result("exact", context, timeout=8)
+        workspace = ResultWorkspace()
+        workspace.set_text(ui_text("English"))
+        workspace.set_record(calculation.build_record("exact", result, context))
+        steps_view = workspace.steps_view
+        steps_view.resize(760, 600)
+        steps_view.show()
+        self.addCleanup(self._delete_panel, workspace)
+        self.addCleanup(self._delete_panel, steps_view)
+        self.assertTrue(self._wait_until(steps_view.is_ready))
+        self.assertTrue(self._wait_until(lambda: workspace.model["steps_state"] == "available"))
+        query = (
+            "JSON.stringify({"
+            " analysisTitle: document.getElementById('analysis-label').textContent,"
+            " analysis: [...document.querySelectorAll('.analysis-line')].map(el => el.textContent),"
+            " methods: [...document.querySelectorAll('.method-picker button')].map(el => el.textContent),"
+            " whys: document.querySelectorAll('.step-why').length,"
+            " steps: document.querySelectorAll('.step').length"
+            " })"
+        )
+
+        def rendered():
+            return json.loads(self._run_javascript(steps_view, query))
+
+        self.assertTrue(self._wait_until(lambda: len(rendered()["methods"]) == 3))
+        shown = rendered()
+        self.assertEqual(shown["analysisTitle"], "Analysis")
+        self.assertTrue(any("Even integrand" in line for line in shown["analysis"]))
+        self.assertEqual(
+            shown["methods"],
+            ["1. Direct integration", "2. Symmetry", "3. Numerical approximation"],
+        )
+        self.assertEqual(shown["whys"], shown["steps"])
+        # Choosing another method shows its steps.
+        self._run_javascript(
+            steps_view, "document.querySelectorAll('.method-picker button')[1].click(); 1"
+        )
+        self.assertTrue(self._wait_until(lambda: rendered()["steps"] == 5))
+
     def test_result_workspace_renders_values_and_symbolic_steps(self):
         workspace = ResultWorkspace()
         workspace.resize(760, 360)
