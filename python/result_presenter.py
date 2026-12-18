@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 from typing import Any
 
@@ -678,15 +679,11 @@ def build_methods(record: dict[str, Any] | None) -> list[dict[str, Any]]:
         if (symmetry == "odd" and analysis.get("zero_by_symmetry")) or (
             symmetry == "even" and analysis.get("convergence") == "convergent"
         ):
-            try:
+            with contextlib.suppress(Exception):
                 add(_symmetry_steps(record, symmetry), "Symmetry")
-            except Exception:
-                pass
     if record_type == "definite":
-        try:
+        with contextlib.suppress(Exception):
             add(_numeric_steps(record), "Numerical approximation")
-        except Exception:
-            pass
     return methods
 
 
