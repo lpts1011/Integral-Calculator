@@ -364,6 +364,61 @@ class ComplexModeTests(unittest.TestCase):
         self.assertNotIn("Note", headers)
         self.assertEqual(methods, ["Trapezoidal", "Simpson"])
 
+    # Compare Engines.
+
+    def test_compare_engines_runs_every_engine_and_shows_the_table(self):
+        from PySide6.QtWidgets import QLabel, QTableWidget
+
+        self.fill("x^2", "0", "1")
+        self.complex(0)
+        report = {
+            "rows": [
+                {
+                    "engine": "sympy",
+                    "name": "SymPy",
+                    "verdict": "verified",
+                    "result": "1/3",
+                    "time": 0.1,
+                },
+                {
+                    "engine": "rubi",
+                    "name": "Rubi rules",
+                    "verdict": "failed",
+                    "result": "1/2",
+                    "time": 0.2,
+                },
+                {
+                    "engine": "giac",
+                    "name": "Giac (KhiCAS)",
+                    "verdict": "unavailable",
+                    "result": "",
+                    "time": None,
+                },
+            ],
+            "summary": "Only SymPy gave an answer that passed the check.",
+            "analysis": None,
+        }
+        with patch("engine_choice.compare_engines", return_value=report) as compare:
+            self.tab.compare_engines_button.click()
+        compare.assert_called_once()
+        self.assertEqual(compare.call_args.args[0], "exact")
+        dialog = next(iter(self.tab.m_setComparisons))
+        self.addCleanup(dialog.close)
+        table = dialog.findChild(QTableWidget)
+        cells = [[table.item(r, c).text() for c in range(4)] for r in range(table.rowCount())]
+        self.assertEqual(cells[0], ["SymPy", "1/3", "0.100s", "✓ Passed the numerical check"])
+        self.assertIn("Failed the numerical check", cells[1][3])
+        self.assertEqual(cells[2][2], "")
+        summary = dialog.findChild(QLabel, "engineComparisonSummary")
+        self.assertEqual(summary.text(), report["summary"])
+        self.assertEqual(self.records, [])
+
+    def test_compare_engines_needs_a_function(self):
+        self.complex(0)
+        with patch("engine_choice.compare_engines") as compare:
+            self.tab.compare_engines_button.click()
+        compare.assert_not_called()
+
     # History.
 
     def test_refill_brings_back_the_engine_or_the_method_and_step(self):

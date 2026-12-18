@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import math
 import time
 from contextlib import suppress
 
 import calculation
+import verification
 from fricas_engine import FriCASDiverges
 from integration_engine import CalculationCancelled
+from verification import real_number
 
 SYMBOLIC_ENGINES = ("sympy", "rubi", "fricas", "giac")
 # What antiderivative_difference returns when F tends to infinity at an end.
@@ -34,13 +35,22 @@ def engine_available(engine: str) -> bool:
     return engine in SYMBOLIC_ENGINES
 
 
-def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, cancel=None):
-    """The chosen engine's answer for ``path`` ("exact" or "improper"), checked."""
+_ANALYZE = object()
+
+
+def engine_result(
+    engine: str, path: str, context: dict[str, str], *, timeout, cancel=None, analysis=_ANALYZE
+):
+    """The chosen engine's answer for ``path`` ("exact" or "improper"), checked.
+
+    ``analysis`` is the integral_analysis report when the caller already has it.
+    """
     if not engine_available(engine):
         return _failure(engine, path, context, "unavailable")
-    import integral_analysis
+    if analysis is _ANALYZE:
+        import integral_analysis
 
-    analysis = integral_analysis.analyze(context, cancel=cancel)
+        analysis = integral_analysis.analyze(context, cancel=cancel)
     decided = calculation.analysis_decision(path, context, analysis)
     if decided is not None and decided.get("raw_type", decided.get("type")) == "divergent":
         # A pole in the interval: no engine's F(b) − F(a) may stand for this integral.
@@ -83,8 +93,87 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
         return _failure(engine, path, context, "not_covered" if engine == "rubi" else "no_form")
     check = _check(path, context, result, cancel)
     if check == "failed":
-        return {**_failure(engine, path, context, "check_failed"), "engine_check": check}
+        # Withheld from the result; the engine comparison still lists it.
+        withheld = str(result["expr"] if path == "improper" else result.get("raw_result", ""))
+        return {
+            **_failure(engine, path, context, "check_failed"),
+            "engine_check": check,
+            "withheld": withheld,
+        }
     return {**result, "engine": engine, "engine_check": check}
+
+
+COMPARE_SECONDS = 6.0
+
+
+def compare_engines(path, context, *, timeout=COMPARE_SECONDS, cancel=None) -> dict:
+    """Every engine on one integral, each answer checked the same way.
+
+    Returns ``{"rows": [...], "summary": text, "analysis": report}``. A row has
+    the engine, its name, a verdict (verified, failed, unchecked, divergent,
+    no_form, not_covered, timeout or unavailable), the answer as text (for a
+    failed check, the answer that was withheld) and the time taken.
+    """
+    import integral_analysis
+
+    analysis = integral_analysis.analyze(context, cancel=cancel)
+    rows = []
+    for engine in SYMBOLIC_ENGINES:
+        started = time.monotonic()
+        result = engine_result(
+            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+        )
+        rows.append(_comparison_row(engine, path, result, time.monotonic() - started))
+    return {"rows": rows, "summary": _agreement(path, context, rows), "analysis": analysis}
+
+
+def _comparison_row(engine, path, result, seconds) -> dict:
+    row = {"engine": engine, "name": ENGINE_NAMES[engine], "time": seconds, "value": None}
+    failure = result.get("engine_failure")
+    if failure == "check_failed":
+        row.update(verdict="failed", result=result.get("withheld", ""))
+        return row
+    if failure:
+        row.update(verdict=failure, result="", time=None if failure == "unavailable" else seconds)
+        return row
+    if "divergent" in (result.get("raw_type"), result.get("type")):
+        verdict = "divergent (analysis)" if result.get("decided_by") == "analysis" else "divergent"
+        row.update(verdict=verdict, result=calculation.DIVERGENT)
+        return row
+    if path == "improper":
+        text = str(result.get("expr"))
+        row["value"] = real_number(result["expr"]) if result.get("expr") is not None else None
+    elif result.get("kind") == "indefinite":
+        text = f"{result.get('raw_result', '')} + C"
+    else:
+        text = str(result.get("raw_result") or result.get("display_str", ""))
+        row["value"] = result.get("numeric_value")
+    verdict = {"passed": "verified"}.get(result.get("engine_check"), "unchecked")
+    row.update(verdict=verdict, result=text.replace("**", "^"))
+    return row
+
+
+def _agreement(path, context, rows) -> str:
+    verified = [row for row in rows if row["verdict"] == "verified"]
+    names = [row["name"] for row in verified]
+    if any(row["verdict"].startswith("divergent") for row in rows) and not verified:
+        return "The integral diverges."
+    if not verified:
+        return "No engine gave an answer that passed the check."
+    if len(verified) == 1:
+        return f"Only {names[0]} gave an answer that passed the check."
+    if path == "exact" and not context["lower"]:
+        return (
+            f"{len(verified)} engines give checked antiderivatives "
+            f"({', '.join(names)}); they can differ by a constant."
+        )
+    values = [row["value"] for row in verified if row["value"] is not None]
+    spread = max(values) - min(values) if values else 0.0
+    if values and spread > 1e-9 * max(1.0, max(abs(v) for v in values)):
+        return "The checked engines give different values: " + ", ".join(
+            f"{row['name']} ≈ {row['value']:.12g}" for row in verified if row["value"] is not None
+        )
+    return f"{len(verified)} engines agree ({', '.join(names)})."
 
 
 # Each engine's own answer.
@@ -263,94 +352,16 @@ def _failure(engine, path, context, failure) -> dict:
     return {**result, "engine": engine, "engine_failure": failure}
 
 
-def _real_number(expr) -> float | None:
-    try:
-        value = complex(expr.evalf(30))
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
-        return None
-    return value.real
-
-
-# The check Auto would have made.
-
-
-def _check(path, context, result, cancel) -> str:
-    if result.get("kind") == "indefinite":
-        from answer_checks import CHECK_RANGE, derivative_check
-        from parser_utils import evaluate_symbolic_function
-        from real_roots import real_odd_roots
-
-        try:
-            expr = evaluate_symbolic_function(context["resolved_func"])
-            form = real_odd_roots(calculation._parse_answer(result["raw_result"]), *CHECK_RANGE)
-        except Exception:
-            return "unchecked"
-        return derivative_check(expr, form)
-    if "divergent" in (result.get("type"), result.get("raw_type")):
-        return "unchecked"
-    import symbolic_methods
-
-    exact = result["expr"] if path == "improper" else _parsed(result["raw_result"])
-    value = None if exact is None else _real_number(exact)
-    try:
-        number, _error = symbolic_methods.numerical_fallback(
-            context["resolved_func"], context["lower"], context["upper"], cancel=cancel
-        )
-    except CalculationCancelled:
-        raise
-    except Exception:
-        number = None
-    if number is None or not math.isfinite(number):
-        # The quadrature refuses a singularity inside the interval. An
-        # antiderivative that jumps there gives a finite but wrong value, so
-        # integrate up to each singular point from both sides instead.
-        across = _value_across_singularities(context)
-        if across is None:
-            return "unchecked"
-        number, error = across
-        if not math.isfinite(number) or error > 1e-6 * max(1.0, abs(number)):
-            return "failed"  # The integral does not converge there.
-    if value is None:
-        return "failed"
-    return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
-
-
-def _value_across_singularities(context):
-    """Tanh-sinh quadrature split at the singular points inside (a, b): (value, error) or None."""
-    try:
-        from mpmath import mp, quad
-        from parser_utils import evaluate_symbolic_function, parse_input_to_float, x_sym
-
-        from solving import Interval, lambdify, singularities
-
-        lower = parse_input_to_float(context["lower"])
-        upper = parse_input_to_float(context["upper"])
-        if not (math.isfinite(lower) and math.isfinite(upper)) or lower == upper:
-            return None
-        sign = 1 if lower < upper else -1
-        lower, upper = sorted((lower, upper))
-        expr = evaluate_symbolic_function(context["resolved_func"])
-        points = singularities(expr, x_sym, Interval.open(lower, upper))
-        if not points.is_FiniteSet or not points:
-            return None
-        cuts = sorted(float(point) for point in points)
-        function = lambdify(x_sym, expr, "mpmath")
-        with mp.workdps(20):
-            value, error = quad(
-                lambda t: mp.re(function(t)), [lower, *cuts, upper], error=True, maxdegree=8
-            )
-        return sign * float(value), float(error)
-    except Exception:
-        return None
+def _real_number(expr):
+    return real_number(expr)
 
 
 def _parsed(text):
-    try:
-        return calculation._parse_answer(str(text))
-    except Exception:
-        return None
+    return verification.parsed(text)
+
+
+def _check(path, context, result, cancel) -> str:
+    return verification.verify(path, context, result, cancel)
 
 
 __all__ = [
@@ -358,6 +369,7 @@ __all__ = [
     "ENGINE_NAMES",
     "SYMBOLIC_ENGINES",
     "antiderivative_difference",
+    "compare_engines",
     "engine_available",
     "engine_result",
 ]

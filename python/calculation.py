@@ -6,7 +6,6 @@ input takes the same path and gives the same record on either.
 
 from __future__ import annotations
 
-import math
 from contextlib import suppress
 
 from formatting import format_result_for_display
@@ -395,26 +394,9 @@ def _auto_result(path: str, context: dict[str, str], *, timeout: float | None, c
 
 
 def _matches_the_number(path: str, result: dict, form: str) -> bool:
-    """Whether a definite external value agrees with the converged numerical value.
+    from verification import agrees_with_number
 
-    The numerical result is calculated independently of the external engine.
-    """
-    if result.get("kind") == "indefinite":
-        return True
-    number = result["numeric"][0] if path == "improper" else result.get("numeric_value")
-    if number is None:
-        return False
-    from symbolic_methods import _agree
-
-    from solving.parsing.solving_parser import parse_expr
-
-    try:
-        value = complex(parse_expr(form).evalf(30))
-    except (TypeError, ValueError):
-        return False
-    if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
-        return False
-    return _agree(value.real, float(number))
+    return agrees_with_number(path, result, form)
 
 
 def _with_external_answer(path: str, result: dict, form: str, source: str) -> dict:
