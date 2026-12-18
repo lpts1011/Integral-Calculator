@@ -6,6 +6,7 @@ when the program changes substantially:
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 9 | Expert Edition | Complex mode with a chosen engine or numerical method, FriCAS in the macOS app, and Windows again |
 | 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
 | 7 | Visual Edition | An animation of how the area adds up, and a line the mouse moves |
 | 6 | Integrated Edition | One calculator screen, four Math Tools, two languages |
@@ -19,7 +20,7 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
-## [Unreleased]
+## [9.0] - 2026-12-17
 
 ### Added
 
