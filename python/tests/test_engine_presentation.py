@@ -34,13 +34,13 @@ class EngineSummaryTests(unittest.TestCase):
         exact = build_result_summary(definite(engine="giac", engine_check="failed"))["exact"]
         self.assertEqual(exact["note_key"], "engine_check_failed")
         self.assertEqual((exact["engine"], exact["note_class"]), ("Giac (KhiCAS)", "warning"))
-        self.assertIn("latex", exact)
+        self.assertNotIn("latex", exact)
 
     def test_a_complicated_value_keeps_its_warning(self):
         # Review finding 2: the exact box falls back to text for special functions.
         record = definite(raw="sqrt(pi)*erf(1)", engine="fricas", engine_check="failed")
         exact = build_result_summary(record)["exact"]
-        self.assertEqual(exact.get("text_key"), "exact_too_complex")
+        self.assertEqual(exact.get("text_key"), "not_available")
         self.assertEqual(exact["note_class"], "warning")
 
     def test_an_unchecked_answer_says_so(self):

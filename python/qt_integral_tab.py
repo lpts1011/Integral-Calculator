@@ -326,7 +326,7 @@ class IntegralTab(QWidget):
     def _t(self, key: str, fallback: str) -> str:
         return str(self.text.get(key, fallback))
 
-    # Inputs shared with the main window, examples, history, and Math Tools.
+    # Inputs shared with the main window, examples and history.
 
     def get_function_text(self) -> str:
         return self.function.get_text()
@@ -461,6 +461,8 @@ class IntegralTab(QWidget):
         )
 
     def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):
+        if self._mode == "complex" and calculation.choose_path(AUTO_METHOD, context) == "improper":
+            raise ValueError("Use the Symbolic tab for infinite limits.")
         return prepare_tab2_inputs(
             context["resolved_func"],
             method,
@@ -638,7 +640,7 @@ class IntegralTab(QWidget):
             return
         self._start_fricas_check("numerical", {})
         try:
-            szDelta = self.step_edit.text().strip() if self._mode == "complex" else ""
+            szDelta = self._chosen_method()[1] if self._mode == "complex" else ""
             recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs(), szDelta)
         except Exception as exc:
             self._show_error("comparison_error", "Error in method comparison: ", exc)
@@ -803,7 +805,7 @@ class IntegralTab(QWidget):
         elif (source := record.get("exact_source")) in ("giac", "fricas"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
-        if record.get("engine_check") == "failed":
+        if record.get("engine_check") == "failed" and not failure:
             template += "  " + history_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"
             )

@@ -7,7 +7,7 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "9.0").strip()
+app_version = os.environ.get("APP_VERSION", "10.0").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
 def giac_datas():
@@ -97,6 +97,13 @@ a = Analysis(
     optimize=0,
 )
 
+# The UI uses Qt Widgets and WebEngine, with no QML imports.
+def used_resource(entry):
+    destination = entry[0].replace(chr(92), "/")
+    return not destination.startswith(("PySide6/Qt/qml/", "PySide6/qml/"))
+
+a.datas = [entry for entry in a.datas if used_resource(entry)]
+a.binaries = [entry for entry in a.binaries if used_resource(entry)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

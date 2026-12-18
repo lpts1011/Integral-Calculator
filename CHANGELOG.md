@@ -2,10 +2,13 @@
 
 All notable project changes are recorded here. Versions use two-part `MAJOR.MINOR`
 numbers, and release tags are named `vMAJOR.MINOR`. The major number changes only
-when the program changes substantially:
+when the program changes substantially. Minor versions count up without a
+single-digit limit. For example, 10.9 is followed by 10.10 and 10.11.
+Bug fixes and routine updates stay in the same generation.
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 10 | Milestone Edition | Shared validation, verified exact results and a focused integral workspace |
 | 9 | Expert Edition | Complex mode with a chosen engine or numerical method, FriCAS in the macOS app, and Windows again |
 | 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
 | 7 | Visual Edition | An animation of how the area adds up, and a line the mouse moves |
@@ -19,6 +22,16 @@ when the program changes substantially:
 Releases before 4.0 were renumbered on 2026-11-03 so that each major number marks
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
+
+## [10.0] - 2026-12-18
+
+### Changed
+
+- The tenth generation focuses on integration. Math Tools has been removed. Examples remain on the toolbar and in Help.
+- Auto and Complex Mode detect rational poles before evaluating endpoints. A failed numerical check suppresses the candidate. Insufficient evidence is reported separately.
+- A verified FriCAS answer can complete a numerical result in Auto. The macOS build retains all four calculation options.
+- Compare Methods ranks accuracy only against a common reference and ignores disabled step inputs.
+- Desktop packages omit unused QML imports.
 
 ## [9.0] - 2026-12-18
 

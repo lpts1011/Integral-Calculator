@@ -1,5 +1,4 @@
 import os
-import types
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -493,8 +492,8 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def _menu_titles(self):
         return [action.text().replace("&", "") for action in self.window.menuBar().actions()]
 
-    def test_menu_bar_has_file_view_tools_help(self):
-        self.assertEqual(self._menu_titles(), ["File", "View", "Tools", "Help"])
+    def test_menu_bar_has_file_view_help(self):
+        self.assertEqual(self._menu_titles(), ["File", "View", "Help"])
         w = self.window
         self.assertEqual(
             [a for a in w.file_menu.actions() if not a.isSeparator()],
@@ -506,8 +505,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
-        self.assertEqual(w.tools_menu.actions(), [w.math_tools_action, w.examples_action])
-        self.assertEqual(w.help_menu.actions(), [w.usage_action, w.about_action])
+        self.assertEqual(w.help_menu.actions(), [w.examples_action, w.usage_action, w.about_action])
 
     def test_view_menu_has_no_language_menu(self):
         w = self.window
@@ -529,7 +527,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 w.math_keyboard_action,
                 w.steps_action,
                 w.history_action,
-                w.math_tools_action,
                 w.examples_action,
                 w.mode_action,
                 w.help_action,
@@ -588,7 +585,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         with patch("qt_main_window.QMessageBox.about") as about:
             text = self.window.show_about()
             self.window.about_action.trigger()
-        self.assertIn(f"Version {app_version()} · Expert Edition", text)
+        self.assertIn(f"Version {app_version()} · Milestone Edition", text)
         self.assertIn("GNU General Public License v3", text)
         self.assertNotIn("MIT", text)
         self.assertEqual(about.call_args.args[2], text)
@@ -738,40 +735,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             usage,
             copy_label,
         )
-
-    def test_math_tools_opens_with_calculator_context(self):
-        created = []
-
-        class StrictMathToolsDialog:
-            def __init__(
-                self,
-                parent,
-                *,
-                initial_function,
-                text,
-                theme_name,
-            ):
-                self.parent = parent
-                self.initial_function = initial_function
-                self.text = text
-                self.theme_name = theme_name
-                self.was_shown = False
-                created.append(self)
-
-            def show(self):
-                self.was_shown = True
-
-        module = types.SimpleNamespace(MathToolsDialog=StrictMathToolsDialog)
-        self.calculator.set_function_text("sin(x)")
-        with patch.dict("sys.modules", {"qt_math_tools": module}):
-            dialog = self.window.show_math_tools()
-
-        self.assertIs(dialog, created[0])
-        self.assertIs(dialog.parent, self.window)
-        self.assertEqual(dialog.initial_function, "sin(x)")
-        self.assertIs(dialog.text, self.window.text)
-        self.assertEqual(dialog.theme_name, self.window.theme_name)
-        self.assertTrue(dialog.was_shown)
 
 
 class QtAppTests(unittest.TestCase):

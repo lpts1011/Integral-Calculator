@@ -1,13 +1,4 @@
-"""Complex mode's Symbolic tab: run exactly the engine the user chose, without Qt.
-
-Auto (simple mode) tries several engines and falls back to a numerical value.
-Here only the chosen engine answers. Its answer is still checked the way Auto
-checks answers, but a failed check is reported beside the answer instead of
-discarding it, because the user asked for this engine. Results have the shapes
-``calculation.auto_result`` returns, plus ``engine`` and either
-``engine_check`` ("passed", "failed" or "unchecked") or ``engine_failure``
-("no_form", "not_covered", "timeout" or "unavailable").
-"""
+"""Run one selected engine and reject candidates contradicted by the numerical check."""
 
 from __future__ import annotations
 
@@ -47,6 +38,12 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
     """The chosen engine's answer for ``path`` ("exact" or "improper"), checked."""
     if not engine_available(engine):
         return _failure(engine, path, context, "unavailable")
+    if calculation.has_rational_pole(context):
+        return {
+            **calculation.divergent_result(path, context),
+            "engine": engine,
+            "engine_check": "unchecked",
+        }
     try:
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)
@@ -62,7 +59,7 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
     except _NoFiniteValue:
         return _failure(engine, path, context, "no_form")
     except (_Diverges, FriCASDiverges):
-        result = _divergent(path, context)
+        result = calculation.divergent_result(path, context)
         return {**result, "engine": engine, "engine_check": _check(path, context, result, cancel)}
     except Exception:
         if engine == "sympy":
@@ -70,7 +67,10 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
         return _failure(engine, path, context, "no_form")
     if result is None:
         return _failure(engine, path, context, "not_covered" if engine == "rubi" else "no_form")
-    return {**result, "engine": engine, "engine_check": _check(path, context, result, cancel)}
+    check = _check(path, context, result, cancel)
+    if check == "failed":
+        return {**_failure(engine, path, context, "check_failed"), "engine_check": check}
+    return {**result, "engine": engine, "engine_check": check}
 
 
 # Each engine's own answer.
@@ -222,21 +222,6 @@ def _from_form(path, context, form: str) -> dict:
     }
 
 
-def _divergent(path, context) -> dict:
-    if path == "improper":
-        return {"type": "divergent", "expr": None, "numeric": None}
-    return {
-        "kind": "definite",
-        "lower_text": context["lower"],
-        "upper_text": context["upper"],
-        "display_str": calculation.DIVERGENT,
-        "raw_result": "",
-        "raw_type": "divergent",
-        "numeric_value": None,
-        "numeric_err": None,
-    }
-
-
 def _failure(engine, path, context, failure) -> dict:
     if path == "improper":
         result = {"type": "unevaluated", "expr": None, "numeric": None}
@@ -279,7 +264,7 @@ def _real_number(expr) -> float | None:
 
 def _check(path, context, result, cancel) -> str:
     if result.get("kind") == "indefinite":
-        from answer_checks import CHECK_RANGE, antiderivative_matches
+        from answer_checks import CHECK_RANGE, derivative_check
         from parser_utils import evaluate_symbolic_function
         from real_roots import real_odd_roots
 
@@ -287,8 +272,8 @@ def _check(path, context, result, cancel) -> str:
             expr = evaluate_symbolic_function(context["resolved_func"])
             form = real_odd_roots(calculation._parse_answer(result["raw_result"]), *CHECK_RANGE)
         except Exception:
-            return "failed"
-        return "passed" if antiderivative_matches(expr, form) else "failed"
+            return "unchecked"
+        return derivative_check(expr, form)
     if "divergent" in (result.get("type"), result.get("raw_type")):
         return "unchecked"
     import symbolic_methods

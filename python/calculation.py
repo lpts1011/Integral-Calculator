@@ -264,10 +264,64 @@ def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel
     return unevaluated
 
 
+def has_rational_pole(context):
+    """After cancellation every real denominator zero is a nonintegrable pole."""
+    if not context.get("lower") or not context.get("upper"):
+        return False
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+
+    from solving import cancel
+    from solving.polys.polyerrors import BasePolynomialError
+
+    try:
+        expr = evaluate_symbolic_function(context["resolved_func"])
+        from solving import Pow
+
+        if any(power.exp.is_Integer and abs(power.exp) > 32 for power in expr.atoms(Pow)):
+            return False
+        if (
+            expr.count_ops() > 80
+            or not expr.is_rational_function(x_sym)
+            or not expr.as_numer_denom()[1].has(x_sym)
+        ):
+            return False
+        denominator = expr.as_numer_denom()[1].as_poly(x_sym)
+        if denominator is None or denominator.degree() > 32:
+            return False
+        reduced = cancel(expr).as_numer_denom()[1].as_poly(x_sym)
+        if (
+            reduced is None
+            or not reduced.degree()
+            or not (reduced.domain.is_ZZ or reduced.domain.is_QQ)
+        ):
+            return False
+        a, b = sorted(parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+        return a != b and bool(reduced.count_roots(a, b))
+    except (BasePolynomialError, ValueError, TypeError, NotImplementedError):
+        return False
+
+
+def divergent_result(path, context) -> dict:
+    if path == "improper":
+        return {"type": "divergent", "expr": None, "numeric": None}
+    return {
+        "kind": "definite",
+        "lower_text": context["lower"],
+        "upper_text": context["upper"],
+        "display_str": DIVERGENT,
+        "raw_result": "",
+        "raw_type": "divergent",
+        "numeric_value": None,
+        "numeric_err": None,
+    }
+
+
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """The exact attempt, then the numerical value when it times out or finds no form."""
     if path == "exact" and not context["lower"]:
         return _indefinite_result(context, timeout=timeout, cancel=cancel)
+    if has_rational_pole(context):
+        return divergent_result(path, context)
     timeout_error = None
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)

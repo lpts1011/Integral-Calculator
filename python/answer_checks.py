@@ -28,6 +28,10 @@ CHECK_RANGE = (min(EXTRA_POINTS), max(EXTRA_POINTS))
 
 
 def antiderivative_matches(expr, form):
+    return derivative_check(expr, form) == "passed"
+
+
+def derivative_check(expr, form):
     """Whether ``form`` differentiates to ``expr`` read on the app's real branch.
 
     Real roots appear as Abs(u)**(1/q)*sign(u), which differentiate badly
@@ -48,7 +52,7 @@ def antiderivative_matches(expr, form):
         # SymPy answers can hold exp_polar, which mpmath does not define.
         primitive = lambdify(x_sym, unpolarify(form), "mpmath")
     except Exception:
-        return False
+        return "unchecked"
     checked = 0
     for points in (SAMPLE_POINTS, EXTRA_POINTS):
         for point in points:
@@ -63,8 +67,8 @@ def antiderivative_matches(expr, form):
             if abs(wanted.imag) > 1e-12 * (1 + abs(wanted.real)):
                 continue
             if abs(got - wanted) > 1e-8 * (1 + abs(wanted)):
-                return False
+                return "failed"
             checked += 1
         if checked >= 3:
-            return True
-    return False
+            return "passed"
+    return "unchecked"

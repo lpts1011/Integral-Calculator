@@ -25,11 +25,9 @@ UI = {
     "use_example": "Use Example",
     "math_keyboard": "Math Keyboard",
     "show_steps": "Show Steps",
-    "math_tools": "Math Tools",
     "copy": "Copy",
     "menu_file": "&File",
     "menu_view": "&View",
-    "menu_tools": "&Tools",
     "menu_help": "&Help",
     "save_graph": "Save Graph…",
     "quit": "Quit",
@@ -42,7 +40,7 @@ UI = {
     "integral": "Integral",
     "entry_tip": "Leave both limits blank for an indefinite integral.",
     "graph_empty": "The graph appears here for definite integrals.",
-    "edition": "Expert Edition",
+    "edition": "Milestone Edition",
     "web_help": "Enter a function of x and press Enter or Calculate. Use both limits for a definite integral, or leave both blank for an antiderivative. Type inf or -inf for an infinite limit.",
     "web_parameters": "For a function such as a*x, enter a=2 in Parameters. Use More options to select a numerical method for finite limits.",
     "close": "Close",
@@ -202,9 +200,6 @@ UI = {
     "step_verify": "Differentiate to verify",
     "step_improper_limit": "Rewrite as a limit",
 }
-
-# Math Tools phrases are written in English in qt_math_tools.py and translated by lookup.
-TOOL_TEXT = {}
 
 # Messages (errors, hints and Show Steps lines) are written in English where they
 # are raised and translated by matching these templates; {} stands for any text.

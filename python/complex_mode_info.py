@@ -254,25 +254,31 @@ def rule_shapes(func: str, method: str, segments: list) -> Shapes | None:
 
 
 def rank_comparison(rows: list[dict]) -> list[tuple[dict, str]]:
-    """Compare Methods rows, most accurate first, with the most accurate and the fastest marked.
-
-    Accuracy is the actual error when an exact value is known, else the error
-    estimate. Rows that did not pass go last, unmarked.
-    """
-
-    def accuracy(row):
-        value = row.get("actual_error")
-        value = row.get("error") if value is None else value
-        return math.inf if value is None or not math.isfinite(value) else abs(value)
-
-    passed = sorted((row for row in rows if row.get("status") == "ok"), key=accuracy)
+    """Rank only successful runs measured against a common reference."""
+    passed = [row for row in rows if row.get("status") == "ok"]
     others = [row for row in rows if row.get("status") != "ok"]
-    best = passed[0] if passed else None
-    fastest = min(passed, key=lambda row: row["time"]) if passed else None
+    comparable = (
+        len(passed) >= 2
+        and all(
+            row.get("actual_error") is not None and math.isfinite(row["actual_error"])
+            for row in passed
+        )
+        and all(
+            row.get("reference") is not None and math.isfinite(row["reference"]) for row in passed
+        )
+        and len({row.get("reference") for row in passed}) == 1
+    )
+    if comparable:
+        passed.sort(key=lambda row: abs(row["actual_error"]))
+    fastest = min(passed, key=lambda row: row["time"], default=None)
     ranked = []
     for row in [*passed, *others]:
         marks = []
-        if row is best:
+        if (
+            comparable
+            and row["status"] == "ok"
+            and abs(row["actual_error"]) == abs(passed[0]["actual_error"])
+        ):
             marks.append("★ Most accurate")
         if row is fastest:
             marks.append("⚡ Fastest")

@@ -11,7 +11,7 @@ from i18n import ui_text
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from qt_result_workspace import ResultWorkspace, ToolResultView
+from qt_result_workspace import ResultWorkspace
 
 from math_editor.panel import MathEditorPanel
 from math_editor.syntax import FieldRole, normalize_mathlive_text
@@ -516,39 +516,6 @@ class MathEditorBridgeTests(unittest.TestCase):
                 )
             )
         )
-
-    def test_tool_result_view_typesets_rows(self):
-        view = ToolResultView()
-        view.resize(640, 260)
-        view.set_theme("Classic")
-        view.set_rows(
-            [
-                {"heading": "Volume of revolution"},
-                {"label": "Exact:", "latex": r"\frac{\pi}{5}", "text": "π/5"},
-                {"label": "Exact:", "text": "No closed form; the numerical value is shown below."},
-            ]
-        )
-        view.show()
-        self.addCleanup(self._delete_panel, view)
-
-        self.assertTrue(self._wait_until(view.is_ready))
-        rendered = json.loads(
-            self._run_javascript(
-                view,
-                "JSON.stringify({"
-                " headings: document.querySelectorAll('.heading').length,"
-                " mathFields: document.querySelectorAll('math-field').length,"
-                " latex: document.querySelector('math-field').value,"
-                " note: document.querySelector('.note').textContent,"
-                " theme: document.documentElement.dataset.theme"
-                " })",
-            )
-        )
-        self.assertEqual(rendered["headings"], 1)
-        self.assertEqual(rendered["mathFields"], 1)
-        self.assertIn("frac", rendered["latex"])
-        self.assertEqual(rendered["note"], "No closed form; the numerical value is shown below.")
-        self.assertEqual(rendered["theme"], "Classic")
 
 
 if __name__ == "__main__":

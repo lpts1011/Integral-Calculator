@@ -162,6 +162,10 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         exact = {"text_key": f"engine_{failure}", "engine": _engine_name(record)}
         result = dict(exact)
 
+    if record.get("engine_check") == "failed":
+        exact = {"text_key": "not_available", **_engine_note(record)}
+        result = {"text_key": "not_available"}
+
     elapsed = record.get("elapsed")
     try:
         elapsed = float(elapsed) if elapsed is not None else None
@@ -223,7 +227,7 @@ def _steps_used(record: dict[str, Any]) -> str:
 def supports_symbolic_steps(record: dict[str, Any] | None) -> bool:
     if not record or str(record.get("type", "")) not in SYMBOLIC_RECORD_TYPES:
         return False
-    return not _is_unavailable(record)
+    return record.get("engine_check") != "failed" and not _is_unavailable(record)
 
 
 def _step(key: str, formula: str, detail_key: str | None = None) -> dict[str, str]:
