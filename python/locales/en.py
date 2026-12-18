@@ -116,6 +116,14 @@ UI = {
     "exact_too_complex": "The exact form is too complex to read; the numerical value is shown below.",
     "not_available": "Not available",
     "divergent": "Divergent integral",
+    "principal_value_label": "Cauchy principal value",
+    "principal_value_note": (
+        "The integral itself diverges; this is the limit of the integral with a symmetric gap "
+        "around each pole."
+    ),
+    "principal_value_history": "principal value",
+    "step_pv_definition": "Principal value: remove a symmetric gap around each pole",
+    "step_pv_result": "Let the gap shrink to 0",
     "comparison_complete": "Method comparison complete",
     "steps_empty": "Calculate an integral, and its steps appear here.",
     "steps_loading": "Building symbolic steps...",

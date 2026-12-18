@@ -480,6 +480,16 @@ class IntegralTabTests(unittest.TestCase):
         message = friendly_error_message("Only variable x is allowed.", "sinx", "0", "1")
         self.assertIn("sin(x)", message)
 
+    def test_history_mentions_principal_value(self):
+        self.fill("1/x", "-1", "1")
+        pv = {"raw": "0", "value": 0.0, "source": "exact"}
+        with patch("principal_value.principal_value", return_value=pv):
+            self.tab.calculate()
+        record = self.records[-1]
+        self.assertIn("Divergent", record["display"])
+        self.assertIn("(principal value 0)", record["display"])
+        self.assertEqual(record["principal_value"], pv)
+
 
 if __name__ == "__main__":
     unittest.main()

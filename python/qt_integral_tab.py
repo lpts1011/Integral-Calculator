@@ -91,6 +91,19 @@ def _equals(display: str) -> str:
     return display if display.startswith("≈") else f"= {display}"
 
 
+def _pv_display(pv: dict) -> str:
+    """The principal value as the history shows it: 0, ln(2), or ≈ 0.04506123812."""
+    if pv.get("raw"):
+        from formatting import pretty_math_str
+        from parser_utils import parse_input_to_solving
+
+        try:
+            return pretty_math_str(parse_input_to_solving(pv["raw"]))
+        except Exception:
+            return str(pv["raw"])
+    return f"≈ {float(pv['value']):.10g}"
+
+
 class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
@@ -879,6 +892,9 @@ class IntegralTab(QWidget):
         elif (source := record.get("exact_source")) in ("giac", "fricas"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
+        if pv := record.get("principal_value"):
+            template += f"  ({history_word('principal_value_history', 'principal value')} "
+            template += f"{_pv_display(pv)})"
         if record.get("engine_check") == "failed" and not failure:
             template += "  " + history_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"
