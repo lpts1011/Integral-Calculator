@@ -153,7 +153,6 @@ class UsabilityWorkspaceTests(unittest.TestCase):
         self.assertFalse(toolbar.widgetForAction(self.window.steps_action).isHidden())
         self.assertFalse(toolbar.widgetForAction(self.window.history_action).isHidden())
         self.assertTrue(self.window.history_dialog.isHidden())
-        self.assertFalse(toolbar.widgetForAction(self.window.math_tools_action).isHidden())
         self.assertFalse(hasattr(self.window, "suggest_button"))
         self.assertFalse(hasattr(self.window, "view_mode_combo"))
         self.assertFalse(hasattr(self.window, "graph_toggle_button"))

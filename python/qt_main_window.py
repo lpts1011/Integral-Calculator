@@ -108,7 +108,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.language = "English"
         self.text = ui_text(self.language)
         self.m_setExamples: set[ExampleDialog] = set()
-        self.m_setTools: set[QDialog] = set()
         self.math_keyboard = None
         self.m_bBusy = False
         self.m_bKeyboardPlaced = False
@@ -154,7 +153,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_action = self._new_action()
         self.history_action = self._new_action(shortcuts=("Ctrl+Shift+H",))
         self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
-        self.math_tools_action = self._new_action()
         self.examples_action = self._new_action()
         self.usage_action = self._new_action(shortcuts=(keyStd.HelpContents,))
         self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
@@ -179,11 +177,8 @@ class IntegralCalculatorWindow(QMainWindow):
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.mode_action)
 
-        self.tools_menu = mnuBar.addMenu("")
-        self.tools_menu.addActions([self.math_tools_action, self.examples_action])
-
         self.help_menu = mnuBar.addMenu("")
-        self.help_menu.addActions([self.usage_action, self.about_action])
+        self.help_menu.addActions([self.examples_action, self.usage_action, self.about_action])
 
     def _build_toolbar(self) -> None:
         self.toolbar = QToolBar("Calculator Actions", self)
@@ -199,7 +194,6 @@ class IntegralCalculatorWindow(QMainWindow):
                 self.math_keyboard_action,
                 self.steps_action,
                 self.history_action,
-                self.math_tools_action,
                 self.examples_action,
                 self.mode_action,
             ]
@@ -217,7 +211,6 @@ class IntegralCalculatorWindow(QMainWindow):
             "keyboard": self.math_keyboard_action,
             "steps": self.steps_action,
             "history": self.history_action,
-            "tools": self.math_tools_action,
             "examples": self.examples_action,
             "help": self.help_action,
             "mode": self.mode_action,
@@ -322,7 +315,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.math_keyboard_action.toggled.connect(self.set_math_keyboard_visible)
         self.steps_action.triggered.connect(self.show_steps)
         self.history_action.triggered.connect(self.show_history)
-        self.math_tools_action.triggered.connect(self.show_math_tools)
         self.mode_action.toggled.connect(self.set_complex_mode)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
         self.history_list.itemClicked.connect(
@@ -367,6 +359,8 @@ class IntegralCalculatorWindow(QMainWindow):
         setter = getattr(self.calculator, "set_mode", None)
         if setter is not None:
             setter(mode)
+        if not complex_mode and hasattr(self.plot_widget, "set_rule_overlay"):
+            self.plot_widget.set_rule_overlay(None)
         if self.settings is not None:
             self.settings.setValue("mode", mode)
 
@@ -540,23 +534,6 @@ class IntegralCalculatorWindow(QMainWindow):
         QMessageBox.about(self, str(self.text.get("about", "About")), content)
         return content
 
-    def show_math_tools(self):
-        from qt_math_tools import MathToolsDialog
-
-        initial_function = self.calculator.get_function_text()
-        dialog = MathToolsDialog(
-            self,
-            initial_function=initial_function,
-            text=self.text,
-            theme_name=self.theme_name,
-        )
-        if hasattr(dialog, "show"):
-            dialog.show()
-        if isinstance(dialog, QDialog):
-            self.m_setTools.add(dialog)
-            dialog.destroyed.connect(lambda: self.m_setTools.discard(dialog))
-        return dialog
-
     def change_language(self, language: str) -> None:
         if language not in INSTRUCTIONS:
             language = "English"
@@ -570,7 +547,6 @@ class IntegralCalculatorWindow(QMainWindow):
 
         self.file_menu.setTitle(label("menu_file", "&File"))
         self.view_menu.setTitle(label("menu_view", "&View"))
-        self.tools_menu.setTitle(label("menu_tools", "&Tools"))
         self.help_menu.setTitle(label("menu_help", "&Help"))
         self.reset_action.setText(label("reset", "Reset"))
         self.save_graph_action.setText(label("save_graph", "Save Graph…"))
@@ -585,7 +561,6 @@ class IntegralCalculatorWindow(QMainWindow):
             self.math_keyboard.set_title(keyboard_text)
         self.steps_action.setText(label("show_steps", "Show Steps"))
         self.history_action.setText(label("history", "History"))
-        self.math_tools_action.setText(label("math_tools", "Math Tools"))
         self.mode_action.setText(label("complex_mode", "Complex Mode"))
         self.mode_action.setToolTip(
             label(
@@ -602,10 +577,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.result_workspace.set_text(self.text)
         self.calculator.set_language(self.text)
         self._retranslate_history()
-        for dialog in list(self.m_setTools):
-            setter = getattr(dialog, "set_text", None)
-            if setter is not None:
-                setter(self.text)
         self.apply_theme()
 
     def _retranslate_history(self) -> None:
@@ -622,10 +593,6 @@ class IntegralCalculatorWindow(QMainWindow):
 
     def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
-        for dlgTool in list(self.m_setTools):
-            fnSetTheme = getattr(dlgTool, "set_theme", None)
-            if fnSetTheme is not None:
-                fnSetTheme(self.theme_name)
         # The palette goes first: setting the style sheet re-polishes every
         # widget, and that is when open windows pick up the new text colours.
         appMain = QApplication.instance()

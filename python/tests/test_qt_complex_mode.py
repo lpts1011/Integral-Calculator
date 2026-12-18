@@ -300,9 +300,24 @@ class ComplexModeTests(unittest.TestCase):
         self.assertEqual(self.records, [])
         self.assertIn("requires both lower and upper limits", self.errors[-1])
 
+    def test_compare_ignores_disabled_step(self):
+        self.fill("x^2", "0", "1")
+        self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Simpson")
+        self.tab.step_edit.setText("abc")
+        self.tab.numerical_combo.setCurrentText("Gaussian Quadrature")
+        with (
+            patch("qt_integral_tab.compare_numerical_methods", return_value=[]) as compare,
+            patch.object(IntegralTab, "_show_comparison_dialog"),
+        ):
+            self.tab.complex_compare_button.click()
+        compare.assert_called_once()
+        self.assertFalse(self.errors)
+
     def test_compare_uses_the_step(self):
         self.fill("x^2", "0", "1")
         self.complex(1)
+        self.tab.numerical_combo.setCurrentText("Simpson")
         self.tab.step_edit.setText("0.25")
         with (
             patch("qt_integral_tab.compare_numerical_methods", return_value=[]) as compare,
@@ -324,7 +339,15 @@ class ComplexModeTests(unittest.TestCase):
 
     def comparison_rows(self):
         def row(method, error, time):
-            return {"method": method, "result": 1.0, "error": error, "time": time, "status": "ok"}
+            return {
+                "method": method,
+                "result": 1.0,
+                "error": error,
+                "actual_error": error,
+                "reference": 1.0,
+                "time": time,
+                "status": "ok",
+            }
 
         return [row("Trapezoidal", 1e-4, 0.001), row("Simpson", 1e-9, 0.002)]
 
@@ -340,6 +363,61 @@ class ComplexModeTests(unittest.TestCase):
         headers, methods, _table = self.comparison_table(self.comparison_rows())
         self.assertNotIn("Note", headers)
         self.assertEqual(methods, ["Trapezoidal", "Simpson"])
+
+    # Compare Engines.
+
+    def test_compare_engines_runs_every_engine_and_shows_the_table(self):
+        from PySide6.QtWidgets import QLabel, QTableWidget
+
+        self.fill("x^2", "0", "1")
+        self.complex(0)
+        report = {
+            "rows": [
+                {
+                    "engine": "sympy",
+                    "name": "SymPy",
+                    "verdict": "verified",
+                    "result": "1/3",
+                    "time": 0.1,
+                },
+                {
+                    "engine": "rubi",
+                    "name": "Rubi rules",
+                    "verdict": "failed",
+                    "result": "1/2",
+                    "time": 0.2,
+                },
+                {
+                    "engine": "giac",
+                    "name": "Giac (KhiCAS)",
+                    "verdict": "unavailable",
+                    "result": "",
+                    "time": None,
+                },
+            ],
+            "summary": "Only SymPy gave an answer that passed the check.",
+            "analysis": None,
+        }
+        with patch("engine_choice.compare_engines", return_value=report) as compare:
+            self.tab.compare_engines_button.click()
+        compare.assert_called_once()
+        self.assertEqual(compare.call_args.args[0], "exact")
+        dialog = next(iter(self.tab.m_setComparisons))
+        self.addCleanup(dialog.close)
+        table = dialog.findChild(QTableWidget)
+        cells = [[table.item(r, c).text() for c in range(4)] for r in range(table.rowCount())]
+        self.assertEqual(cells[0], ["SymPy", "1/3", "0.100s", "✓ Passed the numerical check"])
+        self.assertIn("Failed the numerical check", cells[1][3])
+        self.assertEqual(cells[2][2], "")
+        summary = dialog.findChild(QLabel, "engineComparisonSummary")
+        self.assertEqual(summary.text(), report["summary"])
+        self.assertEqual(self.records, [])
+
+    def test_compare_engines_needs_a_function(self):
+        self.complex(0)
+        with patch("engine_choice.compare_engines") as compare:
+            self.tab.compare_engines_button.click()
+        compare.assert_not_called()
 
     # History.
 
@@ -371,10 +449,6 @@ class ComplexModeTests(unittest.TestCase):
 class EngineTimeTests(unittest.TestCase):
     def test_engines_get_the_auto_time_limit(self):
         self.assertEqual(qt_integral_tab.SYMBOLIC_TIMEOUT_SECONDS, 8)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class WindowModeTests(unittest.TestCase):
@@ -493,3 +567,7 @@ class RuleOverlayTests(unittest.TestCase):
         window.plot_function("x**2", 0.0, 1.0)
         window.calculator.rule_shapes_requested.emit(self.shapes)
         self.assertIs(window.plot_widget._rule_overlay, self.shapes)
+
+
+if __name__ == "__main__":
+    unittest.main()

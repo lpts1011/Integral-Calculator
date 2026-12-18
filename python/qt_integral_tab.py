@@ -10,7 +10,7 @@ import weakref
 import calculation
 import engine_choice
 import fricas_check
-import fricas_session
+import integral_dispatcher
 import symbolic_methods
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from complex_mode_info import (
@@ -202,6 +202,14 @@ class IntegralTab(QWidget):
             self.engine_cards[szEngine] = btnCard
         self.engine_cards["sympy"].setChecked(True)
         vboxSymbolic.addLayout(gridEngines)
+        # Every engine on the same integral, each answer checked the same way.
+        self.compare_engines_button = QPushButton(wndSymbolic)
+        self.compare_engines_button.setObjectName("compareEnginesButton")
+        self.compare_engines_button.clicked.connect(self.compare_engines)
+        hboxEngines = QHBoxLayout()
+        hboxEngines.addStretch(1)
+        hboxEngines.addWidget(self.compare_engines_button)
+        vboxSymbolic.addLayout(hboxEngines)
         wndNumerical = QWidget(self.mode_tabs)
         vboxNumerical = QVBoxLayout(wndNumerical)
         hboxNumerical = QHBoxLayout()
@@ -326,7 +334,7 @@ class IntegralTab(QWidget):
     def _t(self, key: str, fallback: str) -> str:
         return str(self.text.get(key, fallback))
 
-    # Inputs shared with the main window, examples, history, and Math Tools.
+    # Inputs shared with the main window, examples and history.
 
     def get_function_text(self) -> str:
         return self.function.get_text()
@@ -461,6 +469,8 @@ class IntegralTab(QWidget):
         )
 
     def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):
+        if self._mode == "complex" and calculation.choose_path(AUTO_METHOD, context) == "improper":
+            raise ValueError("Use the Symbolic tab for infinite limits.")
         return prepare_tab2_inputs(
             context["resolved_func"],
             method,
@@ -638,7 +648,7 @@ class IntegralTab(QWidget):
             return
         self._start_fricas_check("numerical", {})
         try:
-            szDelta = self.step_edit.text().strip() if self._mode == "complex" else ""
+            szDelta = self._chosen_method()[1] if self._mode == "complex" else ""
             recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs(), szDelta)
         except Exception as exc:
             self._show_error("comparison_error", "Error in method comparison: ", exc)
@@ -655,14 +665,80 @@ class IntegralTab(QWidget):
             on_finished=self._finish_work,
         )
 
+    def compare_engines(self) -> None:
+        """Run every symbolic engine on the integral and show the answers side by side."""
+        if not self._can_start():
+            return
+        self._start_fricas_check("numerical", {})
+        try:
+            recRequest = self._read_inputs()
+            szPath = calculation.choose_path(AUTO_METHOD, recRequest)
+        except Exception as exc:
+            self._show_error("comparison_error", "Error in engine comparison: ", exc)
+            return
+        self._begin_work()
+        evCancel = self.cancel_event
+        run_in_background(
+            self.thread_pool,
+            lambda: engine_choice.compare_engines(szPath, recRequest, cancel=evCancel),
+            on_result=lambda report: (
+                self._freeze_end(),
+                None if evCancel.is_set() else self._show_engine_dialog(report),
+            ),
+            on_error=lambda exc: (
+                self._freeze_end(),
+                self._show_error("comparison_error", "Error in engine comparison: ", exc),
+            ),
+            on_finished=self._finish_work,
+        )
+
+    def _show_engine_dialog(self, report: dict) -> None:
+        dlgCompare = QDialog(self)
+        dlgCompare.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dlgCompare.setWindowTitle(self._t("engine_comparison_title", "Engine Comparison"))
+        dlgCompare.resize(820, 300)
+        aColumns = tuple(
+            self.text.get("engine_comparison_columns", ("Engine", "Result", "Time", "Check"))
+        )
+        aRows = list(report.get("rows") or [])
+        tblEngines = QTableWidget(len(aRows), len(aColumns), dlgCompare)
+        tblEngines.setHorizontalHeaderLabels(aColumns)
+        for iRow, recRow in enumerate(aRows):
+            szVerdict = str(recRow.get("verdict", ""))
+            aValues = (
+                recRow.get("name", recRow.get("engine", "")),
+                recRow.get("result", ""),
+                "" if recRow.get("time") is None else f"{recRow['time']:.3f}s",
+                self._t(f"engine_verdict_{szVerdict.split(' ')[0]}", szVerdict)
+                + (" (analysis)" if szVerdict.endswith("(analysis)") else ""),
+            )
+            for iCol, szCell in enumerate(aValues):
+                tblEngines.setItem(iRow, iCol, QTableWidgetItem(str(szCell)))
+        tblEngines.resizeColumnsToContents()
+        vboxDialog = QVBoxLayout(dlgCompare)
+        vboxDialog.addWidget(tblEngines)
+        lblSummary = QLabel(str(report.get("summary", "")), dlgCompare)
+        lblSummary.setObjectName("engineComparisonSummary")
+        lblSummary.setWordWrap(True)
+        vboxDialog.addWidget(lblSummary)
+        self.m_setComparisons.add(dlgCompare)
+        refDialog = weakref.ref(dlgCompare)
+
+        def discard_dialog(*_args) -> None:
+            dlgCurrent = refDialog()
+            if dlgCurrent is not None:
+                self.m_setComparisons.discard(dlgCurrent)
+
+        dlgCompare.destroyed.connect(discard_dialog)
+        dlgCompare.show()
+
     def _start_fricas_check(self, path: str, context: dict[str, str]) -> None:
         """Ask FriCAS for a definite value beside the calculation, never before it."""
         self.calc_id += 1
         self._cancel_fricas_check()
         self._fricas_pending = False
-        if path not in ("exact", "improper") or not (context.get("lower") and context.get("upper")):
-            return
-        if fricas_session.fricas_command() is None:
+        # FriCAS runs beside the dispatcher's plan for definite and improper integrals.
+        if not integral_dispatcher.runs_beside(path, context):
             return
         cancel = threading.Event()
         self._fricas_cancel = cancel
@@ -803,7 +879,7 @@ class IntegralTab(QWidget):
         elif (source := record.get("exact_source")) in ("giac", "fricas"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
-        if record.get("engine_check") == "failed":
+        if record.get("engine_check") == "failed" and not failure:
             template += "  " + history_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"
             )
@@ -929,6 +1005,13 @@ class IntegralTab(QWidget):
         self.step_edit.setPlaceholderText(self._t("step_default", "default"))
         self.step_note.setText(self._t("step_not_used", "This method chooses its own steps"))
         self.complex_compare_button.setText(self._t("compare_methods", "Compare Methods"))
+        self.compare_engines_button.setText(self._t("compare_engines", "Compare Engines"))
+        self.compare_engines_button.setToolTip(
+            self._t(
+                "compare_engines_tip",
+                "Run every engine on this integral and check each answer the same way",
+            )
+        )
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
         self._update_animation_text()
         self.speed_label.setText(self._t("animation_speed", "Speed:"))

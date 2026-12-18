@@ -7,7 +7,7 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "9.0").strip()
+app_version = os.environ.get("APP_VERSION", "10.0").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
 def giac_datas():
@@ -97,6 +97,72 @@ a = Analysis(
     optimize=0,
 )
 
+# The UI uses Qt Widgets and WebEngine, with no QML imports, no positioning and
+# no on-screen keyboard. Leave out those files, then every Qt framework that no
+# remaining PySide6 binary links to (directly or through another framework).
+UNUSED_QT = (
+    "PySide6/Qt/qml/",
+    "PySide6/qml/",
+    "PySide6/Qt/plugins/qmltooling/",
+    "PySide6/Qt/plugins/position/",
+    "PySide6/Qt/plugins/platforminputcontexts/",
+)
+
+
+def used_resource(entry):
+    destination = entry[0].replace(chr(92), "/")
+    return not destination.startswith(UNUSED_QT)
+
+
+def linked_qt(path):
+    import re
+    import subprocess
+
+    listing = subprocess.run(["otool", "-L", path], capture_output=True, text=True).stdout
+    return set(re.findall(r"@rpath/(Qt\w+)(?:\.framework|\s)", listing))
+
+
+def needed_frameworks(binaries):
+    import re
+
+    framework_of = re.compile(r"PySide6/Qt/lib/(Qt\w+)\.framework/")
+    inside, roots = {}, []
+    for destination, source, _kind in binaries:
+        match = framework_of.search(destination.replace(chr(92), "/"))
+        if match:
+            inside.setdefault(match.group(1), []).append(source)
+        elif destination.replace(chr(92), "/").startswith("PySide6/"):
+            roots.append(source)
+    needed, pending = set(), set()
+    for source in roots:
+        pending |= linked_qt(source)
+    while pending:
+        name = pending.pop()
+        if name in needed:
+            continue
+        needed.add(name)
+        for source in inside.get(name, []):
+            pending |= linked_qt(source) - needed
+    return needed, framework_of
+
+
+a.datas = [entry for entry in a.datas if used_resource(entry)]
+a.binaries = [entry for entry in a.binaries if used_resource(entry)]
+NEEDED_QT, FRAMEWORK_OF = needed_frameworks(a.binaries)
+
+
+def needed_entry(entry):
+    # A framework's top-level symlink (Contents/Frameworks/QtX) names the
+    # framework only in its target, the entry's second element.
+    for path in entry[:2]:
+        match = FRAMEWORK_OF.search(str(path).replace(chr(92), "/"))
+        if match and match.group(1) not in NEEDED_QT:
+            return False
+    return True
+
+
+a.datas = [entry for entry in a.datas if needed_entry(entry)]
+a.binaries = [entry for entry in a.binaries if needed_entry(entry)]
 pyz = PYZ(a.pure)
 
 exe = EXE(

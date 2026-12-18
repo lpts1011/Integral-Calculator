@@ -6,7 +6,6 @@ INSTRUCTIONS = {language: module.INSTRUCTIONS for language, module in LOCALE_MOD
 LANGUAGE_UI = {
     language: {
         **module.UI,
-        "tool_text": dict(module.TOOL_TEXT),
         "message_text": dict(module.MESSAGE_TEXT),
     }
     for language, module in LOCALE_MODULES.items()
