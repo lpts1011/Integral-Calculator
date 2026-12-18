@@ -326,3 +326,42 @@ def _approx_zero_crossings(x_vals, y_vals, max_roots=25, *, function=None):
         if len(roots) >= max_roots:
             break
     return roots
+
+
+QUICK_AREA_LIMIT = 1e12
+
+
+def quick_area(function: str, lower: float, upper: float) -> float | None:
+    """A fast numerical ∫ for the drag preview; None when it diverges or is undefined.
+
+    No exact work and no retries: scipy's quad with 50 subintervals, refused
+    when it warns (a pole in the interval), is not finite, or is huge.
+    """
+    import math
+    import warnings
+
+    from numeric_methods import numeric_scalar
+    from scipy.integrate import IntegrationWarning, quad
+
+    if not (math.isfinite(lower) and math.isfinite(upper)):
+        return None
+    if lower == upper:
+        return 0.0
+    try:
+        callable_ = build_numeric_callable(evaluate_symbolic_function(function))
+
+        def value(t):
+            result = numeric_scalar(callable_, t)
+            if not math.isfinite(result):
+                raise ValueError("not finite")
+            return result
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", IntegrationWarning)
+            warnings.simplefilter("ignore", RuntimeWarning)
+            area, _error = quad(value, lower, upper, limit=50)
+    except Exception:
+        return None
+    if not math.isfinite(area) or abs(area) > QUICK_AREA_LIMIT:
+        return None
+    return float(area)
