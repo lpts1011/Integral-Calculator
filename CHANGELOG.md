@@ -25,9 +25,9 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [10.0] - 2026-12-18
 
-The tenth generation is about trusting the answer: every integral is analysed
-before any engine runs, every candidate answer passes one shared check, and
-the steps explain themselves.
+The tenth generation is about trusting the answer: one scheduler analyses every
+integral before any engine runs, every candidate answer passes one shared
+check, and the steps explain themselves.
 
 ### Added
 
@@ -56,10 +56,17 @@ the steps explain themselves.
 
 ### Changed
 
+- One scheduler (`integral_dispatcher.py`) runs every calculation: Auto,
+  Complex Mode's chosen engine and Compare Engines. It analyses the integral,
+  plans the engines by the kind of integral and integrand and by cost (SymPy at
+  once for a rational antiderivative, FriCAS early for roots and special
+  functions, Giac and value recognition last), checks each answer, and takes
+  the first that passes, going on to the next engine when one fails.
 - Every candidate answer, from any engine and any path, is judged by one check
   (`verification.py`): an antiderivative must differentiate back to the
   integrand on the real branch, and a definite value must agree with an
   independent numerical value, taken across singular points when needed.
+  SymPy's antiderivatives are now checked too.
 - Complex Mode no longer shows an answer that fails the check; the result says
   that the engine's answer did not pass. A time-out, no closed form, a failed
   check and divergence are reported as different outcomes.

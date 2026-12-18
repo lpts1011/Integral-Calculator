@@ -18,7 +18,6 @@ from parser_utils import (
 )
 from real_roots import real_odd_roots
 from symbolic_methods import (
-    SymbolicTimeoutError,
     compute_general_integral,
     compute_tab1_result,
     numerical_fallback,
@@ -185,84 +184,6 @@ def _exact(out: dict | None, func: str) -> bool:
     return bool(out) and out.get("raw_type") == "exact" and _real_branch_ok(func, out["raw_result"])
 
 
-def _indefinite_result(context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    """Option B: teaching rules, a quick SymPy try, FriCAS, full SymPy, then Giac.
-
-    Every exact answer must be right on the real branch when the integrand has
-    an odd root, whichever engine found it.
-    """
-    from formatting import pretty_math_str
-    from integration_engine import CalculationCancelled
-    from symbolic_service import run_isolated
-
-    func = context["resolved_func"]
-    try:
-        if timeout is None:
-            lesson = _derive_lesson(func)
-        else:
-            lesson = run_isolated(_derive_lesson, (func,), TEACHING_SECONDS, cancel)
-    except CalculationCancelled:
-        raise
-    except Exception:
-        lesson = None
-    if lesson is not None and _real_branch_ok(func, lesson[0]):
-        text, steps = lesson
-        return {
-            "kind": "indefinite",
-            "shown_func": func,
-            "display_str": pretty_math_str(_parse_answer(text)),
-            "raw_result": text,
-            "raw_type": "exact",
-            "numeric_value": None,
-            "closed_form": True,
-            "teaching_steps": steps,
-        }
-    unevaluated = {
-        "kind": "indefinite",
-        "shown_func": func,
-        "display_str": "(no closed-form)",
-        "raw_result": "",
-        "raw_type": "unevaluated",
-        "numeric_value": None,
-        "closed_form": False,
-    }
-    timeout_error = None
-    quick = None
-    try:
-        quick = exact_attempt(
-            context, timeout=None if timeout is None else QUICK_SYMPY_SECONDS, cancel=cancel
-        )
-    except SymbolicTimeoutError as exc:
-        timeout_error = exc
-    if _exact(quick, func):
-        return quick
-    from fricas_engine import fricas_integrate
-
-    form = fricas_integrate(context, cancel, timeout=INDEFINITE_FRICAS_SECONDS)
-    if form and _real_branch_ok(func, form):
-        return _with_external_answer("exact", unevaluated, form, "fricas")
-    if timeout_error is not None and timeout is not None:
-        # SymPy keeps the time it had before FriCAS was asked: a slow FriCAS,
-        # as in the first minutes after an install, must not cost an answer.
-        try:
-            quick = exact_attempt(context, timeout=timeout - QUICK_SYMPY_SECONDS, cancel=cancel)
-            timeout_error = None
-        except SymbolicTimeoutError as exc:
-            timeout_error = exc
-        if _exact(quick, func):
-            return quick
-    from giac_engine import giac_integrate
-
-    form = giac_integrate(context, cancel)
-    if form and _real_branch_ok(func, form):
-        return _with_external_answer("exact", unevaluated, form, "giac")
-    if timeout_error is not None:
-        raise timeout_error
-    if quick and quick.get("raw_type") == "unevaluated":
-        return quick
-    return unevaluated
-
-
 def has_rational_pole(context):
     """After cancellation every real denominator zero is a nonintegrable pole."""
     if not context.get("lower") or not context.get("upper"):
@@ -345,52 +266,10 @@ def analysis_decision(path, context, analysis) -> dict | None:
 
 
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    """The analysis, then the exact attempt, then the numerical value when it times out or finds no form."""
-    import integral_analysis
+    """Auto's answer, from the one scheduler (integral_dispatcher.run_auto)."""
+    import integral_dispatcher
 
-    analysis = integral_analysis.analyze(context, cancel=cancel)
-    result = analysis_decision(path, context, analysis)
-    if result is None:
-        result = _auto_result(path, context, timeout=timeout, cancel=cancel)
-    if analysis is not None:
-        result = {**result, "analysis": analysis}
-    return result
-
-
-def _auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    if path == "exact" and not context["lower"]:
-        return _indefinite_result(context, timeout=timeout, cancel=cancel)
-    timeout_error = None
-    try:
-        out = exact_attempt(context, timeout=timeout, cancel=cancel)
-    except SymbolicTimeoutError as exc:
-        if falls_back_on_timeout(path, context):
-            result = numerical_fallback_result(context, path, cancel=cancel)
-        else:
-            timeout_error = exc
-            result = {"kind": "indefinite", "raw_type": "unevaluated"}
-    else:
-        result = finish_exact(path, context, out, cancel=cancel)
-    if result.get("raw_type", result.get("type")) != "unevaluated":
-        return result
-    from giac_engine import giac_integrate
-
-    # FriCAS is not asked here: it runs beside the calculation and its value
-    # goes to the FriCAS verification box (fricas_check), so this never waits.
-    form = giac_integrate(context, cancel)
-    if form and _matches_the_number(path, result, form):
-        return _with_external_answer(path, result, form, "giac")
-    if timeout_error is not None:
-        raise timeout_error
-    if not context["lower"]:
-        return result
-    from value_recognition import recognize_value
-
-    value = result["numeric"][0] if path == "improper" else result["numeric_value"]
-    form = recognize_value(context, value, cancel)
-    if form:
-        result = {**result, "recognized": form}
-    return result
+    return integral_dispatcher.run_auto(path, context, timeout=timeout, cancel=cancel)
 
 
 def _matches_the_number(path: str, result: dict, form: str) -> bool:

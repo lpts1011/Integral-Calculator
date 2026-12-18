@@ -10,7 +10,7 @@ import weakref
 import calculation
 import engine_choice
 import fricas_check
-import fricas_session
+import integral_dispatcher
 import symbolic_methods
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from complex_mode_info import (
@@ -737,9 +737,8 @@ class IntegralTab(QWidget):
         self.calc_id += 1
         self._cancel_fricas_check()
         self._fricas_pending = False
-        if path not in ("exact", "improper") or not (context.get("lower") and context.get("upper")):
-            return
-        if fricas_session.fricas_command() is None:
+        # FriCAS runs beside the dispatcher's plan for definite and improper integrals.
+        if not integral_dispatcher.runs_beside(path, context):
             return
         cancel = threading.Event()
         self._fricas_cancel = cancel

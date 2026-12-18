@@ -35,36 +35,13 @@ def engine_available(engine: str) -> bool:
     return engine in SYMBOLIC_ENGINES
 
 
-_ANALYZE = object()
+def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, cancel=None, **kw):
+    """The chosen engine's answer for ``path``, checked (integral_dispatcher.run_single)."""
+    import integral_dispatcher
 
-
-def engine_result(
-    engine: str, path: str, context: dict[str, str], *, timeout, cancel=None, analysis=_ANALYZE
-):
-    """The chosen engine's answer for ``path`` ("exact" or "improper"), checked.
-
-    ``analysis`` is the integral_analysis report when the caller already has it.
-    """
-    if not engine_available(engine):
-        return _failure(engine, path, context, "unavailable")
-    if analysis is _ANALYZE:
-        import integral_analysis
-
-        analysis = integral_analysis.analyze(context, cancel=cancel)
-    decided = calculation.analysis_decision(path, context, analysis)
-    if decided is not None and decided.get("raw_type", decided.get("type")) == "divergent":
-        # A pole in the interval: no engine's F(b) − F(a) may stand for this integral.
-        result = {
-            **decided,
-            "engine": engine,
-            "engine_check": "unchecked",
-            "decided_by": "analysis",
-        }
-    else:
-        result = _engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
-    if analysis is not None:
-        result["analysis"] = analysis
-    return result
+    return integral_dispatcher.run_single(
+        engine, path, context, timeout=timeout, cancel=cancel, **kw
+    )
 
 
 def _engine_answer(engine, path, context, *, timeout, cancel):
@@ -114,16 +91,12 @@ def compare_engines(path, context, *, timeout=COMPARE_SECONDS, cancel=None) -> d
     no_form, not_covered, timeout or unavailable), the answer as text (for a
     failed check, the answer that was withheld) and the time taken.
     """
-    import integral_analysis
+    import integral_dispatcher
 
-    analysis = integral_analysis.analyze(context, cancel=cancel)
-    rows = []
-    for engine in SYMBOLIC_ENGINES:
-        started = time.monotonic()
-        result = engine_result(
-            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
-        )
-        rows.append(_comparison_row(engine, path, result, time.monotonic() - started))
+    analysis, results = integral_dispatcher.run_compare(
+        path, context, timeout=timeout, cancel=cancel
+    )
+    rows = [_comparison_row(engine, path, result, seconds) for engine, result, seconds in results]
     return {"rows": rows, "summary": _agreement(path, context, rows), "analysis": analysis}
 
 
