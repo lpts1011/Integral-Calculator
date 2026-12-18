@@ -117,6 +117,7 @@ UI = {
     "not_available": "Not available",
     "divergent": "Divergent integral",
     "principal_value_label": "Cauchy principal value",
+    "parameter_range_tip": "Slider range",
     "principal_value_note": (
         "The integral itself diverges; this is the limit of the integral with a symmetric gap "
         "around each pole."

@@ -7,6 +7,7 @@ from typing import Any
 
 from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
+from interactive_values import numeric_parameters, replace_parameter, snap_text
 from PySide6.QtCore import QSettings, QSize, Qt, QThreadPool
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
@@ -32,6 +33,7 @@ from qt_dialogs import (
 from qt_history_dialog import HistoryDialog
 from qt_icons import toolbar_icon
 from qt_integral_tab import IntegralTab
+from qt_parameter_sliders import ParameterSliders
 from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
@@ -260,7 +262,11 @@ class IntegralCalculatorWindow(QMainWindow):
         self.steps_view = getattr(self.result_workspace, "steps_view", None)
         if self.steps_view is None:
             self.steps_view = QWidget()
+        # A slider for each numeric parameter, under the graph.
+        self.parameter_sliders = ParameterSliders(self.right_panel)
+        self._parameters_text = ""
         vboxRight.addWidget(self.plot_widget, stretch=3)
+        vboxRight.addWidget(self.parameter_sliders)
         vboxRight.addWidget(self.steps_view, stretch=2)
 
         self.history_list = QListWidget()
@@ -346,6 +352,11 @@ class IntegralCalculatorWindow(QMainWindow):
         dragged = getattr(self.plot_widget, "limits_dragged", None)
         if dragged is not None and hasattr(self.calculator, "apply_dragged_limits"):
             dragged.connect(self._limits_dragged)
+        parameters = getattr(self.calculator, "parameters_text_changed", None)
+        if parameters is not None:
+            parameters.connect(self._parameters_changed)
+            self.parameter_sliders.value_changing.connect(self._parameter_changing)
+            self.parameter_sliders.value_committed.connect(self._parameter_committed)
         # Complex mode: the pieces a fixed rule used, drawn over the graph.
         shapes = getattr(self.calculator, "rule_shapes_requested", None)
         overlay = getattr(self.plot_widget, "set_rule_overlay", None)
@@ -357,6 +368,27 @@ class IntegralCalculatorWindow(QMainWindow):
         self.plot_widget.animation_state_changed.connect(self.calculator.set_animation_state)
         self.calculator.animation_speed_changed.connect(self.plot_widget.set_animation_speed)
         self.plot_widget.set_animation_speed(self.calculator.animation_speed)
+
+    def _parameters_changed(self, text: str) -> None:
+        self._parameters_text = str(text)
+        self.parameter_sliders.set_parameters(numeric_parameters(self._parameters_text))
+
+    def _parameter_changing(self, name: str, value: float) -> None:
+        """A live preview, only while a definite integral's graph is shown."""
+        has_plot = getattr(self.plot_widget, "has_plot", None)
+        if has_plot is None or not has_plot():
+            return
+        text = replace_parameter(self._parameters_text, name, f"{value:.6g}")
+        request = self.calculator.preview_request(text)
+        if request is not None:
+            self.plot_widget.preview(*request)
+
+    def _parameter_committed(self, name: str, value: float) -> None:
+        minimum, maximum = self.parameter_sliders.range_of(name)
+        text = replace_parameter(self._parameters_text, name, snap_text(value, maximum - minimum))
+        self.calculator.set_parameter_text(text)
+        self._parameters_text = text
+        self.calculator.recalculate()
 
     def _limits_dragged(self, lower: float, upper: float) -> None:
         axes = getattr(self.plot_widget, "axes", None)
@@ -582,6 +614,7 @@ class IntegralCalculatorWindow(QMainWindow):
         )
         self.calculate_action.setText(label("calculate", "Calculate"))
         self.plot_widget.set_labels(self.text)
+        self.parameter_sliders.set_text(self.text)
         self.history_dialog.set_text(
             str(self.text.get("history", "History")),
             str(self.text.get("history_tip", "")),

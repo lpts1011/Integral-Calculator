@@ -8,6 +8,7 @@ mirrored (−a). Otherwise it is written to 3 significant figures.
 from __future__ import annotations
 
 import math
+import re
 from fractions import Fraction
 
 SNAP = 0.02
@@ -48,3 +49,44 @@ def plain_text(value: float) -> str:
     if "." in text:
         text = text.rstrip("0").rstrip(".")
     return text
+
+
+def numeric_parameters(params_text: str) -> dict[str, float]:
+    """The parameters whose value is a real number (b=pi yes, c=a+1 no).
+
+    Each assignment is read on its own, so one that names another parameter
+    does not hide the numeric ones beside it.
+    """
+    from parameter_utils import RESERVED_NAMES
+    from parser_utils import parse_input_to_solving
+
+    values = {}
+    for piece in re.split(r"[;,]", params_text or ""):
+        match = _ASSIGNMENT.match(piece)
+        if not match or match.group(2) in RESERVED_NAMES or match.group(2) in values:
+            continue
+        try:
+            value = parse_input_to_solving(match.group(4))
+            if value.free_symbols:
+                continue
+            number = complex(value.evalf(20))
+        except Exception:
+            continue
+        if number.imag == 0 and math.isfinite(number.real):
+            values[match.group(2)] = float(number.real)
+    return values
+
+
+_ASSIGNMENT = re.compile(r"^(\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*?)(\s*)$", re.DOTALL)
+
+
+def replace_parameter(params_text: str, name: str, value_text: str) -> str:
+    """``params_text`` with ``name``'s value replaced; the rest keeps its text and order."""
+    pieces = re.split(r"([;,])", params_text)
+    for index in range(0, len(pieces), 2):
+        match = _ASSIGNMENT.match(pieces[index])
+        if match and match.group(2) == name:
+            lead, key, equals, _old, tail = match.groups()
+            pieces[index] = f"{lead}{key}{equals}{value_text}{tail}"
+            break
+    return "".join(pieces)

@@ -143,6 +143,8 @@ class IntegralTab(QWidget):
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
+    # The Parameters field's text, whenever it changes (the sliders follow it).
+    parameters_text_changed = Signal(str)
     # Complex mode: the pieces a fixed rule integrated (complex_mode_info.Shapes).
     rule_shapes_requested = Signal(object)
     reset_requested = Signal()
@@ -294,6 +296,8 @@ class IntegralTab(QWidget):
         for edtField in (self.lower, self.upper, self.function, self.parameters):
             if hasattr(edtField, "changed"):
                 edtField.changed.connect(self._update_step_preview)
+        if hasattr(self.parameters, "changed"):
+            self.parameters.changed.connect(self.parameters_text_changed.emit)
         self._update_step_field()
 
         # Shown only while a calculation runs.
@@ -386,7 +390,27 @@ class IntegralTab(QWidget):
 
     def set_parameter_text(self, value: object) -> bool:
         self.parameters.set_text(value)
+        self.parameters_text_changed.emit(self.parameters.get_text())
         return True
+
+    def preview_request(self, params_text: str) -> tuple[str, float, float] | None:
+        """The function with these parameter values and the float limits, for a graph preview.
+
+        None for an antiderivative, an infinite limit or input that does not read.
+        """
+        from parser_utils import parse_input_to_solving
+
+        lower, upper = self.lower.get_text().strip(), self.upper.get_text().strip()
+        if not lower or not upper:
+            return None
+        try:
+            context = calculation.read_context(self.function.get_text(), params_text, lower, upper)
+            low, high = (float(parse_input_to_solving(text)) for text in (lower, upper))
+        except Exception:
+            return None
+        if not (np.isfinite(low) and np.isfinite(high)):
+            return None
+        return context["resolved_func"], low, high
 
     def selected_method(self) -> str:
         return (
@@ -470,12 +494,14 @@ class IntegralTab(QWidget):
             getattr(self, name).clear()
         # Programmatic changes do not reach the fields' changed signal.
         self._update_step_preview()
+        self.parameters_text_changed.emit("")
 
     def refill(self, record: dict[str, object]) -> None:
         self.function.set_text(record.get("func", ""))
         self.parameters.set_text(record.get("params", ""))
         self.lower.set_text(record.get("lower", ""))
         self.upper.set_text(record.get("upper", ""))
+        self.parameters_text_changed.emit(self.parameters.get_text())
         if self._mode != "complex":
             self.set_method(record.get("method", AUTO_METHOD))
         elif record.get("method") in NUMERICAL_METHODS:
