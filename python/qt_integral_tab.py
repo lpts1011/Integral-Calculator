@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -99,6 +100,8 @@ def _same_value(text: str, value: float) -> bool:
         current = float(parse_input_to_solving(text))
     except Exception:
         return False
+    if math.isinf(current) or math.isinf(value):
+        return current == value
     return abs(current - value) <= 1e-9 * max(1.0, abs(value))
 
 
@@ -304,7 +307,7 @@ class IntegralTab(QWidget):
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setRange(0, 0)
         self.cancel_button = QPushButton(self)
-        self.cancel_button.clicked.connect(self.cancel_event.set)
+        self.cancel_button.clicked.connect(self._stop)
         self.cancel_button.clicked.connect(self._cancel_fricas_check)
         self.busy_panel = QWidget(self)
         hboxBusy = QHBoxLayout(self.busy_panel)
@@ -858,6 +861,11 @@ class IntegralTab(QWidget):
             QTimer.singleShot(0, self.calculate)
 
     # The graph's drags and the parameter sliders hand values back here.
+
+    def _stop(self) -> None:
+        """Stop: cancel the calculation and any restart a drag or slider asked for."""
+        self._restart_pending = False
+        self.cancel_event.set()
 
     def recalculate(self) -> None:
         """Calculate now; if a calculation runs, cancel it and start once it has stopped."""

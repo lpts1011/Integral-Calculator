@@ -165,6 +165,13 @@ class PrincipalValueTests(unittest.TestCase):
         result = {**calculation.divergent_result("exact", ctx), "principal_value": pv}
         self.assertEqual(calculation.build_record("exact", result, ctx)["principal_value"], pv)
 
+    def test_compare_does_not_repeat_the_principal_value(self):
+        from unittest.mock import patch as mock_patch
+
+        with mock_patch("principal_value.principal_value", return_value=None) as pv:
+            dispatcher.run_compare("exact", context("1/x", "-1", "1"), timeout=8)
+        self.assertLessEqual(pv.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

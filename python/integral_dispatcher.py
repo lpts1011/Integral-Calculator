@@ -322,7 +322,9 @@ def _unevaluated(result) -> bool:
 _ANALYZE = object()
 
 
-def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE) -> dict:
+def run_single(
+    engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE, principal=True
+) -> dict:
     """A plan of one stage, the engine the user chose: its verified answer or why it has none."""
     import engine_choice
 
@@ -341,7 +343,8 @@ def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE
             "engine_check": "unchecked",
             "decided_by": "analysis",
         }
-        _attach_principal_value(result, path, context, analysis, cancel)
+        if principal:
+            _attach_principal_value(result, path, context, analysis, cancel)
     else:
         result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
     if analysis is not None:
@@ -364,8 +367,15 @@ def run_compare(
     results = []
     for engine in engine_choice.SYMBOLIC_ENGINES:
         started = time.monotonic()
+        # The comparison lists verdicts; the principal value is not one of them.
         result = run_single(
-            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+            engine,
+            path,
+            context,
+            timeout=timeout,
+            cancel=cancel,
+            analysis=analysis,
+            principal=False,
         )
         results.append((engine, result, time.monotonic() - started))
     return analysis, results

@@ -135,6 +135,17 @@ class DraggableLimitTests(unittest.TestCase):
         gids = [artist.get_gid() for artist in [*self.plot.axes.patches, *self.plot.axes.texts]]
         self.assertFalse(set(gids) & set(RULE_GIDS))
 
+    def test_finite_limit_of_an_improper_integral_is_not_draggable(self):
+        self.plot.plot_function("exp(-x)", 1.0, math.inf)
+        self.drag(1.0, 2.0)
+        self.assertEqual(self.dragged, [])
+
+    def test_removable_hole_mid_interval_keeps_the_value(self):
+        self.assertAlmostEqual(quick_area("sin(2*x)/x", -1.0, 1.0), 3.2108259, places=5)
+        self.plot.plot_function("x", -1.0, 1.0)
+        self.plot.preview("sin(2*x)/x", -1.0, 1.0)
+        self.assertTrue(self.plot.drag_value_text().startswith("≈ 3.21"))
+
 
 if __name__ == "__main__":
     unittest.main()

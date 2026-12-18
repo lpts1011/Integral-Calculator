@@ -176,6 +176,20 @@ class WindowSliderTests(unittest.TestCase):
         self.assertEqual(calculator.parameter_text, "a=2")
         self.assertEqual(calculator.recalculate_calls, 1)
 
+    def test_keyboard_step_is_written_without_snapping(self):
+        from qt_main_window import IntegralCalculatorWindow
+        from test_qt_main_window import _FakeCalculator, _FakePlot, _FakeResultWorkspace
+
+        window = IntegralCalculatorWindow(
+            tab_factory=_FakeCalculator,
+            plot_factory=_FakePlot,
+            result_workspace_factory=_FakeResultWorkspace,
+        )
+        self.addCleanup(window.deleteLater)
+        window.calculator.parameters_text_changed.emit("a=1")
+        window.parameter_sliders.slider("a").setValue(503)  # 1.03, a key step
+        self.assertEqual(window.calculator.parameter_text, "a=1.03")
+
 
 if __name__ == "__main__":
     unittest.main()

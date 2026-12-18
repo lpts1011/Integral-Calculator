@@ -353,6 +353,9 @@ def quick_area(function: str, lower: float, upper: float) -> float | None:
         def value(t):
             result = numeric_scalar(callable_, t)
             if not math.isfinite(result):
+                # A hole such as sin(x)/x at 0 (quad samples the midpoint): look beside it.
+                result = numeric_scalar(callable_, t + 1e-9 * max(1.0, abs(t)))
+            if not math.isfinite(result):
                 raise ValueError("not finite")
             return result
 

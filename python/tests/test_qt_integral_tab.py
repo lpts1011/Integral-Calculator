@@ -527,6 +527,17 @@ class IntegralTabTests(unittest.TestCase):
                 self.app.processEvents()
             calculate.assert_called_once()
 
+    def test_stop_cancels_a_pending_restart(self):
+        self.fill("x", "0", "1")
+        with patch.object(self.tab, "calculate") as calculate:
+            self.tab.worker_running = True
+            self.tab.recalculate()
+            self.tab.cancel_button.click()
+            self.tab._finish_work()
+            for _ in range(3):
+                self.app.processEvents()
+            calculate.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

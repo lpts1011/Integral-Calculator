@@ -3,6 +3,7 @@
 A dragged value is written as a round number when it is close to one (within
 SNAP of the visible range): an integer, a multiple of π/4, or the other limit
 mirrored (−a). Otherwise it is written to 3 significant figures.
+(The design asked for 2 %; at that width most slider positions snapped.)
 """
 
 from __future__ import annotations
@@ -11,7 +12,9 @@ import math
 import re
 from fractions import Fraction
 
-SNAP = 0.02
+# 0.5 % of the range: wide enough to land on 2 or pi/2 with the mouse, narrow
+# enough that a slider step of 1 % (1.0 → 1.1) is not pulled back.
+SNAP = 0.005
 FIGURES = 3
 
 
@@ -19,6 +22,8 @@ def snap_text(
     value: float, span: float, mirror: float | None = None, mirror_text: str | None = None
 ) -> str:
     """The text for ``value``: the closest round number within SNAP·span, else 3 figures."""
+    if not math.isfinite(value):
+        return "oo" if value > 0 else ("-oo" if value < 0 else "0")
     tolerance = SNAP * abs(span)
     candidates = [(float(round(value)), str(int(round(value))))]
     quarter = round(value / (math.pi / 4))

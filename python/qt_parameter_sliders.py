@@ -73,6 +73,7 @@ class ParameterSliders(QWidget):
         self._range_tip = "Slider range"
         self._pending: tuple[str, float] | None = None
         self._last_emit = -math.inf
+        self._by_drag = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.flush)
@@ -155,12 +156,18 @@ class ParameterSliders(QWidget):
             self._queue(row.name, value)
         else:
             # A keyboard step or a click on the track: no drag to wait for.
+            self._by_drag = False
             self.value_committed.emit(row.name, value)
 
     def _released(self, row: _Row) -> None:
         self._timer.stop()
         self._pending = None
+        self._by_drag = True
         self.value_committed.emit(row.name, row.value_at(row.slider.value()))
+
+    def committed_by_drag(self) -> bool:
+        """True when the latest commit ended a drag (it may snap); False for a key step."""
+        return self._by_drag
 
     def _range_edited(self, row: _Row) -> None:
         try:

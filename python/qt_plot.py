@@ -386,10 +386,12 @@ class QtPlotWidget(QWidget):
         if self._last_plot is None or not self._plotted or event.x is None:
             return None
         _function, lower, upper, _points = self._last_plot
+        if not (math.isfinite(lower) and math.isfinite(upper)):
+            # An infinite limit cannot be dragged, nor the finite end of that integral:
+            # the preview has no finite area to show.
+            return None
         best = None
         for role, value in (("lower", lower), ("upper", upper)):
-            if not math.isfinite(value):
-                continue
             distance = abs(self.axes.transData.transform((value, 0))[0] - event.x)
             if distance <= GRAB_PIXELS and (best is None or distance < best[0]):
                 best = (distance, role)

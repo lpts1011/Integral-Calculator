@@ -7,7 +7,7 @@ from typing import Any
 
 from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
-from interactive_values import numeric_parameters, replace_parameter, snap_text
+from interactive_values import numeric_parameters, plain_text, replace_parameter, snap_text
 from PySide6.QtCore import QSettings, QSize, Qt, QThreadPool
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
@@ -385,7 +385,12 @@ class IntegralCalculatorWindow(QMainWindow):
 
     def _parameter_committed(self, name: str, value: float) -> None:
         minimum, maximum = self.parameter_sliders.range_of(name)
-        text = replace_parameter(self._parameters_text, name, snap_text(value, maximum - minimum))
+        if self.parameter_sliders.committed_by_drag():
+            value_text = snap_text(value, maximum - minimum)
+        else:
+            # A key step is exact on purpose: 1 → 1.01 must not snap back.
+            value_text = plain_text(value)
+        text = replace_parameter(self._parameters_text, name, value_text)
         self.calculator.set_parameter_text(text)
         self._parameters_text = text
         self.calculator.recalculate()

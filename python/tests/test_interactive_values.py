@@ -31,8 +31,18 @@ class SnapTextTests(unittest.TestCase):
         self.assertEqual(snap_text(123456.7, 0.01), "1.23e+05")
 
     def test_snap_tolerance_follows_the_span(self):
-        self.assertEqual(snap_text(1.9, 10), "2")
-        self.assertEqual(snap_text(1.9, 1), "1.9")
+        self.assertEqual(snap_text(1.97, 10), "2")
+        self.assertEqual(snap_text(1.97, 1), "1.97")
+
+    def test_infinite_value_is_written_as_infinity(self):
+        self.assertEqual(snap_text(float("inf"), 10), "oo")
+        self.assertEqual(snap_text(float("-inf"), 10), "-oo")
+
+    def test_slider_steps_away_from_an_integer_stay(self):
+        # A slider of range 10 moves in steps of 0.1: 1.1 must not snap back to 1.
+        self.assertEqual(snap_text(1.1, 10), "1.1")
+        self.assertEqual(snap_text(1.5, 10), "1.5")
+        self.assertEqual(snap_text(8.5, 12), "8.5")
 
 
 if __name__ == "__main__":
