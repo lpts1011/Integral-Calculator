@@ -88,9 +88,19 @@
     [hidden] { display: none !important; }
     /* The same page is shown twice: the summary beside the calculator, and the
        steps section (and anything below it) under the graph. */
-    body[data-part="summary"] #steps { display: none !important; }
+    body[data-part="summary"] #steps, body[data-part="summary"] #analysis { display: none !important; }
+    #analysis { margin-bottom: 12px; border: 2px inset var(--field-border); }
+    .analysis-line { padding: 4px 9px; border-bottom: 1px solid var(--border); white-space: normal; }
+    .analysis-line:last-child { border-bottom: 0; }
+    .analysis-line.warning { color: #b00000; font-weight: bold; }
+    .analysis-line.ok { color: #006400; }
+    .step-why { color: var(--muted); font-size: 12px; font-style: italic; white-space: normal; margin-top: 2px; }
+    .method-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 7px; border-bottom: 1px solid var(--border); }
+    .method-picker button { font: inherit; font-size: 12px; padding: 2px 8px; border: 2px outset #c0c0c0; background: #c0c0c0; cursor: pointer; }
+    .method-picker button.chosen { border-style: inset; background: #e0e0e0; font-weight: bold; }
     body[data-part="steps"] .summary { display: none; }
     body[data-part="steps"] #steps { margin-top: 0; }
+    body[data-part="steps"] #analysis:not([hidden]) + #steps { margin-top: 0; }
   </style>
 </head>
 <body>
@@ -99,6 +109,10 @@
     <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
     <div class="summary-item"><div class="label" id="time-label"></div><div class="value time-value" id="elapsed"></div></div>
     <div class="summary-item" id="fricas-item" hidden><div class="label" id="fricas-label"></div><div class="value" id="fricas"></div></div>
+  </section>
+  <section id="analysis" hidden>
+    <h2 class="section-title" id="analysis-label"></h2>
+    <div id="analysis-content"></div>
   </section>
   <section id="steps" hidden>
     <h2 class="section-title" id="steps-label"></h2>
@@ -178,6 +192,22 @@
       }
     }
 
+    function renderAnalysis(model, labels) {
+      const section = document.getElementById('analysis');
+      const content = document.getElementById('analysis-content');
+      const lines = model.analysis || [];
+      section.hidden = !lines.length;
+      content.replaceChildren();
+      document.getElementById('analysis-label').textContent = labels.analysis_title || 'Analysis';
+      lines.forEach((line) => {
+        const row = document.createElement('div');
+        row.className = 'analysis-line';
+        if (line.class && line.class !== 'plain') row.classList.add(line.class);
+        row.textContent = line.text;
+        content.appendChild(row);
+      });
+    }
+
     function renderSteps(model, labels, part) {
       const section = document.getElementById('steps');
       const content = document.getElementById('steps-content');
@@ -244,6 +274,7 @@
       elapsed.classList.toggle('plain-value', !timed);
       elapsed.textContent = timed ? `${Number(model.elapsed).toFixed(3)} s` : labels.not_available;
       renderFricas(model.fricas_check, labels);
+      renderAnalysis(model, labels);
       renderSteps(model, labels, part);
     }
 

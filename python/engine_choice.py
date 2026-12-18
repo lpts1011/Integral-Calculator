@@ -38,12 +38,26 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
     """The chosen engine's answer for ``path`` ("exact" or "improper"), checked."""
     if not engine_available(engine):
         return _failure(engine, path, context, "unavailable")
-    if calculation.has_rational_pole(context):
-        return {
-            **calculation.divergent_result(path, context),
+    import integral_analysis
+
+    analysis = integral_analysis.analyze(context, cancel=cancel)
+    decided = calculation.analysis_decision(path, context, analysis)
+    if decided is not None and decided.get("raw_type", decided.get("type")) == "divergent":
+        # A pole in the interval: no engine's F(b) − F(a) may stand for this integral.
+        result = {
+            **decided,
             "engine": engine,
             "engine_check": "unchecked",
+            "decided_by": "analysis",
         }
+    else:
+        result = _engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
+    if analysis is not None:
+        result["analysis"] = analysis
+    return result
+
+
+def _engine_answer(engine, path, context, *, timeout, cancel):
     try:
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)

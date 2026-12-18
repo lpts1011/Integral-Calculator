@@ -305,7 +305,10 @@ class ResultWorkspace(_MathPage):
             "engine_timeout",
             "engine_unavailable",
         )
-        return {key: str(self._text.get(key, key.replace("_", " ").title())) for key in keys}
+        labels = {key: str(value) for key, value in self._text.items() if isinstance(value, str)}
+        for key in keys:
+            labels.setdefault(key, key.replace("_", " ").title())
+        return labels
 
     def _render(self) -> None:
         payload = self._payload()

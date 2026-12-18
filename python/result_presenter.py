@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from formatting import display_number, is_complicated
+from integral_analysis import analysis_lines
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
@@ -94,6 +95,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             "exact": {"text_key": "no_result"},
             "result": {"text_key": "no_result"},
             "elapsed": None,
+            "analysis": [],
             "steps": [],
             "steps_state": "hidden",
         }
@@ -123,7 +125,9 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         except Exception:
             exact = {"text": str(record.get("raw") or record.get("display", ""))}
 
-    if record.get("raw_type") == "recognized":
+    if record.get("by_symmetry"):
+        exact["note_key"] = "symmetry_note"
+    elif record.get("raw_type") == "recognized":
         exact["note_key"] = "recognized_note"
     elif (source := record.get("exact_source")) in ("giac", "fricas"):
         exact["note_key"] = f"{source}_note"
@@ -177,6 +181,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         "exact": exact,
         "result": result,
         "elapsed": elapsed,
+        "analysis": analysis_lines(record.get("analysis")),
         "steps": [],
         "steps_state": (
             "loading"
@@ -201,6 +206,8 @@ def _engine_note(record: dict[str, Any]) -> dict[str, str]:
             "engine": _engine_name(record),
             "note_class": "warning",
         }
+    if record.get("decided_by") == "analysis":
+        return {"note_key": "analysis_divergent_note", "engine": _engine_name(record)}
     if record.get("raw_type") == "divergent":
         return {"note_key": "engine_divergent", "engine": _engine_name(record)}
     if check == "unchecked":

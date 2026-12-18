@@ -316,12 +316,51 @@ def divergent_result(path, context) -> dict:
     }
 
 
+def zero_by_symmetry(path, context) -> dict:
+    """An odd integrand on a symmetric interval, with every part convergent: exactly 0."""
+    return {
+        "kind": "definite",
+        "lower_text": context["lower"],
+        "upper_text": context["upper"],
+        "display_str": "0",
+        "raw_result": "0",
+        "raw_type": "exact",
+        "numeric_value": 0.0,
+        "numeric_err": 0.0,
+        "by_symmetry": True,
+    }
+
+
+def analysis_decision(path, context, analysis) -> dict | None:
+    """The result the analysis alone decides: a pole in the interval, or odd symmetry."""
+    if path not in ("exact", "improper") or not context["lower"]:
+        return None
+    if analysis is None:
+        # Without a report (it ran out of time), poles of rational functions are still found.
+        return divergent_result(path, context) if has_rational_pole(context) else None
+    if analysis.get("pole_inside"):
+        return divergent_result(path, context)
+    if analysis.get("zero_by_symmetry") and path == "exact":
+        return zero_by_symmetry(path, context)
+    return None
+
+
 def auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
-    """The exact attempt, then the numerical value when it times out or finds no form."""
+    """The analysis, then the exact attempt, then the numerical value when it times out or finds no form."""
+    import integral_analysis
+
+    analysis = integral_analysis.analyze(context, cancel=cancel)
+    result = analysis_decision(path, context, analysis)
+    if result is None:
+        result = _auto_result(path, context, timeout=timeout, cancel=cancel)
+    if analysis is not None:
+        result = {**result, "analysis": analysis}
+    return result
+
+
+def _auto_result(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     if path == "exact" and not context["lower"]:
         return _indefinite_result(context, timeout=timeout, cancel=cancel)
-    if has_rational_pole(context):
-        return divergent_result(path, context)
     timeout_error = None
     try:
         out = exact_attempt(context, timeout=timeout, cancel=cancel)
@@ -452,7 +491,14 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     elif result.get("substitution"):
         record["substitution"] = result["substitution"]
     # Complex mode: which engine was asked, and its check or why it gave nothing.
-    for key in ("engine", "engine_check", "engine_failure"):
+    for key in (
+        "engine",
+        "engine_check",
+        "engine_failure",
+        "analysis",
+        "by_symmetry",
+        "decided_by",
+    ):
         if key in result:
             record[key] = result[key]
     return record
