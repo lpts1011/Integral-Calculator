@@ -136,9 +136,22 @@ def run_auto(path: str, context: dict[str, str], *, timeout: float | None, cance
         else:
             result = _definite(plan, path, context, timeout, cancel, route)
     result = {**result, "route": route}
+    if route == ["analysis"]:
+        _attach_principal_value(result, path, context, analysis, cancel)
     if analysis is not None:
         result["analysis"] = analysis
     return result
+
+
+def _attach_principal_value(result, path, context, analysis, cancel):
+    """A Divergent result decided by interior poles also carries their principal value."""
+    import principal_value
+
+    if path != "exact" or not _divergent(result):
+        return
+    found = principal_value.principal_value(context, analysis, cancel=cancel)
+    if found is not None:
+        result["principal_value"] = found
 
 
 def _antiderivative(plan, context, timeout, cancel, route):
@@ -328,6 +341,7 @@ def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE
             "engine_check": "unchecked",
             "decided_by": "analysis",
         }
+        _attach_principal_value(result, path, context, analysis, cancel)
     else:
         result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
     if analysis is not None:
