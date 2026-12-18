@@ -12,8 +12,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_async import run_in_background
 from result_presenter import (
+    build_methods,
     build_result_summary,
-    build_symbolic_steps,
     supports_symbolic_steps,
 )
 from theme_utils import CLASSIC
@@ -144,7 +144,7 @@ class ResultWorkspace(_MathPage):
         record_copy = dict(record or {})
         run_in_background(
             self._thread_pool,
-            lambda: build_symbolic_steps(record_copy),
+            lambda: build_methods(record_copy),
             on_result=lambda steps: self._finish_steps(generation, steps),
             on_error=lambda _error: self._finish_steps(generation, []),
         )
@@ -210,7 +210,13 @@ class ResultWorkspace(_MathPage):
     def _finish_steps(self, generation: int, steps: object) -> None:
         if generation != self._generation:
             return
-        self._model["steps"] = list(steps) if isinstance(steps, list) else []
+        methods = (
+            [m for m in steps if isinstance(m, dict) and m.get("steps")]
+            if isinstance(steps, list)
+            else []
+        )
+        self._model["methods"] = methods
+        self._model["steps"] = list(methods[0]["steps"]) if methods else []
         self._model["steps_state"] = "available" if self._model["steps"] else "unavailable"
         # The summary page does not show the steps, so only the steps page changes.
         self.steps_view.set_payload(self._payload())

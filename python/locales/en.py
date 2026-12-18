@@ -202,6 +202,14 @@ UI = {
     "external_derivation_unavailable": "This engine supplied the result without a derivation.",
     "step_verify": "Differentiate to verify",
     "step_improper_limit": "Rewrite as a limit",
+    "step_symmetry_check": "Check the symmetry",
+    "step_symmetry_split": "Split the interval at 0",
+    "step_symmetry_reflect": "Reflect the left half",
+    "step_symmetry_result": "Add the two halves",
+    "step_numeric_rule": "Choose a numerical rule",
+    "step_numeric_value": "Evaluate the sum",
+    "step_numeric_error": "Compare with the exact value",
+    "solution_methods": "Methods:",
 }
 
 # Messages (errors, hints and Show Steps lines) are written in English where they

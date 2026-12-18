@@ -228,9 +228,34 @@
         content.appendChild(message);
         return;
       }
+      const methods = model.methods || [];
+      const chosen = Math.min(model.method_index || 0, Math.max(methods.length - 1, 0));
+      if (methods.length > 1) {
+        const picker = document.createElement('div');
+        picker.className = 'method-picker';
+        picker.setAttribute('role', 'tablist');
+        const caption = document.createElement('span');
+        caption.textContent = labels.solution_methods || 'Methods:';
+        picker.appendChild(caption);
+        methods.forEach((method, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.setAttribute('role', 'tab');
+          button.setAttribute('aria-selected', String(index === chosen));
+          button.className = index === chosen ? 'chosen' : '';
+          button.textContent = `${index + 1}. ${method.label}`;
+          button.addEventListener('click', () => {
+            model.method_index = index;
+            renderSteps(model, labels, part);
+          });
+          picker.appendChild(button);
+        });
+        content.appendChild(picker);
+      }
+      const shown = methods.length ? methods[chosen].steps : (model.steps || []);
       const list = document.createElement('div');
       list.className = 'step-list';
-      (model.steps || []).forEach((item, index) => {
+      shown.forEach((item, index) => {
         const row = document.createElement('article');
         row.className = 'step';
         const number = document.createElement('div');
@@ -243,6 +268,12 @@
         const formula = document.createElement('div');
         setMath(formula, item, labels);
         body.append(title, formula);
+        if (item.why) {
+          const why = document.createElement('div');
+          why.className = 'step-why';
+          why.textContent = item.why;
+          body.appendChild(why);
+        }
         if (item.detail_key) {
           const detail = document.createElement('div');
           detail.className = 'step-detail';
