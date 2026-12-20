@@ -131,40 +131,13 @@ def plot_embedded(
         if theme:
             apply_plot_theme(ax.figure, ax, theme)
         line_color = theme["accent"] if theme else None
-        positive_color = theme["success"] if theme else "tab:green"
         negative_color = theme["danger"] if theme else "tab:red"
         guide_color = theme["muted"] if theme else "0.35"
         display_func = format_plot_expression(func_str)
         ax.plot(x_vals, y_vals, color=line_color, label=f"f(x) = {display_func}")
-        if shade:
-            fill_x, fill_y = _shading_samples(x_vals, y_vals, bound_lower, bound_upper)
-            finite_mask = np.isfinite(fill_y)
-            area_mask = (fill_x >= bound_lower) & (fill_x <= bound_upper)
-            positive_mask = finite_mask & area_mask & (fill_y >= 0)
-            negative_mask = finite_mask & area_mask & (fill_y <= 0)
-            ax.fill_between(
-                fill_x,
-                0,
-                fill_y,
-                where=positive_mask,
-                color=positive_color,
-                alpha=0.18,
-                label=labels["positive_area"],
-            )
-            ax.fill_between(
-                fill_x,
-                0,
-                fill_y,
-                where=negative_mask,
-                color=negative_color,
-                alpha=0.18,
-                label=labels["negative_area"],
-            )
         ax.axhline(0, linewidth=0.8, linestyle="--", color=guide_color)
         ax.axvline(0, linewidth=0.8, linestyle="--", color=guide_color)
-        for bound in (bound_lower, bound_upper):
-            if np.isfinite(bound):
-                ax.axvline(bound, linewidth=0.9, linestyle="-.", color=guide_color, alpha=0.75)
+        draw_area(ax, x_vals, y_vals, lower, upper, theme, labels, shade=shade)
         # Say that the area goes on past the edge of an infinite limit. The
         # marks sit under the axis, beside the "x" label, clear of the curve.
         if not np.isfinite(bound_lower):
@@ -203,6 +176,46 @@ def plot_embedded(
     except Exception:
         clear_plot(ax, canvas, theme, labels)
         return False
+
+
+# Artists that depend on the limits only: a limit drag replaces just these.
+AREA_GIDS = ("area_positive", "area_negative", "bound_line")
+
+
+def draw_area(ax, x_vals, y_vals, lower, upper, theme=None, labels=None, shade=True):
+    """The shaded signed area between the limits and their dashed lines, over a drawn curve."""
+    labels = {**PLOT_LABELS, **(labels or {})}
+    bound_lower, bound_upper = sorted((lower, upper))
+    positive_color = theme["success"] if theme else "tab:green"
+    negative_color = theme["danger"] if theme else "tab:red"
+    guide_color = theme["muted"] if theme else "0.35"
+    if shade:
+        fill_x, fill_y = _shading_samples(x_vals, y_vals, bound_lower, bound_upper)
+        finite_mask = np.isfinite(fill_y)
+        area_mask = (fill_x >= bound_lower) & (fill_x <= bound_upper)
+        for gid, mask, color, label in (
+            ("area_positive", fill_y >= 0, positive_color, labels["positive_area"]),
+            ("area_negative", fill_y <= 0, negative_color, labels["negative_area"]),
+        ):
+            ax.fill_between(
+                fill_x,
+                0,
+                fill_y,
+                where=finite_mask & area_mask & mask,
+                color=color,
+                alpha=0.18,
+                label=label,
+            ).set_gid(gid)
+    for bound in (bound_lower, bound_upper):
+        if np.isfinite(bound):
+            ax.axvline(
+                bound,
+                linewidth=0.9,
+                linestyle="-.",
+                color=guide_color,
+                alpha=0.75,
+                gid="bound_line",
+            )
 
 
 def _removable_value(function, point):

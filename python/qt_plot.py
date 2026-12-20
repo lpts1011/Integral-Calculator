@@ -10,7 +10,7 @@ from matplotlib.backend_bases import MouseButton
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from plot_utils import clear_plot, plot_embedded, quick_area
+from plot_utils import AREA_GIDS, clear_plot, draw_area, plot_embedded, quick_area
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
@@ -119,6 +119,8 @@ class QtPlotWidget(QWidget):
         self._last_drag = -math.inf
         self._hover_cursor = False
         self._drag_text = ""
+        # The function whose curve is on the axes now (None after a clear or a sweep).
+        self._drawn_function: str | None = None
         self.canvas.mpl_connect("button_press_event", self._mouse_pressed)
         self.canvas.mpl_connect("button_release_event", self._mouse_released)
         self.canvas.mpl_connect("motion_notify_event", self._mouse_moved)
@@ -168,6 +170,7 @@ class QtPlotWidget(QWidget):
         function, lower, upper, points = self._last_plot
         self._rendering = True
         self._drag_text = ""
+        self._drawn_function = None
         try:
             self._plotted = plot_embedded(
                 function,
@@ -181,6 +184,8 @@ class QtPlotWidget(QWidget):
                 labels=self.labels,
             )
             self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
+            if self._plotted:
+                self._drawn_function = function
             self._draw_rule_overlay()
         finally:
             self._rendering = False
@@ -245,6 +250,7 @@ class QtPlotWidget(QWidget):
             )
 
     def clear(self) -> None:
+        self._drawn_function = None
         self.stop_area_animation(redraw=False)
         self._rule_overlay = None
         self._last_plot = None
@@ -299,6 +305,8 @@ class QtPlotWidget(QWidget):
         if generation != self._animation_generation or self._last_plot is None:
             return
         function, lower, upper, points = self._last_plot
+        # The sweep adds its own artists: a later preview redraws from scratch.
+        self._drawn_function = None
         self._rendering = True
         try:
             # The curve without its shading; the sweep fills the area in.
@@ -345,6 +353,50 @@ class QtPlotWidget(QWidget):
         """Redraw the curve and its area for these values in the current x-range."""
         self.stop_area_animation(redraw=False)
         self._rule_overlay = None
+        if self._move_area(function, lower, upper):
+            drawn = True
+        else:
+            drawn = self._preview_curve(function, lower, upper)
+            self._drawn_function = function if drawn else None
+        self._drag_text = drag_label(function, lower, upper) if drawn else ""
+        if self._drag_text:
+            self.axes.text(
+                0.02,
+                0.96,
+                self._drag_text,
+                transform=self.axes.transAxes,
+                va="top",
+                fontsize=11,
+                fontweight="bold",
+                color=(self.theme or {}).get("accent", "#000080"),
+                gid=DRAG_GID,
+            )
+        self.canvas.draw_idle()
+
+    def _move_area(self, function: str, lower: float, upper: float) -> bool:
+        """Same curve, new limits: replace only the shading, the limit lines and the label.
+
+        Clearing the axes rebuilds every tick and label, which was most of a
+        preview frame's cost.
+        """
+        if function != self._drawn_function:
+            return False
+        curves = [line for line in self.axes.lines if str(line.get_label()).startswith("f(x)")]
+        if len(curves) != 1:
+            return False
+        for artist in [
+            *self.axes.collections,
+            *self.axes.patches,
+            *self.axes.lines,
+            *self.axes.texts,
+        ]:
+            if artist.get_gid() in (*AREA_GIDS, *RULE_GIDS, DRAG_GID):
+                artist.remove()
+        x_vals, y_vals = curves[0].get_data()
+        draw_area(self.axes, x_vals, y_vals, lower, upper, self.theme, self.labels)
+        return True
+
+    def _preview_curve(self, function: str, lower: float, upper: float) -> bool:
         limits = self.axes.get_xlim()
         self._rendering = True
         try:
@@ -362,20 +414,7 @@ class QtPlotWidget(QWidget):
         finally:
             self._rendering = False
             self._zoom_timer.stop()
-        self._drag_text = drag_label(function, lower, upper) if drawn else ""
-        if self._drag_text:
-            self.axes.text(
-                0.02,
-                0.96,
-                self._drag_text,
-                transform=self.axes.transAxes,
-                va="top",
-                fontsize=11,
-                fontweight="bold",
-                color=(self.theme or {}).get("accent", "#000080"),
-                gid=DRAG_GID,
-            )
-        self.canvas.draw_idle()
+        return drawn
 
     def drag_value_text(self) -> str:
         """The "≈ value" shown while dragging ("" when none is shown)."""

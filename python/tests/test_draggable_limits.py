@@ -146,6 +146,33 @@ class DraggableLimitTests(unittest.TestCase):
         self.plot.preview("sin(2*x)/x", -1.0, 1.0)
         self.assertTrue(self.plot.drag_value_text().startswith("≈ 3.21"))
 
+    def _curve(self):
+        return [line for line in self.plot.axes.lines if str(line.get_label()).startswith("f(x)")]
+
+    def test_limit_drag_keeps_the_curve_and_moves_the_shading(self):
+        self.plot.plot_function("x", 0.0, 1.0)
+        curve = self._curve()
+        self._press(1.0)
+        self._move(0.5)
+        self.assertEqual(self._curve(), curve)
+        shaded = [c for c in self.plot.axes.collections if c.get_gid() == "area_positive"]
+        self.assertEqual(len(shaded), 1)
+        right_edge = max(path.vertices[:, 0].max() for path in shaded[0].get_paths())
+        self.assertAlmostEqual(right_edge, 0.5, delta=0.01)
+        bounds = sorted(
+            line.get_xdata()[0] for line in self.plot.axes.lines if line.get_gid() == "bound_line"
+        )
+        self.assertEqual(len(bounds), 2)
+        self.assertAlmostEqual(bounds[1], 0.5, delta=0.01)
+        self._release(0.5)
+
+    def test_preview_of_another_function_redraws_the_curve(self):
+        self.plot.plot_function("x", 0.0, 1.0)
+        curve = self._curve()
+        self.plot.preview("x^2", 0.0, 1.0)
+        self.assertNotEqual(self._curve(), curve)
+        self.assertEqual(self.plot.drag_value_text(), "≈ 0.333333")
+
 
 if __name__ == "__main__":
     unittest.main()
