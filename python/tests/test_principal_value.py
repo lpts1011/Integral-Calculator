@@ -8,6 +8,7 @@ from unittest.mock import patch
 import calculation
 import integral_analysis
 import principal_value as pv_module
+from parser_utils import parse_input_to_solving
 from principal_value import principal_value, pv_poles
 
 
@@ -65,11 +66,34 @@ class PrincipalValueTests(unittest.TestCase):
         self.pv("1/x", "-1", "1")  # start the worker outside the measured time
         started = time.monotonic()
         with patch.object(pv_module, "exact_pv", slow_exact_pv):
-            result = self.pv("tan(x)", "0", "3", timeout=3.0)
+            result = self.pv("1/(x^2-3)", "0", "3", timeout=3.0)
         self.assertLess(time.monotonic() - started, 5.0)
         self.assertIsNotNone(result)
         self.assertIsNone(result["raw"])
         self.assertEqual(result["source"], "numerical")
+
+    def test_unrecognised_value_is_fast(self):
+        self.pv("1/x", "-1", "1")  # start the worker outside the measured time
+        started = time.monotonic()
+        result = self.pv("tan(x)", "0", "3")
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(result["source"], "numerical")
+
+    def test_logs_of_small_primes_are_recognised_quickly(self):
+        self.pv("1/x", "-1", "1")
+        started = time.monotonic()
+        result = self.pv("x/(x^2-2)", "0", "3")
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(result["source"], "exact")
+        value = float(parse_input_to_solving(result["raw"]))
+        self.assertAlmostEqual(value, (math.log(7) - math.log(2)) / 2, places=12)
+
+    def test_rational_integrand_gets_sympy_form(self):
+        result = self.pv("1/(x^2-3)", "0", "3")
+        self.assertEqual(result["source"], "exact")
+        self.assertIn("sqrt(3)", result["raw"])
+        self.assertNotIn("I", result["raw"].replace("Integral", ""))
+        self.assertAlmostEqual(float(parse_input_to_solving(result["raw"])), -0.380172998150473)
 
 
 if __name__ == "__main__":

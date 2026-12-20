@@ -10,8 +10,8 @@ stays integrable near t = 0 at every pole c; this is checked the same way the
 analysis measures growth. The value is computed numerically at 42 digits by
 two quadrature methods: the regular pieces between the poles, plus
 ∫_0^δ (f(c + t) + f(c - t)) dt around each pole. A value both methods agree on
-is then recognised from known constants, or failing that by SymPy's own
-principal_value() under a time limit. A principal value is never the value of
+is then recognised as a rational combination of a few constants, or, for a
+rational integrand, by SymPy's own principal_value() under a time limit. A principal value is never the value of
 the integral: callers show it beside the Divergent result.
 """
 
@@ -165,19 +165,37 @@ def _pair_integrable(pair, scale) -> bool:
     return max(orders) <= INTEGRABLE
 
 
+# The closed forms a principal value is recognised in: rational combinations of
+# these. A single integer-relation search (PSLQ) with small coefficients is fast
+# (milliseconds) and, with 8 constants and coefficients up to MAX_COEFF, uses
+# far fewer digits than the 28 the value is checked to, so a chance match is
+# not plausible. (mpmath's identify() tries every subset and took about 2 s
+# whenever nothing matched.)
+BASIS = ("pi", "log(2)", "log(3)", "log(5)", "log(7)", "sqrt(2)", "sqrt(3)")
+MAX_COEFF = 100
+
+
 def _identify(value) -> str | None:
     from mpmath import mp
     from parser_utils import parse_input_to_solving
-    from value_recognition import CONSTANTS
 
-    from solving import Float, simplify, sstr
+    from solving import Float, Integer, simplify, sstr
 
-    candidate = mp.identify(value, constants=CONSTANTS, tol=mp.mpf("1e-25"), maxcoeff=1000)
-    if not candidate or len(candidate) > 100:
+    basis = [parse_input_to_solving(text) for text in BASIS]
+    numbers = [value, mp.mpf(1), *(mp.mpf(str(b.evalf(DIGITS + 5))) for b in basis)]
+    try:
+        relation = mp.pslq(
+            numbers, tol=mp.mpf(IDENTIFY_TOLERANCE), maxcoeff=MAX_COEFF, maxsteps=4000
+        )
+    except Exception:
         return None
-    form = simplify(parse_input_to_solving(candidate))
+    if not relation or relation[0] == 0:
+        return None
+    lead, constant, *rest = relation
+    combination = Integer(constant) + sum(Integer(c) * b for c, b in zip(rest, basis, strict=True))
+    form = simplify(-combination / Integer(lead))
     raw = sstr(form)
-    if len(raw) > 40 or form.count_ops() > 9 or form.has(Float) or form.is_finite is not True:
+    if len(raw) > 40 or form.count_ops() > 12 or form.has(Float) or form.is_finite is not True:
         return None
     if abs(mp.mpf(str(form.evalf(DIGITS))) - value) > abs(value) * mp.mpf(IDENTIFY_TOLERANCE):
         return None
@@ -185,15 +203,22 @@ def _identify(value) -> str | None:
 
 
 def exact_pv(func: str, lower: str, upper: str, value: float) -> str | None:
-    """Run in the worker: SymPy's principal value when it matches the number."""
+    """Run in the worker: SymPy's principal value when it matches the number.
+
+    SymPy writes it with logarithms of negative numbers whose imaginary parts
+    cancel; simplify() turns that into a real form.
+    """
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 
-    from solving import Float, Integral, sstr
+    from solving import Float, I, Integral, expand, simplify, sstr
 
     expr = evaluate_symbolic_function(func)
     a, b = parse_input_to_solving(lower), parse_input_to_solving(upper)
     form = Integral(expr, (x_sym, a, b)).principal_value()
     if form.has(Integral) or form.has(Float) or form.is_finite is not True:
+        return None
+    form = simplify(expand(form))
+    if form.has(I):
         return None
     number = complex(form.evalf(30))
     if abs(number.imag) > 1e-12 or not math.isclose(
@@ -201,7 +226,17 @@ def exact_pv(func: str, lower: str, upper: str, value: float) -> str | None:
     ):
         return None
     raw = sstr(form)
-    return raw if len(raw) <= 60 else None
+    return raw if len(raw) <= 160 else None
+
+
+def _rational(func: str) -> bool:
+    """SymPy's principal_value() finishes quickly only for rational functions."""
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    try:
+        return bool(evaluate_symbolic_function(func).is_rational_function(x_sym))
+    except Exception:
+        return False
 
 
 def principal_value(
@@ -227,7 +262,7 @@ def principal_value(
         raise
     except Exception:
         return None
-    if result is None or result["raw"] is not None:
+    if result is None or result["raw"] is not None or not _rational(func):
         return result
     remaining = deadline - time.monotonic()
     if remaining > 0.2:
