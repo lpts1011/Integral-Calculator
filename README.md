@@ -48,8 +48,9 @@ before they are shown, and answers are labelled by source.
   [Integral-Calculator-Python-macOS-arm64-v10.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.1/Integral-Calculator-Python-macOS-arm64-v10.1.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v10.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.1/Integral-Calculator-Python-Windows-x64-v10.1.zip).
+- **Windows** (x64): v10.1 has no Windows build; the latest one is v10.0,
+  [Integral-Calculator-Python-Windows-x64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-Windows-x64-v10.0.zip),
+  without the draggable limits, parameter sliders and principal values.
   Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with
   the **Build Windows EXE** workflow or `python/build_windows_app.bat`.
   The Windows build has no Giac or FriCAS, because neither has a Windows
