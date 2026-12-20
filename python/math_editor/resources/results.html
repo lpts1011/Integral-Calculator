@@ -108,6 +108,7 @@
     <div class="summary-item"><div class="label" id="exact-label"></div><div class="value" id="exact"></div></div>
     <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
     <div class="summary-item"><div class="label" id="time-label"></div><div class="value time-value" id="elapsed"></div></div>
+    <div class="summary-item principal-value" id="pv-item" hidden><div class="label" id="pv-label"></div><div class="value" id="pv"></div></div>
     <div class="summary-item" id="fricas-item" hidden><div class="label" id="fricas-label"></div><div class="value" id="fricas"></div></div>
   </section>
   <section id="analysis" hidden>
@@ -304,6 +305,11 @@
       elapsed.classList.toggle('time-value', timed);
       elapsed.classList.toggle('plain-value', !timed);
       elapsed.textContent = timed ? `${Number(model.elapsed).toFixed(3)} s` : labels.not_available;
+      // A Divergent integral can still have a Cauchy principal value; it is shown beside it.
+      const pvItem = document.getElementById('pv-item');
+      pvItem.hidden = !model.principal_value;
+      document.getElementById('pv-label').textContent = labels.principal_value_label || '';
+      if (model.principal_value) setMath(document.getElementById('pv'), model.principal_value, labels);
       renderFricas(model.fricas_check, labels);
       renderAnalysis(model, labels);
       renderSteps(model, labels, part);

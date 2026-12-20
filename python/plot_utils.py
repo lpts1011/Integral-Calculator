@@ -131,40 +131,13 @@ def plot_embedded(
         if theme:
             apply_plot_theme(ax.figure, ax, theme)
         line_color = theme["accent"] if theme else None
-        positive_color = theme["success"] if theme else "tab:green"
         negative_color = theme["danger"] if theme else "tab:red"
         guide_color = theme["muted"] if theme else "0.35"
         display_func = format_plot_expression(func_str)
         ax.plot(x_vals, y_vals, color=line_color, label=f"f(x) = {display_func}")
-        if shade:
-            fill_x, fill_y = _shading_samples(x_vals, y_vals, bound_lower, bound_upper)
-            finite_mask = np.isfinite(fill_y)
-            area_mask = (fill_x >= bound_lower) & (fill_x <= bound_upper)
-            positive_mask = finite_mask & area_mask & (fill_y >= 0)
-            negative_mask = finite_mask & area_mask & (fill_y <= 0)
-            ax.fill_between(
-                fill_x,
-                0,
-                fill_y,
-                where=positive_mask,
-                color=positive_color,
-                alpha=0.18,
-                label=labels["positive_area"],
-            )
-            ax.fill_between(
-                fill_x,
-                0,
-                fill_y,
-                where=negative_mask,
-                color=negative_color,
-                alpha=0.18,
-                label=labels["negative_area"],
-            )
         ax.axhline(0, linewidth=0.8, linestyle="--", color=guide_color)
         ax.axvline(0, linewidth=0.8, linestyle="--", color=guide_color)
-        for bound in (bound_lower, bound_upper):
-            if np.isfinite(bound):
-                ax.axvline(bound, linewidth=0.9, linestyle="-.", color=guide_color, alpha=0.75)
+        draw_area(ax, x_vals, y_vals, lower, upper, theme, labels, shade=shade)
         # Say that the area goes on past the edge of an infinite limit. The
         # marks sit under the axis, beside the "x" label, clear of the curve.
         if not np.isfinite(bound_lower):
@@ -203,6 +176,46 @@ def plot_embedded(
     except Exception:
         clear_plot(ax, canvas, theme, labels)
         return False
+
+
+# Artists that depend on the limits only: a limit drag replaces just these.
+AREA_GIDS = ("area_positive", "area_negative", "bound_line")
+
+
+def draw_area(ax, x_vals, y_vals, lower, upper, theme=None, labels=None, shade=True):
+    """The shaded signed area between the limits and their dashed lines, over a drawn curve."""
+    labels = {**PLOT_LABELS, **(labels or {})}
+    bound_lower, bound_upper = sorted((lower, upper))
+    positive_color = theme["success"] if theme else "tab:green"
+    negative_color = theme["danger"] if theme else "tab:red"
+    guide_color = theme["muted"] if theme else "0.35"
+    if shade:
+        fill_x, fill_y = _shading_samples(x_vals, y_vals, bound_lower, bound_upper)
+        finite_mask = np.isfinite(fill_y)
+        area_mask = (fill_x >= bound_lower) & (fill_x <= bound_upper)
+        for gid, mask, color, label in (
+            ("area_positive", fill_y >= 0, positive_color, labels["positive_area"]),
+            ("area_negative", fill_y <= 0, negative_color, labels["negative_area"]),
+        ):
+            ax.fill_between(
+                fill_x,
+                0,
+                fill_y,
+                where=finite_mask & area_mask & mask,
+                color=color,
+                alpha=0.18,
+                label=label,
+            ).set_gid(gid)
+    for bound in (bound_lower, bound_upper):
+        if np.isfinite(bound):
+            ax.axvline(
+                bound,
+                linewidth=0.9,
+                linestyle="-.",
+                color=guide_color,
+                alpha=0.75,
+                gid="bound_line",
+            )
 
 
 def _removable_value(function, point):
@@ -326,3 +339,45 @@ def _approx_zero_crossings(x_vals, y_vals, max_roots=25, *, function=None):
         if len(roots) >= max_roots:
             break
     return roots
+
+
+QUICK_AREA_LIMIT = 1e12
+
+
+def quick_area(function: str, lower: float, upper: float) -> float | None:
+    """A fast numerical ∫ for the drag preview; None when it diverges or is undefined.
+
+    No exact work and no retries: scipy's quad with 50 subintervals, refused
+    when it warns (a pole in the interval), is not finite, or is huge.
+    """
+    import math
+    import warnings
+
+    from numeric_methods import numeric_scalar
+    from scipy.integrate import IntegrationWarning, quad
+
+    if not (math.isfinite(lower) and math.isfinite(upper)):
+        return None
+    if lower == upper:
+        return 0.0
+    try:
+        callable_ = build_numeric_callable(evaluate_symbolic_function(function))
+
+        def value(t):
+            result = numeric_scalar(callable_, t)
+            if not math.isfinite(result):
+                # A hole such as sin(x)/x at 0 (quad samples the midpoint): look beside it.
+                result = numeric_scalar(callable_, t + 1e-9 * max(1.0, abs(t)))
+            if not math.isfinite(result):
+                raise ValueError("not finite")
+            return result
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", IntegrationWarning)
+            warnings.simplefilter("ignore", RuntimeWarning)
+            area, _error = quad(value, lower, upper, limit=50)
+    except Exception:
+        return None
+    if not math.isfinite(area) or abs(area) > QUICK_AREA_LIMIT:
+        return None
+    return float(area)

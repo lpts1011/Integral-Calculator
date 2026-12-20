@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -91,6 +92,48 @@ def _equals(display: str) -> str:
     return display if display.startswith("≈") else f"= {display}"
 
 
+def _same_value(text: str, value: float) -> bool:
+    """True when a limit's text already stands for ``value``."""
+    from parser_utils import parse_input_to_solving
+
+    try:
+        current = float(parse_input_to_solving(text))
+    except Exception:
+        return False
+    if math.isinf(current) or math.isinf(value):
+        return current == value
+    return abs(current - value) <= 1e-9 * max(1.0, abs(value))
+
+
+def _negated(text: str | None) -> str | None:
+    """−text as the fields write it ("pi/4" → "-pi/4"), or None."""
+    if not text:
+        return None
+    from parser_utils import parse_input_to_solving
+
+    from solving import Float, sstr
+
+    try:
+        value = parse_input_to_solving(text)
+    except Exception:
+        return None
+    # A decimal is written again from its value (0.37, not 0.370000000000000).
+    return None if value.has(Float) else sstr(-value)
+
+
+def _pv_display(pv: dict) -> str:
+    """The principal value as the history shows it: 0, ln(2), or ≈ 0.04506123812."""
+    if pv.get("raw"):
+        from formatting import pretty_math_str
+        from parser_utils import parse_input_to_solving
+
+        try:
+            return pretty_math_str(parse_input_to_solving(pv["raw"]))
+        except Exception:
+            return str(pv["raw"])
+    return f"≈ {float(pv['value']):.10g}"
+
+
 class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
@@ -103,6 +146,8 @@ class IntegralTab(QWidget):
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
+    # The Parameters field's text, whenever it changes (the sliders follow it).
+    parameters_text_changed = Signal(str)
     # Complex mode: the pieces a fixed rule integrated (complex_mode_info.Shapes).
     rule_shapes_requested = Signal(object)
     reset_requested = Signal()
@@ -125,6 +170,8 @@ class IntegralTab(QWidget):
         self.text = dict(text or ui_text("English"))
         self.thread_pool = thread_pool or QThreadPool.globalInstance()
         self.cancel_event = threading.Event()
+        # A drag or slider release during a calculation: stop it and start again.
+        self._restart_pending = False
         self.calc_id = 0
         self._fricas_cancel: threading.Event | None = None
         self._fricas_pending = False
@@ -252,13 +299,15 @@ class IntegralTab(QWidget):
         for edtField in (self.lower, self.upper, self.function, self.parameters):
             if hasattr(edtField, "changed"):
                 edtField.changed.connect(self._update_step_preview)
+        if hasattr(self.parameters, "changed"):
+            self.parameters.changed.connect(self.parameters_text_changed.emit)
         self._update_step_field()
 
         # Shown only while a calculation runs.
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setRange(0, 0)
         self.cancel_button = QPushButton(self)
-        self.cancel_button.clicked.connect(self.cancel_event.set)
+        self.cancel_button.clicked.connect(self._stop)
         self.cancel_button.clicked.connect(self._cancel_fricas_check)
         self.busy_panel = QWidget(self)
         hboxBusy = QHBoxLayout(self.busy_panel)
@@ -344,7 +393,27 @@ class IntegralTab(QWidget):
 
     def set_parameter_text(self, value: object) -> bool:
         self.parameters.set_text(value)
+        self.parameters_text_changed.emit(self.parameters.get_text())
         return True
+
+    def preview_request(self, params_text: str) -> tuple[str, float, float] | None:
+        """The function with these parameter values and the float limits, for a graph preview.
+
+        None for an antiderivative, an infinite limit or input that does not read.
+        """
+        from parser_utils import parse_input_to_solving
+
+        lower, upper = self.lower.get_text().strip(), self.upper.get_text().strip()
+        if not lower or not upper:
+            return None
+        try:
+            context = calculation.read_context(self.function.get_text(), params_text, lower, upper)
+            low, high = (float(parse_input_to_solving(text)) for text in (lower, upper))
+        except Exception:
+            return None
+        if not (np.isfinite(low) and np.isfinite(high)):
+            return None
+        return context["resolved_func"], low, high
 
     def selected_method(self) -> str:
         return (
@@ -428,12 +497,14 @@ class IntegralTab(QWidget):
             getattr(self, name).clear()
         # Programmatic changes do not reach the fields' changed signal.
         self._update_step_preview()
+        self.parameters_text_changed.emit("")
 
     def refill(self, record: dict[str, object]) -> None:
         self.function.set_text(record.get("func", ""))
         self.parameters.set_text(record.get("params", ""))
         self.lower.set_text(record.get("lower", ""))
         self.upper.set_text(record.get("upper", ""))
+        self.parameters_text_changed.emit(self.parameters.get_text())
         if self._mode != "complex":
             self.set_method(record.get("method", AUTO_METHOD))
         elif record.get("method") in NUMERICAL_METHODS:
@@ -785,6 +856,51 @@ class IntegralTab(QWidget):
         self.worker_running = False
         self.busy_panel.hide()
         self.busy_changed.emit(False)
+        if self._restart_pending:
+            self._restart_pending = False
+            QTimer.singleShot(0, self.calculate)
+
+    # The graph's drags and the parameter sliders hand values back here.
+
+    def _stop(self) -> None:
+        """Stop: cancel the calculation and any restart a drag or slider asked for."""
+        self._restart_pending = False
+        self.cancel_event.set()
+
+    def recalculate(self) -> None:
+        """Calculate now; if a calculation runs, cancel it and start once it has stopped."""
+        if not self.worker_running:
+            self.calculate()
+            return
+        self._restart_pending = True
+        self.cancel_event.set()
+
+    def apply_dragged_limits(self, lower: float, upper: float, span: float | None = None) -> None:
+        """Write limits dragged on the graph into the fields, then recalculate.
+
+        A limit that did not move keeps its text (pi/4 stays pi/4); a moved one
+        snaps to a round value near it (see interactive_values.snap_text).
+        """
+        from interactive_values import snap_text
+
+        if span is None or not span > 0:
+            span = abs(upper - lower) * (1 + 2 * 0.1) or 1.0
+        fields = {"lower": (self.lower, lower), "upper": (self.upper, upper)}
+        texts = {}
+        for role, (field, value) in fields.items():
+            if _same_value(field.get_text(), value):
+                texts[role] = field.get_text()
+        for role, (_field, value) in fields.items():
+            if role in texts:
+                continue
+            other = "upper" if role == "lower" else "lower"
+            other_value = fields[other][1]
+            texts[role] = snap_text(
+                value, span, mirror=-other_value, mirror_text=_negated(texts.get(other))
+            )
+        self.lower.set_text(texts["lower"])
+        self.upper.set_text(texts["upper"])
+        self.recalculate()
 
     def method_text(self) -> str:
         if self._mode == "complex":
@@ -879,6 +995,9 @@ class IntegralTab(QWidget):
         elif (source := record.get("exact_source")) in ("giac", "fricas"):
             note_key = f"{source}_note"
             template += "  " + history_word(note_key, str(self.text[note_key]))
+        if pv := record.get("principal_value"):
+            template += f"  ({history_word('principal_value_history', 'principal value')} "
+            template += f"{_pv_display(pv)})"
         if record.get("engine_check") == "failed" and not failure:
             template += "  " + history_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"

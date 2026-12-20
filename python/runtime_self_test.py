@@ -103,6 +103,11 @@ def run():
     pole = read_context("tan(x)", "", "0", "3")
     if auto_result("exact", pole, timeout=8).get("raw_type") != "divergent":
         raise AssertionError("The analysis did not find the pole of tan(x) at pi/2")
+    odd = auto_result("exact", read_context("1/x", "", "-1", "1"), timeout=8)
+    principal = odd.get("principal_value") or {}
+    if odd.get("raw_type") != "divergent" or principal.get("raw") != "0":
+        raise AssertionError(f"Missing the principal value of 1/x on [-1, 1]: {principal}")
+    checks["principal_value"] = principal["raw"]
     from result_presenter import build_methods
 
     even = read_context("x^2", "", "-1", "1")

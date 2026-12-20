@@ -359,6 +359,7 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         "analysis",
         "by_symmetry",
         "decided_by",
+        "principal_value",
     ):
         if key in result:
             record[key] = result[key]

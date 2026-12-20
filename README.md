@@ -9,7 +9,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v10.0 · Milestone Edition** for macOS and Windows calculates definite,
+**v10.1 · Milestone Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. History and
 area animations are included. The desktop app works offline.
@@ -45,11 +45,11 @@ before they are shown, and answers are labelled by source.
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-macOS-arm64-v10.0.zip).
+  [Integral-Calculator-Python-macOS-arm64-v10.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.1/Integral-Calculator-Python-macOS-arm64-v10.1.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
 - **Windows** (x64):
-  [Integral-Calculator-Python-Windows-x64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-Windows-x64-v10.0.zip).
+  [Integral-Calculator-Python-Windows-x64-v10.1.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.1/Integral-Calculator-Python-Windows-x64-v10.1.zip).
   Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with
   the **Build Windows EXE** workflow or `python/build_windows_app.bat`.
   The Windows build has no Giac or FriCAS, because neither has a Windows
@@ -75,7 +75,11 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 - **Analysis** of every integral before it is calculated: singular points and
   how the integrand behaves there, where it is not real, convergence at
   infinite limits, odd or even symmetry and periods. A pole inside the interval
-  makes the integral divergent at once.
+  makes the integral divergent at once. When such an integral has a **Cauchy
+  principal value** (1/x on [−1, 1] has 0), it is shown under Divergent.
+- **Drag the limits** on the graph: the shaded area and an approximate value
+  follow the a and b lines, and letting go calculates the new integral.
+  **Parameter sliders** under the graph do the same for values such as `a=2`.
 - **Show Steps** explains why each step is allowed and offers several methods
   for one integral, including the symmetry argument and a numerical rule.
 - **Complex Mode** (View menu or toolbar) is for choosing the tool yourself. Its

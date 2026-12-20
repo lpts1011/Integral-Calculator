@@ -480,6 +480,64 @@ class IntegralTabTests(unittest.TestCase):
         message = friendly_error_message("Only variable x is allowed.", "sinx", "0", "1")
         self.assertIn("sin(x)", message)
 
+    def test_history_mentions_principal_value(self):
+        self.fill("1/x", "-1", "1")
+        pv = {"raw": "0", "value": 0.0, "source": "exact"}
+        with patch("principal_value.principal_value", return_value=pv):
+            self.tab.calculate()
+        record = self.records[-1]
+        self.assertIn("Divergent", record["display"])
+        self.assertIn("(principal value 0)", record["display"])
+        self.assertEqual(record["principal_value"], pv)
+
+    def test_dragged_limits_fill_fields_and_calculate(self):
+        self.fill("cos(x)", "0", "1")
+        with self.exact("compute_tab1_result"):
+            self.tab.apply_dragged_limits(0.0, 1.5702, span=2.0)
+        self.assertEqual((self.tab.lower.get_text(), self.tab.upper.get_text()), ("0", "pi/2"))
+        self.assertEqual(len(self.records), 1)
+        self.assertEqual((self.records[0]["lower"], self.records[0]["upper"]), ("0", "pi/2"))
+
+    def test_dragged_limit_keeps_the_other_text(self):
+        self.fill("x", "pi/4", "1")
+        with patch.object(self.tab, "recalculate"):
+            self.tab.apply_dragged_limits(0.7853981633974483, 2.6, span=3.0)
+        self.assertEqual((self.tab.lower.get_text(), self.tab.upper.get_text()), ("pi/4", "2.6"))
+
+    def test_dragged_limit_snaps_to_the_mirror(self):
+        self.fill("x", "-1", "0.37")
+        with patch.object(self.tab, "recalculate"):
+            self.tab.apply_dragged_limits(-0.371, 0.37, span=60.0)
+        self.assertEqual(self.tab.lower.get_text(), "-0.37")
+
+    def test_release_during_calculation_restarts(self):
+        shown = []
+        self.fill("x", "0", "1")
+        with (
+            patch("qt_integral_tab.show_information_dialog", lambda *args: shown.append(args)),
+            patch.object(self.tab, "calculate") as calculate,
+        ):
+            self.tab.worker_running = True
+            self.tab.recalculate()
+            self.assertEqual(shown, [])
+            self.assertTrue(self.tab.cancel_event.is_set())
+            calculate.assert_not_called()
+            self.tab._finish_work()
+            for _ in range(3):
+                self.app.processEvents()
+            calculate.assert_called_once()
+
+    def test_stop_cancels_a_pending_restart(self):
+        self.fill("x", "0", "1")
+        with patch.object(self.tab, "calculate") as calculate:
+            self.tab.worker_running = True
+            self.tab.recalculate()
+            self.tab.cancel_button.click()
+            self.tab._finish_work()
+            for _ in range(3):
+                self.app.processEvents()
+            calculate.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

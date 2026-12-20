@@ -6,10 +6,11 @@ import math
 import time
 from typing import Any
 
+from matplotlib.backend_bases import MouseButton
 from matplotlib.backend_tools import Cursors
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from plot_utils import clear_plot, plot_embedded
+from plot_utils import AREA_GIDS, clear_plot, draw_area, plot_embedded, quick_area
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qt_area_animation import AreaSweepAnimator, labels_from, sweep_data
@@ -17,6 +18,10 @@ from qt_async import run_in_background
 from theme_utils import apply_plot_theme
 
 FOLLOW_INTERVAL_MS = 33
+# Room on each side of a finite interval, so the a and b lines can be grabbed.
+MARGIN = 0.10
+# How close (in pixels) a press must be to a limit's line to grab it.
+GRAB_PIXELS = 6
 
 
 # On macOS, Qt draws its own wait and size-all cursors, and creating either one
@@ -39,6 +44,32 @@ class _PlotCanvas(FigureCanvasQTAgg):
 
 # Artists of the rule overlay, removed and redrawn with the graph.
 RULE_GIDS = ("rule_shape", "rule_points", "rule_note")
+DRAG_GID = "drag_value"
+
+
+def drag_label(function: str, lower: float, upper: float) -> str:
+    """ "≈ value" for the preview; "≈ —" when it diverges; "" when f is undefined there."""
+    area = quick_area(function, lower, upper)
+    if area is not None:
+        return f"≈ {area:.6g}"
+    return "≈ —" if _defined_somewhere(function, lower, upper) else ""
+
+
+def _defined_somewhere(function: str, lower: float, upper: float) -> bool:
+    from numeric_methods import build_numeric_callable, numeric_values
+    from parser_utils import evaluate_symbolic_function
+
+    import calengine as np
+
+    try:
+        callable_ = build_numeric_callable(evaluate_symbolic_function(function))
+        with np.errstate(all="ignore"):
+            values = np.asarray(
+                numeric_values(callable_, np.linspace(lower, upper, 33)), dtype=float
+            )
+    except Exception:
+        return False
+    return bool(np.isfinite(values).any())
 
 
 class QtPlotWidget(QWidget):
@@ -46,6 +77,8 @@ class QtPlotWidget(QWidget):
 
     # "idle", "playing" or "finished": the area animation's state.
     animation_state_changed = Signal(str)
+    # A limit's line was dragged and let go: (lower, upper), each keeping its role.
+    limits_dragged = Signal(float, float)
 
     def __init__(self, parent: QWidget | None = None, theme: dict[str, str] | None = None):
         super().__init__(parent)
@@ -77,6 +110,19 @@ class QtPlotWidget(QWidget):
         self._follow_timer.timeout.connect(self._apply_follow)
         self._pending_follow: tuple[float | None] | None = None
         self._last_follow = -math.inf
+        # Dragging a limit: the preview is redrawn at the same steady rate.
+        self._drag: dict | None = None
+        self._drag_timer = QTimer(self)
+        self._drag_timer.setSingleShot(True)
+        self._drag_timer.timeout.connect(self._apply_drag)
+        self._drag_pending = False
+        self._last_drag = -math.inf
+        self._hover_cursor = False
+        self._drag_text = ""
+        # The function whose curve is on the axes now (None after a clear or a sweep).
+        self._drawn_function: str | None = None
+        self.canvas.mpl_connect("button_press_event", self._mouse_pressed)
+        self.canvas.mpl_connect("button_release_event", self._mouse_released)
         self.canvas.mpl_connect("motion_notify_event", self._mouse_moved)
         self.canvas.mpl_connect("axes_leave_event", self._mouse_left)
         self.canvas.mpl_connect("figure_leave_event", self._mouse_left)
@@ -123,6 +169,8 @@ class QtPlotWidget(QWidget):
         self.stop_area_animation(redraw=False)
         function, lower, upper, points = self._last_plot
         self._rendering = True
+        self._drag_text = ""
+        self._drawn_function = None
         try:
             self._plotted = plot_embedded(
                 function,
@@ -132,14 +180,27 @@ class QtPlotWidget(QWidget):
                 self.canvas,
                 self.theme,
                 split_points=points,
-                visible_limits=visible_limits,
+                visible_limits=visible_limits or self._default_limits(),
                 labels=self.labels,
             )
             self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
+            if self._plotted:
+                self._drawn_function = function
             self._draw_rule_overlay()
         finally:
             self._rendering = False
             self._zoom_timer.stop()
+
+    def _default_limits(self):
+        """The interval with MARGIN on each side; None for an infinite limit."""
+        if self._last_plot is None:
+            return None
+        _function, lower, upper, _points = self._last_plot
+        if not (math.isfinite(lower) and math.isfinite(upper)) or lower == upper:
+            return None
+        lo, hi = sorted((lower, upper))
+        room = MARGIN * (hi - lo)
+        return (lo - room, hi + room)
 
     def _zoom_changed(self, *_args):
         if not self._rendering and self._last_plot is not None:
@@ -189,6 +250,7 @@ class QtPlotWidget(QWidget):
             )
 
     def clear(self) -> None:
+        self._drawn_function = None
         self.stop_area_animation(redraw=False)
         self._rule_overlay = None
         self._last_plot = None
@@ -243,6 +305,8 @@ class QtPlotWidget(QWidget):
         if generation != self._animation_generation or self._last_plot is None:
             return
         function, lower, upper, points = self._last_plot
+        # The sweep adds its own artists: a later preview redraws from scratch.
+        self._drawn_function = None
         self._rendering = True
         try:
             # The curve without its shading; the sweep fills the area in.
@@ -255,6 +319,7 @@ class QtPlotWidget(QWidget):
                 self.theme,
                 shade=False,
                 split_points=points,
+                visible_limits=self._default_limits(),
                 labels=self.labels,
             )
             if drawn:
@@ -281,7 +346,175 @@ class QtPlotWidget(QWidget):
         self._animator.labels = labels_from(self.labels)
         self._animator.start(data)
 
+    # Dragging the a and b lines. The preview is numerical only (quick_area);
+    # the full calculation runs once, on release, through limits_dragged.
+
+    def preview(self, function: str, lower: float, upper: float) -> None:
+        """Redraw the curve and its area for these values in the current x-range."""
+        self.stop_area_animation(redraw=False)
+        self._rule_overlay = None
+        if self._move_area(function, lower, upper):
+            drawn = True
+        else:
+            drawn = self._preview_curve(function, lower, upper)
+            self._drawn_function = function if drawn else None
+        self._drag_text = drag_label(function, lower, upper) if drawn else ""
+        if self._drag_text:
+            self.axes.text(
+                0.02,
+                0.96,
+                self._drag_text,
+                transform=self.axes.transAxes,
+                va="top",
+                fontsize=11,
+                fontweight="bold",
+                color=(self.theme or {}).get("accent", "#000080"),
+                gid=DRAG_GID,
+            )
+        self.canvas.draw_idle()
+
+    def _move_area(self, function: str, lower: float, upper: float) -> bool:
+        """Same curve, new limits: replace only the shading, the limit lines and the label.
+
+        Clearing the axes rebuilds every tick and label, which was most of a
+        preview frame's cost.
+        """
+        if function != self._drawn_function:
+            return False
+        curves = [line for line in self.axes.lines if str(line.get_label()).startswith("f(x)")]
+        if len(curves) != 1:
+            return False
+        for artist in [
+            *self.axes.collections,
+            *self.axes.patches,
+            *self.axes.lines,
+            *self.axes.texts,
+        ]:
+            if artist.get_gid() in (*AREA_GIDS, *RULE_GIDS, DRAG_GID):
+                artist.remove()
+        x_vals, y_vals = curves[0].get_data()
+        draw_area(self.axes, x_vals, y_vals, lower, upper, self.theme, self.labels)
+        return True
+
+    def _preview_curve(self, function: str, lower: float, upper: float) -> bool:
+        limits = self.axes.get_xlim()
+        self._rendering = True
+        try:
+            drawn = plot_embedded(
+                function,
+                lower,
+                upper,
+                self.axes,
+                self.canvas,
+                self.theme,
+                visible_limits=limits,
+                labels=self.labels,
+            )
+            self.axes.callbacks.connect("xlim_changed", self._zoom_changed)
+        finally:
+            self._rendering = False
+            self._zoom_timer.stop()
+        return drawn
+
+    def drag_value_text(self) -> str:
+        """The "≈ value" shown while dragging ("" when none is shown)."""
+        return self._drag_text
+
+    def _grab(self, event) -> str | None:
+        """ "lower" or "upper" when the event is on a finite limit's line."""
+        if self._last_plot is None or not self._plotted or event.x is None:
+            return None
+        _function, lower, upper, _points = self._last_plot
+        if not (math.isfinite(lower) and math.isfinite(upper)):
+            # An infinite limit cannot be dragged, nor the finite end of that integral:
+            # the preview has no finite area to show.
+            return None
+        best = None
+        for role, value in (("lower", lower), ("upper", upper)):
+            distance = abs(self.axes.transData.transform((value, 0))[0] - event.x)
+            if distance <= GRAB_PIXELS and (best is None or distance < best[0]):
+                best = (distance, role)
+        return None if best is None else best[1]
+
+    def _data_x(self, event) -> float:
+        return float(self.axes.transData.inverted().transform((event.x, event.y))[0])
+
+    def _mouse_pressed(self, event) -> None:
+        if event.button != MouseButton.LEFT or self.toolbar.mode or event.inaxes is not self.axes:
+            return
+        if self.animation_state == "playing":
+            return
+        role = self._grab(event)
+        if role is None:
+            return
+        if self.animation_state == "finished":
+            self.stop_area_animation(redraw=False)
+        function, lower, upper, _points = self._last_plot
+        self._drag = {
+            "role": role,
+            "function": function,
+            "lower": lower,
+            "upper": upper,
+            "moved": False,
+        }
+
+    def _drag_to(self, event) -> None:
+        drag = self._drag
+        drag[drag["role"]] = self._data_x(event)
+        drag["moved"] = True
+        self._drag_pending = True
+        if self._drag_timer.isActive():
+            return
+        waited_ms = (time.monotonic() - self._last_drag) * 1000
+        if waited_ms >= FOLLOW_INTERVAL_MS:
+            self._apply_drag()
+        else:
+            self._drag_timer.start(max(1, int(FOLLOW_INTERVAL_MS - waited_ms)))
+
+    def _apply_drag(self) -> None:
+        if not self._drag_pending or self._drag is None:
+            return
+        self._drag_pending = False
+        self._last_drag = time.monotonic()
+        drag = self._drag
+        self.preview(drag["function"], drag["lower"], drag["upper"])
+
+    def _flush_drag(self) -> None:
+        """Draw a waiting drag move now."""
+        self._drag_timer.stop()
+        self._apply_drag()
+
+    def _mouse_released(self, event) -> None:
+        drag, self._drag = self._drag, None
+        if drag is None:
+            return
+        self._drag_timer.stop()
+        if not drag["moved"]:
+            return
+        if event.x is not None:
+            drag[drag["role"]] = self._data_x(event)
+        self._drag = drag
+        self._drag_pending = True
+        self._apply_drag()
+        self._drag = None
+        # The graph now shows the new limits; the calculation redraws it when done.
+        self._last_plot = (drag["function"], drag["lower"], drag["upper"], None)
+        self.limits_dragged.emit(float(drag["lower"]), float(drag["upper"]))
+
+    def _update_hover(self, event) -> None:
+        on_line = not self.toolbar.mode and self._grab(event) is not None
+        if on_line:
+            self.canvas.setCursor(Qt.CursorShape.SizeHorCursor)
+        elif self._hover_cursor:
+            self.canvas.setCursor(Qt.CursorShape.ArrowCursor)
+        self._hover_cursor = on_line
+
     def _mouse_moved(self, event) -> None:
+        if self._drag is not None:
+            self._drag_to(event)
+            return
+        if event.button is None and not event.buttons:
+            self._update_hover(event)
         if self.animation_state != "finished":
             return
         if self.toolbar.mode and (event.button is not None or event.buttons):

@@ -140,5 +140,38 @@ class RunTests(unittest.TestCase):
         self.assertEqual(Stage("giac"), Stage("giac", None, False))
 
 
+class PrincipalValueTests(unittest.TestCase):
+    def test_auto_divergent_carries_principal_value(self):
+        result = dispatcher.run_auto("exact", context("1/x", "-1", "1"), timeout=8)
+        self.assertEqual(result["raw_type"], "divergent")
+        self.assertEqual(result["principal_value"]["raw"], "0")
+
+    def test_complex_mode_divergent_carries_principal_value(self):
+        result = dispatcher.run_single("sympy", "exact", context("1/x", "-1", "2"), timeout=8)
+        self.assertEqual(result["decided_by"], "analysis")
+        self.assertEqual(result["principal_value"]["raw"], "log(2)")
+
+    def test_improper_divergent_has_no_principal_value(self):
+        result = dispatcher.run_auto("improper", context("1/x", "-1", "oo"), timeout=8)
+        self.assertNotIn("principal_value", result)
+
+    def test_no_principal_value_leaves_no_key(self):
+        result = dispatcher.run_auto("exact", context("1/x^2", "-1", "1"), timeout=8)
+        self.assertNotIn("principal_value", result)
+
+    def test_record_keeps_principal_value(self):
+        pv = {"raw": "0", "value": 0.0, "source": "exact"}
+        ctx = context("1/x", "-1", "1")
+        result = {**calculation.divergent_result("exact", ctx), "principal_value": pv}
+        self.assertEqual(calculation.build_record("exact", result, ctx)["principal_value"], pv)
+
+    def test_compare_does_not_repeat_the_principal_value(self):
+        from unittest.mock import patch as mock_patch
+
+        with mock_patch("principal_value.principal_value", return_value=None) as pv:
+            dispatcher.run_compare("exact", context("1/x", "-1", "1"), timeout=8)
+        self.assertLessEqual(pv.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
