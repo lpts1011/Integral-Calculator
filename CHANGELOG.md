@@ -23,7 +23,10 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
-## [Unreleased]
+## [10.1] - 2026-12-21
+
+Work directly on the graph: drag the limits, move the parameters, and see the
+Cauchy principal value of an integral that diverges at a pole inside it.
 
 ### Added
 
@@ -31,14 +34,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
   shaded area follows and a corner label shows the approximate value; on release
   the limits are written into the fields (snapping to integers, multiples of π/4
   or −a when close) and the integral is calculated again. The graph leaves 10 %
-  room on each side so the lines can be grabbed.
+  room on each side so the lines can be grabbed. Only the shading and the limit
+  lines are redrawn while dragging (about 22 ms a frame).
 - Parameter sliders under the graph, one for each parameter with a numeric
   value. Dragging previews the graph; letting go writes the value and
   recalculates. Each range starts at the value ± 5 and can be typed in.
 - The Cauchy principal value of an integral that diverges at poles inside a
   finite interval, shown under Divergent (for 1/x on [−1, 1] it is 0), with two
   steps in Show Steps and a note in the History. It is never shown as the value
-  of the integral.
+  of the integral. It is recognised from π, ln 2, ln 3, ln 5, ln 7, √2 and √3
+  with one integer-relation search, and SymPy's exact form is used for rational
+  integrands, so it usually arrives in well under a second.
 
 ## [10.0] - 2026-12-18
 
