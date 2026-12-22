@@ -199,6 +199,8 @@
       ...INVERSE_NAMES,
     };
     field.addEventListener('keydown', divideByTyping, {capture: true});
+    field.addEventListener('keydown', extendExponent, {capture: true});
+    field.addEventListener('pointerdown', () => digitBefore.set(field, false));
     field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
     contentResizeObserver.observe(container);
     updateAdaptiveWidth(field);
@@ -237,6 +239,26 @@
     return false;
   }
 
+  const digitBefore = new WeakMap();
+
+  // MathLive leaves the exponent after its first digit, so x^10 became x^1 times 0.
+  // A digit typed straight after such a digit goes on in the exponent.
+  function extendExponent(event) {
+    const field = event.currentTarget;
+    const digit = /^[0-9]$/.test(event.key) && !(event.ctrlKey || event.metaKey || event.altKey);
+    const follows = digitBefore.get(field);
+    digitBefore.set(field, digit);
+    if (!digit || !follows || !field.selectionIsCollapsed) return;
+    const end = field.position;
+    const before = field.getElementInfo(end);
+    if (!before || !/^\^(\{[0-9]+\}|[0-9])$/.test(before.latex || '')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    field.position = end - 1;
+    field.insert(event.key, {format: 'latex', selectionMode: 'after'});
+    field.position = end + 1;
+  }
+
   function divideByTyping(event) {
     const field = event.currentTarget;
     if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -254,6 +276,9 @@
       const field = fields.get(id);
       if (field) {
         field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
+        // MathLive remembers the last keys for its shortcuts: after sin(x)/x was
+        // cleared, typing x read "xx" as a times sign and restored the old formula.
+        field.executeCommand('moveToMathfieldEnd');
         updateAdaptiveWidth(field);
       }
     },

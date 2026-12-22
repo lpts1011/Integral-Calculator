@@ -150,6 +150,10 @@ class MathEditorBridgeTests(unittest.TestCase):
             "x*sin(cos(x)/2)/3",
             "(sin(x)+cos(x))/2",
             "atan(x)/x",
+            "x^10",
+            "x^2024*(1-x)^12+1",
+            "sin(x)^12/x",
+            "x^2*5+3",
         ):
             with self.subTest(typed=typed):
                 field.set_text("")
@@ -167,6 +171,25 @@ class MathEditorBridgeTests(unittest.TestCase):
                         return False
 
                 self.assertTrue(self._wait_until(matches, 3000), field.get_text())
+
+    def test_a_cleared_formula_does_not_come_back(self):
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        panel.resize(400, 200)
+        panel.show()
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        self._run_javascript(panel, "window.mathEditor.focus('function'); 1")
+        self._wait_until(lambda: False, 150)
+        target = panel.web_view.focusProxy() or panel.web_view
+
+        QTest.keyClicks(target, "sin(x)/x", delay=20)
+        self._wait_until(lambda: "sin" in field.get_text(), 2000)
+        field.set_text("")
+        QTest.keyClicks(target, "x^2", delay=20)
+        self._wait_until(lambda: field.get_text() == "x^2", 3000)
+
+        self.assertEqual(field.get_text(), "x^2")
 
     def test_every_math_keyboard_function_key_gives_usable_input(self):
         # MathLive has no command for asin, sign, Min or an nth root, so it
