@@ -132,6 +132,8 @@ def _whole_periods(search, expr, a, b, depth):
     """|sin(2018x)| on [0, 2018*pi] is 2018^2 times one arch."""
     from integral_analysis import common_period
 
+    from solving import Integer
+
     if not (b - a).is_finite:
         return None
     period = common_period(expr)
@@ -140,7 +142,7 @@ def _whole_periods(search, expr, a, b, depth):
     count = (b - a) / period
     if not count.is_Integer or count < 2:
         return None
-    one = search.value(expr, a * 0, period, depth + 1)
+    one = search.value(expr, Integer(0), period, depth + 1)
     return None if one is None else count * one
 
 
@@ -488,7 +490,7 @@ def _for_positive(expr):
 
 def _even_part(search, expr, a, b, depth):
     """On [-a, a] only the even part counts: twice its integral over [0, a]."""
-    from solving import expand_trig, simplify
+    from solving import Integer, expand_trig, simplify
 
     x = _x()
     mirrored = expr.subs(x, -x, simultaneous=True)
@@ -496,12 +498,12 @@ def _even_part(search, expr, a, b, depth):
         return None
     even = (expr + mirrored) / 2
     if mirrored == expr:
-        half = search.value(_for_positive(expr), b * 0, b, depth + 1)
+        half = search.value(_for_positive(expr), Integer(0), b, depth + 1)
         return None if half is None else 2 * half
     reduced = expand_trig(simplify(even)) if even.count_ops() < 60 else even
     if reduced.count_ops() > 1.5 * expr.count_ops() + 4:
         return None
-    half = search.value(reduced, b * 0, b, depth + 1)
+    half = search.value(_for_positive(reduced), Integer(0), b, depth + 1)
     return None if half is None else 2 * half
 
 
@@ -757,7 +759,7 @@ def _double_series(term, inner, outer):
     """The sum over inner, then outer; or the other way round when inner starts at a constant."""
     from solving import Integer, Sum, oo, powsimp, simplify, summation
 
-    (m, start), (n, first) = inner, outer
+    (_m, start), (n, _first) = inner, outer
     orders = [(inner, outer)]
     if not start.has(n):
         orders.append((outer, inner))
@@ -1140,10 +1142,10 @@ def _logarithm_substitution(search, expr, a, b, depth):
 
 def _tangent_substitution(search, expr, a, b, depth):
     """u = tan(x) for a formula in tan(x) alone, on [0, pi/2] or [-pi/2, pi/2]."""
-    from solving import Dummy, cancel, cos, cot, csc, oo, pi, sec, sin, tan
+    from solving import Dummy, Integer, cancel, cos, cot, csc, oo, pi, sec, sin, tan
 
     x = _x()
-    if (a, b) not in ((a * 0, pi / 2), (-pi / 2, pi / 2)) or not expr.has(tan, cot, sec, csc):
+    if (a, b) not in ((Integer(0), pi / 2), (-pi / 2, pi / 2)) or not expr.has(tan, cot, sec, csc):
         return None
     u = Dummy("u", positive=True)
     changed = (
