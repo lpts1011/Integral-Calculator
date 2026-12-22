@@ -45,6 +45,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 - Powers and rates in the thousands no longer stop the calculator for a minute or more.
 - An answer with thousands of digits gives a clear message.
 - A root of a sum of waves, such as √(3 − 3·sin 4x), no longer keeps the calculator's own rules busy without end.
+- Integrals with ln|u|, such as tan(x)·ln|sec x|, are answered at once instead of after about ten seconds.
 - Some integrals of |x| and √|x| showed a wrong "exact" value. The integral of 1/√|x − 1| from 0 to 2 is 4, not 2, and the integral of cos(x)/√|x| from −1 to −1/2 no longer has the wrong sign. An exact value is now also checked across such points.
 - Integrals across a hole, a jump or an integrable singularity are calculated instead of refused, such as x/sin(x), atan(x)/x, 1/(1 + e^(1/x)) and ln|x|·cos(x) on [−1, 1]. The numerical methods split the interval there.
 - The window no longer freezes while it reads an input such as sin(64x)².

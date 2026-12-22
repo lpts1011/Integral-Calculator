@@ -140,10 +140,10 @@ def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
 
 
 def wanted_first(context: dict) -> bool:
-    """Whether the rules should be asked before the engines: floor, huge powers, many periods."""
+    """Whether the rules should be asked before the engines: floor, huge powers, many periods, ln|u|."""
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving
 
-    from solving import ceiling, floor
+    from solving import Abs, ceiling, floor, log
 
     try:
         import antiderivative_rules
@@ -152,7 +152,8 @@ def wanted_first(context: dict) -> bool:
         if antiderivative_rules.needs_rules_first(expr):
             return True
         if not context["lower"]:
-            return False
+            # No engine integrates these quickly, and none of them has a derivation to show.
+            return any(isinstance(part.args[0], Abs) for part in expr.atoms(log))
         if expr.has(floor, ceiling):
             return True
         a, b = (parse_input_to_solving(context[key]) for key in ("lower", "upper"))
