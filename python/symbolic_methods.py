@@ -390,6 +390,41 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
     return (value, error) if _agree(value, second) else None
 
 
+def _is_complex_value(expr) -> bool:
+    """Whether a closed form's value has an imaginary part (beyond rounding)."""
+    try:
+        value = complex(expr.evalf(30))
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return abs(value.imag) > 1e-12 * (1 + abs(value.real))
+
+
+def _real_number_instead(func_str, lower_text, upper_text):
+    """(value, error) of a real integral, or None when it has no real value either.
+
+    SymPy sometimes takes the wrong branch of a logarithm or polylogarithm and
+    gives a real integral a complex form: ln(x)/(1 + x) on [0, 1] is -pi^2/12.
+    A complex integrand, such as sqrt(x) on [-1, 0], keeps its complex form.
+    """
+    try:
+        return numerical_fallback(func_str, lower_text, upper_text)
+    except Exception:
+        return None
+
+
+def _checked_real_part(expr, number):
+    """The real part of a complex form, when it is a closed form equal to ``number``."""
+    from solving import I, expand_complex, re
+
+    try:
+        form = re(expand_complex(expr))
+        if form.has(I, re) or form.atoms(re):
+            return None
+        return form if _agree(float(form.evalf(30)), number) else None
+    except Exception:
+        return None
+
+
 def _compute_tab1_result_direct(func_str, lower_text, upper_text):
     substitution = {}
     shown_func = func_str
@@ -434,6 +469,20 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
         if numeric_value is None:
             with contextlib.suppress(Exception):
                 numeric_value = float(res.evalf())
+
+        if raw_type == "exact" and numeric_value is None and _is_complex_value(res):
+            number = _real_number_instead(func_str, lower_text, upper_text)
+            real = None if number is None else _checked_real_part(res, number[0])
+            if real is not None:
+                info = format_result_for_display(tidy_result(real), symbolic_len_limit=50)
+                raw_result, display_str = info["raw"], info["display"]
+                numeric_value = float(real.evalf())
+            elif number is not None:
+                numeric_value, numeric_err = number
+                raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
+                raw_type = "unevaluated"
+                display_str = f"≈ {numeric_value:.10g}"
+                antiderivative = None
 
         if raw_type == "exact" and numeric_value is not None:
             try:
@@ -535,6 +584,12 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
             return {"type": "divergent", "expr": res}
         if finite is None:
             return {"type": "unevaluated", "expr": res}
+    if _is_complex_value(res):
+        number = _real_number_instead(func_str, lower_text, upper_text)
+        if number is not None:
+            res = _checked_real_part(res, number[0])
+            if res is None:
+                return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
     return {"type": "exact", "expr": tidy_result(res)}
 
 

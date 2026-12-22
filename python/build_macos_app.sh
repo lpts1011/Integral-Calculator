@@ -183,6 +183,15 @@ if command -v codesign >/dev/null 2>&1; then
     fi
     codesign --verify --deep --strict "$SIGNING_APP"
 
+    # Leave the signed copy in dist, never the intermediate whose signature was
+    # broken by the steps above: release zips are made from an app that verifies.
+    if [[ -d "$WEBENGINE_VERSIONS" ]]; then
+        chmod u+w "$WEBENGINE_VERSIONS"
+    fi
+    rm -rf "$APP_PATH"
+    ditto --norsrc "$SIGNING_APP" "$APP_PATH"
+    codesign --verify --deep --strict "$APP_PATH"
+
     if [[ "$INSTALLED_APP" != *.app ]] || \
         [[ "$INSTALLED_APP" == "/" ]] || \
         [[ "$INSTALLED_APP" == "$HOME" ]] || \
