@@ -295,6 +295,9 @@ def _split_roots(expr):
         constant, factors = factor_list(part.base, x)
         if len(factors) == 1 and factors[0][1] == 1:
             return part
+        if constant.is_negative and factors[-1][1] % 2:
+            # x - x^2 is x*(1 - x), not -x*(x - 1): both factors stay positive.
+            constant, factors[-1] = -constant, (-factors[-1][0], factors[-1][1])
         pieces = [Pow(base, power * part.exp) for base, power in factors]
         return Mul(Pow(constant, part.exp), *pieces)
 
@@ -344,11 +347,21 @@ def _undetermined(expr):
         *[base for base in shared if base.is_Add]
     )  # A root of a sum gains one power when it is integrated.
     waves = {part.args[0] for part in expr.atoms(sin, cos)}
+    if len(waves) == 2 and all(angle.diff(x).is_Integer for angle in waves):
+        # sin(101x)*sin(x)^99 comes from sin(100x)*sin(x)^100.
+        slow, fast = sorted(waves, key=lambda angle: abs(angle.diff(x)))
+        pairs = [f(slow) * g(fast) for f in (sin, cos) for g in (sin, cos)]
+        form = _solve_coefficients(expr, [outside * sin(slow) * pair for pair in pairs])
+        form = form or _solve_coefficients(expr, [outside * cos(slow) * pair for pair in pairs])
+        if form is not None:
+            yield form
+        return
     if len(waves) == 1:
         angle = waves.pop()
         kernels, top = (sin(angle), cos(angle)), 4
     elif not waves:
-        kernels, top = (x,), 3
+        halves = [p.exp.q for p in expr.atoms(Pow) if p.base == x and p.exp.is_Rational]
+        kernels, top = (x ** (Integer(1) / math.lcm(*map(int, halves))),), 3
     else:
         return
     monomials = [
@@ -375,16 +388,17 @@ def _solve_coefficients(expr, basis):
 
     from solving import Add
 
-    with mpmath.workdps(2 * _DIGITS):
+    x = _x()
+    with mpmath.workdps(3 * _DIGITS):
         wanted = _evaluator(expr)
-        functions = [_evaluator(item) for item in basis]
+        functions = [_evaluator(item.diff(x)) for item in basis]
         rows, right = [], []
         for text in _sample_texts(len(basis) + 4):
             point = mpmath.mpf(text)
             value = wanted(point)
             if value is None or value == 0:
                 continue
-            row = [_derivative(function, point) for function in functions]
+            row = [function(point) for function in functions]
             if any(item is None for item in row):
                 continue
             rows.append([item / value for item in row])
@@ -404,6 +418,7 @@ def _solve_coefficients(expr, basis):
 
 def _sample_texts(count):
     points = list(_POINTS)
+    points += [str(round(0.0117 + 0.0173 * k, 4)) for k in range(56)]  # For |x| < 1 only.
     points += [str(round(0.05 + 0.137 * k, 4)) for k in range(4 * count)]
     return points
 
@@ -544,8 +559,8 @@ def _fast_waves(expr):
 
 def _hidden_square_root(expr):
     """sqrt(1 + tan(x)^2) is |sec(x)|: integrate for a positive sec(x), then restore the sign."""
-    from solving import Integral, Pow, integrate, sign, trigsimp
-    from solving.simplify.fu import TR2
+    from solving import Integer, Integral, Mul, Pow, factor, integrate, sign, trigsimp
+    from solving.simplify.fu import TR1, TR2
 
     x = _x()
     roots = [
@@ -556,8 +571,21 @@ def _hidden_square_root(expr):
     if len(roots) != 1 or roots[0].base.count_ops() > 25:
         return
     root = roots[0]
+    top, bottom = TR2(TR1(root.base)).together().as_numer_denom()
+    base = trigsimp(top) / trigsimp(bottom)
     inside = square_root(TR2(trigsimp(root.base)))
     if inside is None:
+        # csc(x) - sin(x) is cos(x)^2/sin(x): take out the part that is a square.
+        inside = rest = Integer(1)
+        for part in Mul.make_args(factor(base)):
+            own = square_root(part)
+            inside, rest = (inside * own, rest) if own is not None else (inside, rest * part)
+        if not inside.has(x):
+            return
+        plain = expr.xreplace({root: inside ** (2 * root.exp) * rest**root.exp})
+        found = _one_inner(plain)
+        if found is not None:
+            yield found * sign(inside)
         return
     plain = expr.xreplace({root: inside ** (2 * root.exp)})
     found = integrate(trigsimp(plain), x)
@@ -568,7 +596,7 @@ def _hidden_square_root(expr):
 def _has_wave(part):
     from solving.functions.elementary.trigonometric import TrigonometricFunction
 
-    return part.base.has(TrigonometricFunction)
+    return part.has(TrigonometricFunction)
 
 
 def binomial_antiderivative(m, a, b, k, r, variable, root=None):
@@ -686,14 +714,423 @@ def _after_change(expr, root, rest, inner, a, value, t, b):
         yield coefficient * found.subs(t, (x - a) / (x - value))
 
 
+def _split_terms(expr):
+    """The integrand as terms whose antiderivatives can be found one at a time."""
+    from solving import Add, expand_mul
+
+    terms = Add.make_args(expr)
+    return terms if len(terms) > 1 else Add.make_args(expand_mul(expr))
+
+
+def _inner_candidates(expr):
+    """Functions g worth trying as a substitution: arguments, functions, powers and quotients."""
+    from solving import Function, Pow, Rational, cos, exp, log, sin, tan
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    x = _x()
+    found = {x**2: None, log(x): None, exp(x): None} if expr.has(log, exp) else {x**2: None}
+    waves = {part.args[0] for part in expr.atoms(TrigonometricFunction)}
+    for angle in sorted(waves, key=str)[:3]:
+        if angle.has(x):
+            found |= dict.fromkeys((sin(angle), cos(angle), tan(angle)))
+            found |= dict.fromkeys((sin(angle) + cos(angle), sin(angle) - cos(angle)))
+    for part in sorted(expr.atoms(Function), key=str):
+        if part.has(x):
+            found[part] = None
+            if part.args[0] != x:
+                found[part.args[0]] = None
+    for part in sorted(expr.atoms(Pow), key=str):
+        if not part.has(x):
+            continue
+        if part.exp.is_Rational and part.exp.q > 1:
+            root = Pow(part.base, Rational(1, part.exp.q))
+            found[root] = None
+            if part.exp.q == 2:
+                found |= dict.fromkeys((root / x, root / (x + 1), root / (x - 1)))
+        if part.exp.is_Rational and part.base == x:
+            found |= {x ** Rational(k, part.exp.q): None for k in range(1, part.exp.q)}
+        elif part.base.is_Add:
+            found[part.base] = None
+    return [g for g in found if g.has(x) and g != x][:60]
+
+
+def _through_inner(expr):
+    """Each term as g'*g^k, g'/(A + B*g^2) or g'/sqrt(A + B*g^2) for some g in the formula."""
+    from solving import Add
+
+    whole = _one_inner(expr)
+    if whole is not None:
+        yield whole
+        return
+    terms = _split_terms(expr)
+    if 1 < len(terms) <= 8:
+        parts = [_one_inner(term) for term in terms]
+        if all(part is not None for part in parts):
+            yield Add(*parts)
+
+
+@lru_cache(maxsize=256)
+def _one_inner(expr):
+    import mpmath
+
+    from solving import asin, asinh, atan, atanh, log, sqrt
+
+    x = _x()
+    if not expr.has(x):
+        return expr * x
+    with mpmath.workdps(2 * _DIGITS):
+        wanted = _evaluator(expr)
+        points = [mpmath.mpf(t) for t in _POINTS]
+        values = [(point, wanted(point)) for point in points]
+        values = [(point, value) for point, value in values if value]
+        if len(values) < 5:
+            return None
+        for g in _inner_candidates(expr):
+            function = _evaluator(g)
+            rows = []
+            for point, value in values:
+                inside, slope = function(point), _derivative(function, point)
+                if inside and slope:
+                    rows.append((inside, slope / value))
+            if len(rows) < 5:
+                continue
+            # f = c*g'*g^k
+            (g1, r1), (g2, r2) = rows[0], rows[1]
+            if g1 > 0 and g2 > 0 and g1 != g2 and r1 / r2 > 0:
+                k = _exact_number(-mpmath.log(r1 / r2) / mpmath.log(g1 / g2))
+                if k is not None and k.is_Rational:
+                    form = g ** (k + 1) / (k + 1) if k != -1 else log(g)
+                    c = constant_ratio(expr, form.diff(x))
+                    if c:
+                        return c * form
+            # f = g'/(A + B*g^2), then f^2 = g'^2/(A + B*g^2)
+            for power in (1, 2):
+                fit = _line([(inside**2, ratio**power) for inside, ratio in rows])
+                if fit is None:
+                    continue
+                a, b = (_exact_number(value) for value in fit)
+                if a is None or b is None or a == 0 or b == 0:
+                    continue
+                if power == 1:
+                    form = (
+                        atan(g * sqrt(b / a)) / (a * sqrt(b / a))
+                        if a * b > 0
+                        else atanh(g * sqrt(-b / a)) / (a * sqrt(-b / a))
+                    )
+                elif a > 0:
+                    form = (
+                        asinh(g * sqrt(b / a)) / sqrt(b)
+                        if b > 0
+                        else asin(g * sqrt(-b / a)) / sqrt(-b)
+                    )
+                else:
+                    form = log(g * sqrt(b) + sqrt(a + b * g**2)) / sqrt(b)
+                for signed in (form, -form):
+                    if differentiates_back(signed, expr):
+                        return signed
+    return None
+
+
+def _line(points):
+    """(A, B) with y = A + B*t through all the points, or None."""
+    import mpmath
+
+    (t1, y1), (t2, y2) = points[0], points[1]
+    if t1 == t2:
+        return None
+    b = (y2 - y1) / (t2 - t1)
+    a = y1 - b * t1
+    tiny = mpmath.mpf(10) ** -30
+    if any(abs(a + b * t - y) > tiny * (1 + abs(y)) for t, y in points):
+        return None
+    return a, b
+
+
+def _products(expr):
+    """A sum of products of the functions in the integrand, as the product rule leaves them.
+
+    (2x*exp(x^2) + 1)cos(x) - (exp(x^2) + x)sin(x) comes from (x + exp(x^2))cos(x).
+    """
+    from solving import Function, Integer, Pow, cos, cosh, exp, log, sin, sinh, sqrt, tan
+
+    x = _x()
+    kernels = {}
+    for part in sorted(expr.atoms(Function), key=str):
+        if not part.has(x):
+            continue
+        kernels[part] = None
+        inside = part.args[0]
+        if isinstance(part, (sin, cos)):
+            kernels |= dict.fromkeys((sin(inside), cos(inside)))
+        elif isinstance(part, (sinh, cosh)):
+            kernels |= dict.fromkeys((sinh(inside), cosh(inside)))
+        elif _is_inverse(part):
+            kernels |= dict.fromkeys((sqrt(1 - inside**2), sqrt(1 + inside**2)))
+            kernels[sqrt(inside**2 - 1)] = None
+        elif isinstance(part, tan):
+            kernels[1 / cos(inside)] = None
+    for part in sorted(expr.atoms(Pow), key=str):
+        if part.has(x) and (part.exp.has(x) or (part.exp.is_Rational and part.exp.q > 1)):
+            kernels[part] = None
+    outside = Integer(1)
+    for part in expr.atoms(exp):
+        if all(term.has(part) and not (term / part).has(part) for term in _split_terms(expr)):
+            outside *= part
+            kernels.pop(part, None)
+    names = _defined_with(expr, list(kernels))
+    if not 1 <= len(names) <= 7:
+        return
+    basis = {x: None, x**2: None}
+    basis |= {k * p: None for k in names for p in (1, x, x**2, 1 / x)}
+    basis |= {
+        a * b * p: None
+        for i, a in enumerate(names)
+        for b in names[i:]
+        for p in ((1, x) if len(names) < 6 else (1,))
+    }
+    for part in names:
+        if _is_inverse(part) or isinstance(part, log):
+            inside = part.args[0]
+            basis |= dict.fromkeys((log(1 + inside**2), log(x), log(1 + x**2)))
+    # A short list first: in a long one nearly equal columns cost all the digits.
+    short = [k * p for k in names for p in (1, x)]
+    short += [a * b for i, a in enumerate(names) for b in names[i + 1 :]]
+    for items in (short, list(basis)[:90]):
+        form = _solve_coefficients(expr, [outside * item for item in items])
+        if form is not None:
+            yield form
+            return
+
+
+def _defined_with(expr, items):
+    """Those of ``items`` that are real wherever the integrand is."""
+    import mpmath
+
+    with mpmath.workdps(_DIGITS):
+        wanted = _evaluator(expr)
+        points = [mpmath.mpf(text) for text in _sample_texts(4)]
+        points = [point for point in points if wanted(point) is not None][:14]
+        return [
+            item
+            for item in items
+            if all(value(point) is not None for value in (_evaluator(item),) for point in points)
+        ]
+
+
+def _is_inverse(part):
+    from solving import acos, acosh, asin, asinh, atan, atanh
+
+    return isinstance(part, (asin, acos, atan, asinh, acosh, atanh))
+
+
+def _by_parts(expr):
+    """x*f - integral of x*f' for an inverse function or a logarithm standing alone."""
+    from solving import Mul, integrate, log, simplify
+
+    x = _x()
+    for part in Mul.make_args(expr):
+        if not (_is_inverse(part) or isinstance(part, log)):
+            continue
+        rest = integrate(expr / part, x)
+        if not _elementary(rest):
+            continue
+        left = simplify(rest * part.diff(x))
+        for rule in (_through_inner, _undetermined, _rational_in, _quadratic_roots):
+            for inner in rule(left):
+                yield rest * part - inner
+        inner = _short_integral(left)
+        if inner is not None:
+            yield rest * part - inner
+
+
+def _quadratic_roots(expr):
+    """P(x)*sqrt(Q) or P(x)/sqrt(Q) with Q quadratic, also in u = x^2 and with a squared factor.
+
+    sqrt(x^4 - 4x + 3) is |x - 1|*sqrt(x^2 + 2x + 3). The antiderivative is a
+    polynomial (or a sum with 1/x) times the root, plus one logarithm or arcsine.
+    """
+    from solving import Integer, Pow, Rational, cancel, factor_list, sign, sqrt
+
+    x = _x()
+    half = Rational(1, 2)
+    roots = [p for p in expr.atoms(Pow) if p.exp in (half, -half) and p.base.is_polynomial(x)]
+    if len(roots) != 1 or not roots[0].base.has(x):
+        return
+    root = roots[0]
+    constant, factors = factor_list(root.base, x)
+    outside, left = Integer(1), constant
+    for base, power in factors:
+        outside *= base ** (power // 2)
+        left *= base ** (power % 2)
+    plain = expr / root * (outside * sqrt(left)) ** (2 * root.exp)
+    signed = sign(outside) if outside.has(x) and not outside.subs(x, 0).is_nonnegative else 1
+    if outside.has(x) and outside.is_positive:
+        signed = 1
+    shapes = [(plain, x)]
+    odd = cancel(plain / sqrt(left) / x)
+    if left.as_poly(x).degree() == 4 and left.subs(x, -x).expand() == left.expand():
+        u = Pow(x, 2)
+        shapes.append(((odd * sqrt(left)).subs(x, sqrt(x)) / 2, u))
+    for shape, back in shapes:
+        quadratic = left if back == x else left.subs(x, sqrt(x)).expand()
+        poly = quadratic.as_poly(x)
+        if poly is None or poly.degree() != 2:
+            continue
+        a, b, c = poly.all_coeffs()
+        surd = sqrt(quadratic)
+        basis = [surd * x**k for k in range(-2, 5)]
+        basis += _quadratic_logarithms(a, b, c, surd)
+        form = _solve_coefficients(shape, basis)
+        if form is not None:
+            yield form.subs(x, back) * signed
+
+
+def _quadratic_logarithms(a, b, c, surd):
+    from solving import asin, log, sqrt
+
+    x = _x()
+    found = []
+    if a.is_positive:
+        found.append(log(2 * a * x + b + 2 * sqrt(a) * surd) / sqrt(a))
+    elif (b**2 - 4 * a * c).is_positive:
+        found.append(asin((2 * a * x + b) / sqrt(b**2 - 4 * a * c)) / sqrt(-a))
+    if c.is_positive:
+        found.append(log((2 * c + b * x + 2 * sqrt(c) * surd) / x) / sqrt(c))
+    return found
+
+
+def _nested_roots(expr):
+    """tan(x)*sqrt(2 + sqrt(4 + cos(x))): u = cos(x), then the outermost root as the variable."""
+    from solving import Dummy, Pow, cancel, cos, exp, integrate, log, sin, solve, tan
+
+    x = _x()
+    roots = [p for p in expr.atoms(Pow) if p.exp.is_Rational and p.exp.q > 1 and p.has(x)]
+    nested = [p for p in roots if any(q != p and p.has(q) for q in roots)]
+    if not nested:
+        return
+    outer = max(nested, key=lambda p: p.count_ops())
+    top = Pow(outer.base, 1 / _whole(outer.exp.q))
+    w, u = Dummy("w", positive=True), Dummy("u", positive=True)
+    for g in (x, cos(x), sin(x), exp(x), log(x)):
+        if g != x and not expr.has(g):
+            continue
+        inside = expr.subs(tan(x), sin(x) / cos(x)) / g.diff(x)
+        inside = cancel(inside).subs(g, u) if g != x else inside.subs(x, u)
+        if inside.has(x):
+            continue
+        for place in solve(top.subs(g, u) - w, u):
+            changed = inside.subs(top.subs(g, u), w).subs(u, place) * place.diff(w)
+            changed = cancel(changed)
+            if not changed.is_rational_function(w):
+                continue
+            found = integrate(changed, w)
+            if _elementary(found):
+                yield found.subs(w, top)
+
+
+def _elementary(found):
+    from solving import Integral, Piecewise
+
+    return not found.has(Integral, Piecewise)
+
+
+def _short_integral(expr):
+    """SymPy's antiderivative of a rational or otherwise short formula, or None."""
+    from solving import integrate
+
+    x = _x()
+    if not (expr.is_rational_function(x) or expr.count_ops() < 15):
+        return None
+    found = integrate(expr, x)
+    return found if _elementary(found) else None
+
+
+def _rational_in(expr):
+    """u = e^x, u = tan(x) or u = x^(1/n) where that leaves a rational function."""
+    from solving import Dummy, Function, Pow, cancel, exp, integrate, tan, together
+    from solving import cos as cosine
+    from solving import sin as sine
+    from solving.functions.elementary.hyperbolic import HyperbolicFunction
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    x = _x()
+    u = Dummy("u", positive=True)
+    functions = [part for part in expr.atoms(Function) if part.has(x)]
+    changes = []
+    if functions and all(isinstance(part, (HyperbolicFunction, exp)) for part in functions):
+        plain = expr.rewrite(exp).replace(
+            lambda part: isinstance(part, exp) and part.args[0].coeff(x).is_Integer,
+            lambda part: u ** part.args[0].coeff(x) * exp(part.args[0].subs(x, 0)),
+        )
+        changes.append((plain / u, exp(x)))
+    if functions and all(isinstance(part, TrigonometricFunction) for part in functions):
+        from solving import expand_trig
+        from solving.simplify.fu import TR2
+
+        plain = expand_trig(TR2(expr))
+        top = cosine(x)
+        plain = plain.subs(sine(x), u * top)
+        plain = together(plain).replace(
+            lambda part: isinstance(part, Pow) and part.base == top and part.exp.is_Integer,
+            lambda part: (1 + u**2) ** (-part.exp / 2),
+        )
+        changes.append((plain / (1 + u**2), tan(x)))
+    roots = [p for p in expr.atoms(Pow) if p.exp.is_Rational and p.exp.q > 1 and p.has(x)]
+    if roots and not functions and all(p.base == x for p in roots):
+        n = math.lcm(*(int(p.exp.q) for p in roots))
+        changes.append((expr.subs(x, u**n) * n * u ** (n - 1), x ** (1 / _whole(n))))
+    for plain, back in changes:
+        inside = cancel(together(plain))
+        if inside.has(x) or not inside.is_rational_function(u) or _has_big_power(inside):
+            continue
+        found = _short_integral(inside.subs(u, x)) if inside.count_ops() < 120 else None
+        if found is None:
+            found = integrate(inside, u).subs(u, x)
+        if _elementary(found):
+            yield found.subs(x, back)
+
+
+def _whole(n):
+    from solving import Integer
+
+    return Integer(n)
+
+
+def _rewritten(expr):
+    """The same integrand in another shape: products as sums, no roots below the line."""
+    from solving import expand_trig, radsimp
+    from solving.simplify.fu import TR8
+
+    shapes = []
+    if _has_wave(expr):
+        shapes += [TR8(expr), expand_trig(expr)]
+    if expr.as_numer_denom()[1].is_Add:
+        shapes.append(radsimp(expr))
+    for shape in dict.fromkeys(shapes):
+        if shape == expr or shape.count_ops() > 4 * expr.count_ops() + 40:
+            continue
+        yield from _through_inner(shape)
+        yield from _products(shape)
+        found = _short_integral(shape)
+        if found is not None:
+            yield found
+
+
 RULES = (
     _huge_powers,
     _fast_waves,
     _by_known_derivative,
+    _through_inner,
     _binomials,
     _undetermined,
     _hidden_square_root,
     _fractional_linear,
+    _quadratic_roots,
+    _products,
+    _by_parts,
+    _rational_in,
+    _nested_roots,
+    _rewritten,
 )
 
 

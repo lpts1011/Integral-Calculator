@@ -20,6 +20,16 @@ METHODS = {
     "solved for and the result is differentiated back.",
     "_hidden_square_root": "The expression under the root is a perfect square.",
     "_fractional_linear": "Substitute t = (x - a)/(x - b), which leaves the root of a binomial in t.",
+    "_through_inner": "Substitute the inner function u: each term is u' times a power of u, or the "
+    "derivative of an inverse function of u.",
+    "_products": "Undo the product rule: the coefficients of a sum of products are solved for and "
+    "the result is differentiated back.",
+    "_by_parts": "Integration by parts, with the inverse function or logarithm differentiated.",
+    "_rational_in": "Substitute u = e^x, u = tan(x) or a root of x, which leaves a rational function.",
+    "_quadratic_roots": "The root of a quadratic times a polynomial, plus one logarithm or arcsine; "
+    "the coefficients are solved for.",
+    "_nested_roots": "Take the outermost root as the new variable, which leaves a rational function.",
+    "_rewritten": "An identity turns products into sums or clears the roots below the line.",
     "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
     "up to 30 digits and recognised.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
