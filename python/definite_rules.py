@@ -35,7 +35,7 @@ class _Search:
         # The first rule that applied, which describes the method.
         self.rule = None
 
-    def value(self, expr, a, b, depth=0):
+    def value(self, expr, a, b, depth=0, ask_sympy=True):
         """The exact integral of ``expr`` from a to b by a rule or by SymPy, or None."""
         from solving import Integer
 
@@ -60,7 +60,7 @@ class _Search:
                     return found
             if time.monotonic() > self.deadline:
                 return None
-        return self.plain(expr, a, b) if depth else None
+        return self.plain(expr, a, b) if depth and ask_sympy else None
 
     def plain(self, expr, a, b):
         """SymPy's value, checked against a number, for a part of a larger question."""
@@ -518,7 +518,9 @@ def _even_part(search, expr, a, b, depth):
         return None
     even = (expr + mirrored) / 2
     if mirrored == expr:
-        half = search.value(_for_positive(expr), Integer(0), b, depth + 1)
+        # Half the interval is no easier for SymPy unless |x| has gone.
+        plain = _for_positive(expr)
+        half = search.value(plain, Integer(0), b, depth + 1, ask_sympy=plain != expr)
         return None if half is None else 2 * half
     reduced = expand_trig(simplify(even)) if even.count_ops() < 60 else even
     if reduced.count_ops() > 1.5 * expr.count_ops() + 4:

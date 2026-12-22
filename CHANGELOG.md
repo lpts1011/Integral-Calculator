@@ -34,6 +34,8 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ### Fixed
 
+- Typing an exponent with more than one digit works. x^10 was read as x¹·0, which is 0, and x^12 as 2x, although the field showed x¹⁰ and x¹².
+- After Reset or loading an example, typing x no longer brings back an old formula that ended in x.
 - The integral of |sin(2018x)| from 0 to 2018π is 4036; it was shown as exactly 2/1009. An exact value that no numerical check could confirm is now compared with the calculator's own rules.
 - A convergent integral is no longer called divergent when SymPy returns no number, as for e⁻ˣ·√(1 + cot²(arccos e⁻ˣ)) on [0, 1].
 - Integrals over an infinite interval with fast-growing exponentials get their value instead of an error.
