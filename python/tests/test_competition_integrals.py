@@ -216,8 +216,14 @@ class AutoTests(unittest.TestCase):
                     continue
                 self.assertEqual(shown, calculation.DIVERGENT)
 
+    def test_a_borderline_divergence_is_not_overruled_by_samples(self):
+        record = auto("1/(x*log(x))", "2", "inf")
+        self.assertEqual(record["display_value"], calculation.DIVERGENT)
+
     def test_values_are_recognised(self):
         for function, lower, upper, expected in (
+            ("atan(x)/x", "0", "1", "Catalan"),
+            ("x^2/(exp(x)-1)", "0", "inf", "2*zeta(3)"),
             ("x*(exp(-x)+1)/(exp(x)-1)", "0", "inf", "pi^2/3-1"),
             ("(1+sqrt(1-x^3))^(1/3)+(1-sqrt(1-x^3))^(1/3)", "-1/3", "1", "14/9+2/3*log(2)"),
             ("sin(3*x+cos(5*x)^4)^2", "0", "pi", "pi/2"),

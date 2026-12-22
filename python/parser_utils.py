@@ -6,6 +6,7 @@ import calengine as np
 from solving.core.expr import Expr
 from solving.core.function import AppliedUndef, Function
 from solving.core.numbers import E, Float, I, Integer, Rational, oo, pi
+from solving.core.singleton import S
 from solving.core.symbol import Symbol, symbols
 from solving.functions import (
     Abs,
@@ -43,6 +44,7 @@ from solving.functions import (
     sqrt,
     tan,
     tanh,
+    zeta,
 )
 from solving.parsing.solving_parser import (
     convert_xor,
@@ -56,6 +58,7 @@ SAFE_LOCALS = {
     "E": E,
     "e": E,
     "I": I,
+    "Catalan": S.Catalan,
     "inf": oo,
     "-inf": -oo,
     "oo": oo,
@@ -94,6 +97,7 @@ SAFE_LOCALS = {
     "log10": lambda z: log(z, 10),
     "exp": exp,
     "gamma": gamma,
+    "zeta": zeta,
     "erf": erf,
     "erfc": erfc,
     "abs": Abs,

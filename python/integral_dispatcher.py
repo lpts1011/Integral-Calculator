@@ -28,6 +28,7 @@ They are looked up when a stage runs, so tests can replace any one of them.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from dataclasses import dataclass
@@ -357,14 +358,10 @@ def _definite(plan, path, context, timeout, cancel, route, analysis=None):
                 continue
             timeout_error = None
             if _divergent(out) and converges:
-                # SymPy can also say nan or oo for an integral that converges.
-                out = {**out, "type": "unevaluated", "raw_type": "unevaluated"}
-                try:
+                # SymPy can also say nan or oo for an integral that converges. The analysis
+                # only samples, so a converged number must back it: 1/(x*log(x)) has none.
+                with contextlib.suppress(ValueError):
                     out = calculation.numerical_fallback_result(context, path, cancel=cancel)
-                except ValueError as error:
-                    no_number = error
-                    route.append("sympy:none")
-                    continue
             # SymPy's definite value has already been compared with an
             # independent quadrature inside compute_tab1_result.
             try:

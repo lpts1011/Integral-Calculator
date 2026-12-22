@@ -26,7 +26,7 @@ FAMILIES = (
     ("pi**2", "log(2)**2", "pi*log(2)"),
     ("pi**2", "log(2)*log(3)", "log(2)**2", "log(3)**2"),
     ("1", "sqrt(pi)", "e", "e**2"),
-    ("pi", "catalan", "pi*log(2)"),
+    ("Catalan", "pi*log(2)", "pi"),
     ("zeta(3)", "pi**2*log(2)", "log(2)**3", "pi**3"),
 )
 # Digits a match may rest on by chance, out of the 28 or more that are compared.
@@ -49,7 +49,7 @@ def closed_form(value):
     names = {"mp": mp, "pi": mp.pi, "e": mp.e, "log": mp.log, "sqrt": mp.sqrt, "zeta": mp.zeta}
     for family in FAMILIES:
         constants = [
-            mp.mpf(eval(name, {"__builtins__": {}}, {**names, "catalan": mp.catalan}))
+            mp.mpf(eval(name, {"__builtins__": {}}, {**names, "Catalan": mp.catalan}))
             for name in family
         ]
         limit = 10 ** (_CHANCE_DIGITS // (len(family) + 1))

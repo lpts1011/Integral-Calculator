@@ -63,7 +63,7 @@ class ParserNumericTests(unittest.TestCase):
             (lambda: evaluate_symbolic_function("sin(t)"), "Only variable x is allowed"),
             (lambda: parse_input_to_solving("2*y"), "does not allow variables"),
             (lambda: resolve_function_text("a*x", ""), "Missing parameter values for: a"),
-            (lambda: evaluate_symbolic_function("zeta(x)"), "Unknown function: zeta"),
+            (lambda: evaluate_symbolic_function("polylog(x)"), "Unknown function: polylog"),
             (lambda: resolve_function_text("2*f(x)", ""), "Unknown function: f"),
             (lambda: resolve_function_text("a*g(x)", "a=2"), "Unknown function: g"),
         ):
