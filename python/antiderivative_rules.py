@@ -578,15 +578,15 @@ def _huge_powers(expr):
 
 
 def _rational_or_huge(expr, variable):
-    from solving import Integral, integrate, log
+    from solving import log
 
     x = _x()
     if _has_big_power(expr):
         for form in _huge_powers(expr.subs(variable, x)):
             return form.subs(x, variable)
         return None
-    found = integrate(expr, variable)
-    if found.has(Integral):
+    found = quick_integral(expr, variable)
+    if found is None:
         return None
     # log(x^n) is n*log(x), readable and defined wherever log(x) is.
     return found.replace(log, lambda inside: log(inside))
@@ -594,7 +594,7 @@ def _rational_or_huge(expr, variable):
 
 def _fast_waves(expr):
     """sin(1012x)cos(1013x) + ...: products to sums, then one short wave."""
-    from solving import Integral, cancel, cot, expand_mul, integrate, tan
+    from solving import cancel, cot, expand_mul, tan
     from solving.functions.elementary.trigonometric import TrigonometricFunction
     from solving.simplify.fu import TR2, TR8
 
@@ -612,14 +612,14 @@ def _fast_waves(expr):
     shared = math.gcd(*rates)
     if shared > 1 and max(rates) // shared <= 12:
         scaled = reduced.subs(x, x / shared)
-        found = integrate(scaled, x)
-        if not found.has(Integral):
+        found = quick_integral(scaled, x)
+        if found is not None:
             yield found.subs(x, shared * x) / shared
 
 
 def _hidden_square_root(expr):
     """sqrt(1 + tan(x)^2) is |sec(x)|: integrate for a positive sec(x), then restore the sign."""
-    from solving import Integer, Integral, Mul, Pow, cosh, factor, integrate, sign, trigsimp
+    from solving import Integer, Mul, Pow, cosh, factor, sign, trigsimp
     from solving.simplify.fu import TR1, TR2
 
     x = _x()
@@ -657,8 +657,8 @@ def _hidden_square_root(expr):
             yield found * sign(inside)
         return
     plain = expr.xreplace({root: inside ** (2 * root.exp)})
-    found = integrate(trigsimp(plain), x)
-    if not found.has(Integral):
+    found = quick_integral(trigsimp(plain), x)
+    if found is not None:
         yield found * sign(inside) if (2 * root.exp) % 2 else found
 
 
@@ -686,7 +686,7 @@ def _has_wave(part):
 
 def binomial_antiderivative(m, a, b, k, r, variable, root=None):
     """Of t^m*(a + b*t^k)^r by Chebyshev's two substitutions, or None when neither applies."""
-    from solving import Dummy, Integral, Rational, integrate
+    from solving import Dummy, Rational
 
     n = r.q
     u = Dummy("u", positive=True)
@@ -702,10 +702,8 @@ def binomial_antiderivative(m, a, b, k, r, variable, root=None):
         back = root / variable ** Rational(k, n)
     else:
         return None
-    found = integrate(inside, u)
-    if found.has(Integral):
-        return None
-    return found.subs(u, back)
+    found = quick_integral(inside, u)
+    return None if found is None else found.subs(u, back)
 
 
 def _binomials(expr):
@@ -1010,14 +1008,14 @@ def _is_inverse(part):
 
 def _by_parts(expr):
     """x*f - integral of x*f' for an inverse function or a logarithm standing alone."""
-    from solving import Mul, integrate, log, simplify
+    from solving import Mul, log, simplify
 
     x = _x()
     for part in Mul.make_args(expr):
         if not (_is_inverse(part) or isinstance(part, log)):
             continue
-        rest = integrate(expr / part, x)
-        if not _elementary(rest):
+        rest = quick_integral(expr / part, x) or _one_inner(expr / part)
+        if rest is None:
             continue
         left = simplify(rest * part.diff(x))
         for rule in (_through_inner, _undetermined, _rational_in, _quadratic_roots):
@@ -1088,7 +1086,7 @@ def _quadratic_logarithms(a, b, c, surd):
 
 def _nested_roots(expr):
     """tan(x)*sqrt(2 + sqrt(4 + cos(x))): u = cos(x), then the outermost root as the variable."""
-    from solving import Dummy, Pow, cancel, cos, exp, integrate, log, sin, solve, tan
+    from solving import Dummy, Pow, cancel, cos, exp, log, sin, solve, tan
 
     x = _x()
     roots = [p for p in expr.atoms(Pow) if p.exp.is_Rational and p.exp.q > 1 and p.has(x)]
@@ -1110,8 +1108,8 @@ def _nested_roots(expr):
             changed = cancel(changed)
             if not changed.is_rational_function(w):
                 continue
-            found = integrate(changed, w)
-            if _elementary(found):
+            found = quick_integral(changed, w)
+            if found is not None:
                 yield found.subs(w, top)
 
 
@@ -1121,24 +1119,76 @@ def _elementary(found):
     return not found.has(Integral, Piecewise)
 
 
-def _short_integral(expr):
-    """SymPy's antiderivative of a rational or otherwise short formula, or None."""
-    from solving import Dummy, Function, integrate
+def quick_integral(expr, variable):
+    """SymPy's antiderivative where it is known to be quick, or None.
 
-    x = _x()
-    if not expr.is_rational_function(x):
+    The rules have no way to stop SymPy, and in the browser nothing else does.
+    sin(x)^2*log(x) or the root of a polynomial can keep it busy for minutes,
+    so it is asked only for sums of powers, for rational functions with small
+    factors, and for functions of one common argument.
+    """
+    from solving import Add, Dummy, Function, Pow, integrate
+
+    if not expr.has(variable):
+        return expr * variable
+    if expr.is_rational_function(variable):
+        if not _small_factors(expr, variable):
+            return None
+    else:
         functions = expr.atoms(Function)
-        nested = any(part.args[0].has(Function) for part in functions)
-        mixed = functions and expr.xreplace({part: Dummy() for part in functions}).has(x)
-        if nested or mixed or expr.count_ops() >= 15:
-            return None  # SymPy has no time limit here.
-    found = integrate(expr, x)
+        if not functions:
+            powers = [part for part in expr.atoms(Pow) if part.has(variable)]
+            if any(part.base != variable or part.exp.has(variable) for part in powers):
+                return None
+            if any(
+                term.as_coeff_exponent(variable)[0].has(variable) for term in Add.make_args(expr)
+            ):
+                return None
+        else:
+            angles = {part.args[0] for part in functions if part.has(variable)}
+            bare = expr.xreplace({part: Dummy() for part in functions}).has(variable)
+            if len(angles) != 1 or angles.pop().has(Function) or bare or not _one_family(functions):
+                return None
+            if expr.count_ops() >= 40:
+                return None
+    found = integrate(expr, variable)
     return found if _elementary(found) else None
+
+
+def _small_factors(expr, variable):
+    """Whether the denominator splits into factors of degree 4 or less."""
+    from solving import cancel, factor_list
+
+    bottom = cancel(expr).as_numer_denom()[1]
+    if not bottom.has(variable):
+        return True
+    poly = bottom.as_poly(variable)
+    if poly is None or poly.degree() > 60:
+        return False
+    return all(
+        part.as_poly(variable).degree() <= 4 for part, _n in factor_list(bottom, variable)[1]
+    )
+
+
+def _one_family(functions):
+    """Whether the functions belong together, as sin and tan do but sin and log do not."""
+    from solving import exp, log
+    from solving.functions.elementary.hyperbolic import HyperbolicFunction
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    families = (TrigonometricFunction, (HyperbolicFunction, exp), log)
+    return any(all(isinstance(part, family) for part in functions) for family in families) or (
+        len(functions) == 1
+    )
+
+
+def _short_integral(expr):
+    return quick_integral(expr, _x())
 
 
 def _rational_in(expr):
     """u = e^x, u = tan(x) or u = x^(1/n) where that leaves a rational function."""
-    from solving import Dummy, Function, Pow, cancel, exp, integrate, tan, together
+    from solving import Dummy, Function, Pow, cancel, exp, tan, together
     from solving import cos as cosine
     from solving import sin as sine
     from solving.functions.elementary.hyperbolic import HyperbolicFunction
@@ -1183,8 +1233,9 @@ def _rational_in(expr):
             continue
         found = _short_integral(inside.subs(u, x)) if inside.count_ops() < 120 else None
         if found is None:
-            found = integrate(inside, u).subs(u, x)
-        if _elementary(found):
+            found = quick_integral(inside, u)
+        if found is not None:
+            found = found.subs(u, x)
             yield found.subs(x, back)
 
 
