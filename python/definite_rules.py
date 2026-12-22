@@ -45,7 +45,13 @@ class _Search:
             return expr * (b - a) if (b - a).is_finite else None
         if depth > 3 or time.monotonic() > self.deadline:
             return None
-        for rule in RULES:
+        from antiderivative_rules import needs_rules_first
+
+        rules = RULES
+        if needs_rules_first(expr):
+            # Nothing may expand (1 - x^2025)^2025.
+            rules = (_beta, _full_turn, _antiderivative, *RULES)
+        for rule in rules:
             with contextlib.suppress(Exception):
                 found = rule(self, expr, a, b, depth)
                 if found is not None and _is_value(found):
@@ -1162,6 +1168,38 @@ def _tangent_substitution(search, expr, a, b, depth):
     return search.value(inner, -oo if a else a, oo, depth + 1)
 
 
+def _beta(search, expr, a, b, depth):
+    """x^p*(1 - x^q)^r on [0, 1] and x^p/(1 + x^q)^r on [0, oo) by the beta function."""
+    from solving import Integer, Mul, Pow, gamma, gammasimp, oo
+
+    x = _x()
+    if a != 0 or (b != 1 and b is not oo):
+        return None
+    coefficient, p, power = Integer(1), Integer(0), None
+    for part in Mul.make_args(expr):
+        base, exponent = part.as_base_exp()
+        if not part.has(x):
+            coefficient *= part
+        elif base == x and exponent.is_Rational:
+            p += exponent
+        elif isinstance(base, (Pow,)) or power is not None or not base.is_Add:
+            return None
+        else:
+            power = (base, exponent)
+    if power is None or not power[1].is_Rational:
+        return None
+    base, r = power
+    constant = base.subs(x, 0)
+    slope, q = (base - constant).as_coeff_exponent(x)
+    if constant != 1 or slope != (-1 if b == 1 else 1) or not (q.is_Rational and q > 0):
+        return None
+    first = (p + 1) / q
+    second = r + 1 if b == 1 else -r - first
+    if first <= 0 or second <= 0:
+        return None
+    return coefficient * gammasimp(gamma(first) * gamma(second) / gamma(first + second)) / q
+
+
 def _shifted_difference(search, expr, a, b, depth):
     """G(x + 1) - G(x) over the whole line, for waves in 2^x, 3^x and the like.
 
@@ -1254,6 +1292,7 @@ def _antiderivative(search, expr, a, b, depth):
 RULES = (
     _steps,
     _whole_periods,
+    _beta,
     _full_turn,
     _waves_over_power,
     _arctangent_jumps,

@@ -119,6 +119,26 @@ def _is_too_long_to_solve(expr):
     )
 
 
+def _rational_poles(expr, lo, hi):
+    """Real zeros of every denominator in a long rational formula, without a general solver."""
+    from solving import Pow, together
+
+    found = {}
+    for part in expr.atoms(Pow):
+        if not (part.exp.is_Integer and part.exp < 0) or not part.base.has(x_sym):
+            continue
+        top = together(part.base).as_numer_denom()[0].as_poly(x_sym)
+        if top is None or top.degree() < 1:
+            continue
+        if top.degree() > 4 and top.domain.is_QQ | top.domain.is_ZZ and not top.count_roots():
+            continue  # Counting takes no time; isolating the roots of degree 18 takes seconds.
+        for root in top.real_roots(multiple=False):
+            value = float(root[0].evalf(20))
+            if lo <= value <= hi:
+                found.setdefault(round(value, 12), root[0])
+    return [found[key] for key in sorted(found)]
+
+
 def _scanned_zeros(denominator, lo, hi, samples=4001):
     """Zeros of ``denominator`` on [lo, hi] found from sign changes, to 45 digits."""
     import mpmath
@@ -163,6 +183,8 @@ def _find_symbolic_singularities_uncached(expr, a, b):
 
     if _is_too_long_to_solve(expr):
         return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
+    if expr.count_ops() > 24 and expr.is_rational_function(x_sym):
+        return _rational_poles(expr, lo, hi)
     try:
         singular = singularities(expr, x_sym)
     except Exception:

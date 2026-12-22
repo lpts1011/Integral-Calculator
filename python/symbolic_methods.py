@@ -291,6 +291,8 @@ def tanh_sinh(expr, lower, upper):
     from solving import lambdify
 
     lo, hi = sorted((lower, upper))
+    if _waves_run_away(expr, lo, hi):
+        return None
     window = max(lo, -_WINDOW), min(hi, _WINDOW)
     try:
         cuts = {*split_points(expr, *window), *kinks(expr, *window)}
@@ -317,6 +319,21 @@ def tanh_sinh(expr, lower, upper):
     if error > 1e-10 * max(1.0, abs(value)):
         return None
     return (value if lower <= upper else -value), error
+
+
+def _waves_run_away(expr, lo, hi):
+    """sin(2^x) towards infinity: one value far out would need millions of digits."""
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    for end in (lo, hi):
+        if math.isfinite(end):
+            continue
+        far = Integer(1000 if end > 0 else -1000)
+        for wave in expr.atoms(TrigonometricFunction):
+            size = abs(wave.args[0].subs(x_sym, far).evalf(5))
+            if size.is_infinite or size > 10**60:
+                return True
+    return False
 
 
 _TANH_SINH_SECONDS = 2.5

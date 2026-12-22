@@ -7,6 +7,8 @@ sentence which method gave it.
 
 from __future__ import annotations
 
+import math
+
 SECONDS = 7.0
 
 METHODS = {
@@ -33,6 +35,7 @@ METHODS = {
     "_pieces": "Split where the absolute value, sign, max or min changes.",
     "_tangent_substitution": "Substitute u = tan(x).",
     "_logarithm_substitution": "Substitute u = log(x).",
+    "_beta": "The beta function: x^p*(1 - x^q)^r on [0, 1], or x^p/(1 + x^q)^r on [0, inf).",
     "_shifted_difference": "The integrand is G(x + 1) - G(x), so only the two ends of G count.",
     "_antiderivative": "Find an antiderivative and take its limits at both ends.",
 }
@@ -106,9 +109,12 @@ def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
     It is only a rough check: quadrature can miss a few steps of floor, so
     small differences say nothing, and neither does a failure.
     """
+    from parser_utils import parse_input_to_float
     from symbolic_methods import numerical_fallback
 
     try:
+        if not all(math.isfinite(parse_input_to_float(end)) for end in (lower, upper)):
+            return True  # Tanh-sinh has just failed there, and it is the better rule.
         number, _error = numerical_fallback(func, lower, upper)
     except Exception:
         return True
