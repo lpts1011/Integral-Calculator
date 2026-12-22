@@ -89,6 +89,7 @@ class RunTests(unittest.TestCase):
         with (
             patch("calculation._derive_lesson", return_value=None),
             patch("calculation.exact_attempt", return_value=wrong),
+            patch("rule_answers.ask", return_value=None),
             patch("fricas_engine.fricas_integrate", return_value=None),
             patch("giac_engine.giac_available", return_value=True),
             patch("giac_engine.giac_integrate", return_value="sin(x)"),

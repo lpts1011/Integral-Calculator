@@ -50,7 +50,7 @@ class _Search:
         rules = RULES
         if needs_rules_first(expr):
             # Nothing may expand (1 - x^2025)^2025.
-            rules = (_beta, _full_turn, _whole_periods, _antiderivative, *RULES)
+            rules = (_odd, _beta, _full_turn, _whole_periods, _antiderivative, *RULES)
         for rule in rules:
             with contextlib.suppress(Exception):
                 found = rule(self, expr, a, b, depth)
@@ -132,6 +132,20 @@ def search(expr, a, b, seconds=SECONDS):
 
 
 # Whole periods.
+
+
+def _odd(search, expr, a, b, depth):
+    """0 for an odd integrand without poles, before anything expands sin(x)^2025."""
+    from solving import Function, Integer, Pow, cos, cosh, exp, sin, sinh
+
+    x = _x()
+    if a != -b or not b.is_finite:
+        return None
+    calm = all(isinstance(part, (sin, cos, exp, sinh, cosh)) for part in expr.atoms(Function))
+    calm = calm and all(p.exp.is_nonnegative or not p.base.has(x) for p in expr.atoms(Pow))
+    if not calm or expr.subs(x, -x, simultaneous=True) != -expr:
+        return None
+    return Integer(0)
 
 
 def _whole_periods(search, expr, a, b, depth):
@@ -1330,6 +1344,7 @@ def _antiderivative(search, expr, a, b, depth):
 
 
 RULES = (
+    _odd,
     _steps,
     _whole_periods,
     _beta,

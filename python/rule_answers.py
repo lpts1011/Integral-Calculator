@@ -30,6 +30,7 @@ METHODS = {
     "the coefficients are solved for.",
     "_nested_roots": "Take the outermost root as the new variable, which leaves a rational function.",
     "_rewritten": "An identity turns products into sums or clears the roots below the line.",
+    "_odd": "An odd function on a symmetric interval: the two halves cancel.",
     "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
     "up to 30 digits and recognised.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",

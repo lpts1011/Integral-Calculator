@@ -936,7 +936,7 @@ def _products(expr):
 
     (2x*exp(x^2) + 1)cos(x) - (exp(x^2) + x)sin(x) comes from (x + exp(x^2))cos(x).
     """
-    from solving import Function, Integer, Pow, cos, cosh, exp, log, sin, sinh, sqrt, tan
+    from solving import Function, Integer, Pow, cos, cosh, exp, log, sec, sin, sinh, sqrt, tan
 
     x = _x()
     kernels = {}
@@ -952,8 +952,8 @@ def _products(expr):
         elif _is_inverse(part):
             kernels |= dict.fromkeys((sqrt(1 - inside**2), sqrt(1 + inside**2)))
             kernels[sqrt(inside**2 - 1)] = None
-        elif isinstance(part, tan):
-            kernels[1 / cos(inside)] = None
+        elif isinstance(part, (tan, sec)):
+            kernels |= dict.fromkeys((tan(inside), 1 / cos(inside), log(cos(inside) ** 2)))
     for part in sorted(expr.atoms(Pow), key=str):
         if part.has(x) and (part.exp.has(x) or (part.exp.is_Rational and part.exp.q > 1)):
             kernels[part] = None
@@ -1123,12 +1123,14 @@ def _elementary(found):
 
 def _short_integral(expr):
     """SymPy's antiderivative of a rational or otherwise short formula, or None."""
-    from solving import Function, integrate
+    from solving import Dummy, Function, integrate
 
     x = _x()
     if not expr.is_rational_function(x):
-        nested = any(part.args[0].has(Function) for part in expr.atoms(Function))
-        if nested or expr.count_ops() >= 15:
+        functions = expr.atoms(Function)
+        nested = any(part.args[0].has(Function) for part in functions)
+        mixed = functions and expr.xreplace({part: Dummy() for part in functions}).has(x)
+        if nested or mixed or expr.count_ops() >= 15:
             return None  # SymPy has no time limit here.
     found = integrate(expr, x)
     return found if _elementary(found) else None
