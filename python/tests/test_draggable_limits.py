@@ -173,6 +173,10 @@ class DraggableLimitTests(unittest.TestCase):
         self.assertNotEqual(self._curve(), curve)
         self.assertEqual(self.plot.drag_value_text(), "≈ 0.333333")
 
+    def test_areas_that_cancel_show_zero(self):
+        self.assertEqual(quick_area("sin(2*x)", 0.0, math.pi), 0.0)
+        self.assertAlmostEqual(quick_area("1e-20*x", 0.0, 1.0) * 1e20, 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()
