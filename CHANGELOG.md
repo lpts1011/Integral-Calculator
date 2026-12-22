@@ -29,7 +29,9 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 - The calculator's own rules now answer integrals of the kind set in the MIT Integration Bee. They cover symmetry of the interval, x → 1/x, whole periods, endless sums over floor and ceil, Glasser's theorem on the whole line, residues, the beta function, and antiderivatives with roots or powers in the thousands. For example, ∫ dx/((x − 1)·∜(x³ + x)) has a closed form, x(1 − x)²⁰¹⁴ is integrated at once, and the integral of 1/(1 + tan²⁰¹⁷ x) from 0 to π/2 is π/4. Every antiderivative is differentiated back, and the result names the method used.
 - More constants are recognised from a number, such as 2π²/3 − 73/12, Catalan's constant and ζ(3), in a fraction of the time.
-- Catalan and zeta(…) can be typed.
+- Well-known hard definite integrals get an exact value: ln²(sin x), ln Γ(x), ln(ln(tan x)) (Vardi), x/((e^(2πx) − 1)(1 + x²)) (Binet), ln(1 + x^(2+√3))/(1 + x) (Herglotz) and others. More combinations of π, logarithms, ζ(3), Γ(1/4), Γ(1/3) and Euler's constant are recognised, and so are logarithms and arctangents of roots, such as 4π·arctan(1/√φ).
+- Two more rules: Frullani's theorem, as in ∫ (arctan(πx) − arctan x)/x dx = (π/2)·ln π on [0, ∞), and waves that fade by the same factor every period, such as e^(−2x)·|sin x|.
+- Catalan, EulerGamma and zeta(…) can be typed.
 - floor, ceil, mod, max and min. A definite integral is worked out exactly between the jumps: the integral of floor(x) from 0 to 7/2 is 9/2.
 
 ### Fixed

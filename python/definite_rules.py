@@ -166,6 +166,102 @@ def _whole_periods(search, expr, a, b, depth):
     return None if one is None else count * one
 
 
+def _shrinking_waves(search, expr, a, b, depth):
+    """f(x + P) = q*f(x) with |q| < 1, as exp(-2x)|sin(x)|: one period over 1 - q."""
+    from integral_analysis import common_period
+
+    from solving import Mul, cancel, exp, oo, powsimp, simplify
+
+    x = _x()
+    if b is not oo or not a.is_finite or not isinstance(expr, Mul):
+        return None
+    fading = [
+        part
+        for part in expr.args
+        if part.has(x) and simplify(part.diff(x) / part).is_number and part.is_positive is not False
+    ]
+    waves = expr / Mul(*fading)
+    if not fading or not waves.has(x):
+        return None
+    period = common_period(waves)
+    if period is None:
+        return None
+    factor = Mul(*fading)
+    q = simplify(powsimp(cancel(factor.subs(x, x + period) / factor)))
+    if q.has(x) or not 0 < float(q) < 1:
+        return None
+    one = search.value(expr, a, a + period, depth + 1)
+    return None if one is None else simplify((one / (1 - q)).rewrite(exp))
+
+
+def _frullani(search, expr, a, b, depth):
+    """(f(px) - f(qx))/x on [0, oo) is (f(0) - f(oo))*log(q/p); also more terms whose
+    coefficients add up to 0."""
+    from solving import Add, expand_mul, log, oo
+
+    x = _x()
+    if a != 0 or b is not oo:
+        return None
+    terms = [term.as_independent(x) for term in Add.make_args(expand_mul(expand_mul(expr) * x))]
+    if not 2 <= len(terms) <= 6 or not all(part.has(x) for _c, part in terms):
+        return None
+    c0, shape = terms[0]
+    weights, logs = c0, 0
+    for c, part in terms[1:]:
+        found = _same_shape(shape, part)
+        if found is None:
+            return None
+        scale, ratio = found
+        weights += c * ratio
+        logs += c * ratio * log(scale)
+    if weights.equals(0) is not True:
+        return None
+    ends = _calm_limits(shape)
+    return None if ends is None else -(ends[0] - ends[1]) * logs
+
+
+def _same_shape(shape, other):
+    """(k, r) with other(x) = r*shape(k*x) and k > 0, or None."""
+    from solving import simplify
+
+    x = _x()
+    for power, c in _rates(shape):
+        for other_power, d in _rates(other):
+            if power != other_power:
+                continue
+            scale = (d / c) ** (1 / power)
+            ratio = simplify(other / shape.subs(x, scale * x))
+            if ratio.is_number:
+                return scale, ratio
+    return None
+
+
+def _rates(expr):
+    """(n, |c|) for every c*x^n with n > 0 in the formula."""
+    from solving import Function, Mul, Pow
+
+    x = _x()
+    parts = expr.atoms(Mul, Pow) | {part for call in expr.atoms(Function) for part in call.args}
+    found = set()
+    for part in parts:
+        c, rest = part.as_independent(x)
+        base, power = rest.as_base_exp()
+        if base == x and power.is_Rational and power > 0 and c != 0:
+            found.add((power, abs(c)))
+    return found
+
+
+def _calm_limits(shape):
+    """The finite limits of f at 0 and at oo, for an f that is finite in between; or None."""
+    from solving import limit, oo
+
+    x = _x()
+    ends = [limit(shape, x, 0, "+"), limit(shape, x, oo)]
+    if not all(_is_value(end) and end.is_finite for end in ends):
+        return None
+    return ends
+
+
 def _pieces(search, expr, a, b, depth):
     """|u|, sign, max and min: the interval is cut where they change."""
     from numeric_methods import find_symbolic_singularities
@@ -1349,6 +1445,8 @@ RULES = (
     _odd,
     _steps,
     _whole_periods,
+    _shrinking_waves,
+    _frullani,
     _beta,
     _full_turn,
     _waves_over_power,

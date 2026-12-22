@@ -1,7 +1,9 @@
 """Conservative numerical identification for Auto results without a closed form."""
 
 import math
+import re
 import time
+from fractions import Fraction
 
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -29,6 +31,26 @@ FAMILIES = (
     ("1", "sqrt(pi)", "e", "e**2"),
     ("Catalan", "pi*log(2)", "pi"),
     ("zeta(3)", "pi**2*log(2)", "log(2)**3", "pi**3"),
+    ("1", "pi**2", "log(2)", "log(2)**2"),
+    ("pi**3", "pi*log(2)**2"),
+    ("pi**3*log(2)", "pi*log(2)**3", "pi*zeta(3)"),
+    ("1", "pi**2", "zeta(3)"),
+    ("Catalan", "pi*log(2)", "pi**2"),
+    ("pi**2", "pi*sqrt(3)*log(2)", "pi*sqrt(3)*log(3)"),
+    ("1", "pi", "pi*coth(pi)"),
+    ("1", "log(2)", "log(pi)"),
+    ("1", "EulerGamma", "log(2)", "log(pi)"),
+    ("pi*log(2)", "pi*log(pi)", "pi*log(gamma(1/4))"),
+    ("pi*sqrt(3)*log(2)", "pi*sqrt(3)*log(3)", "pi*sqrt(3)*log(pi)", "pi*sqrt(3)*log(gamma(1/3))"),
+    ("pi**2", "pi**2*sqrt(3)", "log(2)*log(1+sqrt(3))", "log(2)**2"),
+)
+# Powers of one of these sets make a product such as gamma(1/4)^2/(2*sqrt(2*pi)).
+PRODUCTS = (
+    ("pi", "e", "2", "3", "5", "7"),
+    ("pi", "2", "3", "gamma(1/4)"),
+    ("pi", "2", "3", "gamma(1/3)"),
+    ("pi", "2", "cosh(pi/2)"),
+    ("pi", "2", "sinh(pi)"),
 )
 # Digits a match may rest on by chance, out of the 28 or more that are compared.
 _CHANCE_DIGITS = 18
@@ -47,12 +69,8 @@ def closed_form(value):
         return "0"
     if product := _product(value):
         return product
-    names = {"mp": mp, "pi": mp.pi, "e": mp.e, "log": mp.log, "sqrt": mp.sqrt, "zeta": mp.zeta}
     for family in FAMILIES:
-        constants = [
-            mp.mpf(eval(name, {"__builtins__": {}}, {**names, "Catalan": mp.catalan}))
-            for name in family
-        ]
+        constants = [_number(name) for name in family]
         limit = 10 ** (_CHANCE_DIGITS // (len(family) + 1))
         scale = max(1, abs(value))
         found = mp.pslq(
@@ -67,21 +85,98 @@ def closed_form(value):
         ]
         if terms:
             return " + ".join(terms)
-    return None
+    return _function_of_root(value)
+
+
+def _number(name):
+    """The value of one of the names above, at the working precision."""
+    from mpmath import mp
+
+    names = {"pi": mp.pi, "e": mp.e, "Catalan": mp.catalan, "EulerGamma": mp.euler}
+    calls = {"log": mp.log, "sqrt": mp.sqrt, "zeta": mp.zeta, "gamma": mp.gamma}
+    calls |= {"sinh": mp.sinh, "cosh": mp.cosh, "coth": mp.coth}
+    # 1/3 has to be divided at the working precision.
+    exact = re.sub(r"(\d+)/(\d+)", r"(mpf(\1)/\2)", name)
+    return mp.mpf(eval(exact, {"__builtins__": {}}, {**names, **calls, "mpf": mp.mpf}))
+
+
+# The multiples c of c*log(t), c*atan(t), pi*c*log(t) and pi*c*atan(t), simplest first.
+_MULTIPLES = tuple(
+    Fraction(top, bottom)
+    for top, bottom in (
+        *((1, 1), (1, 2), (2, 1), (1, 3), (1, 4), (3, 1), (4, 1)),
+        *((2, 3), (3, 2), (3, 4), (4, 3), (1, 5), (1, 6)),
+    )
+)
+_ROOT_SIZE = 3000
+
+
+def _function_of_root(value):
+    """c*log(t) or c*atan(t), also times pi, with t or t^2 the root of a small quadratic.
+
+    pi*log(1 + sqrt(2))/2 is one, and so is 4*pi*atan(1/sqrt(golden ratio)). The three
+    coefficients hold about 10 digits and there are 52 trials, against 28 digits compared.
+    """
+    from mpmath import mp
+
+    best = None
+    sign = "-" if value < 0 else ""
+    for scale, factor in (("", mp.mpf(1)), ("pi*", mp.pi)):
+        for multiple in _MULTIPLES:
+            angle = abs(value) / factor * multiple.denominator / multiple.numerator
+            shapes = [("log({})", mp.exp(angle))] if angle < 12 else []
+            if angle < mp.pi / 2:
+                shapes.append(("atan(sqrt({}))", mp.tan(angle) ** 2))
+            for shape, root in shapes:
+                found = _quadratic(root)
+                if found is None:
+                    continue
+                size, text = found
+                if best is None or size < best[0]:
+                    best = (size, f"{sign}({multiple})*{scale}{shape.format(text)}")
+    return None if best is None else best[1]
+
+
+def _quadratic(root):
+    """(size, text) of the small quadratic, or linear, equation that ``root`` solves, or None."""
+    from mpmath import mp
+
+    scale = max(1, abs(root)) ** 2
+    found = mp.pslq(
+        [mp.mpf(1), root, root**2],
+        tol=scale * mp.mpf("1e-28"),
+        maxcoeff=_ROOT_SIZE,
+        maxsteps=2000,
+    )
+    if not found or not (found[1] or found[2]):
+        return None
+    c, b, a = found
+    size = abs(a) + abs(b) + abs(c)
+    if not a:
+        return size, f"({-c})/({b})"
+    inside = b * b - 4 * a * c
+    if inside < 0:
+        return None
+    side = "+" if abs(2 * a * root + b - mp.sqrt(inside)) < abs(2 * a * root + b) else "-"
+    return size, f"(({-b}) {side} sqrt({inside}))/({2 * a})"
 
 
 def _product(value):
-    """pi^3/8 or sqrt(pi)/(2e): a product of powers of pi, e and small primes, or None."""
+    """pi^3/8 or sqrt(pi)/(2e): a product of powers of the constants in PRODUCTS, or None."""
+    for names in PRODUCTS:
+        if found := _product_of(value, names):
+            return found
+    return None
+
+
+def _product_of(value, names):
     from mpmath import mp
 
-    names = ("pi", "e", "2", "3", "5", "7")
     if abs(abs(value) - 1) < mp.mpf(10) ** -30:
         return "1" if value > 0 else "-1"
     logs = [
         mp.log(abs(value)),
-        mp.log(mp.pi),
-        mp.mpf(1),
-        *(mp.log(int(name)) for name in names[2:]),
+        *(mp.log(_number(name)) for name in names),
     ]
     found = mp.pslq(logs, tol=mp.mpf("1e-28"), maxcoeff=60, maxsteps=10000)
     if not found or not found[0]:
@@ -123,7 +218,8 @@ def _exact_cuts(expr, lower, upper):
 def _two_sums(func, lo, hi, cuts):
     """Tanh-sinh on the pieces, and again with one more cut, so that no node is shared.
 
-    It takes ends where the function is infinite, as log(sin(x)) is at both.
+    It takes ends where the function is infinite, as log(sin(x)) is at both. A wave that
+    fades, as cos(x)/cosh(x), needs more nodes, so a second try has four times as many.
     """
     from mpmath import mp
 
@@ -136,8 +232,11 @@ def _two_sums(func, lo, hi, cuts):
     other = sorted({*cuts, middle}, reverse=lo > hi)
     cuts = sorted(cuts, reverse=lo > hi)
     with mp.workdps(75):
-        first, err1 = mp.quad(func, [lo, *cuts, hi], error=True, maxdegree=6)
-        second, err2 = mp.quad(func, [lo, *other, hi], error=True, maxdegree=6)
+        for degree in (6, 8):
+            first, err1 = mp.quad(func, [lo, *cuts, hi], error=True, maxdegree=degree)
+            second, err2 = mp.quad(func, [lo, *other, hi], error=True, maxdegree=degree)
+            if max(err1, err2, abs(first - second)) < abs(first) * mp.mpf("1e-30"):
+                break
     return first, second, err1, err2
 
 
@@ -169,10 +268,65 @@ def _periodic_integral(func, lo, hi):
     return None
 
 
+def _rational_integral(expr, lo, hi):
+    """The integral of a rational function from its poles, or None when that does not apply.
+
+    Each simple pole z with residue r gives r*log(x - z). The path x - z keeps to one half
+    of the plane, so the principal logarithm has no jump. Poles near the line cost the
+    quadrature its digits, but not this sum.
+    """
+    from mpmath import mp
+
+    from solving import Poly
+
+    if not expr.is_rational_function(x_sym) or not expr.has(x_sym):
+        return None
+    top, bottom = (Poly(part, x_sym) for part in expr.cancel().as_numer_denom())
+    if top.degree() >= bottom.degree() or not 1 <= bottom.degree() <= 40:
+        return None
+    if not all(c.is_Rational for part in (top, bottom) for c in part.all_coeffs()):
+        return None
+    if bottom.gcd(bottom.diff()).degree():
+        return None
+    endless = mp.isinf(lo) or mp.isinf(hi)
+    if (endless and bottom.degree() - top.degree() < 2) or bottom.count_roots(
+        *(None if mp.isinf(end) else _fraction(end) for end in (min(lo, hi), max(lo, hi)))
+    ):
+        return None
+    with mp.workdps(75):
+        p, q, slope = (
+            [mp.mpf(int(c.p)) / int(c.q) for c in part.all_coeffs()]
+            for part in (top, bottom, bottom.diff())
+        )
+        total = mp.mpc(0)
+        for pole in mp.polyroots(q, maxsteps=300, extraprec=300):
+            weight = mp.polyval(p, pole) / mp.polyval(slope, pole)
+            total += weight * (_far_log(hi, pole) - _far_log(lo, pole))
+        return total.real if abs(total.imag) < mp.mpf(10) ** -45 * (1 + abs(total)) else None
+
+
+def _fraction(number):
+    from solving import Rational
+
+    return Rational(str(number))
+
+
+def _far_log(end, pole):
+    """log(end - pole); at an infinite end only its angle, as the residues add up to 0."""
+    from mpmath import mp
+
+    if not mp.isinf(end):
+        return mp.log(end - pole)
+    if end > 0:
+        return mp.mpc(0)
+    # Far to the left, x - z lies just above the negative axis for a pole z below the line.
+    return mp.mpc(0, mp.pi if mp.im(pole) < 0 else -mp.pi)
+
+
 def _identify(text, lower, upper, reference):
     from mpmath import mp
 
-    from solving import Float, lambdify, sstr
+    from solving import Float, factor_terms, lambdify, sstr
 
     expr = evaluate_symbolic_function(text)
     bounds = [parse_input_to_solving(s) for s in (lower, upper)]
@@ -192,7 +346,10 @@ def _identify(text, lower, upper, reference):
         if len(cuts) > 24:
             return None
         periodic = None if cuts else _periodic_integral(func, lo, hi)
-        if periodic is not None:
+        whole = None if periodic else _rational_integral(expr, lo, hi)
+        if whole is not None:
+            first, second, err1, err2 = whole, whole, mp.mpf(0), mp.mpf(0)
+        elif periodic is not None:
             first, second, err1, err2 = *periodic, mp.mpf(0), mp.mpf(0)
         else:
             first, second, err1, err2 = _two_sums(func, lo, hi, cuts)
@@ -209,6 +366,8 @@ def _identify(text, lower, upper, reference):
         if not candidate:
             return None
         form = parse_input_to_solving(candidate)
+        # pi*(log(2)/2 - log(gamma(1/4))) is shorter than the same terms written out.
+        form = min(form, factor_terms(form), key=lambda shape: shape.count_ops())
         raw = sstr(form)
         if len(raw) > 90 or form.count_ops() > 24 or form.has(Float) or form.is_finite is not True:
             return None

@@ -59,6 +59,7 @@ SAFE_LOCALS = {
     "e": E,
     "I": I,
     "Catalan": S.Catalan,
+    "EulerGamma": S.EulerGamma,
     "inf": oo,
     "-inf": -oo,
     "oo": oo,

@@ -68,7 +68,8 @@ class ExactAnswers(unittest.TestCase):
             ("sin(x^2+x)", 0.4567123456),
         ]:
             self.assertIsNone(_identify(f, "0", "1", v))
-        with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)]):
+        # The two sums disagree, and still do on the second try with more nodes.
+        with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)] * 2):
             self.assertIsNone(_identify("x", "0", "1", 1))
 
     def test_fallback_preserves_value_and_provenance(self):

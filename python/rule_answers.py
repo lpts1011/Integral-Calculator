@@ -34,6 +34,10 @@ METHODS = {
     "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
     "up to 30 digits and recognised.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
+    "_shrinking_waves": "The wave repeats, smaller by the same factor each period: integrate one "
+    "period and add a geometric series.",
+    "_frullani": "Frullani's theorem: the terms are one function f at different scales, so only "
+    "f(0) - f(oo) and the logarithms of the scales count.",
     "_full_turn": "Over a full turn every wave cancels, so only the constant term is left.",
     "_waves_over_power": "Write the product as a sum of waves and integrate each over [0, inf).",
     "_whole_line": "Glasser's theorem: over the whole line x - 1/x and the like can be replaced "

@@ -1,0 +1,197 @@
+"""Well-known hard integrals: Putnam, Vardi, Herglotz, Binet, Raabe and Frullani."""
+
+import unittest
+
+import calculation
+import definite_rules
+from mpmath import mp
+from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+from value_recognition import _identify, closed_form
+
+GOLDEN = "(1+sqrt(5))/2"
+VARDI = "pi/2*log(sqrt(2*pi)*gamma(3/4)/gamma(1/4))"
+
+
+def constant(text):
+    """A known value; unlike a limit it may name EulerGamma."""
+    return calculation._parse_answer(text.replace("^", "**")).evalf(30)
+
+
+class RuleTests(unittest.TestCase):
+    def check(self, cases):
+        for function, lower, upper, expected in cases:
+            with self.subTest(function=function):
+                ends = [parse_input_to_solving(end) for end in (lower, upper)]
+                found = definite_rules.exact_value(evaluate_symbolic_function(function), *ends)
+                self.assertIsNotNone(found)
+                self.assertLess(abs(found.evalf(30) - constant(expected)), 1e-20)
+
+    def test_a_wave_that_shrinks_by_the_same_factor_every_period(self):
+        self.check(
+            [
+                ("exp(-2*x)*abs(sin(x))", "0", "inf", "(exp(2*pi)+1)/(5*(exp(2*pi)-1))"),
+                ("exp(-x)*abs(cos(x))", "0", "inf", "1/2+1/(2*sinh(pi/2))"),
+                ("2^(-x)*abs(sin(pi*x))", "1", "inf", "3*pi/(2*(pi^2+log(2)^2))"),
+            ]
+        )
+
+    def test_frullani(self):
+        self.check(
+            [
+                ("(atan(pi*x)-atan(x))/x", "0", "inf", "pi*log(pi)/2"),
+                ("(exp(-2*x)-exp(-5*x))/x", "0", "inf", "log(5/2)"),
+                ("(exp(-x^2)-exp(-3*x^2))/x", "0", "inf", "log(3)/2"),
+                ("(tanh(3*x)-tanh(x))/x", "0", "inf", "log(3)"),
+                ("(exp(-x)-2*exp(-2*x)+exp(-3*x))/x", "0", "inf", "2*log(2)-log(3)"),
+                ("(1/(1+x^2)-1/(1+4*x^2))/x", "0", "inf", "log(2)"),
+            ]
+        )
+
+    def test_frullani_needs_both_limits_and_equal_shapes(self):
+        for function in ("(sin(2*x)-exp(-x))/x", "(exp(-x)-2*exp(-2*x))/x", "(x-atan(x))/x"):
+            with self.subTest(function=function):
+                expr = evaluate_symbolic_function(function)
+                ends = (parse_input_to_solving("0"), parse_input_to_solving("inf"))
+                search = definite_rules._Search()
+                self.assertIsNone(definite_rules._frullani(search, expr, *ends, 0))
+
+
+class RecognitionTests(unittest.TestCase):
+    def check(self, cases):
+        for function, lower, upper, expected in cases:
+            with self.subTest(function=function):
+                wanted = constant(expected)
+                found = _identify(function, lower, upper, float(wanted))
+                self.assertIsNotNone(found)
+                self.assertLess(abs(constant(found) - wanted), 1e-24)
+
+    def test_logarithms_of_waves(self):
+        self.check(
+            [
+                ("log(sin(x))^2", "0", "pi/2", "pi*log(2)^2/2+pi^3/24"),
+                ("log(cos(x))*log(sin(x))", "0", "pi/2", "pi*log(2)^2/2-pi^3/48"),
+                ("log(tan(x))^2", "0", "pi/2", "pi^3/8"),
+            ]
+        )
+
+    def test_mixed_constants(self):
+        self.check(
+            [
+                (
+                    "log(sin(x))^3",
+                    "0",
+                    "pi/2",
+                    "-pi*log(2)^3/2-pi^3*log(2)/8-3*pi*zeta(3)/4",
+                ),
+                ("x^2/(exp(x)-1)^2", "0", "inf", "pi^2/3-2*zeta(3)"),
+                ("atan(x)^2", "0", "1", "pi^2/16+pi*log(2)/4-Catalan"),
+                ("asin(x)^2/x^2", "0", "1", "4*Catalan-pi^2/4"),
+                ("log(1+x^3)/(1+x^3)", "0", "inf", "pi*log(3)/sqrt(3)-pi^2/9"),
+                ("sin(x)/(exp(x)-1)", "0", "inf", "pi/(2*tanh(pi))-1/2"),
+                ("cos(x)/cosh(x)", "0", "inf", "pi/(2*cosh(pi/2))"),
+            ]
+        )
+
+    def test_gamma_function_and_euler_constant(self):
+        self.check(
+            [
+                ("log(gamma(x))", "0", "1", "log(2*pi)/2"),
+                ("log(gamma(x+1))", "0", "1", "log(2*pi)/2-1"),
+                ("x/(exp(2*pi*x)-1)/(1+x^2)", "0", "inf", "EulerGamma/2-1/4"),
+                ("1/log(x)+1/(1-x)", "0", "1", "EulerGamma"),
+                ("log(log(tan(x)))", "pi/4", "pi/2", VARDI),
+                ("log(x)/cosh(x)", "0", "inf", f"2*{VARDI}"),
+                (
+                    "log(log(1/x))/(1+x+x^2)",
+                    "0",
+                    "1",
+                    "pi/sqrt(3)*log((2*pi)^(1/3)*gamma(2/3)/gamma(1/3))",
+                ),
+                ("1/sqrt(cos(x))", "0", "pi/2", "gamma(1/4)^2/(2*sqrt(2*pi))"),
+            ]
+        )
+
+    def test_logarithms_and_arctangents_of_roots(self):
+        self.check(
+            [
+                (
+                    "log(1+x^(2+sqrt(3)))/(1+x)",
+                    "0",
+                    "1",
+                    "pi^2/12*(1-sqrt(3))+log(2)*log(1+sqrt(3))",
+                ),
+                (
+                    "sqrt((1+x)/(1-x))*log((2*x^2+2*x+1)/(2*x^2-2*x+1))/x",
+                    "-1",
+                    "1",
+                    f"4*pi*atan(1/sqrt({GOLDEN}))",
+                ),
+                ("atan(x)/(x*sqrt(1-x^2))", "0", "1", "pi/2*log(1+sqrt(2))"),
+                ("log(3+cos(x))", "0", "pi", "pi*log((3+2*sqrt(2))/2)"),
+                ("log(x)*log(1+x)", "0", "1", "2-2*log(2)-pi^2/12"),
+            ]
+        )
+
+    def test_a_rational_function_uses_its_poles(self):
+        # Its poles are so near the real line that quadrature loses the digits.
+        self.check(
+            [
+                (
+                    "(x^8-4*x^6+9*x^4-5*x^2+1)/(x^12-10*x^10+37*x^8-42*x^6+26*x^4-8*x^2+1)",
+                    "0",
+                    "inf",
+                    "pi/2",
+                ),
+                ("1/(1+10^6*(x-1/2)^2)", "-inf", "inf", "pi/1000"),
+            ]
+        )
+
+    def test_the_poles_give_the_same_value_as_an_antiderivative(self):
+        from value_recognition import _rational_integral
+
+        for function, lower, upper, expected in (
+            ("1/(1+10^6*(x-1/2)^2)", "0", "1", "atan(500)/500"),
+            ("1/(1+10^6*(x-1/2)^2)", "1", "0", "-atan(500)/500"),
+            ("(x+3)/(x^3+x^2+x+1)", "0", "2", "log(3)-log(5)/2+2*atan(2)"),
+            ("1/(x^2-2*x+5)", "-inf", "1", "pi/4"),
+            ("1/(x*(x+1))", "1", "inf", "log(2)"),
+        ):
+            with self.subTest(function=function, lower=lower), mp.workdps(90):
+                ends = [mp.mpf(end) for end in (lower, upper)]
+                found = _rational_integral(evaluate_symbolic_function(function), *ends)
+                self.assertLess(abs(found - mp.mpmathify(constant(expected))), 1e-24)
+
+    def test_a_pole_on_the_interval_is_left_to_the_quadrature(self):
+        from value_recognition import _rational_integral
+
+        for function, lower, upper in (
+            ("1/(x-1/2)", "0", "1"),
+            ("1/x", "0", "1"),
+            ("1/(x^2-2)", "0", "inf"),
+            ("x/(1+x^2)", "0", "inf"),
+            ("1/(1+x^2)^2", "0", "1"),
+            ("sin(x)", "0", "1"),
+        ):
+            with self.subTest(function=function), mp.workdps(90):
+                expr = evaluate_symbolic_function(function)
+                ends = [mp.mpf(lower), mp.inf if upper == "inf" else mp.mpf(upper)]
+                self.assertIsNone(_rational_integral(expr, *ends))
+
+    def test_a_number_without_a_form_stays_a_number(self):
+        with mp.workdps(60):
+            values = [
+                mp.quad(lambda x: x ** (-x), [0, 1]),
+                mp.quad(lambda x: mp.exp(-x * x), [0, 1]),
+                mp.quad(lambda x: mp.sin(x) / x, [0, 1]),
+                mp.quad(lambda x: mp.sqrt(1 + x**3), [0, 2]),
+                mp.quad(lambda x: mp.cos(mp.sin(x)) * x, [0, 1]),
+                *(mp.sin(k) * mp.besselj(0, k) + k / mp.mpf(7) for k in range(1, 30)),
+            ]
+        with mp.workdps(42):
+            for value in values:
+                with self.subTest(value=mp.nstr(value, 12)):
+                    self.assertIsNone(closed_form(+value))
+
+
+if __name__ == "__main__":
+    unittest.main()
