@@ -56,6 +56,9 @@ def friendly_error_message(error, func_str="", lower_text="", upper_text="", tab
     lower = (lower_text or "").strip()
     upper = (upper_text or "").strip()
 
+    if "integer string conversion" in message:
+        # 2024^2025 has 6700 digits; Python refuses to write out more than 4300.
+        message = "The exact value has thousands of digits, too many to show."
     if "Empty input" in message and not expression:
         hints.append("Enter a function first, for example x^2 or sin(x).")
     if "Only variable x is allowed" in message:

@@ -69,7 +69,7 @@ class ExactAnswers(unittest.TestCase):
         ]:
             self.assertIsNone(_identify(f, "0", "1", v))
         with patch("mpmath.mp.quad", side_effect=[(1, 0), (1.00001, 0)]):
-            self.assertIsNone(_identify("1", "0", "1", 1))
+            self.assertIsNone(_identify("x", "0", "1", 1))
 
     def test_fallback_preserves_value_and_provenance(self):
         # Match desktop startup. On Windows a cold spawn and the initial
