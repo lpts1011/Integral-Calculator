@@ -118,6 +118,7 @@ def _size(function, point) -> float | None:
 
 
 def _points_and_gaps(expr, function, lo, hi, report):
+    from numeric_methods import is_too_long_to_solve
     from parser_utils import x_sym
     from special_points import candidate_points
 
@@ -127,6 +128,8 @@ def _points_and_gaps(expr, function, lo, hi, report):
     # sign() is bounded; the real odd roots written as Abs(u)**(1/q)*sign(u) are
     # judged by their Abs part, which SymPy can analyse.
     try:
+        if is_too_long_to_solve(expr):
+            raise NotImplementedError  # tan(x)^2017 would be expanded.
         domain = continuous_domain(expr.replace(sign, lambda _arg: 1), x_sym, Interval(lo, hi))
     except Exception:
         # SymPy cannot name the domain; a pole found another way still decides.
@@ -356,12 +359,15 @@ def _period(expr, lo, hi, report):
 
 
 def _domain(expr):
+    from numeric_methods import is_too_long_to_solve
     from parser_utils import x_sym
 
     from solving import S
     from solving.calculus.util import continuous_domain
 
     try:
+        if is_too_long_to_solve(expr):
+            return None
         domain = continuous_domain(expr, x_sym, S.Reals)
     except Exception:
         return None

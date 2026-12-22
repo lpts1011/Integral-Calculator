@@ -108,7 +108,7 @@ def gamma_poles(expr, lo, hi, limit=1000):
     return points
 
 
-def _is_too_long_to_solve(expr):
+def is_too_long_to_solve(expr):
     """Powers such as tan(x)^2017, which an algebraic solver would expand."""
     from solving import Pow
 
@@ -181,7 +181,7 @@ def _find_symbolic_singularities_uncached(expr, a, b):
 
     from solving import FiniteSet, ImageSet, S, Union
 
-    if _is_too_long_to_solve(expr):
+    if is_too_long_to_solve(expr):
         return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
     if expr.count_ops() >= 18 and expr.is_rational_function(x_sym):
         return _rational_poles(expr, lo, hi)
