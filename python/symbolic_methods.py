@@ -111,7 +111,15 @@ def safe_integrate(expr, *limits, substitution=None):
     1/(1 - x^2)^0.5 raised "expr not of form a*x**b", while ^(1/2) works. On
     an error the integral is tried again with fraction exponents; if that
     fails too, it is returned unevaluated, so the numerical engine answers.
+    Formulas with floor or ceil are integrated between their jumps.
     """
+    if len(limits) == 1 and limits[0] != x_sym:
+        from step_functions import integrate_steps
+
+        with contextlib.suppress(Exception):
+            pieces = integrate_steps(expr, *limits[0][1:], safe_integrate)
+            if pieces is not None:
+                return pieces
     try:
         result = integrate(expr, *limits)
     except Exception:

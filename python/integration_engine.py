@@ -394,6 +394,30 @@ def _fixed_with_coarse(f, method, a, b, n):
     return value, n, coarse
 
 
+def _independent_difference(f, method, a, b, n, value, points):
+    """How far a fixed rule's value is from one that shares no nodes with it; 0 if unavailable.
+
+    The rule with n and with n/2 panels can agree and both be wrong: every
+    node of sin(100x)^2 on [0, pi] falls on the same few phases, and the nodes
+    all miss a narrow peak. The check uses a panel count without a common
+    pattern, or the adaptive rule where the formula has a known narrow peak.
+    """
+    room = f.options.max_evaluations - f.count
+    try:
+        if points:
+            return abs(_quad_checked(f.scalar, a, b, f.options, points=points)[0] - value)
+        unit = {"Simpson": 2, "Simpson 3/8": 3}.get(method, 1)
+        panels = n // 2 // unit
+        while panels > 1 and math.gcd(panels, n) != 1:
+            panels -= 1
+        if panels < 2 or panels * unit + 1 > room:
+            return 0.0
+        ratio = (n / (panels * unit)) ** (4 if unit > 1 else 2)
+        return abs(_fixed(f, method, a, b, panels * unit)[0] - value) / (ratio - 1)
+    except NumericalConvergenceError:
+        return 0.0
+
+
 def integrate_numerically(
     method, function, a, b, delta=None, *, progress_callback=None, options=None
 ):
@@ -438,7 +462,12 @@ def integrate_numerically(
             value, error = _weighted_quad(f, a, b, factor, points)
             parameter = {"angular_frequency": factor[2]}
         elif method == "Romberg":
-            value, error = _romberg(f, a, b, opts)
+            # Each side of a narrow peak on its own, so that the grid cannot miss it.
+            ends = [a, *points, b]
+            part = replace(opts, epsabs=opts.epsabs / (len(ends) - 1))
+            pieces = [_romberg(f, left, right, part) for left, right in pairwise(ends)]
+            value = math.fsum(piece[0] for piece in pieces)
+            error = math.fsum(piece[1] for piece in pieces)
             parameter = {"max_level": opts.max_level}
         elif method == "Gaussian Quadrature":
             from numeric_methods import gaussian_quadrature_fixed
@@ -469,11 +498,17 @@ def integrate_numerically(
             sizes[: n % strata] += 1
             width = (b - a) / strata
             value, variance = 0.0, 0.0
+            previous = None
             for i, size in enumerate(sizes):
                 values = f(a + (i + rng.random(int(size))) * width)
                 value += width * float(np.mean(values))
-                if size > 1:
-                    variance += width**2 * float(np.var(values, ddof=1)) / size
+                spread = float(np.var(values, ddof=1)) if size > 1 else 0.0
+                variance += width**2 * spread / size
+                mean = float(np.mean(values))
+                if spread == 0 and previous is not None and mean != previous:
+                    # A jump next to a stratum's end can lie between its samples.
+                    variance += (width * (mean - previous) / (size + 1)) ** 2
+                previous = mean
             error = math.sqrt(variance)
             parameter = {"samples": n, "strata": strata, "seed": opts.seed}
         elif method in {"Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8"}:
@@ -487,6 +522,8 @@ def integrate_numerically(
                 if n >= 4
                 else float("inf")
             )
+            if error <= max(opts.epsabs, opts.epsrel * abs(value)):
+                error = max(error, _independent_difference(f, method, a, b, n, value, points))
             parameter = {"intervals": n, "step": (b - a) / n}
         else:
             raise ValueError(f"Unknown numerical method: {method}")

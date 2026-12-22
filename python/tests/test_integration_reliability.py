@@ -29,7 +29,9 @@ class IntegrationReliabilityTests(unittest.TestCase):
     def test_fixed_rules_reuse_samples_for_their_error_estimate(self):
         # The coarse rule's nodes are every second fine node; they used to be
         # sampled again (3002 samples for the default trapezoidal rule).
-        for method, samples in (("Trapezoidal", 2001), ("Simpson", 2001), ("Simpson 3/8", 301)):
+        # A converged value is also compared with a grid that shares no pattern with it
+        # (999 panels beside 2000; the longest multiple of 3 for Simpson 3/8).
+        for method, samples in (("Trapezoidal", 2001), ("Simpson", 3000), ("Simpson 3/8", 449)):
             with self.subTest(method=method):
                 value, error, segments = self.calculate("exp(x)", method)
                 self.assertEqual(segments[0]["diagnostics"]["evaluations"], samples)

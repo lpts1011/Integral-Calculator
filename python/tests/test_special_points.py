@@ -25,7 +25,9 @@ def value_of(record):
 
 def numerical(method, function, lower, upper):
     context = calculation.read_context(function, "", lower, upper)
-    return calculation.build_record("numerical", calculation.run_numerical(method, context), context)
+    return calculation.build_record(
+        "numerical", calculation.run_numerical(method, context), context
+    )
 
 
 class SpecialPointTests(unittest.TestCase):
@@ -84,9 +86,7 @@ class AutoAcrossPointsTests(unittest.TestCase):
                 self.assertAlmostEqual(value_of(auto(text, lower, upper)), expected, places=7)
 
     def test_an_infinite_interval_with_a_hole(self):
-        self.assertAlmostEqual(
-            value_of(auto("x/sinh(x)", "-inf", "inf")), math.pi**2 / 2, places=7
-        )
+        self.assertAlmostEqual(value_of(auto("x/sinh(x)", "-inf", "inf")), math.pi**2 / 2, places=7)
 
     def test_poles_still_diverge(self):
         for text, lower, upper in (
@@ -137,8 +137,10 @@ class NumericalMethodTests(unittest.TestCase):
     def test_preview_and_shapes_use_the_same_pieces(self):
         self.assertIn("in 2 pieces", step_preview("Simpson", "-1", "1", "", "x/sin(x)"))
         record = numerical("Trapezoidal", "x/sin(x)", "-1", "1")
-        segments = [{**s, "diagnostics": {**s["diagnostics"], "parameters": {"intervals": 4}}}
-                    for s in record["segments"]]
+        segments = [
+            {**s, "diagnostics": {**s["diagnostics"], "parameters": {"intervals": 4}}}
+            for s in record["segments"]
+        ]
         self.assertEqual(len(segments), 2)
         self.assertEqual(len(rule_shapes("x/sin(x)", "Trapezoidal", segments).polygons), 8)
 

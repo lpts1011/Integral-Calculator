@@ -8,6 +8,7 @@ limits as the end values; a real pole is still refused.
 
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass
 from functools import lru_cache
@@ -140,9 +141,9 @@ def _real_function(expr):
 
     def evaluate(x):
         value = mpmath.mpmathify(function(x))
-        if mpmath.isfinite(value) and mpmath.im(value):
-            if abs(mpmath.im(value)) > mpmath.mpf(10) ** -30 * (1 + abs(value)):
-                raise ValueError("not real")
+        size = mpmath.mpf(10) ** -30 * (1 + abs(value))
+        if mpmath.isfinite(value) and abs(mpmath.im(value)) > size:
+            raise ValueError("not real")
         return mpmath.re(value)
 
     return evaluate
@@ -178,15 +179,15 @@ def _judge(evaluate, point, lo, hi):
 
 
 def split_points(expr, lower, upper) -> list[float]:
-    """Where the numerical methods split [lower, upper]: formula changes and special points."""
+    """Where the numerical methods split [lower, upper]: formula changes, jumps, special points."""
     from interval_utils import find_piecewise_breakpoints
+    from step_functions import jump_points
 
     lo, hi = sorted((float(lower), float(upper)))
     points = set(find_piecewise_breakpoints(expr, lower, upper))
-    try:
+    points.update(float(point) for point in jump_points(expr, lower, upper))
+    with contextlib.suppress(ValueError):
         points.update(point.x for point in special_points(expr, lower, upper))
-    except ValueError:
-        pass
     return sorted(point for point in points if lo < point < hi)
 
 
@@ -209,6 +210,15 @@ def kinks(expr, lower, upper) -> list[float]:
     return sorted(point for point in found if lo < point < hi)
 
 
+def _finite_at(function, x):
+    from numeric_methods import numeric_scalar
+
+    try:
+        return math.isfinite(numeric_scalar(function, x))
+    except Exception:
+        return False
+
+
 def piece_function(expr, function, left, right, points):
     """``function`` for one piece of the interval, with its own side's value at each end.
 
@@ -217,6 +227,7 @@ def piece_function(expr, function, left, right, points):
     inside its own piece.
     """
     import calengine as np
+    from solving import Piecewise, ceiling, floor, sign
 
     try:
         special = {point.x: point for point in special_points(expr, left, right)}
@@ -229,16 +240,30 @@ def piece_function(expr, function, left, right, points):
             limit = point.right if other > end else point.left
             if limit is not None:
                 ends[end] = limit
-    inner = [end for end in (left, right) if end in points and end not in ends]
+    # A formula with jumps may jump at a limit too: floor(10*x) on [0, 1] ends at 9, not 10.
+    steps = expr.has(Piecewise, ceiling, floor, sign)
+    inner = [
+        end
+        for end in (left, right)
+        if end not in ends and (end in points or steps and _finite_at(function, end))
+    ]
     if not ends and not inner:
         return function
+
+    # Far enough inside that rounding in floor(10*x) cannot land on the other side.
+    nudge = min(1e-12 * max(1.0, abs(left), abs(right)), 1e-6 * abs(right - left))
+    beside = {
+        end: end + (nudge if other > end else -nudge)
+        for end, other in ((left, right), (right, left))
+        if end in inner
+    }
 
     def piece(values):
         if isinstance(values, float) and values != left and values != right:
             return function(values)
         nodes = np.asarray(values, dtype=float)
-        for end in inner:
-            nodes = np.where(nodes == end, np.nextafter(end, right if end == left else left), nodes)
+        for end, near in beside.items():
+            nodes = np.where(nodes == end, near, nodes)
         with np.errstate(all="ignore"):
             result = np.asarray(function(nodes), dtype=float)
         for end, limit in ends.items():

@@ -28,6 +28,7 @@ They are looked up when a stage runs, so tests can replace any one of them.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 
@@ -160,16 +161,7 @@ def _attach_principal_value(result, path, context, analysis, cancel):
 
 
 def _antiderivative(plan, context, timeout, cancel, route):
-    func = context["resolved_func"]
-    unevaluated = {
-        "kind": "indefinite",
-        "shown_func": func,
-        "display_str": calculation.NO_CLOSED_FORM,
-        "raw_result": "",
-        "raw_type": "unevaluated",
-        "numeric_value": None,
-        "closed_form": False,
-    }
+    unevaluated = calculation.no_closed_form(context)
     timeout_error = None
     sympy_spent = 0.0
     sympy_unevaluated = None
@@ -274,6 +266,7 @@ def _trusted(context, form_text: str) -> bool:
 
 def _definite(plan, path, context, timeout, cancel, route):
     result = None
+    with_i = None  # A right answer written with i, kept while a real form is looked for.
     timeout_error = None
     sympy_spent = 0.0
     for stage in plan:
@@ -300,13 +293,21 @@ def _definite(plan, path, context, timeout, cancel, route):
             result = calculation.finish_exact(path, context, out, cancel=cancel)
             route.append("sympy:" + ("none" if _unevaluated(result) else "answer"))
             if not _unevaluated(result):
-                return result
+                if not calculation.written_with_i(path, result):
+                    return result
+                with_i = result
+                try:
+                    result = calculation.numerical_fallback_result(context, path, cancel=cancel)
+                except ValueError:
+                    return with_i
         elif result is None:
             continue  # Timed out with no number to compare an answer with.
         elif stage.engine == "giac":
             import giac_engine
 
             form = giac_engine.giac_integrate(context, cancel)
+            if with_i is not None and form and "I" in re.findall(r"\w+", form):
+                form = None
             if form and calculation._matches_the_number(path, result, form):
                 route.append("giac:answer")
                 return calculation._with_external_answer(path, result, form, "giac")
@@ -323,7 +324,7 @@ def _definite(plan, path, context, timeout, cancel, route):
                 return {**result, "recognized": form}
     if result is None and timeout_error is not None:
         raise timeout_error
-    return result
+    return result if with_i is None else with_i
 
 
 def _unevaluated(result) -> bool:

@@ -16,9 +16,9 @@ from solving.core.numbers import Float
 from solving.core.power import Pow
 from solving.core.symbol import Symbol
 from solving.parsing.solving_parser import parse_expr
-from solving.printing.str import sstr
 from solving.polys.polyerrors import PolynomialError
 from solving.polys.polytools import cancel
+from solving.printing.str import sstr
 
 PARAMETER_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 RESERVED_NAMES = set(SAFE_LOCALS) | {"x"}

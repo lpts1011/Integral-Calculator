@@ -45,6 +45,15 @@ def _identify(text, lower, upper, reference):
             )
         else:
             second, err2 = mp.quad(func, [lo, hi], method="gauss-legendre", error=True, maxdegree=6)
+        if not mp.isfinite(second) or err2 > abs(first) * mp.mpf("1e-28"):
+            # log(sin(x)) is infinite at both ends, which defeats the Gaussian rule.
+            # Tanh-sinh on two unequal parts shares no node with the first value.
+            middle = lo + (hi - lo) * mp.mpf("0.37") if mp.isfinite(hi - lo) else None
+            if middle is None:
+                middle = (lo if mp.isfinite(lo) else hi if mp.isfinite(hi) else 0) + (
+                    -mp.mpf("1.37") if lo == -mp.inf else mp.mpf("1.37")
+                )
+            second, err2 = mp.quad(func, [lo, middle, hi], error=True, maxdegree=6)
         if not all(mp.isfinite(v) and not mp.im(v) for v in (first, second, err1, err2)):
             return None
         if not first or not math.isclose(float(first), reference, rel_tol=1e-9, abs_tol=0):
