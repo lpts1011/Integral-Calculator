@@ -22,6 +22,7 @@ FAMILIES = (
     ("1", "sqrt(3)", "pi", "pi*sqrt(3)"),
     ("1", "sqrt(2)", "log(1+sqrt(2))", "sqrt(2)*log(1+sqrt(2))"),
     ("1", "sqrt(2)", "sqrt(3)", "sqrt(5)"),
+    ("log(2)", "log(3)", "log(2+sqrt(3))"),
     ("pi*sqrt(3)", "log(2)", "log(3)", "1"),
     ("pi**2", "log(2)**2", "pi*log(2)"),
     ("pi**2", "log(2)*log(3)", "log(2)**2", "log(3)**2"),

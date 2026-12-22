@@ -180,6 +180,51 @@ def positive_logarithms(form):
         return form.replace(log, turned)
 
 
+def without_jumps(form, expr):
+    """atan(u) as -atan(1/u) where u has a pole at a point at which the integrand is finite.
+
+    atan(sqrt(1 - x^2)/x) differentiates back but jumps by pi at 0, so its
+    difference between two limits would be wrong. Poles of tan(x) stay: there
+    neither shape is continuous.
+    """
+    import mpmath
+
+    from solving import atan
+
+    x = _x()
+    turned = {}
+    with mpmath.workdps(_DIGITS):
+        wanted = _evaluator(expr)
+        for part in form.atoms(atan):
+            bottom = part.args[0].together().as_numer_denom()[1]
+            if _has_wave(bottom) or not bottom.has(x):
+                continue
+            function = _evaluator(part)
+            for place in _real_zeros(bottom):
+                gap = mpmath.mpf(10) ** -8
+                around = [function(place + side * gap) for side in (-1, 1)]
+                finite = [wanted(place + side * gap) for side in (-1, 1)]
+                if None in around or None in finite or max(map(abs, finite)) > 10**4:
+                    continue
+                if abs(around[1] - around[0]) > 1:
+                    turned[part] = -atan(1 / part.args[0])
+                    break
+    return form.xreplace(turned) if turned else form
+
+
+def _real_zeros(bottom):
+    from solving import Mul
+
+    x = _x()
+    found = []
+    for part in Mul.make_args(bottom):
+        base = part.as_base_exp()[0]
+        poly = base.as_poly(x) if base.is_polynomial(x) else None
+        if poly is not None and 0 < poly.degree() <= 6:
+            found += [float(root) for root in poly.nroots() if abs(complex(root).imag) < 1e-12]
+    return found
+
+
 # Perfect squares.
 
 
@@ -487,6 +532,21 @@ def _huge_powers(expr):
                 total += coefficient * (log(u) if n == -1 else u ** (n + 1) / (n + 1))
             yield (total / slope).subs(u, base)
     steps = {int(p.exp) for p in big if p.base == x}
+    if steps and (n := math.gcd(*steps)) > BIG_POWER:
+        # (x^2024 - 1)/(x^506 - 1) is a polynomial in x^506.
+        t = Dummy("t", positive=True)
+        whole = expr.replace(
+            lambda p: isinstance(p, Pow) and p.base == x and p.exp in steps,
+            lambda p: t ** (p.exp / n),
+        )
+        whole = cancel(whole)
+        if whole.is_polynomial(t, x) and whole.count_ops() < 200:
+            total = Integer(0)
+            for term in Add.make_args(expand(whole)):
+                coefficient, k = term.as_coeff_exponent(t)
+                coefficient, m = coefficient.as_coeff_exponent(x)
+                total += coefficient * x ** (n * k + m + 1) / (n * k + m + 1)
+            yield total
     for n in sorted({abs(a - b) for a in steps for b in (*steps, 1, -1, 0, 2)}, reverse=True):
         if n <= BIG_POWER:
             continue
@@ -559,18 +619,27 @@ def _fast_waves(expr):
 
 def _hidden_square_root(expr):
     """sqrt(1 + tan(x)^2) is |sec(x)|: integrate for a positive sec(x), then restore the sign."""
-    from solving import Integer, Integral, Mul, Pow, factor, integrate, sign, trigsimp
+    from solving import Integer, Integral, Mul, Pow, cosh, factor, integrate, sign, trigsimp
     from solving.simplify.fu import TR1, TR2
 
     x = _x()
     roots = [
         part
         for part in expr.atoms(Pow)
-        if part.exp.is_Rational and part.exp.q == 2 and _has_wave(part)
+        if part.exp.is_Rational and part.exp.q == 2 and (_has_wave(part) or part.has(cosh))
     ]
     if len(roots) != 1 or roots[0].base.count_ops() > 25:
         return
     root = roots[0]
+    half = _half_angles(root.base)
+    if half != root.base:
+        inside = square_root(half)
+        if inside is not None:
+            found = _short_integral(expr.xreplace({root: inside ** (2 * root.exp)}))
+            if found is not None:
+                yield found * sign(inside)
+                yield found
+        return
     top, bottom = TR2(TR1(root.base)).together().as_numer_denom()
     base = trigsimp(top) / trigsimp(bottom)
     inside = square_root(TR2(trigsimp(root.base)))
@@ -591,6 +660,22 @@ def _hidden_square_root(expr):
     found = integrate(trigsimp(plain), x)
     if not found.has(Integral):
         yield found * sign(inside) if (2 * root.exp) % 2 else found
+
+
+def _half_angles(total):
+    """1 + cosh(u) as 2cosh(u/2)^2, and the same for cos(u) and for the difference."""
+    from solving import cos, cosh, sin, sinh
+
+    if not total.is_Add or len(total.args) != 2:
+        return total
+    number, wave = sorted(total.args, key=lambda part: not part.is_number)
+    c, function = wave.as_coeff_Mul()
+    if not number.is_number or abs(c) != abs(number) or not isinstance(function, (cos, cosh)):
+        return total
+    half = function.args[0] / 2
+    if isinstance(function, cosh):
+        return 2 * number * cosh(half) ** 2 if c == number else 2 * c * sinh(half) ** 2
+    return 2 * number * (cos(half) if c == number else sin(half)) ** 2
 
 
 def _has_wave(part):
@@ -748,7 +833,7 @@ def _inner_candidates(expr):
             if part.exp.q == 2:
                 found |= dict.fromkeys((root / x, root / (x + 1), root / (x - 1)))
         if part.exp.is_Rational and part.base == x:
-            found |= {x ** Rational(k, part.exp.q): None for k in range(1, part.exp.q)}
+            found |= {x ** Rational(k, part.exp.q): None for k in range(1, 3 * part.exp.q)}
         elif part.base.is_Add:
             found[part.base] = None
     return [g for g in found if g.has(x) and g != x][:60]
@@ -796,7 +881,7 @@ def _one_inner(expr):
                 continue
             # f = c*g'*g^k
             (g1, r1), (g2, r2) = rows[0], rows[1]
-            if g1 > 0 and g2 > 0 and g1 != g2 and r1 / r2 > 0:
+            if g1 / g2 > 0 and g1 != g2 and r1 / r2 > 0:
                 k = _exact_number(-mpmath.log(r1 / r2) / mpmath.log(g1 / g2))
                 if k is not None and k.is_Rational:
                     form = g ** (k + 1) / (k + 1) if k != -1 else log(g)
@@ -1086,6 +1171,12 @@ def _rational_in(expr):
         changes.append((expr.subs(x, u**n) * n * u ** (n - 1), x ** (1 / _whole(n))))
     for plain, back in changes:
         inside = cancel(together(plain))
+        fractions = [p.exp.q for p in inside.atoms(Pow) if p.base == u and p.exp.is_Rational]
+        if (n := math.lcm(*map(int, fractions))) > 1:
+            # sqrt(tan(x)): the root of u is the variable.
+            w = Dummy("w", positive=True)
+            inside = cancel(together((inside.subs(u, w**n) * n * w ** (n - 1)).expand()))
+            inside, back = inside.subs(w, u), back ** (1 / _whole(n))
         if inside.has(x) or not inside.is_rational_function(u) or _has_big_power(inside):
             continue
         found = _short_integral(inside.subs(u, x)) if inside.count_ops() < 120 else None
@@ -1118,7 +1209,9 @@ def _whole(n):
 
 def _rewritten(expr):
     """The same integrand in another shape: products as sums, no roots below the line."""
-    from solving import expand_trig, radsimp
+    from solving import Pow, Rational, expand_trig, radsimp, sqrt
+
+    x = _x()
     from solving.simplify.fu import TR8
 
     shapes = []
@@ -1128,10 +1221,16 @@ def _rewritten(expr):
             shapes.append(expand_trig(expr))
     if expr.as_numer_denom()[1].is_Add:
         shapes.append(radsimp(expr))
+    for part in expr.atoms(Pow):
+        top, bottom = part.base.together().as_numer_denom()
+        if part.exp == Rational(1, 2) and bottom.has(x) and part.base.is_rational_function(x):
+            # sqrt((1 - x)/(1 + x)) is (1 - x)/sqrt(1 - x^2).
+            shapes.append(expr.xreplace({part: top / sqrt((top * bottom).expand())}))
     for shape in dict.fromkeys(shapes):
         if shape == expr or shape.count_ops() > 4 * expr.count_ops() + 40:
             continue
         yield from _through_inner(shape)
+        yield from _quadratic_roots(shape)
         yield from _products(shape)
         found = _short_integral(shape)
         if found is not None:
@@ -1176,7 +1275,7 @@ def search(expr):
                 if form is None or form.has(Integral, nan, zoo):
                     continue
                 if differentiates_back(form, expr):
-                    return positive_logarithms(form), rule.__name__
+                    return positive_logarithms(without_jumps(form, expr)), rule.__name__
     return None
 
 

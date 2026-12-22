@@ -134,12 +134,29 @@ class AntiderivativeRuleTests(unittest.TestCase):
             "x/(x^3-3*x-2)^(1/3)",
             "1/(x^4+1)^(1/4)",
             "sin(x)*sqrt(1+tan(x)^2)",
+            "exp(cos(x))*cos(2*x+sin(x))",
+            "atan(x)/(1-x^2)+atanh(x)/(1+x^2)",
+            "tan(x)*sqrt(2+sqrt(4+cos(x)))",
+            "sqrt((x^6+1)*(x^2+1))/x^3",
+            "sqrt(x^4-4*x+3)",
+            "sin(acosh(x))",
+            "sin(101*x)*sin(x)^99",
+            "sqrt(csc(x)-sin(x))",
         ):
             with self.subTest(function=function):
                 expr = evaluate_symbolic_function(function)
                 found = antiderivative_rules.find_antiderivative(expr)
                 self.assertIsNotNone(found)
                 self.assertTrue(antiderivative_rules.differentiates_back(found, expr))
+
+    def test_an_antiderivative_does_not_jump_where_the_integrand_is_finite(self):
+        for function in ("sqrt((1-x)/(1+x))", "(x^2-2)/((x^2+2)*sqrt(x^4+4))"):
+            with self.subTest(function=function):
+                found = antiderivative_rules.find_antiderivative(
+                    evaluate_symbolic_function(function)
+                )
+                left, right = (found.subs("x", side).evalf() for side in (-1e-6, 1e-6))
+                self.assertLess(abs(complex(right) - complex(left)), 1e-3)
 
     def test_huge_powers_are_not_expanded(self):
         started = time.monotonic()
