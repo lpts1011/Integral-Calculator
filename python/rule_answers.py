@@ -1,0 +1,113 @@
+"""The calculator's own rules as one stage of the scheduler, run in an isolated worker.
+
+``antiderivative_rules`` and ``definite_rules`` work on expressions; this
+module turns a context into a request and an answer into text, and says in a
+sentence which method gave it.
+"""
+
+from __future__ import annotations
+
+SECONDS = 7.0
+
+METHODS = {
+    "_huge_powers": "Substitute the base of the large power, so that nothing has to be expanded.",
+    "_fast_waves": "Product-to-sum identities combine the fast waves into one.",
+    "_by_known_derivative": "The integrand is a multiple of the derivative of an inverse function.",
+    "_binomials": "Chebyshev's substitution for the root of a binomial.",
+    "_undetermined": "The roots and exponentials keep their shape; the remaining coefficients are "
+    "solved for and the result is differentiated back.",
+    "_hidden_square_root": "The expression under the root is a perfect square.",
+    "_fractional_linear": "Substitute t = (x - a)/(x - b), which leaves the root of a binomial in t.",
+    "_steps": "Split at every step of floor or ceil and add the pieces.",
+    "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
+    "_full_turn": "Over a full turn every wave cancels, so only the constant term is left.",
+    "_waves_over_power": "Write the product as a sum of waves and integrate each over [0, inf).",
+    "_whole_line": "Glasser's theorem: over the whole line x - 1/x and the like can be replaced "
+    "by one variable.",
+    "_arctangent_jumps": "The antiderivative is an arctangent; add pi for each pole of its argument.",
+    "_residues": "Residues in the upper half-plane.",
+    "_reflection": "Substitute x -> a + b - x and take half of the sum of the two integrals.",
+    "_inversion": "Substitute x -> 1/x and take half of the sum of the two integrals.",
+    "_even_part": "On a symmetric interval only the even part of the integrand counts.",
+    "_pieces": "Split where the absolute value, sign, max or min changes.",
+    "_tangent_substitution": "Substitute u = tan(x).",
+    "_logarithm_substitution": "Substitute u = log(x).",
+    "_antiderivative": "Find an antiderivative and take its limits at both ends.",
+}
+
+
+def find(func: str, lower: str = "", upper: str = "") -> dict | None:
+    """{"form", "number", "rule"} from the rules, with texts, or None."""
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+
+    from solving import Float, nsimplify, sstr
+
+    expr = evaluate_symbolic_function(func)
+    if expr.has(Float):
+        expr = nsimplify(expr, rational=True)
+    if not lower:
+        import antiderivative_rules
+        from real_roots import power_form
+
+        # x^(1/3) as it was written: the rules read it on its real branch.
+        found = antiderivative_rules.search(power_form(expr))
+        return None if found is None else {"form": sstr(found[0]), "number": None, "rule": found[1]}
+    import definite_rules
+
+    a, b = (nsimplify(parse_input_to_solving(text), rational=None) for text in (lower, upper))
+    if a.has(Float) or b.has(Float):
+        a, b = nsimplify(a, rational=True), nsimplify(b, rational=True)
+    form, number, rule = definite_rules.search(expr, a, b)
+    if form is None and number is None:
+        return None
+    if form is not None:
+        if definite_rules.agrees(form, expr, a, b) is False:
+            return None
+        number = float(form.evalf(25))
+    return {"form": None if form is None else sstr(form), "number": number, "rule": rule}
+
+
+def wanted_first(context: dict) -> bool:
+    """Whether the rules should be asked before the engines: floor, huge powers, many periods."""
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+
+    from solving import ceiling, floor
+
+    try:
+        import antiderivative_rules
+
+        expr = evaluate_symbolic_function(context["resolved_func"])
+        if antiderivative_rules.needs_rules_first(expr):
+            return True
+        if not context["lower"]:
+            return False
+        if expr.has(floor, ceiling):
+            return True
+        a, b = (parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+        if (b - a).is_finite:
+            from integral_analysis import common_period
+
+            period = common_period(expr)
+            return period is not None and abs(float((b - a) / period)) > 6
+    except Exception:
+        return False
+    return False
+
+
+def ask(context: dict, *, timeout: float | None, cancel=None) -> dict | None:
+    from integration_engine import CalculationCancelled
+
+    args = (context["resolved_func"], context["lower"], context["upper"])
+    try:
+        if timeout is None:
+            return find(*args)
+        from symbolic_service import run_isolated
+
+        return run_isolated(find, args, timeout=min(timeout, SECONDS), cancel=cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        return None
+
+
+__all__ = ["METHODS", "ask", "find", "wanted_first"]

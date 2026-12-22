@@ -697,9 +697,15 @@ RULES = (
 )
 
 
-@lru_cache(maxsize=64)
 def find_antiderivative(expr):
     """The first candidate whose derivative is ``expr``, or None."""
+    found = search(expr)
+    return None if found is None else found[0]
+
+
+@lru_cache(maxsize=64)
+def search(expr):
+    """(antiderivative, name of the rule), or None."""
     from solving import Integral, nan, zoo
 
     started = time.monotonic()
@@ -711,7 +717,7 @@ def find_antiderivative(expr):
                 if form is None or form.has(Integral, nan, zoo):
                     continue
                 if differentiates_back(form, expr):
-                    return positive_logarithms(form)
+                    return positive_logarithms(form), rule.__name__
     return None
 
 
@@ -726,4 +732,4 @@ def needs_rules_first(expr) -> bool:
     return any(rate.is_Integer and abs(rate) > BIG_POWER for rate in rates)
 
 
-__all__ = ["differentiates_back", "find_antiderivative", "needs_rules_first"]
+__all__ = ["differentiates_back", "find_antiderivative", "needs_rules_first", "search"]

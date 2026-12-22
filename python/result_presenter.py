@@ -130,7 +130,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         exact["note_key"] = "symmetry_note"
     elif record.get("raw_type") == "recognized":
         exact["note_key"] = "recognized_note"
-    elif (source := record.get("exact_source")) in ("giac", "fricas"):
+    elif (source := record.get("exact_source")) in ("giac", "fricas", "rules"):
         exact["note_key"] = f"{source}_note"
     elif record.get("engine") and not record.get("engine_failure"):
         exact.update(_engine_note(record))
@@ -553,6 +553,15 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
             "improper": _improper_steps,
         }[record_type]
         source = record.get("exact_source") or record.get("engine")
+        if source == "rules":
+            from rule_answers import METHODS
+
+            step = _step("step_rules", latex(_parse_expression(record["raw"])))
+            if record_type == "indefinite":
+                step["latex"] += r" + C"
+            if method := METHODS.get(record.get("rule")):
+                step["why"] = method
+            return [step]
         if source in ("giac", "fricas"):
             steps = builder(record, require_derivation=True)
             return steps or [

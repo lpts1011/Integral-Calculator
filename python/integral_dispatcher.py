@@ -38,6 +38,7 @@ from symbolic_methods import SymbolicTimeoutError
 
 TEACHING = "teaching"
 RECOGNITION = "recognition"
+RULES = "rules"
 REST = None  # A stage that takes whatever time is left.
 
 
@@ -79,7 +80,7 @@ def features(context: dict[str, str]) -> frozenset[str]:
 
 
 def _available(engine: str) -> bool:
-    if engine in ("sympy", TEACHING, RECOGNITION, "rubi"):
+    if engine in ("sympy", TEACHING, RECOGNITION, RULES, "rubi"):
         return True
     import engine_choice
 
@@ -90,15 +91,20 @@ def auto_plan(path: str, context: dict[str, str], kinds: frozenset[str] | None =
     """Auto's stages, in order, for this integral."""
     if kinds is None:
         kinds = features(context)
+    import rule_answers
+
+    own = Stage(RULES, rule_answers.SECONDS)
+    early = rule_answers.wanted_first(context)
     if path == "exact" and not context["lower"]:
         if "rational" in kinds:
             # SymPy's rational integration always succeeds: no need to wait for FriCAS.
             plan = [Stage(TEACHING, calculation.TEACHING_SECONDS), Stage("sympy")]
-            plan += [Stage("fricas", calculation.INDEFINITE_FRICAS_SECONDS), Stage("giac")]
+            plan += [own, Stage("fricas", calculation.INDEFINITE_FRICAS_SECONDS), Stage("giac")]
         else:
             plan = [
                 Stage(TEACHING, calculation.TEACHING_SECONDS),
                 Stage("sympy", calculation.QUICK_SYMPY_SECONDS),
+                own,
                 Stage("fricas", calculation.INDEFINITE_FRICAS_SECONDS),
                 # SymPy keeps the time it had before FriCAS was asked: a slow
                 # FriCAS, as in the first minutes after an install, must not
@@ -110,9 +116,12 @@ def auto_plan(path: str, context: dict[str, str], kinds: frozenset[str] | None =
         plan = [
             Stage("sympy", calculation.DEFINITE_SYMPY_SECONDS),
             Stage("giac"),
+            own,
             Stage(RECOGNITION),
             Stage("sympy", REST, after_timeout=True),
         ]
+    if early:
+        plan = [own, *(stage for stage in plan if stage is not own)]
     return [stage for stage in plan if _available(stage.engine)]
 
 
@@ -140,7 +149,7 @@ def run_auto(path: str, context: dict[str, str], *, timeout: float | None, cance
         if path == "exact" and not context["lower"]:
             result = _antiderivative(plan, context, timeout, cancel, route)
         else:
-            result = _definite(plan, path, context, timeout, cancel, route)
+            result = _definite(plan, path, context, timeout, cancel, route, analysis)
     result = {**result, "route": route}
     if route == ["analysis"]:
         _attach_principal_value(result, path, context, analysis, cancel)
@@ -165,11 +174,14 @@ def _antiderivative(plan, context, timeout, cancel, route):
     timeout_error = None
     sympy_spent = 0.0
     sympy_unevaluated = None
+    special = None  # A hypergeometric answer, kept while a plainer one is looked for.
     for stage in plan:
         if stage.after_timeout and timeout_error is None:
             continue
         if stage.engine == TEACHING:
             answer = _teaching(context, timeout, stage, cancel)
+        elif stage.engine == RULES:
+            answer = _own_antiderivative(context, unevaluated, timeout, cancel)
         elif stage.engine == "sympy":
             seconds = _seconds(stage, timeout, sympy_spent)
             if seconds is not None and seconds <= 0:
@@ -191,12 +203,43 @@ def _antiderivative(plan, context, timeout, cancel, route):
             answer = None
             if form and _trusted(context, form):
                 answer = calculation._with_external_answer("exact", unevaluated, form, stage.engine)
+        if answer is not None and special is None and _hypergeometric(answer["raw_result"]):
+            special, answer = answer, None
         route.append(f"{stage.engine}:{'answer' if answer else 'none'}")
         if answer is not None:
             return answer
+    if special is not None:
+        return special
     if timeout_error is not None:
         raise timeout_error
     return sympy_unevaluated or unevaluated
+
+
+def _hypergeometric(text: str) -> bool:
+    return any(name in str(text) for name in ("hyper(", "meijerg(", "exp_polar("))
+
+
+def _own_antiderivative(context, unevaluated, timeout, cancel):
+    import rule_answers
+
+    found = rule_answers.ask(context, timeout=timeout, cancel=cancel)
+    if not found or not found["form"]:
+        return None
+    answer = calculation._with_external_answer("exact", unevaluated, found["form"], RULES)
+    return {**answer, "rule": found["rule"]}
+
+
+def _own_value(path, context, timeout, cancel):
+    """The rules' definite value: exact, or a number when its form is too long."""
+    import rule_answers
+
+    found = rule_answers.ask(context, timeout=timeout, cancel=cancel)
+    if not found:
+        return None
+    result = calculation.number_result(context, path, found["number"], 0.0)
+    if found["form"]:
+        result = calculation._with_external_answer(path, result, found["form"], RULES)
+    return {**result, "rule": found["rule"]}
 
 
 def _seconds(stage, timeout, spent):
@@ -264,15 +307,32 @@ def _trusted(context, form_text: str) -> bool:
     return verdict == "passed"
 
 
-def _definite(plan, path, context, timeout, cancel, route):
+def _definite(plan, path, context, timeout, cancel, route, analysis=None):
     result = None
     with_i = None  # A right answer written with i, kept while a real form is looked for.
     timeout_error = None
+    no_number = None  # Why the numerical value is missing; an exact answer can still come.
     sympy_spent = 0.0
+    asked_rules = False
+    converges = bool(analysis) and analysis.get("convergence") == "convergent"
+
+    def own_value():
+        nonlocal asked_rules
+        if asked_rules:
+            return None
+        asked_rules = True
+        found = _own_value(path, context, timeout, cancel)
+        route.append(f"{RULES}:{'answer' if found else 'none'}")
+        return found
+
     for stage in plan:
         if stage.after_timeout and timeout_error is None:
             continue
-        if stage.engine == "sympy":
+        if stage.engine == RULES:
+            found = own_value()
+            if found is not None and (not _unevaluated(found) or result is None):
+                return found
+        elif stage.engine == "sympy":
             seconds = _seconds(stage, timeout, sympy_spent)
             if seconds is not None and seconds <= 0:
                 continue
@@ -284,15 +344,40 @@ def _definite(plan, path, context, timeout, cancel, route):
                 timeout_error = exc
                 # The number is calculated once, after the first timeout.
                 if result is None and calculation.falls_back_on_timeout(path, context):
-                    result = calculation.numerical_fallback_result(context, path, cancel=cancel)
+                    try:
+                        result = calculation.numerical_fallback_result(context, path, cancel=cancel)
+                    except ValueError as error:
+                        no_number = error
                 route.append("sympy:timeout")
                 continue
+            except ValueError as error:
+                # No exact value and no number either; the other stages may know better.
+                timeout_error, no_number = None, error
+                route.append("sympy:none")
+                continue
             timeout_error = None
+            if _divergent(out) and converges:
+                # SymPy can also say nan or oo for an integral that converges.
+                out = {**out, "type": "unevaluated", "raw_type": "unevaluated"}
+                try:
+                    out = calculation.numerical_fallback_result(context, path, cancel=cancel)
+                except ValueError as error:
+                    no_number = error
+                    route.append("sympy:none")
+                    continue
             # SymPy's definite value has already been compared with an
             # independent quadrature inside compute_tab1_result.
-            result = calculation.finish_exact(path, context, out, cancel=cancel)
+            try:
+                result = calculation.finish_exact(path, context, out, cancel=cancel)
+            except ValueError as error:
+                no_number = error
+                route.append("sympy:none")
+                continue
             route.append("sympy:" + ("none" if _unevaluated(result) else "answer"))
             if not _unevaluated(result):
+                if out.get("unchecked") and (found := own_value()) and not _unevaluated(found):
+                    # No number could confirm SymPy's value: a theorem decides.
+                    return found
                 if not calculation.written_with_i(path, result):
                     return result
                 with_i = result
@@ -321,10 +406,28 @@ def _definite(plan, path, context, timeout, cancel, route):
             form = recognize_value(context, value, cancel)
             route.append(f"recognition:{'answer' if form else 'none'}")
             if form:
-                return {**result, "recognized": form}
+                return {**_sharpened(result, form), "recognized": form}
+    if result is None and no_number is not None:
+        raise no_number
     if result is None and timeout_error is not None:
         raise timeout_error
     return result if with_i is None else with_i
+
+
+def _sharpened(result, form) -> dict:
+    """The number of a recognised form, which has more correct digits than the quadrature."""
+    from calculation import _parse_answer
+
+    try:
+        value = float(_parse_answer(form).evalf(25))
+    except Exception:
+        return result
+    if result.get("numeric") is not None:
+        return {**result, "numeric": (value, result["numeric"][1])}
+    if result.get("numeric_value") is not None:
+        shown = f"≈ {value:.10g}"
+        return {**result, "numeric_value": value, "display_str": shown}
+    return result
 
 
 def _unevaluated(result) -> bool:

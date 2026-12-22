@@ -138,6 +138,8 @@ UI = {
     "recognized_note": "Recognised from the numerical value (30 digits). No symbolic derivation is available.",
     "step_recognized": "Numerical recognition",
     "giac_note": "Exact result from Giac.",
+    "rules_note": "Exact result from the calculator's own rules.",
+    "step_rules": "Method",
     "step_giac": "Integrated by Giac",
     "fricas_note": "Exact result from FriCAS.",
     "step_fricas": "Integrated by FriCAS",

@@ -283,6 +283,8 @@ def tanh_sinh(expr, lower, upper):
     it takes the integrable singularities the closed rules cannot. The interval
     is split at every kink, jump and singular point; the limits may be infinite.
     """
+    import time
+
     import mpmath
     from special_points import kinks, split_points
 
@@ -297,7 +299,14 @@ def tanh_sinh(expr, lower, upper):
             return None
         if lo == -math.inf and hi == math.inf and not cuts:
             cuts = [0.0]
-        function = lambdify(x_sym, expr, "mpmath")
+        plain = lambdify(x_sym, expr, "mpmath")
+        deadline = time.monotonic() + _TANH_SINH_SECONDS
+
+        def function(x):
+            if time.monotonic() > deadline:
+                raise TimeoutError
+            return plain(x)
+
         with mpmath.mp.workdps(20):
             value, error = mpmath.quad(function, [lo, *cuts, hi], error=True, maxdegree=7)
             if mpmath.im(value) or not (mpmath.isfinite(value) and mpmath.isfinite(error)):
@@ -310,6 +319,7 @@ def tanh_sinh(expr, lower, upper):
     return (value if lower <= upper else -value), error
 
 
+_TANH_SINH_SECONDS = 2.5
 # Special points are looked for this far out on an infinite interval.
 _WINDOW = 100.0
 
@@ -356,6 +366,17 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         return None
     second = _second_opinion(expr, f_num, lower, upper, cancel)
     return first if second is not None and _agree(first[0], second[0]) else None
+
+
+def _was_checked(expr, lower, upper, value):
+    """Whether ``contradicting_numeric_value`` had a number to compare the value with."""
+    if lower == upper or expr.is_polynomial(x_sym):
+        return True
+    try:
+        found = _gauss_kronrod(expr, build_numeric_callable(expr), lower, upper, None)
+    except Exception:
+        found = None
+    return found is not None or tanh_sinh(expr, lower, upper) is not None
 
 
 def _second_opinion(expr, f_num, lower, upper, cancel):
@@ -470,6 +491,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 display_str = f"≈ {numeric_value:.10g}"
                 antiderivative = None
 
+        unchecked = False
         if raw_type == "exact" and numeric_value is not None:
             try:
                 checked = contradicting_numeric_value(
@@ -480,6 +502,12 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
+            unchecked = checked is None and not _was_checked(
+                expr,
+                parse_input_to_float(lower_text),
+                parse_input_to_float(upper_text),
+                numeric_value,
+            )
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -499,6 +527,7 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
             "numeric_value": numeric_value,
             "numeric_err": numeric_err,
             "antiderivative": sstr(antiderivative) if antiderivative is not None else None,
+            "unchecked": unchecked,
         }
 
     ind = safe_integrate(expr, x_sym, substitution=substitution)
@@ -576,18 +605,28 @@ def _compute_general_integral_direct(func_str, lower_text, upper_text):
             res = _checked_real_part(res, number[0])
             if res is None:
                 return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
-    elif _improper_value_is_wrong(func_str, f, lower_text, upper_text, res):
-        return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
+    else:
+        wrong = _improper_value_is_wrong(func_str, f, lower_text, upper_text, res)
+        if wrong:
+            return {"type": "unevaluated", "expr": Integral(f, (x_sym, L, U))}
+        if wrong is None:
+            return {"type": "exact", "expr": tidy_result(res), "unchecked": True}
     return {"type": "exact", "expr": tidy_result(res)}
 
 
 def _improper_value_is_wrong(func_str, expr, lower_text, upper_text, form):
-    """Whether two independent rules agree on a number that ``form`` does not equal."""
+    """Whether two independent rules agree on a number that ``form`` does not equal.
+
+    None when no number could be found to compare it with.
+    """
     try:
         exact = float(form.evalf(30))
-        number, _error = numerical_fallback(func_str, lower_text, upper_text)
     except Exception:
         return False
+    try:
+        number, _error = numerical_fallback(func_str, lower_text, upper_text)
+    except Exception:
+        return None
     if not math.isfinite(exact) or _agree(number, exact):
         return False
     second = tanh_sinh(expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text))
@@ -613,7 +652,48 @@ NOT_CONVERGED_MESSAGE = (
 
 
 def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
-    """Value and error estimate when no exact form is found, or not found in time."""
+    """Value and error estimate when no exact form is found, or not found in time.
+
+    Where ordinary floating point fails, as exp(x) does on [0, inf) and x^2022
+    beyond 1, two tanh-sinh sums at 20 digits that agree give the value.
+    """
+    from integration_engine import CalculationCancelled
+
+    try:
+        return _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        found = _high_precision_number(func_str, lower_text, upper_text)
+        if found is None:
+            raise
+        return found
+
+
+def _high_precision_number(func_str, lower_text, upper_text):
+    expr = evaluate_symbolic_function(func_str)
+    lower, upper = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    first = tanh_sinh(expr, lower, upper)
+    if first is None:
+        return None
+    lo, hi = sorted((lower, upper))
+    if math.isfinite(lo) and math.isfinite(hi):
+        middle = lo + 0.37 * (hi - lo)
+    elif math.isfinite(lo):
+        middle = lo + 1.37
+    else:
+        middle = (hi if math.isfinite(hi) else 0.0) - 1.37
+    parts = [tanh_sinh(expr, lo, middle), tanh_sinh(expr, middle, hi)]
+    if None in parts:
+        return None
+    second = (parts[0][0] + parts[1][0]) * (1 if lower <= upper else -1)
+    gap = abs(first[0] - second)
+    if gap > 1e-9 * max(1e-3, abs(first[0])):
+        return None
+    return first[0], max(gap, first[1])
+
+
+def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
     from integration_engine import (
         EvaluationBudget,
         NumericalConvergenceError,

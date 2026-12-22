@@ -191,7 +191,7 @@ def split_points(expr, lower, upper) -> list[float]:
     return sorted(point for point in points if lo < point < hi)
 
 
-def kinks(expr, lower, upper) -> list[float]:
+def kinks(expr, lower, upper, *, symbolic=False) -> list:
     """Where |…|, sign(…), Min or Max changes its formula inside (lower, upper)."""
     from numeric_methods import find_symbolic_singularities
     from parser_utils import x_sym
@@ -201,13 +201,14 @@ def kinks(expr, lower, upper) -> list[float]:
     lo, hi = sorted((float(lower), float(upper)))
     differences = {part.args[0] for part in expr.atoms(Abs, sign)}
     for part in expr.atoms(Min, Max):
-        first, *others = part.args
-        differences.update(first - other for other in others)
-    found = set()
+        args = part.args
+        differences.update(p - q for i, p in enumerate(args) for q in args[i + 1 :])
+    found = {}
     for difference in differences:
         if difference.has(x_sym):
-            found.update(find_symbolic_singularities(1 / difference, lo, hi))
-    return sorted(point for point in found if lo < point < hi)
+            for point in find_symbolic_singularities(1 / difference, lo, hi, symbolic=True):
+                found.setdefault(float(point), point)
+    return [found[x] if symbolic else x for x in sorted(found) if lo < x < hi]
 
 
 def _finite_at(function, x):

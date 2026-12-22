@@ -405,6 +405,7 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
         "by_symmetry",
         "decided_by",
         "principal_value",
+        "rule",
     ):
         if key in result:
             record[key] = result[key]
