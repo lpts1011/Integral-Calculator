@@ -1038,11 +1038,13 @@ def _elementary(found):
 
 def _short_integral(expr):
     """SymPy's antiderivative of a rational or otherwise short formula, or None."""
-    from solving import integrate
+    from solving import Function, integrate
 
     x = _x()
-    if not (expr.is_rational_function(x) or expr.count_ops() < 15):
-        return None
+    if not expr.is_rational_function(x):
+        nested = any(part.args[0].has(Function) for part in expr.atoms(Function))
+        if nested or expr.count_ops() >= 15:
+            return None  # SymPy has no time limit here.
     found = integrate(expr, x)
     return found if _elementary(found) else None
 
