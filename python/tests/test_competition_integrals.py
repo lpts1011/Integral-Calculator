@@ -74,6 +74,9 @@ class DefiniteRuleTests(unittest.TestCase):
                 ("floor(x)/ceil(sqrt(x))", "0", "2025", "59730"),
                 ("ceil(2025/floor(x))-floor(2025/ceil(x))", "1", "2025", "4034"),
                 ("floor(sqrt(1+1/x))", "0", "1", "7/4"),
+                # Its steps are at sqrt(n), not at the other solution -sqrt(n).
+                ("floor(x^2)*x", "0", "3", "18"),
+                ("floor(x^2)", "-2", "-1", "5-sqrt(2)-sqrt(3)-0"),
                 ("1/(floor(x)^2*ceil(x)^2)", "1", "inf", "(pi^2-9)/3"),
                 ("1/(x+1+floor(2*sqrt(x)))^2", "0", "inf", "2*pi^2/3-73/12"),
                 ("floor(x)*x^2/(x^6-1)", "2", "inf", "log(27/14)/6"),

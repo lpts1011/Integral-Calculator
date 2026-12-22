@@ -567,7 +567,7 @@ def _steps(search, expr, a, b, depth):
 
 
 def _finite_steps(search, expr, inner, a, b, depth):
-    from solving import Dummy, Integer, ceiling, floor, solve
+    from solving import Dummy, Integer, Rational, ceiling, floor, solve
 
     x = _x()
     cuts = {}
@@ -604,10 +604,18 @@ def _finite_steps(search, expr, inner, a, b, depth):
         return None
     total, logs = Integer(0), {}
     for left, right in pairwise(ends):
-        middle = (left + right) / 2
-        constants = {name: _step_value(part, middle) for part, name in names.items()}
-        if any(value is None for value in constants.values()):
-            return None
+        constants = {}
+        for part, name in names.items():
+            # The same value near both ends and in the middle: no step was missed.
+            values = {
+                _step_value(
+                    part, left + (right - left) * Rational(share.numerator, share.denominator)
+                )
+                for share in _INSIDE
+            }
+            if len(values) != 1 or None in values:
+                return None
+            constants[name] = values.pop()
         if primitive is None:
             piece = search.value(general.xreplace(constants), left, right, depth + 1)
             if piece is None:
@@ -622,6 +630,9 @@ def _finite_steps(search, expr, inner, a, b, depth):
         search.number = float(value)
         return None
     return total + _collected_logs(logs)
+
+
+_INSIDE = (Fraction(1, 1000), Fraction(1, 2), Fraction(999, 1000))
 
 
 def _log_of(m):
@@ -667,14 +678,17 @@ def _inverse(u, a, b, solve, Dummy):
         signs.add(value > 0)
     if len(signs) != 1:
         return None
+    # Of the solutions such as -sqrt(n) and sqrt(n), the one that lies in the interval.
+    inside = [u.subs(x, lo + (hi - lo) * share).evalf(20) for share in (0.29, 0.53, 0.81)]
+    if not all(value.is_real for value in inside):
+        return None
     for root in solve(u - n, x):
-        for test in (3, 7):
-            place = root.subs(n, test).evalf(20)
-            if not place.is_real or not lo <= float(place) <= hi:
-                near = u.subs(x, lo + (hi - lo) / 2).evalf(15)
-                if not near.is_real:
-                    return None
-        return lambda value, root=root: root.subs(n, value)
+        places = [root.subs(n, value).evalf(20) for value in inside]
+        if all(
+            place.is_real and abs(float(place) - (lo + (hi - lo) * share)) < 1e-6 * (1 + hi - lo)
+            for place, share in zip(places, (0.29, 0.53, 0.81), strict=True)
+        ):
+            return lambda value, root=root: root.subs(n, value)
     return None
 
 
