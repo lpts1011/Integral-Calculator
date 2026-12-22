@@ -431,3 +431,14 @@ class QtPackagingTests(unittest.TestCase):
                 project_checksum_before,
                 (PROJECT_ROOT / "math_editor/resources/mathlive.min.js.sha256").read_bytes(),
             )
+
+
+class SignedCopyTests(unittest.TestCase):
+    def test_the_app_left_in_dist_is_the_signed_one(self):
+        # Release zips were once made from the unsigned intermediate in dist.
+        source = (Path(__file__).resolve().parents[1] / "build_macos_app.sh").read_text(
+            encoding="utf-8"
+        )
+        copy = source.index('ditto --norsrc "$SIGNING_APP" "$APP_PATH"')
+        self.assertGreater(copy, source.index('codesign --verify --deep --strict "$SIGNING_APP"'))
+        self.assertIn('codesign --verify --deep --strict "$APP_PATH"', source[copy:])

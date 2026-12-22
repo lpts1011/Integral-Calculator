@@ -23,6 +23,22 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
+## [Unreleased]
+
+### Changed
+
+- A definite integral gives SymPy a 2-second first turn, then asks Giac and the
+  recognition of known constants, and only then gives SymPy the rest of its
+  time. ln(1+x)/(1+x²) on [0, 1] now shows π·ln(2)/8 in under 3 s, not 8.
+
+### Fixed
+
+- A real integral no longer shows a complex "exact" value. SymPy gave
+  ln(x)/(1+x) on [0, 1] a form with an imaginary part, and the numerical check
+  skipped it; the value is now −π²/12.
+- The macOS build leaves the signed app in `python/dist`, so a release zip made
+  from it passes signature verification.
+
 ## [10.1] - 2026-12-21
 
 Work directly on the graph: drag the limits, move the parameters, and see the
