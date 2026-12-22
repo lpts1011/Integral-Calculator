@@ -167,7 +167,6 @@
     field.setAttribute('aria-label', visibleLabel.textContent);
     if (placeholder) field.setAttribute('placeholder', placeholder);
     field.disabled = Boolean(disabled);
-    field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
     field.addEventListener('input', () => notifyInput(field));
     field.addEventListener('focusin', () => {
       if (bridge) bridge.focused(id);
@@ -187,10 +186,88 @@
     document.body.appendChild(container);
     // MathLive turns "in" into the "element of" sign, so "inf" became "∈ f".
     // Here "inf" means infinity; the defaults are only readable once attached.
-    field.inlineShortcuts = {...field.inlineShortcuts, inf: '\\infty'};
+    // It also turns floor, ceil and mod into signs whose brackets take in too much.
+    field.inlineShortcuts = {
+      ...field.inlineShortcuts,
+      inf: '\\infty',
+      // The default asks for a base, so log(x) became the logarithm with base (x).
+      log: '\\log',
+      floor: '\\operatorname{floor}',
+      ceil: '\\operatorname{ceil}',
+      mod: '\\operatorname{mod}',
+      // Without these, atan(x) is read as a·tan(x).
+      ...INVERSE_NAMES,
+    };
+    field.addEventListener('keydown', divideByTyping, {capture: true});
+    field.addEventListener('keydown', extendExponent, {capture: true});
+    field.addEventListener('pointerdown', () => digitBefore.set(field, false));
+    field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
     contentResizeObserver.observe(container);
     updateAdaptiveWidth(field);
     reportContentHeight();
+  }
+
+  const INVERSE_NAMES = Object.fromEntries(
+    ['asin', 'acos', 'atan', 'asec', 'acsc', 'acot', 'asinh', 'acosh', 'atanh', 'acoth']
+      .map((name) => [name, `\\operatorname{${name}}`]));
+
+  // For sin(x)^2 and "/", MathLive puts only (x)^2 over the bar, so the editor
+  // would show and read sin of a fraction. Select the function as well.
+  const FUNCTION_BEFORE = new RegExp(
+    String.raw`^\\(sin|cos|tan|sec|csc|cot|arcsin|arccos|arctan|arcsec|arccsc|arccot|sinh|cosh|tanh|`
+    + String.raw`sech|csch|coth|arsinh|arcosh|artanh|ln|log|exp|max|min)`
+    + String.raw`(\^(\{[^{}]*\}|.))?\s*\\left\((.*)\\right\)(\^(\{[^{}]*\}|.))?$`, 's');
+
+  function selectFunctionBefore(field) {
+    if (!field.selectionIsCollapsed) return false;
+    const end = field.position;
+    // Positions inside another bracket, exponent or fraction have a different depth.
+    const depthAt = (position) => field.getElementInfo(position).depth;
+    const level = depthAt(end);
+    for (let from = end - 1; from >= 0 && depthAt(from) >= level; from -= 1) {
+      if (depthAt(from) > level) continue;
+      const match = FUNCTION_BEFORE.exec(field.getValue(from, end, 'latex'));
+      if (!match) continue;
+      // The bracket that closes last must be the one that opened first.
+      let depth = 0;
+      const crossed = [...match[4].matchAll(/\\(left|right)(?![a-z])/g)]
+        .some(([, side]) => (depth += side === 'left' ? 1 : -1) < 0);
+      if (crossed || depth !== 0) continue;
+      field.selection = {ranges: [[from, end]], direction: 'forward'};
+      return true;
+    }
+    return false;
+  }
+
+  const digitBefore = new WeakMap();
+
+  // MathLive leaves the exponent after its first digit, so x^10 became x^1 times 0.
+  // A digit typed straight after such a digit goes on in the exponent.
+  function extendExponent(event) {
+    const field = event.currentTarget;
+    const digit = /^[0-9]$/.test(event.key) && !(event.ctrlKey || event.metaKey || event.altKey);
+    const follows = digitBefore.get(field);
+    digitBefore.set(field, digit);
+    if (!digit || !follows || !field.selectionIsCollapsed) return;
+    const end = field.position;
+    const before = field.getElementInfo(end);
+    if (!before || !/^\^(\{[0-9]+\}|[0-9])$/.test(before.latex || '')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    field.position = end - 1;
+    field.insert(event.key, {format: 'latex', selectionMode: 'after'});
+    field.position = end + 1;
+  }
+
+  function divideByTyping(event) {
+    const field = event.currentTarget;
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!selectFunctionBefore(field)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    field.insert('\\frac{#@}{#?}', {
+      format: 'latex', insertionMode: 'replaceSelection', selectionMode: 'placeholder',
+    });
   }
 
   window.mathEditor = {
@@ -199,6 +276,9 @@
       const field = fields.get(id);
       if (field) {
         field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
+        // MathLive remembers the last keys for its shortcuts: after sin(x)/x was
+        // cleared, typing x read "xx" as a times sign and restored the old formula.
+        field.executeCommand('moveToMathfieldEnd');
         updateAdaptiveWidth(field);
       }
     },

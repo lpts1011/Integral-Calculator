@@ -69,6 +69,11 @@ def verify(path, context, result, cancel=None) -> str:
             form = real_odd_roots(_parse_answer(result["raw_result"]), *CHECK_RANGE)
         except Exception:
             return "unchecked"
+        from solving import ceiling, floor
+
+        if expr.has(floor, ceiling):
+            # x*floor(x) differentiates back to floor(x) but jumps at each integer.
+            return "failed"
         return derivative_check(expr, form)
     if "divergent" in (result.get("type"), result.get("raw_type")):
         return "unchecked"

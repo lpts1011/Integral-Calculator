@@ -9,7 +9,7 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230)](https://docs.astral.sh/ruff/)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v10.2 · Milestone Edition** for macOS and Windows calculates definite,
+**v10.3 · Milestone Edition** for macOS and Windows calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. History and
 area animations are included. The desktop app works offline.
@@ -45,10 +45,10 @@ before they are shown, and answers are labelled by source.
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v10.2.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.2/Integral-Calculator-Python-macOS-arm64-v10.2.zip).
+  [Integral-Calculator-Python-macOS-arm64-v10.3.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.3/Integral-Calculator-Python-macOS-arm64-v10.3.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64): v10.2 has no Windows build; the latest one is v10.0,
+- **Windows** (x64): v10.3 has no Windows build; the latest one is v10.0,
   [Integral-Calculator-Python-Windows-x64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-Windows-x64-v10.0.zip),
   without the draggable limits, parameter sliders and principal values.
   Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with

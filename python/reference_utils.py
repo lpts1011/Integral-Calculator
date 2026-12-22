@@ -9,8 +9,8 @@ from integration_engine import (
     oscillatory_factor,
     structural_points,
 )
-from numeric_methods import find_symbolic_singularities
 from parser_utils import evaluate_symbolic_function, x_sym
+from special_points import special_points
 
 
 def independent_reference(expression, lower, upper, *, cancel=None):
@@ -32,7 +32,9 @@ def independent_reference(expression, lower, upper, *, cancel=None):
     factor = oscillatory_factor(expr)
     if factor and abs(factor[2] * (upper - lower)) > 500:
         return None, "independent reference unavailable within budget"
-    if find_symbolic_singularities(expr, lower, upper):
+    try:
+        inside = [point.x for point in special_points(expr, lower, upper)]
+    except ValueError:
         return None, "singular reference requires separate convergence analysis"
     try:
         from solving.utilities.lambdify import lambdify
@@ -44,7 +46,8 @@ def independent_reference(expression, lower, upper, *, cancel=None):
             return function(x)
 
         lo, hi = sorted((lower, upper))
-        points = [lo, *structural_points(expr, lo, hi), hi]
+        cuts = {point for point in inside if lo < point < hi}
+        points = [lo, *sorted({*structural_points(expr, lo, hi), *cuts}), hi]
         values = []
         for precision in (40, 60):
             with mpmath.workdps(precision):

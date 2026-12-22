@@ -69,7 +69,7 @@ def analyze_bounds(func: str, lower: str, upper: str) -> dict:
         return report
     function = _numeric(expr)
     _points_and_gaps(expr, function, lo, hi, report)
-    _tails(function, lo, hi, report)
+    _tails(expr, function, lo, hi, report)
     _decide(report)
     _symmetry(expr, function, a, b, report)
     _period(expr, lo, hi, report)
@@ -118,7 +118,9 @@ def _size(function, point) -> float | None:
 
 
 def _points_and_gaps(expr, function, lo, hi, report):
+    from numeric_methods import is_too_long_to_solve
     from parser_utils import x_sym
+    from special_points import candidate_points
 
     from solving import FiniteSet, Interval, Union, sign
     from solving.calculus.util import continuous_domain
@@ -126,9 +128,15 @@ def _points_and_gaps(expr, function, lo, hi, report):
     # sign() is bounded; the real odd roots written as Abs(u)**(1/q)*sign(u) are
     # judged by their Abs part, which SymPy can analyse.
     try:
+        if is_too_long_to_solve(expr):
+            raise NotImplementedError  # tan(x)^2017 would be expanded.
         domain = continuous_domain(expr.replace(sign, lambda _arg: 1), x_sym, Interval(lo, hi))
     except Exception:
+        # SymPy cannot name the domain; a pole found another way still decides.
         report["undetermined"] = True
+        if lo.is_finite and hi.is_finite:
+            for point in candidate_points(expr, float(lo), float(hi))[:MAX_POINTS]:
+                report["points"].append(_classify(function, point, lo, hi, report["gaps"]))
         return
     missing = Interval(lo, hi) - domain
     parts = missing.args if isinstance(missing, Union) else (missing,)
@@ -155,7 +163,7 @@ def _classify(function, point, lo, hi, gaps) -> dict:
         sides.append(1)
     worst = None
     for side in sides:
-        kind, order = _growth(function, c, side)
+        kind, order = growth(function, c, side)
         if kind == "outside":
             continue
         rank = ("bounded", "integrable", "unclear", "pole").index(kind)
@@ -168,7 +176,7 @@ def _classify(function, point, lo, hi, gaps) -> dict:
     return entry
 
 
-def _growth(function, c, side):
+def growth(function, c, side):
     """How |f| behaves on one side of c: bounded, integrable, unclear or pole."""
     distances = (1e-4, 1e-6, 1e-8)
     sizes = [_size(function, c + side * h * max(1.0, abs(c))) for h in distances]
@@ -197,14 +205,17 @@ def _growth(function, c, side):
 # Infinite limits.
 
 
-def _tails(function, lo, hi, report):
+def _tails(expr, function, lo, hi, report):
+    from symbolic_methods import _waves_run_away
+
     from solving import oo
 
     for end, sign in ((hi, 1), (lo, -1)):
         if end in (oo, -oo):
-            report["tails"].append(
-                {"end": "∞" if sign > 0 else "-∞", "kind": _tail(function, sign)}
-            )
+            # One value of cos(3^x) at x = 10^4 takes thousands of digits, at 10^8 forever.
+            endless = _waves_run_away(expr, 0.0, sign * math.inf)
+            kind = "unclear" if endless else _tail(function, sign)
+            report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
 
 
 def _tail(function, sign):
@@ -299,14 +310,42 @@ def _matches(function, t, sign):
     return abs(left + sign * right) <= mpmath.mpf(10) ** -20 * (1 + abs(right))
 
 
-def _period(expr, lo, hi, report):
+def common_period(expr):
+    """A period of a formula that uses x only inside sin(k*x + c) and the like, or None.
+
+    SymPy's own search simplifies the formula first, which takes half a minute
+    for sin(64*x)^2.
+    """
     from parser_utils import x_sym
 
+    from solving import Dummy, cot, pi, tan
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    periods, hidden = [], {}
+    for wave in expr.atoms(TrigonometricFunction):
+        rate = wave.args[0].diff(x_sym)
+        if rate == 0 or rate.has(x_sym) or not rate.is_real:
+            continue
+        periods.append((pi if isinstance(wave, (tan, cot)) else 2 * pi) / abs(rate))
+        hidden[wave] = Dummy()
+    if not periods or expr.xreplace(hidden).has(x_sym):
+        return None
+    ratios = [each / periods[0] for each in periods]
+    if not all(ratio.is_Rational for ratio in ratios):
+        return None
+    numerator = math.lcm(*(int(ratio.p) for ratio in ratios))
+    denominator = math.gcd(*(int(ratio.q) for ratio in ratios))
+    period = periods[0] * numerator / denominator
+    # sin(x)^2 and |sin(x)| repeat after half the period of sin(x).
+    half = period / 2
+    return half if expr.subs(x_sym, x_sym + half) == expr else period
+
+
+def _period(expr, lo, hi, report):
     from solving import nsimplify, oo, sstr
-    from solving.calculus.util import periodicity
 
     try:
-        period = periodicity(expr, x_sym)
+        period = common_period(expr)
     except Exception:
         return
     if period is None or not period.is_positive:
@@ -323,12 +362,15 @@ def _period(expr, lo, hi, report):
 
 
 def _domain(expr):
+    from numeric_methods import is_too_long_to_solve
     from parser_utils import x_sym
 
     from solving import S
     from solving.calculus.util import continuous_domain
 
     try:
+        if is_too_long_to_solve(expr):
+            return None
         domain = continuous_domain(expr, x_sym, S.Reals)
     except Exception:
         return None

@@ -251,6 +251,8 @@ class ResultWorkspace(_MathPage):
             "recognized_note",
             "step_recognized",
             "giac_note",
+            "rules_note",
+            "step_rules",
             "step_giac",
             "fricas_note",
             "step_fricas",

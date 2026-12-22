@@ -3,14 +3,22 @@
 import time
 from dataclasses import dataclass, replace
 
-from integration_engine import CalculationCancelled, NumericalOptions, check_cancelled, get_options
-from interval_utils import build_subintervals, find_piecewise_breakpoints, parse_split_points
+from integration_engine import (
+    DEFAULT_COUNTS,
+    CalculationCancelled,
+    NumericalOptions,
+    check_cancelled,
+    default_count,
+    get_options,
+)
+from interval_utils import build_subintervals, parse_split_points
 from numeric_methods import (
     build_numeric_callable,
     compute_numerical_integral,
     validate_numeric_integrand,
 )
 from parser_utils import evaluate_symbolic_function, parse_input_to_float
+from special_points import piece_function, split_points
 
 import calengine as np
 
@@ -96,17 +104,19 @@ def compute_segmented_numerical_integral(
     delta=None,
     split_text="",
     progress_callback=None,
-    validated_intervals=None,
     *,
     options=None,
 ):
     opts = get_options(options)
     manual_points = parse_split_points(split_text, lower, upper)
-    auto_points = find_piecewise_breakpoints(expr, lower, upper)
-    split_points = sorted(set(manual_points + auto_points))
-    intervals = build_subintervals(lower, upper, split_points)
+    auto_points = split_points(expr, lower, upper)
+    intervals = build_subintervals(lower, upper, sorted(set(manual_points + auto_points)))
     if not intervals:
         return 0.0, None, []
+
+    if delta is None and opts.intervals is None and integration_method in DEFAULT_COUNTS:
+        count = default_count(integration_method, len(intervals), opts.max_evaluations)
+        opts = replace(opts, intervals=count)
 
     total = 0.0
     squared_error = 0.0
@@ -118,31 +128,15 @@ def compute_segmented_numerical_integral(
     progress_callback = progress_callback or (lambda value: None)
 
     for index, (left, right) in enumerate(intervals):
-        interval_key = (float(left), float(right))
-        segment_function = f_num
-        if left in auto_points or right in auto_points:
-            # A branch value at a jump has zero measure. Closed-node rules use
-            # the one-sided branch belonging to this integration panel.
-            def segment_function(values, left=left, right=right):
-                nodes = np.asarray(values, dtype=float)
-                if left in auto_points:
-                    nodes = np.where(nodes == left, np.nextafter(left, right), nodes)
-                if right in auto_points:
-                    nodes = np.where(nodes == right, np.nextafter(right, left), nodes)
-                return f_num(nodes)
-
-            segment_function.expression = expr
-        if validated_intervals is None or interval_key not in validated_intervals:
-            validate_numeric_integrand(
-                expr,
-                f_num,
-                left,
-                right,
-                allow_endpoint_singularities=integration_method
-                in {"Auto", "Adaptive Gauss-Kronrod", "Oscillatory Quadrature"},
-            )
-            if validated_intervals is not None:
-                validated_intervals.add(interval_key)
+        segment_function = piece_function(expr, f_num, left, right, auto_points)
+        validate_numeric_integrand(
+            expr,
+            segment_function,
+            left,
+            right,
+            allow_endpoint_singularities=integration_method
+            in {"Auto", "Adaptive Gauss-Kronrod", "Oscillatory Quadrature"},
+        )
 
         def segment_progress(value, idx=index):
             progress_callback(int((idx * 100 + value) / len(intervals)))
