@@ -1070,6 +1070,121 @@ def _quadratic_roots(expr):
             yield form.subs(x, back) * signed
 
 
+def _euler(expr):
+    """A rational function of x and sqrt(Q) with Q quadratic: Euler's substitutions.
+
+    t = sqrt(Q) + sqrt(a)*x, or t = (sqrt(Q) - sqrt(c))/x, leaves a rational function of t.
+    """
+    from solving import Dummy, Pow, cancel, sqrt, together
+
+    x = _x()
+    roots = {p.base for p in expr.atoms(Pow) if p.exp.is_Rational and p.exp.q > 1 and p.has(x)}
+    if len(roots) != 1 or any(p.exp.q > 2 for p in expr.atoms(Pow) if p.exp.is_Rational):
+        return
+    inside = roots.pop()
+    poly = inside.as_poly(x) if inside.is_polynomial(x) else None
+    if poly is None or poly.degree() != 2 or expr.count_ops() > 60:
+        return
+    a, b, c = poly.all_coeffs()
+    surd, s, t = sqrt(inside), Dummy("s"), Dummy("t")
+    plain = expr.replace(
+        lambda p: isinstance(p, Pow) and p.base == inside and p.exp.is_Rational,
+        lambda p: s ** (2 * p.exp),
+    )
+    if not plain.is_rational_function(x, s):
+        return
+    changes = []
+    if a.is_positive and (p := sqrt(a)).is_Rational:
+        place = (t**2 - c) / (2 * p * t + b)
+        changes.append((place, t - p * place, surd + p * x))
+    if c.is_positive and (p := sqrt(c)).is_Rational:
+        place = (2 * p * t - b) / (a - t**2)
+        changes.append((place, place * t + p, (surd - p) / x))
+    for place, root, back in changes:
+        inner = cancel(together(plain.subs({s: root, x: place}) * place.diff(t)))
+        found = quick_integral(inner, t)
+        if found is not None and found.count_ops() < 150:
+            yield found.subs(t, back)
+
+
+def _quartic_unit(expr):
+    """c*log(p + q*sqrt(R)) for S/sqrt(R), with R a quartic and p^2 - R*q^2 constant (Abel).
+
+    p/q comes from the continued fraction of sqrt(R), which almost never ends this way:
+    x/sqrt(x^4 + 10x^2 - 96x - 71) is the known example.
+    """
+    from solving import Integer, Poly, Pow, Rational, lcm, log, sqrt
+
+    x = _x()
+    roots = [p for p in expr.atoms(Pow) if p.exp.is_Rational and p.exp.q > 1 and p.has(x)]
+    if len(roots) != 1 or roots[0].exp != -Rational(1, 2) or not roots[0].base.is_polynomial(x):
+        return
+    inside = Poly(roots[0].base, x)
+    top = (expr / roots[0]).cancel()
+    if inside.degree() != 4 or not top.is_polynomial(x) or Poly(top, x).degree() > 1:
+        return
+    a4, a3, a2, _a1, _a0 = inside.all_coeffs()
+    lead = sqrt(a4)
+    if not lead.is_Rational or not all(c.is_Rational for c in inside.all_coeffs()):
+        return
+    middle = a3 / (2 * lead)
+    whole = Poly([lead, middle, (a2 - middle**2) / (2 * lead)], x)
+    one, zero = Poly(1, x), Poly(0, x)
+    shift, below = zero, one
+    p_before, p, q_before, q = zero, one, one, zero
+    for _ in range(12):
+        step = (whole + shift).div(below)[0]
+        p_before, p = p, step * p + p_before
+        q_before, q = q, step * q + q_before
+        shift = step * below - shift
+        below = (inside - shift * shift).div(below)[0]
+        if below.is_zero or max(abs(c.p) for c in p.all_coeffs()) > Integer(10) ** 60:
+            return
+        if below.degree() == 0:
+            scale = lcm([c.q for part in (p, q) for c in part.all_coeffs()])
+            unit = scale * p.as_expr() + scale * q.as_expr() * sqrt(inside.as_expr())
+            form = log(unit.expand())
+            ratio = constant_ratio(expr, form.diff(x))
+            if ratio:
+                yield ratio * form
+            return
+
+
+def _denested(expr):
+    """sqrt(a + sqrt(r)) as sqrt((a + c)/2) + sqrt((a - c)/2), where a^2 - r is the square c^2."""
+    from solving import Add, Pow, Rational, expand, sqrt
+
+    x = _x()
+    half = Rational(1, 2)
+    for outer in expr.atoms(Pow):
+        if outer.exp != half or not outer.base.is_Add:
+            continue
+        inner = [
+            term
+            for term in outer.base.args
+            if any(p.exp == half and p.has(x) for p in term.atoms(Pow))
+        ]
+        if len(inner) != 1:
+            continue
+        a, surd = outer.base - inner[0], inner[0]
+        c = square_root(expand(a**2 - surd**2))
+        if c is None:
+            continue
+        for sign in (1, -1):
+            parts = [sqrt(expand((a + c) / 2)), sign * sqrt(expand((a - c) / 2))]
+            forms = []
+            for part in parts:
+                term = expr.xreplace({outer: part})
+                found = next(
+                    (f for rule in (_through_inner, _quadratic_roots) for f in rule(term)), None
+                )
+                if found is None:
+                    break
+                forms.append(found)
+            else:
+                yield Add(*forms)
+
+
 def _quadratic_logarithms(a, b, c, surd):
     from solving import asin, atan, log, sqrt
 
@@ -1272,13 +1387,17 @@ def _rewritten(expr):
     from solving import Pow, Rational, expand_trig, radsimp, sqrt
 
     x = _x()
-    from solving.simplify.fu import TR8
+    from solving.simplify.fu import TR8, TR9
 
     shapes = []
     if _has_wave(expr) and expr.count_ops() < 60:
         shapes.append(TR8(expr))
         if _expands_shortly(expr):
             shapes.append(expand_trig(expr))
+        top, bottom = expr.as_numer_denom()
+        if top.is_Add and bottom.is_Add:
+            # (sin(20x) + sin(19x))/(cos(20x) + cos(19x)) is tan(39x/2).
+            shapes.append(TR9(top) / TR9(bottom))
     if expr.as_numer_denom()[1].is_Add:
         shapes.append(radsimp(expr))
     for part in expr.atoms(Pow):
@@ -1333,10 +1452,13 @@ RULES = (
     _hidden_square_root,
     _fractional_linear,
     _quadratic_roots,
+    _quartic_unit,
+    _denested,
     _products,
     _by_parts,
     _rational_in,
     _nested_roots,
+    _euler,
     _rewritten,
 )
 

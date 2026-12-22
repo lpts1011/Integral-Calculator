@@ -69,7 +69,7 @@ def analyze_bounds(func: str, lower: str, upper: str) -> dict:
         return report
     function = _numeric(expr)
     _points_and_gaps(expr, function, lo, hi, report)
-    _tails(function, lo, hi, report)
+    _tails(expr, function, lo, hi, report)
     _decide(report)
     _symmetry(expr, function, a, b, report)
     _period(expr, lo, hi, report)
@@ -205,14 +205,17 @@ def growth(function, c, side):
 # Infinite limits.
 
 
-def _tails(function, lo, hi, report):
+def _tails(expr, function, lo, hi, report):
+    from symbolic_methods import _waves_run_away
+
     from solving import oo
 
     for end, sign in ((hi, 1), (lo, -1)):
         if end in (oo, -oo):
-            report["tails"].append(
-                {"end": "∞" if sign > 0 else "-∞", "kind": _tail(function, sign)}
-            )
+            # One value of cos(3^x) at x = 10^4 takes thousands of digits, at 10^8 forever.
+            endless = _waves_run_away(expr, 0.0, sign * math.inf)
+            kind = "unclear" if endless else _tail(function, sign)
+            report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
 
 
 def _tail(function, sign):

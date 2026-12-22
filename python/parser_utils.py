@@ -2,6 +2,8 @@ import re
 import unicodedata
 from functools import lru_cache
 
+import solving_additions  # noqa: F401 - Glaisher's constant, and huge numbers as powers
+
 import calengine as np
 from solving.core.expr import Expr
 from solving.core.function import AppliedUndef, Function
@@ -60,6 +62,7 @@ SAFE_LOCALS = {
     "I": I,
     "Catalan": S.Catalan,
     "EulerGamma": S.EulerGamma,
+    "Glaisher": S.Glaisher,
     "inf": oo,
     "-inf": -oo,
     "oo": oo,

@@ -29,6 +29,11 @@ METHODS = {
     "_rational_in": "Substitute u = e^x, u = tan(x) or a root of x, which leaves a rational function.",
     "_quadratic_roots": "The root of a quadratic times a polynomial, plus one logarithm or arcsine; "
     "the coefficients are solved for.",
+    "_euler": "Euler's substitution: t = sqrt(Q) + sqrt(a)*x or t = (sqrt(Q) - sqrt(c))/x "
+    "leaves a rational function.",
+    "_quartic_unit": "The continued fraction of the root ends in a constant, so the integral is "
+    "one logarithm (Abel).",
+    "_denested": "sqrt(a + sqrt(r)) is a sum of two simple roots, as a^2 - r is a square.",
     "_nested_roots": "Take the outermost root as the new variable, which leaves a rational function.",
     "_rewritten": "An identity turns products into sums or clears the roots below the line.",
     "_odd": "An odd function on a symmetric interval: the two halves cancel.",
@@ -36,6 +41,7 @@ METHODS = {
     "up to 30 digits and recognised.",
     "_root_of_square": "The expression under the root is a perfect square, so the root is an "
     "absolute value; split where it is 0.",
+    "_sums_to_products": "Sums of waves become products, and the common factor cancels.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
     "_shrinking_waves": "The wave repeats, smaller by the same factor each period: integrate one "
     "period and add a geometric series.",
@@ -167,16 +173,18 @@ def wanted_first(context: dict) -> bool:
     return False
 
 
-def ask(context: dict, *, timeout: float | None, cancel=None) -> dict | None:
+def ask(context: dict, *, timeout: float | None, cancel=None, beside=False) -> dict | None:
+    """The rules' answer from a worker process; ``beside`` takes the second one."""
     from integration_engine import CalculationCancelled
 
     args = (context["resolved_func"], context["lower"], context["upper"])
     try:
         if timeout is None:
             return find(*args)
-        from symbolic_service import run_isolated
+        from symbolic_service import BESIDE, MAIN
 
-        return run_isolated(find, args, timeout=min(timeout, SECONDS), cancel=cancel)
+        worker = BESIDE if beside else MAIN
+        return worker.run(find, args, min(timeout, SECONDS), cancel)
     except CalculationCancelled:
         raise
     except Exception:

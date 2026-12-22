@@ -12,6 +12,7 @@ import contextlib
 import math
 import time
 from fractions import Fraction
+from functools import lru_cache
 from itertools import pairwise
 
 SECONDS = 3.0
@@ -101,11 +102,17 @@ def _is_value(found):
     return not found.free_symbols and not found.has(nan, oo, -oo, zoo, Integral, AccumBounds)
 
 
-def agrees(form, expr, a, b):
-    """True or False against tanh-sinh quadrature; None when that does not converge."""
+@lru_cache(maxsize=64)
+def _quadrature(expr, a, b):
+    """A rule and the final check ask for the same number."""
     from symbolic_methods import tanh_sinh
 
-    number = tanh_sinh(expr, float(a), float(b))
+    return tanh_sinh(expr, a, b)
+
+
+def agrees(form, expr, a, b):
+    """True or False against tanh-sinh quadrature; None when that does not converge."""
+    number = _quadrature(expr, float(a), float(b))
     if number is None:
         return None
     try:
@@ -280,6 +287,21 @@ def _root_of_square(search, expr, a, b, depth):
             if inside is not None:
                 known[root] = Abs(inside) ** (2 * root.exp)
     return search.value(expr.xreplace(known), a, b, depth + 1) if known else None
+
+
+def _sums_to_products(search, expr, a, b, depth):
+    """(sin(20x) + sin(19x))/(cos(20x) + cos(19x)) is tan(39x/2)."""
+    from antiderivative_rules import _has_wave
+
+    from solving.simplify.fu import TR9
+
+    top, bottom = expr.as_numer_denom()
+    if not (top.is_Add and bottom.is_Add and _has_wave(top) and _has_wave(bottom)):
+        return None
+    short = TR9(top) / TR9(bottom)
+    if short.count_ops() > 0.7 * expr.count_ops():
+        return None
+    return search.value(short, a, b, depth + 1)
 
 
 def _pieces(search, expr, a, b, depth):
@@ -653,9 +675,22 @@ def _floors_only(expr):
 
     ceil(2025/floor(x)) keeps its ceil: its argument stays constant between steps.
     """
-    from solving import ceiling, floor
+    from solving import Add, ceiling, floor
+
+    steps = (floor, ceiling)
+
+    def whole_terms_out(part):
+        """floor(x - floor(x)) is floor(x) - floor(x)."""
+        whole = [
+            term
+            for term in Add.make_args(part.args[0])
+            if term.is_integer
+            or (term.as_coeff_Mul()[0].is_Integer and term.as_coeff_Mul()[1].func in steps)
+        ]
+        return floor(part.args[0] - Add(*whole)) + Add(*whole)
 
     for _ in range(4):
+        expr = expr.replace(lambda part: isinstance(part, floor), whole_terms_out)
         found = [part for part in expr.atoms(ceiling) if _moves(part.args[0])]
         if not found:
             return expr
@@ -699,7 +734,9 @@ def _steps(search, expr, a, b, depth):
 
 
 def _finite_steps(search, expr, inner, a, b, depth):
-    from solving import Dummy, Integer, Rational, ceiling, floor, solve
+    import mpmath
+
+    from solving import Dummy, Integer, ceiling, floor, lambdify, solve
 
     x = _x()
     cuts = {}
@@ -734,17 +771,15 @@ def _finite_steps(search, expr, inner, a, b, depth):
     primitive = None if nested else _primitive(general)
     if primitive is None and len(ends) > (400 if nested else 60):
         return None
+    insides = {part: lambdify(x, part.args[0], "mpmath") for part in names}
+    near = {_key(end): mpmath.mpf(str(end.evalf(45))) for end in ends}
     total, logs = Integer(0), {}
     for left, right in pairwise(ends):
         constants = {}
+        places = near[_key(left)], near[_key(right)]
         for part, name in names.items():
             # The same value near both ends and in the middle: no step was missed.
-            values = {
-                _step_value(
-                    part, left + (right - left) * Rational(share.numerator, share.denominator)
-                )
-                for share in _INSIDE
-            }
+            values = _step_values(insides[part], *places)
             if len(values) != 1 or None in values:
                 return None
             constants[name] = values.pop()
@@ -757,6 +792,8 @@ def _finite_steps(search, expr, inner, a, b, depth):
             piece = now.subs(x, right) - now.subs(x, left)
         total += _set_aside_logs(piece, logs)
     if len(logs) > 200:
+        logs = _with_perfect_powers(logs)
+    if len(logs) > 200 and _log_runs(logs) > 20:
         # A sum of thousands of logarithms is a number, not a form to read.
         value = total.evalf(30) + sum(c.evalf(40) * _log_of(m) for m, c in logs.items())
         search.number = float(value)
@@ -777,13 +814,20 @@ def _key(point):
     return Fraction(int(point.p), int(point.q)) if point.is_Rational else float(point)
 
 
-def _step_value(part, middle):
-    from solving import floor
+def _step_values(function, left, right):
+    """The whole numbers floor(u) takes near both ends of a piece and in its middle."""
+    import mpmath
 
-    u = part.args[0].subs(_x(), middle)
-    if u.is_Rational:
-        return floor(u)
-    return floor(u.evalf(30)) if u.is_real is not False else None
+    from solving import Integer
+
+    found = set()
+    with mpmath.workdps(40):
+        for share in _INSIDE:
+            value = function(left + (right - left) * share.numerator / share.denominator)
+            if mpmath.im(value) or not mpmath.isfinite(value):
+                return {None}
+            found.add(Integer(int(mpmath.floor(mpmath.re(value)))))
+    return found
 
 
 def _primitive(expr):
@@ -1002,6 +1046,35 @@ def _set_aside_logs(piece, logs):
         else:
             rest.append(term)
     return Add(*rest)
+
+
+def _with_perfect_powers(logs):
+    """The same sum with log(4), log(8) and log(9) again, which SymPy wrote as 2*log(2) and so on.
+
+    Without them the logarithms of 2 to 2021 do not look like log(2021!).
+    """
+    from collections import Counter
+
+    common = Counter(logs.values()).most_common(1)[0][0]
+    low, high = min(logs), max(logs)
+    out, powers = dict(logs), set()
+    for base in range(2, math.isqrt(high) + 1):
+        if base in powers:
+            continue
+        power, k = base * base, 2
+        while power <= high:
+            powers.add(power)
+            if power >= low and power not in logs:
+                out[power] = common
+                out[base] = out.get(base, 0) - k * common
+            power, k = power * base, k + 1
+    return out
+
+
+def _log_runs(logs):
+    """How many terms ``_collected_logs`` leaves: 2021 logarithms can be one factorial."""
+    kept = sorted(m for m, c in logs.items() if c and m > 1)
+    return 1 + sum(n != m + 1 or logs[n] != logs[m] for m, n in pairwise(kept))
 
 
 def _collected_logs(logs):
@@ -1465,6 +1538,7 @@ RULES = (
     _odd,
     _steps,
     _root_of_square,
+    _sums_to_products,
     _whole_periods,
     _shrinking_waves,
     _frullani,

@@ -1,5 +1,6 @@
 """Well-known hard integrals: Putnam, Vardi, Herglotz, Binet, Raabe and Frullani."""
 
+import math
 import unittest
 from unittest.mock import patch
 
@@ -61,6 +62,47 @@ class RuleTests(unittest.TestCase):
         ):
             self.assertIsNone(definite_rules._Search().plain(expr, *ends))
 
+    def test_floor_of_a_sum_with_whole_terms(self):
+        nested = "floor(ceil(x))+ceil(floor(x))+floor(x-floor(x))+ceil(x-floor(x))"
+        self.check(
+            [
+                (nested, "0", "1000", "1001000"),
+                ("floor(x-floor(x)+1/2)", "0", "1000", "500"),
+            ]
+        )
+
+    def test_thousands_of_logarithms_that_make_one_factorial(self):
+        self.check([("(x-floor(x))/x", "1", "2022", "2021-2021*log(2022)+loggamma(2022)")])
+        context = calculation.read_context("(x-floor(x))/x", "", "1", "2022")
+        path = calculation.choose_path("Auto", context)
+        result = calculation.auto_result(path, context, timeout=8)
+        record = calculation.build_record(path, result, context)
+        self.assertIn("log(factorial(2021))", record["raw"])
+
+    def test_quotients_of_waves_and_nested_roots(self):
+        self.check(
+            [
+                (
+                    "(sin(20*x)+sin(19*x))/(cos(20*x)+cos(19*x))",
+                    "0",
+                    "pi/100",
+                    "-2*log(cos(39*pi/200))/39",
+                ),
+                (
+                    "(cos(23*x)-cos(24*x))/(sin(24*x)-sin(23*x))",
+                    "0",
+                    "1/20",
+                    "-2*log(cos(47/40))/47",
+                ),
+                (
+                    "sqrt(x^2+1+sqrt(x^4+x^2+1))",
+                    "-1/2",
+                    "1/2",
+                    "sqrt(7)/(2*sqrt(2))+3/(4*sqrt(2))*log((sqrt(7)+2)/sqrt(3))",
+                ),
+            ]
+        )
+
     def test_frullani(self):
         self.check(
             [
@@ -97,13 +139,40 @@ class AntiderivativeTests(unittest.TestCase):
             "sqrt(x/(1-x^3))",
             "sqrt(x/(4+x^3))",
             "sqrt(x^3/(1-x^5))",
+            "(sin(20*x)+sin(19*x))/(cos(20*x)+cos(19*x))",
+            "sqrt(x^2+1+sqrt(x^4+x^2+1))",
+            "sqrt(x+sqrt(x^2-1))",
         ):
             with self.subTest(function=function):
                 expr = evaluate_symbolic_function(function)
                 found = antiderivative_rules.find_antiderivative(expr)
                 self.assertIsNotNone(found)
                 self.assertTrue(antiderivative_rules.differentiates_back(found, expr))
-                self.assertLess(found.count_ops(), 30)
+                self.assertLess(found.count_ops(), 90)
+
+    def test_rational_functions_of_x_and_a_root(self):
+        for function in (
+            "1/(x+sqrt(x^2-x+1))",
+            "1/(1+sqrt(x^2+2*x+2))",
+            "x/(x+sqrt(1+x^2))",
+            "1/(1+sqrt(1-2*x-x^2))",
+            "sqrt(x^2+x+1)/(x+1)^2",
+        ):
+            with self.subTest(function=function):
+                expr = evaluate_symbolic_function(function)
+                found = antiderivative_rules.find_antiderivative(expr)
+                self.assertIsNotNone(found)
+                self.assertTrue(antiderivative_rules.differentiates_back(found, expr))
+
+    def test_a_quartic_whose_root_has_a_unit(self):
+        # Only the right constant in the numerator gives an elementary integral.
+        good = evaluate_symbolic_function("x/sqrt(x^4+10*x^2-96*x-71)")
+        found = antiderivative_rules.find_antiderivative(good)
+        self.assertIsNotNone(found)
+        self.assertTrue(antiderivative_rules.differentiates_back(found, good))
+        for function in ("x/sqrt(x^4+10*x^2-96*x-72)", "(x+1)/sqrt(x^4+10*x^2-96*x-71)"):
+            expr = evaluate_symbolic_function(function)
+            self.assertIsNone(antiderivative_rules.find_antiderivative(expr))
 
     def test_a_sign_change_inside_the_interval_is_counted(self):
         for function, lower, upper, expected in (
@@ -121,6 +190,38 @@ class AntiderivativeTests(unittest.TestCase):
                 self.assertIn(record["raw_type"], ("exact", "recognized"))
                 gap = constant(str(record["raw"])) - constant(expected)
                 self.assertLess(abs(complex(gap)), 1e-15)
+
+
+class LongNumberTests(unittest.TestCase):
+    def test_a_power_with_thousands_of_digits_is_written_as_a_power(self):
+        context = calculation.read_context("x^2024*log(x)/log(2024)", "", "0", "2024")
+        path = calculation.choose_path("Auto", context)
+        result = calculation.auto_result(path, context, timeout=8)
+        record = calculation.build_record(path, result, context)
+        self.assertEqual(record["raw_type"], "exact")
+        self.assertIn("2024**2025", record["raw"])
+        self.assertLess(len(record["raw"]), 80)
+        value = constant(record["raw"])
+        wanted = constant("2024^2025/2025-2024^2025/(2025^2*log(2024))")
+        self.assertLess(abs(value / wanted - 1), 1e-20)
+
+    def test_printing(self):
+        from solving import Integer, Rational, latex, sstr
+
+        self.assertEqual(sstr(Integer(2024) ** 2025), "2024**2025")
+        self.assertEqual(sstr(-8 * Integer(2024) ** 2025), "-8*2024**2025")
+        self.assertEqual(sstr(Integer(math.factorial(2021))), "factorial(2021)")
+        self.assertEqual(latex(Integer(math.factorial(2021))), "2021!")
+        self.assertEqual(latex(Integer(3) ** 5000 / 7), r"\frac{3^{5000}}{7}")
+        self.assertEqual(sstr(Integer(2) ** 100), str(2**100))
+        self.assertEqual(sstr(Rational(1, 3)), "1/3")
+        for value in (
+            Integer(math.factorial(1500)),
+            Integer(2024) ** 2025,
+            Rational(5 * 3**4000, 2**6000),
+        ):
+            self.assertEqual(calculation._parse_answer(sstr(value)), value)
+            self.assertEqual(calculation._parse_answer(sstr(1 / value)), 1 / value)
 
 
 class RecognitionTests(unittest.TestCase):
@@ -190,6 +291,19 @@ class RecognitionTests(unittest.TestCase):
             ]
         )
 
+    def test_glaisher_and_the_trilogarithm(self):
+        self.check(
+            [
+                ("x*log(gamma(x))", "0", "1", "log(2*pi)/4-log(Glaisher)"),
+                (
+                    "atan(x)*log(1+x^2)/x",
+                    "0",
+                    "1",
+                    "pi^3/16+pi*log(2)^2/8+Catalan*log(2)-2*im(polylog(3,1+I))",
+                ),
+            ]
+        )
+
     def test_logarithms_and_arctangents_of_roots(self):
         self.check(
             [
@@ -207,6 +321,8 @@ class RecognitionTests(unittest.TestCase):
                 ),
                 ("atan(x)/(x*sqrt(1-x^2))", "0", "1", "pi/2*log(1+sqrt(2))"),
                 ("log(3+cos(x))", "0", "pi", "pi*log((3+2*sqrt(2))/2)"),
+                ("1/(sin(x)+sec(x))", "0", "pi/2", "log(2+sqrt(3))/sqrt(3)"),
+                ("1/(sin(x)+cos(x))", "0", "pi/2", "sqrt(2)*log(1+sqrt(2))"),
                 ("log(x)*log(1+x)", "0", "1", "2-2*log(2)-pi^2/12"),
             ]
         )

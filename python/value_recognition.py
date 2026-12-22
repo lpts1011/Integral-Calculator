@@ -39,6 +39,8 @@ FAMILIES = (
     ("pi**2", "pi*sqrt(3)*log(2)", "pi*sqrt(3)*log(3)"),
     ("1", "pi", "pi*coth(pi)"),
     ("EulerGamma/pi", "log(2)/pi", "log(pi)/pi"),
+    ("log(2)", "log(pi)", "log(Glaisher)", "EulerGamma"),
+    ("im(polylog(3,1+I))", "pi**3", "pi*log(2)**2", "Catalan*log(2)"),
     ("pi*besselj(0,1)", "pi*besselj(1,1)"),
     ("pi*besseli(0,1)", "pi*besseli(1,1)"),
     ("pi*besselj(0,2)", "pi*besselj(1,2)"),
@@ -99,9 +101,11 @@ def _number(name):
     from mpmath import mp
 
     names = {"pi": mp.pi, "e": mp.e, "Catalan": mp.catalan, "EulerGamma": mp.euler}
+    names |= {"Glaisher": mp.glaisher, "I": mp.j}
     calls = {"log": mp.log, "sqrt": mp.sqrt, "zeta": mp.zeta, "gamma": mp.gamma}
     calls |= {"sinh": mp.sinh, "cosh": mp.cosh, "coth": mp.coth, "exp": mp.exp}
     calls |= {"besselj": mp.besselj, "besseli": mp.besseli}
+    calls |= {"polylog": mp.polylog, "im": mp.im}
     # 1/3 has to be divided at the working precision.
     exact = re.sub(r"(\d+)/(\d+)", r"(mpf(\1)/\2)", name)
     return mp.mpf(eval(exact, {"__builtins__": {}}, {**names, **calls, "mpf": mp.mpf}))
@@ -119,16 +123,18 @@ _ROOT_SIZE = 3000
 
 
 def _function_of_root(value):
-    """c*log(t) or c*atan(t), also times pi, with t or t^2 the root of a small quadratic.
+    """c*log(t) or c*atan(t), also times pi or a small root, with t or t^2 the root of a
+    small quadratic.
 
     pi*log(1 + sqrt(2))/2 is one, and so is 4*pi*atan(1/sqrt(golden ratio)). The three
-    coefficients hold about 10 digits and there are 52 trials, against 28 digits compared.
+    coefficients hold about 10 digits and there are about 100 trials, against 28 digits compared.
     """
     from mpmath import mp
 
     best = None
     sign = "-" if value < 0 else ""
-    for scale, factor in (("", mp.mpf(1)), ("pi*", mp.pi)):
+    scales = (("", mp.mpf(1)), ("pi*", mp.pi), ("sqrt(2)*", mp.sqrt(2)), ("sqrt(3)*", mp.sqrt(3)))
+    for scale, factor in scales:
         for multiple in _MULTIPLES:
             angle = abs(value) / factor * multiple.denominator / multiple.numerator
             shapes = [("log({})", mp.exp(angle))] if angle < 12 else []
@@ -170,9 +176,9 @@ def _quadratic(root):
 
 def read_form(text):
     """The text of ``closed_form`` as an expression; it may name functions a user cannot type."""
-    from solving import E, sympify
+    from solving import E, S, sympify
 
-    return sympify(text, locals={"e": E})
+    return sympify(text, locals={"e": E, "Glaisher": S.Glaisher})
 
 
 def _product(value):

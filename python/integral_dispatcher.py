@@ -13,6 +13,9 @@
    For a definite integral FriCAS runs beside the plan instead (``runs_beside``):
    its value fills the FriCAS verification row and, once checked, an exact
    result the plan did not find, so the answer never waits for it.
+   The calculator's own rules start in a second process when SymPy has not
+   answered within ``RULES_START`` seconds, so their answer is ready, or
+   nearly, when SymPy gives up.
 3. Every stage's answer is judged by ``verification``: an antiderivative must
    differentiate back to the integrand on the real branch, a definite value
    must agree with an independent numerical value. Auto takes the first answer
@@ -30,6 +33,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import threading
 import time
 from dataclasses import dataclass
 
@@ -135,6 +139,70 @@ def runs_beside(path: str, context: dict[str, str]) -> bool:
     )
 
 
+# The calculator's own rules, beside SymPy.
+
+# Most integrals are done by then, and the second process never starts.
+RULES_START = 0.4
+
+
+class _AnySet:
+    """A cancel flag that is set when any of the given ones is."""
+
+    def __init__(self, *flags):
+        self._flags = [flag for flag in flags if flag is not None]
+
+    def is_set(self):
+        return any(flag.is_set() for flag in self._flags)
+
+
+class _RulesBeside:
+    """The rules' answer, worked out while the other stages of the plan run."""
+
+    def __init__(self, plan, context, timeout, cancel):
+        self._context, self._timeout, self._cancel = context, timeout, cancel
+        self._abandoned = threading.Event()
+        self._start = threading.Lock()  # Taken once, by the timer or by ``get``.
+        self._found = None
+        # Set when there is an answer, so that a slow stage can stop.
+        self.answered = threading.Event()
+        self._timer = None
+        if timeout is not None and any(stage.engine == RULES for stage in plan[1:]):
+            self._timer = threading.Timer(RULES_START, self._run)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _run(self):
+        import rule_answers
+
+        if not self._start.acquire(blocking=False):
+            return
+        cancel = _AnySet(self._cancel, self._abandoned)
+        with contextlib.suppress(CalculationCancelled):
+            self._found = rule_answers.ask(
+                self._context, timeout=self._timeout, cancel=cancel, beside=True
+            )
+        if self._found:
+            self.answered.set()
+
+    def get(self):
+        """The answer or None: of the run that has begun, or else of one made now."""
+        import rule_answers
+
+        if self._start.acquire(blocking=False):
+            return rule_answers.ask(self._context, timeout=self._timeout, cancel=self._cancel)
+        while self._timer.is_alive():
+            self._timer.join(0.02)
+            if self._cancel is not None and self._cancel.is_set():
+                raise CalculationCancelled("Calculation cancelled.")
+        return self._found
+
+    def close(self):
+        """Nobody needs the answer any more."""
+        if self._timer is not None:
+            self._timer.cancel()
+        self._abandoned.set()
+
+
 # Auto.
 
 
@@ -147,10 +215,14 @@ def run_auto(path: str, context: dict[str, str], *, timeout: float | None, cance
     route = ["analysis"] if result is not None else []
     if result is None:
         plan = auto_plan(path, context)
-        if path == "exact" and not context["lower"]:
-            result = _antiderivative(plan, context, timeout, cancel, route)
-        else:
-            result = _definite(plan, path, context, timeout, cancel, route, analysis)
+        rules = _RulesBeside(plan, context, timeout, cancel)
+        try:
+            if path == "exact" and not context["lower"]:
+                result = _antiderivative(plan, context, timeout, cancel, route, rules)
+            else:
+                result = _definite(plan, path, context, timeout, cancel, route, rules, analysis)
+        finally:
+            rules.close()
     result = {**result, "route": route}
     if route == ["analysis"]:
         _attach_principal_value(result, path, context, analysis, cancel)
@@ -170,7 +242,7 @@ def _attach_principal_value(result, path, context, analysis, cancel):
         result["principal_value"] = found
 
 
-def _antiderivative(plan, context, timeout, cancel, route):
+def _antiderivative(plan, context, timeout, cancel, route, rules):
     unevaluated = calculation.no_closed_form(context)
     timeout_error = None
     sympy_spent = 0.0
@@ -182,7 +254,7 @@ def _antiderivative(plan, context, timeout, cancel, route):
         if stage.engine == TEACHING:
             answer = _teaching(context, timeout, stage, cancel)
         elif stage.engine == RULES:
-            answer = _own_antiderivative(context, unevaluated, timeout, cancel)
+            answer = _own_antiderivative(rules, unevaluated)
         elif stage.engine == "sympy":
             seconds = _seconds(stage, timeout, sympy_spent)
             if seconds is not None and seconds <= 0:
@@ -220,21 +292,17 @@ def _hypergeometric(text: str) -> bool:
     return any(name in str(text) for name in ("hyper(", "meijerg(", "exp_polar("))
 
 
-def _own_antiderivative(context, unevaluated, timeout, cancel):
-    import rule_answers
-
-    found = rule_answers.ask(context, timeout=timeout, cancel=cancel)
+def _own_antiderivative(rules, unevaluated):
+    found = rules.get()
     if not found or not found["form"]:
         return None
     answer = calculation._with_external_answer("exact", unevaluated, found["form"], RULES)
     return {**answer, "rule": found["rule"]}
 
 
-def _own_value(path, context, timeout, cancel):
+def _own_value(path, context, rules):
     """The rules' definite value: exact, or a number when its form is too long."""
-    import rule_answers
-
-    found = rule_answers.ask(context, timeout=timeout, cancel=cancel)
+    found = rules.get()
     if not found:
         return None
     result = calculation.number_result(context, path, found["number"], 0.0)
@@ -308,7 +376,7 @@ def _trusted(context, form_text: str) -> bool:
     return verdict == "passed"
 
 
-def _definite(plan, path, context, timeout, cancel, route, analysis=None):
+def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None):
     result = None
     with_i = None  # A right answer written with i, kept while a real form is looked for.
     timeout_error = None
@@ -322,7 +390,7 @@ def _definite(plan, path, context, timeout, cancel, route, analysis=None):
         if asked_rules:
             return None
         asked_rules = True
-        found = _own_value(path, context, timeout, cancel)
+        found = _own_value(path, context, rules)
         route.append(f"{RULES}:{'answer' if found else 'none'}")
         return found
 
@@ -362,6 +430,12 @@ def _definite(plan, path, context, timeout, cancel, route, analysis=None):
                 # only samples, so a converged number must back it: 1/(x*log(x)) has none.
                 with contextlib.suppress(ValueError):
                     out = calculation.numerical_fallback_result(context, path, cancel=cancel)
+            if path == "improper" and out["type"] == "unevaluated":
+                # The rules need no number, which can take seconds here.
+                found = own_value()
+                if found is not None and not _unevaluated(found):
+                    route.insert(-1, "sympy:none")
+                    return found
             # SymPy's definite value has already been compared with an
             # independent quadrature inside compute_tab1_result.
             try:
@@ -387,7 +461,16 @@ def _definite(plan, path, context, timeout, cancel, route, analysis=None):
         elif stage.engine == "giac":
             import giac_engine
 
-            form = giac_engine.giac_integrate(context, cancel)
+            # Giac stops when the rules, which are running beside it, have an answer.
+            try:
+                form = giac_engine.giac_integrate(context, _AnySet(cancel, rules.answered))
+            except CalculationCancelled:
+                if cancel is not None and cancel.is_set():
+                    raise
+                form = None
+                found = own_value()
+                if found is not None and not _unevaluated(found):
+                    return found
             if with_i is not None and form and "I" in re.findall(r"\w+", form):
                 form = None
             if form and calculation._matches_the_number(path, result, form):
