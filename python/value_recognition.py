@@ -38,6 +38,11 @@ FAMILIES = (
     ("Catalan", "pi*log(2)", "pi**2"),
     ("pi**2", "pi*sqrt(3)*log(2)", "pi*sqrt(3)*log(3)"),
     ("1", "pi", "pi*coth(pi)"),
+    ("EulerGamma/pi", "log(2)/pi", "log(pi)/pi"),
+    ("pi*besselj(0,1)", "pi*besselj(1,1)"),
+    ("pi*besseli(0,1)", "pi*besseli(1,1)"),
+    ("pi*besselj(0,2)", "pi*besselj(1,2)"),
+    ("pi*besseli(0,2)", "pi*besseli(1,2)"),
     ("1", "log(2)", "log(pi)"),
     ("1", "EulerGamma", "log(2)", "log(pi)"),
     ("pi*log(2)", "pi*log(pi)", "pi*log(gamma(1/4))"),
@@ -51,6 +56,7 @@ PRODUCTS = (
     ("pi", "2", "3", "gamma(1/3)"),
     ("pi", "2", "cosh(pi/2)"),
     ("pi", "2", "sinh(pi)"),
+    ("pi", "2", "exp(pi)"),
 )
 # Digits a match may rest on by chance, out of the 28 or more that are compared.
 _CHANCE_DIGITS = 18
@@ -94,7 +100,8 @@ def _number(name):
 
     names = {"pi": mp.pi, "e": mp.e, "Catalan": mp.catalan, "EulerGamma": mp.euler}
     calls = {"log": mp.log, "sqrt": mp.sqrt, "zeta": mp.zeta, "gamma": mp.gamma}
-    calls |= {"sinh": mp.sinh, "cosh": mp.cosh, "coth": mp.coth}
+    calls |= {"sinh": mp.sinh, "cosh": mp.cosh, "coth": mp.coth, "exp": mp.exp}
+    calls |= {"besselj": mp.besselj, "besseli": mp.besseli}
     # 1/3 has to be divided at the working precision.
     exact = re.sub(r"(\d+)/(\d+)", r"(mpf(\1)/\2)", name)
     return mp.mpf(eval(exact, {"__builtins__": {}}, {**names, **calls, "mpf": mp.mpf}))
@@ -159,6 +166,13 @@ def _quadratic(root):
         return None
     side = "+" if abs(2 * a * root + b - mp.sqrt(inside)) < abs(2 * a * root + b) else "-"
     return size, f"(({-b}) {side} sqrt({inside}))/({2 * a})"
+
+
+def read_form(text):
+    """The text of ``closed_form`` as an expression; it may name functions a user cannot type."""
+    from solving import E, sympify
+
+    return sympify(text, locals={"e": E})
 
 
 def _product(value):
@@ -365,11 +379,11 @@ def _identify(text, lower, upper, reference):
         candidate = closed_form(first)
         if not candidate:
             return None
-        form = parse_input_to_solving(candidate)
+        form = read_form(candidate)
         # pi*(log(2)/2 - log(gamma(1/4))) is shorter than the same terms written out.
         form = min(form, factor_terms(form), key=lambda shape: shape.count_ops())
         raw = sstr(form)
-        if len(raw) > 90 or form.count_ops() > 24 or form.has(Float) or form.is_finite is not True:
+        if len(raw) > 90 or form.count_ops() > 24 or form.has(Float) or form.is_finite is False:
             return None
         if abs(mp.mpf(str(form.evalf(42))) - first) > abs(first) * mp.mpf("1e-28"):
             return None

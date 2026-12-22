@@ -68,15 +68,17 @@ class _Search:
 
         from solving import Integral
 
-        found = None
+        found, by_limits = None, False
         with contextlib.suppress(Exception):
             found = safe_integrate(expr, (_x(), a, b))
         if found is None or found.has(Integral):
             with contextlib.suppress(Exception):
-                found = _between_limits(expr, a, b)
+                found, by_limits = _between_limits(expr, a, b), True
         if found is None or found.has(Integral) or not _is_value(found):
             return None
-        return found if agrees(found, expr, a, b) is not False else None
+        verdict = agrees(found, expr, a, b)
+        # The antiderivative may jump between the limits, so they need a number that agrees.
+        return found if verdict or (verdict is None and not by_limits) else None
 
 
 def _between_limits(expr, a, b):
@@ -260,6 +262,24 @@ def _calm_limits(shape):
     if not all(_is_value(end) and end.is_finite for end in ends):
         return None
     return ends
+
+
+def _root_of_square(search, expr, a, b, depth):
+    """sqrt(1 + cos(2x)) is sqrt(2)*|cos(x)|, which ``_pieces`` cuts at its zeros."""
+    from antiderivative_rules import _half_angles, square_root
+
+    from solving import Abs, Pow
+
+    known = {}
+    for root in expr.atoms(Pow):
+        total = root.base
+        if not (root.exp.is_Rational and root.exp.q == 2 and root.exp > 0):
+            continue
+        if total.is_Add and total.has(_x()) and total.count_ops() < 25:
+            inside = square_root(_half_angles(total))
+            if inside is not None:
+                known[root] = Abs(inside) ** (2 * root.exp)
+    return search.value(expr.xreplace(known), a, b, depth + 1) if known else None
 
 
 def _pieces(search, expr, a, b, depth):
@@ -925,9 +945,9 @@ def _series(term, n, first, head):
     when it equals that number.
     """
     import mpmath
-    from value_recognition import closed_form
+    from value_recognition import closed_form, read_form
 
-    from solving import Integral, Sum, cancel, oo, simplify, summation, sympify
+    from solving import Integral, Sum, cancel, oo, simplify, summation
 
     number = _added_up(term, n, first)
     if number is None:
@@ -936,7 +956,7 @@ def _series(term, n, first, head):
         whole = number + mpmath.mpmathify(head.evalf(45))
         text = closed_form(whole)
     if text is not None:
-        return sympify(text)
+        return read_form(text)
     plain = cancel(term) if term.is_rational_function(n) else simplify(term)
     if not term.is_rational_function(n) and plain.count_ops() >= 12:
         return None
@@ -1444,6 +1464,7 @@ def _antiderivative(search, expr, a, b, depth):
 RULES = (
     _odd,
     _steps,
+    _root_of_square,
     _whole_periods,
     _shrinking_waves,
     _frullani,

@@ -1,7 +1,9 @@
 """Well-known hard integrals: Putnam, Vardi, Herglotz, Binet, Raabe and Frullani."""
 
 import unittest
+from unittest.mock import patch
 
+import antiderivative_rules
 import calculation
 import definite_rules
 from mpmath import mp
@@ -35,6 +37,30 @@ class RuleTests(unittest.TestCase):
             ]
         )
 
+    def test_a_square_root_of_a_square_is_an_absolute_value(self):
+        # F(b) - F(a) gave 0 for the first one, as the antiderivative jumps between the limits.
+        self.check(
+            [
+                ("sqrt(3+3*cos(2*x))", "0", "2*pi", "4*sqrt(6)"),
+                ("sqrt(3+3*cos(3*x))", "-pi", "pi/3", "8*sqrt(6)/3"),
+                ("sqrt(2-2*sin(3*x))", "0", "2*pi", "8"),
+                ("sqrt(1+sin(x))", "0", "2*pi", "4*sqrt(2)"),
+                ("sqrt(x^2-2*x+1)", "0", "3", "5/2"),
+                ("x*sqrt(1-cos(x))", "0", "2*pi", "4*sqrt(2)*pi"),
+            ]
+        )
+
+    def test_limits_across_a_jump_need_a_number_that_agrees(self):
+        x = evaluate_symbolic_function("x")
+        expr = evaluate_symbolic_function("sqrt(3+3*cos(2*x))")
+        ends = [parse_input_to_solving(end) for end in ("0", "2*pi")]
+        with (
+            patch("symbolic_methods.safe_integrate", side_effect=ValueError),
+            patch("definite_rules._between_limits", return_value=x - x),
+            patch("definite_rules.agrees", return_value=None),
+        ):
+            self.assertIsNone(definite_rules._Search().plain(expr, *ends))
+
     def test_frullani(self):
         self.check(
             [
@@ -54,6 +80,47 @@ class RuleTests(unittest.TestCase):
                 ends = (parse_input_to_solving("0"), parse_input_to_solving("inf"))
                 search = definite_rules._Search()
                 self.assertIsNone(definite_rules._frullani(search, expr, *ends, 0))
+
+
+class AntiderivativeTests(unittest.TestCase):
+    def test_short_forms(self):
+        for function in (
+            "sqrt(1-sin(2*x))",
+            "sqrt(1+sin(x))",
+            "sqrt(3-3*sin(4*x))",
+            "1/sqrt(1+sin(2*x))",
+            "tan(x)*log(abs(sec(x)))",
+            "log(abs(x))^2",
+            "log(abs(x-1))/(x-1)",
+            "x*log(abs(x+2))",
+            "cot(x)*log(abs(sin(x)))",
+            "sqrt(x/(1-x^3))",
+            "sqrt(x/(4+x^3))",
+            "sqrt(x^3/(1-x^5))",
+        ):
+            with self.subTest(function=function):
+                expr = evaluate_symbolic_function(function)
+                found = antiderivative_rules.find_antiderivative(expr)
+                self.assertIsNotNone(found)
+                self.assertTrue(antiderivative_rules.differentiates_back(found, expr))
+                self.assertLess(found.count_ops(), 30)
+
+    def test_a_sign_change_inside_the_interval_is_counted(self):
+        for function, lower, upper, expected in (
+            ("sqrt(1-sin(2*x))", "0", "pi", "2*sqrt(2)"),
+            ("sqrt(1-sin(2*x))", "0", "pi/4", "sqrt(2)-1"),
+            ("sqrt(1+sin(x))", "0", "2*pi", "4*sqrt(2)"),
+            ("tan(x)*log(abs(sec(x)))", "2*pi/3", "5*pi/6", "log(2/sqrt(3))^2/2-log(2)^2/2"),
+            ("log(abs(x))^2", "-1", "2", "2*log(2)^2-4*log(2)+6"),
+        ):
+            with self.subTest(function=function, upper=upper):
+                context = calculation.read_context(function, "", lower, upper)
+                path = calculation.choose_path("Auto", context)
+                result = calculation.auto_result(path, context, timeout=8)
+                record = calculation.build_record(path, result, context)
+                self.assertIn(record["raw_type"], ("exact", "recognized"))
+                gap = constant(str(record["raw"])) - constant(expected)
+                self.assertLess(abs(complex(gap)), 1e-15)
 
 
 class RecognitionTests(unittest.TestCase):
@@ -108,6 +175,18 @@ class RecognitionTests(unittest.TestCase):
                     "pi/sqrt(3)*log((2*pi)^(1/3)*gamma(2/3)/gamma(1/3))",
                 ),
                 ("1/sqrt(cos(x))", "0", "pi/2", "gamma(1/4)^2/(2*sqrt(2*pi))"),
+            ]
+        )
+
+    def test_bessel_functions_and_powers_of_e_to_the_pi(self):
+        self.check(
+            [
+                ("exp(sin(x))", "0", "2*pi", "2*pi*besseli(0,1)"),
+                ("sin(x)*sin(sin(x))", "0", "pi", "pi*besselj(1,1)"),
+                ("cos(2*sin(x))", "0", "pi", "pi*besselj(0,2)"),
+                ("exp(2*cos(x))*cos(x)", "0", "pi", "pi*besseli(1,2)"),
+                ("log(gamma(x))*sin(2*pi*x)", "0", "1", "(EulerGamma+log(2*pi))/(2*pi)"),
+                ("exp(x)*(1+sin(x))/(1+cos(x))", "0", "pi/2", "exp(pi/2)"),
             ]
         )
 

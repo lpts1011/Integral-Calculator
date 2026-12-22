@@ -663,16 +663,18 @@ def _hidden_square_root(expr):
 
 
 def _half_angles(total):
-    """1 + cosh(u) as 2cosh(u/2)^2, and the same for cos(u) and for the difference."""
+    """1 + cosh(u) as 2cosh(u/2)^2, 1 + sin(u) as (sin(u/2) + cos(u/2))^2, and the like."""
     from solving import cos, cosh, sin, sinh
 
     if not total.is_Add or len(total.args) != 2:
         return total
     number, wave = sorted(total.args, key=lambda part: not part.is_number)
     c, function = wave.as_coeff_Mul()
-    if not number.is_number or abs(c) != abs(number) or not isinstance(function, (cos, cosh)):
+    if not number.is_number or abs(c) != abs(number) or not isinstance(function, (sin, cos, cosh)):
         return total
     half = function.args[0] / 2
+    if isinstance(function, sin):
+        return number * (sin(half) + c / number * cos(half)) ** 2
     if isinstance(function, cosh):
         return 2 * number * cosh(half) ** 2 if c == number else 2 * c * sinh(half) ** 2
     return 2 * number * (cos(half) if c == number else sin(half)) ** 2
@@ -1149,7 +1151,12 @@ def quick_integral(expr, variable):
             bare = expr.xreplace({part: Dummy() for part in functions}).has(variable)
             if len(angles) != 1 or angles.pop().has(Function) or bare or not _one_family(functions):
                 return None
-            if expr.count_ops() >= 40:
+            if expr.count_ops() >= 40 or any(
+                # The root of a sum of waves keeps SymPy busy without end.
+                part.base.is_Add and part.exp.is_Rational and part.exp.q > 1
+                for part in expr.atoms(Pow)
+                if part.has(variable)
+            ):
                 return None
     found = integrate(expr, variable)
     return found if _elementary(found) else None
@@ -1279,6 +1286,11 @@ def _rewritten(expr):
         if part.exp == Rational(1, 2) and bottom.has(x) and part.base.is_rational_function(x):
             # sqrt((1 - x)/(1 + x)) is (1 - x)/sqrt(1 - x^2).
             shapes.append(expr.xreplace({part: top / sqrt((top * bottom).expand())}))
+        elif part.exp.is_Rational and part.exp.q > 1 and bottom.has(x):
+            shapes.append(expr.xreplace({part: top**part.exp * bottom**-part.exp}))
+        if part.exp == Rational(1, 2) and bottom.has(x) and top.as_coeff_exponent(x)[1]:
+            # sqrt(x/(1 - x^3)) is sqrt(x)/sqrt(1 - x^3), so x^(3/2) can be substituted.
+            shapes.append(expr.xreplace({part: sqrt(top) / sqrt(bottom)}))
     for shape in dict.fromkeys(shapes):
         if shape == expr or shape.count_ops() > 4 * expr.count_ops() + 40:
             continue
@@ -1290,7 +1302,28 @@ def _rewritten(expr):
             yield found
 
 
+def _absolute_logarithms(expr):
+    """log|u| behaves as log(u) in every rule, so the bars come off and go on again."""
+    from solving import Abs, log
+
+    def bare(part):
+        return isinstance(part, log) and isinstance(part.args[0], Abs)
+
+    if not any(bare(part) and part.has(_x()) for part in expr.atoms(log)):
+        return
+    plain = expr.replace(bare, lambda part: log(part.args[0].args[0]))
+    if plain.has(Abs):
+        return
+    found = search(plain)
+    if found is not None:
+        yield found[0].replace(
+            lambda part: isinstance(part, log) and part.has(_x()),
+            lambda part: log(Abs(part.args[0])),
+        )
+
+
 RULES = (
+    _absolute_logarithms,
     _huge_powers,
     _fast_waves,
     _by_known_derivative,

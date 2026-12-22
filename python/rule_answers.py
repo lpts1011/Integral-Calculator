@@ -12,6 +12,7 @@ import math
 SECONDS = 5.0
 
 METHODS = {
+    "_absolute_logarithms": "log|u| is integrated like log(u), on either side of the zeros of u.",
     "_huge_powers": "Substitute the base of the large power, so that nothing has to be expanded.",
     "_fast_waves": "Product-to-sum identities combine the fast waves into one.",
     "_by_known_derivative": "The integrand is a multiple of the derivative of an inverse function.",
@@ -33,6 +34,8 @@ METHODS = {
     "_odd": "An odd function on a symmetric interval: the two halves cancel.",
     "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
     "up to 30 digits and recognised.",
+    "_root_of_square": "The expression under the root is a perfect square, so the root is an "
+    "absolute value; split where it is 0.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
     "_shrinking_waves": "The wave repeats, smaller by the same factor each period: integrate one "
     "period and add a geometric series.",
