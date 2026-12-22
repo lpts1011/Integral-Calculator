@@ -81,7 +81,9 @@ def _cancel_common_factors(expr):
     before, after = (e.as_numer_denom()[1].as_poly(x_sym) for e in (expr, reduced))
     if before is None or after is None:
         return expr
-    return reduced if after.degree() < before.degree() else expr
+    if after.degree() >= before.degree() or reduced.count_ops() > 1.5 * expr.count_ops():
+        return expr
+    return reduced
 
 
 @lru_cache(maxsize=256)

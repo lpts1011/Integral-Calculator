@@ -478,16 +478,26 @@ def _inversion(search, expr, a, b, depth):
     )
 
 
+def _for_positive(expr):
+    """The formula on x > 0, where |x| is x."""
+    from solving import Abs, sign
+
+    x = _x()
+    return expr.subs({Abs(x): x, Abs(1 / x): 1 / x, sign(x): 1})
+
+
 def _even_part(search, expr, a, b, depth):
     """On [-a, a] only the even part counts: twice its integral over [0, a]."""
     from solving import expand_trig, simplify
 
-    if a != -b or depth:
-        return None
     x = _x()
-    even = (expr + expr.subs(x, -x, simultaneous=True)) / 2
-    if even == expr:
+    mirrored = expr.subs(x, -x, simultaneous=True)
+    if a != -b or (depth and mirrored != expr):
         return None
+    even = (expr + mirrored) / 2
+    if mirrored == expr:
+        half = search.value(_for_positive(expr), b * 0, b, depth + 1)
+        return None if half is None else 2 * half
     reduced = expand_trig(simplify(even)) if even.count_ops() < 60 else even
     if reduced.count_ops() > 1.5 * expr.count_ops() + 4:
         return None
@@ -541,8 +551,10 @@ def _steps(search, expr, a, b, depth):
         found = _finite_steps(search, expr, inner, a, b, depth)
         if found is not None:
             return found
-    if len(inner) == 1 and not (expr.atoms(floor) - set(inner)):
-        return _endless_steps(expr, inner[0], a, b)
+    if len(inner) == 1:
+        if not expr.atoms(floor) - set(inner):
+            return _endless_steps(expr, inner[0], a, b)
+        return _double_steps(expr, inner[0], a, b)
     return None
 
 
@@ -693,6 +705,75 @@ def _endless_steps(expr, part, a, b):
     return _series(term, n, start + 1, head)
 
 
+def _double_steps(expr, outer, a, b):
+    """floor(v) with v depending on x and on floor(u): a double series.
+
+    Its terms are added first over one index and then over the other,
+    whichever order SymPy can do; the last sum is recognised.
+    """
+    from solving import Dummy, floor, limit, oo, solve
+
+    x = _x()
+    n, m = (Dummy(name, integer=True, positive=True) for name in "nm")
+    u = outer.args[0]
+    # Count the steps upwards: floor(u) is -1 - floor(-u) between them.
+    for sense in (1, -1):
+        level = n if sense == 1 else -1 - n
+        if limit(sense * u, x, b, "-") is not oo and limit(sense * u, x, a, "+") is not oo:
+            continue
+        places = [r for r in solve(sense * u - n, x) if not r.has(x)]
+        if len(places) != 1:
+            return None
+        cell = sorted((places[0], places[0].subs(n, n + 1)), key=lambda p: p.subs(n, 3).evalf())
+        inside = expr.xreplace({outer: level})
+        rest = [part for part in inside.atoms(floor) if part.has(x)]
+        if len(rest) != 1:
+            return None
+        begins = limit(sense * u, x, a if limit(sense * u, x, b, "-") is oo else b)
+        first = floor(begins)
+        for turn in (1, -1):
+            v = turn * rest[0].args[0]
+            at_left, at_right = (
+                limit(v.subs(n, 3), x, end.subs(n, 3), side)
+                for end, side in zip(cell, "+-", strict=True)
+            )
+            if (at_right is oo) == (at_left is oo):
+                continue
+            far = cell[0] if at_right is oo else cell[1]
+            start = floor(v.subs(x, far).simplify())
+            roots = solve(v - m, x)
+            if len(roots) != 1 or start.has(x):
+                return None
+            primitive = _primitive(inside.xreplace({rest[0]: m if turn == 1 else -1 - m}))
+            if primitive is None:
+                return None
+            term = primitive.subs(x, roots[0].subs(m, m + 1)) - primitive.subs(x, roots[0])
+            term = term if at_right is oo else -term
+            return _double_series(term, (m, start), (n, first))
+    return None
+
+
+def _double_series(term, inner, outer):
+    """The sum over inner, then outer; or the other way round when inner starts at a constant."""
+    from solving import Integer, Sum, oo, powsimp, simplify, summation
+
+    (m, start), (n, first) = inner, outer
+    orders = [(inner, outer)]
+    if not start.has(n):
+        orders.append((outer, inner))
+    for (i, i0), (j, j0) in orders:
+        shifted = powsimp(term.subs(i, i + i0).expand())
+        once = summation(shifted, (i, 0, oo))
+        if once.is_Piecewise:
+            once = once.args[0][0]
+        if once.has(Sum) or once.has(oo):
+            continue
+        whole = _series(simplify(once), j, j0, Integer(0))
+        if whole is not None:
+            return whole
+    return None
+
+
 def _inside(root, n, a, b):
     from solving import oo
 
@@ -830,10 +911,16 @@ def _inner_functions(expr):
     """(formula, phi): sums that could be phi, longest first, and the root of a hidden square."""
     from antiderivative_rules import square_root
 
-    from solving import Add, cot, csc, expand, sec, tan
+    from solving import Abs, Add, cos, cot, csc, exp, expand, sec, sech, sin, tan, tanh
 
     x = _x()
     found = {part for part in expr.atoms(Add) if part.has(x)}
+    # A quotient such as (x^2 - 1)/(x^3 - 4x) is a sum of simple poles too.
+    found |= {
+        part.args[0]
+        for part in expr.atoms(Abs, sin, cos, exp, tanh, sech)
+        if part.args[0].is_rational_function(x) and part.has(x)
+    }
     if expr.has(cot) or expr.has(tan):
         # x^2 - 2x cot(x) + csc(x)^2 is (x - cot(x))^2 + 1.
         for total in list(found):
@@ -1073,6 +1160,70 @@ def _tangent_substitution(search, expr, a, b, depth):
     return search.value(inner, -oo if a else a, oo, depth + 1)
 
 
+def _shifted_difference(search, expr, a, b, depth):
+    """G(x + 1) - G(x) over the whole line, for waves in 2^x, 3^x and the like.
+
+    The integral up to X is that of G over [X, X + 1], so only the mean of G
+    far out and its value at -oo are left.
+    """
+    from solving import Dummy, Pow, cos, oo, sin
+
+    x = _x()
+    if a != -oo or b is not oo or not expr.has(sin, cos):
+        return None
+    bases = sorted({p for p in expr.atoms(Pow) if p.exp == x and p.base.is_Integer}, key=str)
+    if not 1 <= len(bases) <= 2:
+        return None
+    names = [Dummy(f"t{i}", real=True) for i in range(len(bases))]
+    plain = expr.xreplace(dict(zip(bases, names, strict=True)))
+    if plain.has(x):
+        return None
+    waves = _fourier(plain, names)
+    if waves is None or waves.pop((0,) * len(names), 0) != 0:
+        return None
+    factors, total = [int(p.base) for p in bases], 0
+    while waves:
+        key = next(iter(waves))
+        # Back to the start of the chain k, 2k, 4k, ...
+        while all(k % f == 0 for k, f in zip(key, factors, strict=True)):
+            key = tuple(k // f for k, f in zip(key, factors, strict=True))
+        running = 0
+        for _ in range(12):
+            running -= waves.pop(key, 0)
+            total += running
+            key = tuple(k * f for k, f in zip(key, factors, strict=True))
+        if running != 0:
+            return None
+    return -total
+
+
+def _fourier(expr, names):
+    """{(p, q): coefficient} of e^(i(p*t + q*s)) for a polynomial in sines and cosines."""
+    from solving import I, Mul, Pow, Rational, cos, exp, expand, sin
+
+    changed = expr.replace(cos, lambda u: (exp(I * u) + exp(-I * u)) / 2)
+    changed = changed.replace(sin, lambda u: (exp(I * u) - exp(-I * u)) / (2 * I))
+    out = {}
+    for term in expand(changed).as_ordered_terms():
+        coefficient, key = Rational(1), [0] * len(names)
+        for part in Mul.make_args(term):
+            if isinstance(part, exp) or (isinstance(part, Pow) and part.base.func is exp):
+                angle = (
+                    part.args[0] if isinstance(part, exp) else part.base.args[0] * part.exp
+                ) / I
+                for i, name in enumerate(names):
+                    rate = angle.diff(name)
+                    if not rate.is_Integer:
+                        return None
+                    key[i] += int(rate)
+            elif part.is_number:
+                coefficient *= part
+            else:
+                return None
+        out[tuple(key)] = out.get(tuple(key), 0) + coefficient
+    return {k: v for k, v in out.items() if v != 0}
+
+
 def _antiderivative(search, expr, a, b, depth):
     """One of the calculator's own antiderivatives, when its difference is the integral."""
     from antiderivative_rules import find_antiderivative
@@ -1112,6 +1263,7 @@ RULES = (
     _pieces,
     _tangent_substitution,
     _logarithm_substitution,
+    _shifted_difference,
     _antiderivative,
 )
 

@@ -33,6 +33,7 @@ METHODS = {
     "_pieces": "Split where the absolute value, sign, max or min changes.",
     "_tangent_substitution": "Substitute u = tan(x).",
     "_logarithm_substitution": "Substitute u = log(x).",
+    "_shifted_difference": "The integrand is G(x + 1) - G(x), so only the two ends of G count.",
     "_antiderivative": "Find an antiderivative and take its limits at both ends.",
 }
 
