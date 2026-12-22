@@ -75,8 +75,6 @@ METHOD_INFO = {
 }
 
 # The defaults and rounding of integration_engine.integrate_numerically.
-_DEFAULT_PANELS = {"Rectangle": 1000, "Trapezoidal": 2000, "Simpson": 2000, "Simpson 3/8": 300}
-_DEFAULT_SAMPLES = 8000
 BAD_STEP = "Step size must be a positive number"
 MAX_DRAWN_PANELS = 60
 
@@ -125,7 +123,9 @@ def _evaluations(method: str, n: int) -> int:
 
 def step_preview(method: str, lower: str, upper: str, delta: str, func: str = "") -> str:
     """What the step size will do for ``method`` on these limits, or "" when there is nothing to say."""
-    if method not in _DEFAULT_PANELS and method != "Monte Carlo":
+    from integration_engine import DEFAULT_COUNTS, default_count
+
+    if method not in DEFAULT_COUNTS:
         return ""
     widths = _pieces(lower, upper, func)
     if not widths:
@@ -142,15 +142,13 @@ def step_preview(method: str, lower: str, upper: str, delta: str, func: str = ""
             return BAD_STEP
     split = f" in {len(widths)} pieces (split where the formula changes)" if len(widths) > 1 else ""
     default = "Default: " if step is None else ""
+    usual = default_count(method, len(widths))
     if method == "Monte Carlo":
         samples = [
-            _DEFAULT_SAMPLES if step is None else max(4000, max(2, math.ceil(w / step)) * 20)
-            for w in widths
+            usual if step is None else max(4000, max(2, math.ceil(w / step)) * 20) for w in widths
         ]
         return f"{default}{sum(samples)} samples{split}{_budget(sum(samples))}"
-    asked = [
-        _DEFAULT_PANELS[method] if step is None else max(2, math.ceil(w / step)) for w in widths
-    ]
+    asked = [usual if step is None else max(2, math.ceil(w / step)) for w in widths]
     counts = [_panels(method, n) for n in asked]
     why = ""
     if counts != asked:
@@ -162,6 +160,8 @@ def step_preview(method: str, lower: str, upper: str, delta: str, func: str = ""
     total = sum(counts)
     budget = _budget(sum(_evaluations(method, n) for n in counts))
     if len(counts) > 1:
+        if len(counts) > 6:
+            return f"{default}n = {total} subintervals{why}{split}{budget}"
         added = " + ".join(str(n) for n in counts)
         return f"{default}n = {added} = {total} subintervals{why}{split}{budget}"
     return f"{default}n = {total} subintervals{why}, Δx = {widths[0] / total:.6g}{budget}"

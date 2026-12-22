@@ -3,7 +3,14 @@
 import time
 from dataclasses import dataclass, replace
 
-from integration_engine import CalculationCancelled, NumericalOptions, check_cancelled, get_options
+from integration_engine import (
+    DEFAULT_COUNTS,
+    CalculationCancelled,
+    NumericalOptions,
+    check_cancelled,
+    default_count,
+    get_options,
+)
 from interval_utils import build_subintervals, parse_split_points
 from numeric_methods import (
     build_numeric_callable,
@@ -106,6 +113,10 @@ def compute_segmented_numerical_integral(
     intervals = build_subintervals(lower, upper, sorted(set(manual_points + auto_points)))
     if not intervals:
         return 0.0, None, []
+
+    if delta is None and opts.intervals is None and integration_method in DEFAULT_COUNTS:
+        count = default_count(integration_method, len(intervals), opts.max_evaluations)
+        opts = replace(opts, intervals=count)
 
     total = 0.0
     squared_error = 0.0

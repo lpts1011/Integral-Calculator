@@ -60,6 +60,23 @@ class NumericalOptions:
         return self
 
 
+# Panels (Monte Carlo: samples) of one piece when no step size is given.
+DEFAULT_COUNTS = {
+    "Rectangle": 1000,
+    "Trapezoidal": 2000,
+    "Simpson": 2000,
+    "Simpson 3/8": 300,
+    "Monte Carlo": 8000,
+}
+
+
+def default_count(method, pieces=1, limit=200000):
+    """The default panels of each piece, fewer where many pieces share the evaluation budget."""
+    # A piece can need two samples per panel, the error estimate included.
+    share = int(limit * 0.45 / pieces)
+    return min(DEFAULT_COUNTS[method], max(12, share - share % 6))
+
+
 def get_options(options=None):
     return (
         options if isinstance(options, NumericalOptions) else NumericalOptions(**(options or {}))
@@ -482,7 +499,9 @@ def integrate_numerically(
             parameter = {"order": opts.order}
         elif method == "Monte Carlo":
             n = opts.intervals or (
-                8000 if delta is None else max(4000, math.ceil((b - a) / delta) * 20)
+                DEFAULT_COUNTS[method]
+                if delta is None
+                else max(4000, math.ceil((b - a) / delta) * 20)
             )
             if n > opts.max_evaluations:
                 raise NumericalConvergenceError(
@@ -512,9 +531,7 @@ def integrate_numerically(
             error = math.sqrt(variance)
             parameter = {"samples": n, "strata": strata, "seed": opts.seed}
         elif method in {"Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8"}:
-            default = {"Rectangle": 1000, "Trapezoidal": 2000, "Simpson": 2000, "Simpson 3/8": 300}[
-                method
-            ]
+            default = DEFAULT_COUNTS[method]
             n = opts.intervals or (default if delta is None else max(2, math.ceil((b - a) / delta)))
             value, n, coarse = _fixed_with_coarse(f, method, a, b, n)
             error = (

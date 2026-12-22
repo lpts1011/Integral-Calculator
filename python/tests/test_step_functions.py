@@ -1,6 +1,7 @@
 """floor, ceil, mod, max and min, honest error estimates, and real forms for real values."""
 
 import math
+import time
 import unittest
 
 import calculation
@@ -72,12 +73,39 @@ class StepFunctionTests(unittest.TestCase):
                 self.assertEqual(len(segments), 10)
                 self.assertAlmostEqual(value, 4.5, places=10)
         self.assertIn("in 3 pieces", step_preview("Simpson", "0", "3", "", "floor(x)"))
+        long = step_preview("Simpson", "0", "40", "", "floor(x)")
+        self.assertIn("n = 80000 subintervals in 40 pieces", long)
+        self.assertNotIn("+", long)
+
+    def test_many_pieces_share_the_evaluation_budget(self):
+        for method in ("Simpson", "Simpson 3/8", "Trapezoidal", "Rectangle", "Monte Carlo"):
+            with self.subTest(method=method):
+                value, _error, segments = numerical(method, "floor(x)", "0", "900")
+                self.assertEqual(len(segments), 900)
+                self.assertAlmostEqual(value, 899 * 450, places=4)
+                panels = segments[0]["diagnostics"]["parameters"]
+                count = panels.get("intervals") or panels["samples"]
+                preview = step_preview(method, "0", "900", "", "floor(x)")
+                self.assertIn(str(count * 900), preview)
+                self.assertNotIn("Too many", preview)
 
     def test_the_editor_reads_the_names(self):
         for typed in ("floor(x)", "f l o o r (x)", "m o d (x,2)", "m a x (x,1)", "c e i l (x)"):
             with self.subTest(typed=typed):
                 state = normalize_mathlive_text(typed, FieldRole.EXPRESSION)
                 self.assertEqual(state.calculator_text, typed.replace(" ", ""))
+
+    def test_the_editor_reads_logarithms_with_a_base(self):
+        for shown, read in (
+            ("log 10(x)", "log10(x)"),
+            ("log _(2)(x)", "log(x,2)"),
+            ("log _2(x)", "log(x,2)"),
+            ("log _(2)(log _(3)(x))/x", "log(log(x,3),2)/x"),
+            ("log (x)^2", "log(x)^2"),
+        ):
+            with self.subTest(shown=shown):
+                state = normalize_mathlive_text(shown, FieldRole.EXPRESSION)
+                self.assertEqual((state.status, state.calculator_text), ("valid", read))
 
 
 class HonestErrorTests(unittest.TestCase):
@@ -112,9 +140,18 @@ class RealFormTests(unittest.TestCase):
         self.assertNotIn("I", str(record.get("recognized") or record["raw"]).replace("Pi", ""))
         self.assertAlmostEqual(record["numeric_value"], math.pi**3 / 8, places=8)
 
-    def test_a_logarithm_infinite_at_both_ends_is_recognized(self):
-        record = auto("log(sin(x))", "0", "pi")
-        self.assertIn("-pi*log(2)", (str(record.get("raw")), str(record.get("recognized"))))
+    def test_known_constants_are_recognized_within_the_time_allowed(self):
+        from value_recognition import _identify
+
+        for text, lower, upper, value, expected in (
+            ("log(sin(x))", "0", "pi", -math.pi * math.log(2), "-pi*log(2)"),
+            ("log(x)^2/(1+x^2)", "0", "inf", math.pi**3 / 8, "pi**3/8"),
+            ("x^3/(exp(x)-1)", "0", "inf", math.pi**4 / 15, "pi**4/15"),
+        ):
+            with self.subTest(text=text):
+                started = time.monotonic()
+                self.assertEqual(_identify(text, lower, upper, value), expected)
+                self.assertLess(time.monotonic() - started, 1.0)
 
 
 if __name__ == "__main__":

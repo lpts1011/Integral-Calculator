@@ -23,6 +23,24 @@ Releases before 4.0 were renumbered on 2026-11-03 so that each major number mark
 one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta became
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
+## [Unreleased]
+
+### Added
+
+- floor, ceil, mod, max and min. A definite integral is worked out exactly between the jumps: the integral of floor(x) from 0 to 7/2 is 9/2.
+
+### Fixed
+
+- Some integrals of |x| and √|x| showed a wrong "exact" value. The integral of 1/√|x − 1| from 0 to 2 is 4, not 2, and the integral of cos(x)/√|x| from −1 to −1/2 no longer has the wrong sign. An exact value is now also checked across such points.
+- Integrals across a hole, a jump or an integrable singularity are calculated instead of refused, such as x/sin(x), atan(x)/x, 1/(1 + e^(1/x)) and ln|x|·cos(x) on [−1, 1]. The numerical methods split the interval there.
+- The window no longer freezes while it reads an input such as sin(64x)².
+- Products with sign(…) no longer give the error "Unknown function: Eq".
+- Typing log(x) works; the editor turned it into a logarithm with base x. Typing / after sin(x)² puts the whole function in the numerator, not only (x)², which was read as sin(x²).
+- The integral of Γ(x) across 0 is reported as divergent.
+- The fixed-step rules no longer claim a tiny error when every sample falls on the same phase of a wave or misses a narrow peak, and Romberg finds such a peak.
+- The integral of ln²(x)/(1 + x²) from 0 to ∞ is shown as π³/8 instead of a form with i.
+- The integral of ln(sin x) from 0 to π is recognised as −π·ln 2, and simple products such as π⁴/15 are recognised in a fraction of the time.
+
 ## [10.2] - 2026-12-22
 
 Correct exact values and limits, and faster answers for some definite integrals.

@@ -107,6 +107,67 @@ class MathEditorBridgeTests(unittest.TestCase):
                     f"{typed!r} gave {field.get_text()!r}",
                 )
 
+    def test_typed_and_refilled_step_functions_keep_their_brackets(self):
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION, "floor(x)+1")
+        panel.resize(400, 200)
+        panel.show()
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+
+        self.assertEqual(field.get_text(), "floor(x)+1")
+        for text in ("floor(x)+1", "x*ceil(x)", "mod(x,2)", "max(x,1)"):
+            for how in ("refilled", "typed"):
+                with self.subTest(text=text, how=how):
+                    field.set_text(text if how == "refilled" else "")
+                    if how == "typed":
+                        self._run_javascript(panel, "window.mathEditor.focus('function'); 1")
+                        self._wait_until(lambda: False, 100)
+                        target = panel.web_view.focusProxy() or panel.web_view
+                        QTest.keyClicks(target, text, delay=20)
+                    self._wait_until(lambda text=text: field.get_text() == text, 3000)
+                    shown = self._run_javascript(
+                        panel, "document.querySelector('math-field').getValue('latex')"
+                    )
+                    self.assertEqual(field.get_text(), text)
+                    self.assertNotIn("lfloor", str(shown))
+
+    def test_typed_formulas_are_read_as_typed(self):
+        from parser_utils import evaluate_symbolic_function
+
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        panel.resize(500, 200)
+        panel.show()
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+
+        for typed in (
+            "log(x)",
+            "log(x)^2/(1+x^2)",
+            "log10(x)",
+            "sin(x)^2/(1+x^2)",
+            "x*sin(cos(x)/2)/3",
+            "(sin(x)+cos(x))/2",
+            "atan(x)/x",
+        ):
+            with self.subTest(typed=typed):
+                field.set_text("")
+                self._run_javascript(panel, "document.activeElement.blur(); 1")
+                self._run_javascript(panel, "window.mathEditor.focus('function'); 1")
+                self._wait_until(lambda: False, 150)
+                target = panel.web_view.focusProxy() or panel.web_view
+                QTest.keyClicks(target, typed, delay=20)
+                wanted = evaluate_symbolic_function(typed)
+
+                def matches(wanted=wanted):
+                    try:
+                        return evaluate_symbolic_function(field.get_text()) == wanted
+                    except ValueError:
+                        return False
+
+                self.assertTrue(self._wait_until(matches, 3000), field.get_text())
+
     def test_every_math_keyboard_function_key_gives_usable_input(self):
         # MathLive has no command for asin, sign, Min or an nth root, so it
         # returns them as "a s i n (x)" and "root(3)(x)". These keys used to
