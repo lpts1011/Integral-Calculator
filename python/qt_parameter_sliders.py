@@ -50,9 +50,9 @@ class _Row:
         self.slider.blockSignals(True)
         self.slider.setValue(max(0, min(STEPS, position)))
         self.slider.blockSignals(False)
-        self.value_label.setText(plain_text(value))
-        self.low.setText(plain_text(self.minimum))
-        self.high.setText(plain_text(self.maximum))
+        self.value_label.setText(plain_text(value, span))
+        self.low.setText(plain_text(self.minimum, span))
+        self.high.setText(plain_text(self.maximum, span))
 
     def widgets(self):
         return (self.label, self.slider, self.value_label, self.low, self.high)
@@ -151,7 +151,7 @@ class ParameterSliders(QWidget):
 
     def _moved(self, row: _Row, position: int) -> None:
         value = row.value_at(position)
-        row.value_label.setText(plain_text(value))
+        row.value_label.setText(plain_text(value, row.maximum - row.minimum))
         if row.slider.isSliderDown():
             self._queue(row.name, value)
         else:
