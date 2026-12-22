@@ -986,7 +986,7 @@ def _quadratic_roots(expr):
 
 
 def _quadratic_logarithms(a, b, c, surd):
-    from solving import asin, log, sqrt
+    from solving import asin, atan, log, sqrt
 
     x = _x()
     found = []
@@ -996,6 +996,8 @@ def _quadratic_logarithms(a, b, c, surd):
         found.append(asin((2 * a * x + b) / sqrt(b**2 - 4 * a * c)) / sqrt(-a))
     if c.is_positive:
         found.append(log((2 * c + b * x + 2 * sqrt(c) * surd) / x) / sqrt(c))
+    elif c.is_negative:
+        found.append(atan((2 * c + b * x) / (2 * sqrt(-c) * surd)) / sqrt(-c))
     return found
 
 
@@ -1063,7 +1065,8 @@ def _rational_in(expr):
             lambda part: u ** part.args[0].coeff(x) * exp(part.args[0].subs(x, 0)),
         )
         changes.append((plain / u, exp(x)))
-    if functions and all(isinstance(part, TrigonometricFunction) for part in functions):
+    simple = all(isinstance(part, TrigonometricFunction) for part in functions)
+    if functions and simple and _expands_shortly(expr):
         from solving import expand_trig
         from solving.simplify.fu import TR2
 
@@ -1090,6 +1093,21 @@ def _rational_in(expr):
             yield found.subs(x, back)
 
 
+def _expands_shortly(expr):
+    """Whether sin(k*x + ...) can be written in sin(x) and cos(x) without thousands of terms."""
+    from solving import Add, Pow
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    size = 0
+    for wave in expr.atoms(TrigonometricFunction):
+        for term in Add.make_args(wave.args[0]):
+            multiple = abs(term.as_coeff_Mul()[0])
+            if multiple.is_Integer:
+                size += int(multiple)
+    powers = [p.exp for p in expr.atoms(Pow) if p.exp.is_Integer and _has_wave(p.base)]
+    return size <= 10 and all(abs(power) <= 8 for power in powers)
+
+
 def _whole(n):
     from solving import Integer
 
@@ -1102,8 +1120,10 @@ def _rewritten(expr):
     from solving.simplify.fu import TR8
 
     shapes = []
-    if _has_wave(expr):
-        shapes += [TR8(expr), expand_trig(expr)]
+    if _has_wave(expr) and expr.count_ops() < 60:
+        shapes.append(TR8(expr))
+        if _expands_shortly(expr):
+            shapes.append(expand_trig(expr))
     if expr.as_numer_denom()[1].is_Add:
         shapes.append(radsimp(expr))
     for shape in dict.fromkeys(shapes):

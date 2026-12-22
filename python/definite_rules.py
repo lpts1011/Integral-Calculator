@@ -1278,6 +1278,30 @@ def _fourier(expr, names):
     return {k: v for k, v in out.items() if v != 0}
 
 
+def _across_tangents(primitive, expr, a, b):
+    """The limits taken between the poles of tan(x) in the primitive, where it jumps."""
+    from numeric_methods import find_symbolic_singularities
+
+    from solving import cos, limit, tan
+
+    x = _x()
+    if not primitive.has(tan) or not (b - a).is_finite:
+        return None
+    cuts = {}
+    for wave in primitive.atoms(tan):
+        for point in find_symbolic_singularities(
+            1 / cos(wave.args[0]), float(a), float(b), symbolic=True
+        ):
+            if float(a) < float(point) < float(b):
+                cuts.setdefault(round(float(point), 12), point)
+    if not 0 < len(cuts) <= 24:
+        return None
+    total = 0
+    for left, right in pairwise([a, *(cuts[key] for key in sorted(cuts)), b]):
+        total += limit(primitive, x, right, "-") - limit(primitive, x, left, "+")
+    return total if _is_value(total) and agrees(total, expr, a, b) else None
+
+
 def _antiderivative(search, expr, a, b, depth):
     """One of the calculator's own antiderivatives, when its difference is the integral."""
     from antiderivative_rules import find_antiderivative
@@ -1300,7 +1324,9 @@ def _antiderivative(search, expr, a, b, depth):
         for part in primitive.atoms(Pow)
         if part.has(x)
     )
-    return value if verdict or (verdict is None and smooth) else None
+    if verdict or (verdict is None and smooth):
+        return value
+    return _across_tangents(primitive, expr, a, b)
 
 
 RULES = (
