@@ -27,6 +27,35 @@ class ParameterTextTests(unittest.TestCase):
         self.assertEqual(replace_parameter("a=2", "b", "1"), "a=2")
 
 
+class FunctionLetterTests(unittest.TestCase):
+    def test_letters_besides_x_are_parameters(self):
+        from parameter_utils import parameter_names
+
+        for function, expected in (
+            ("a*sin(x^2)*e^x", ["a"]),
+            ("b*x+a", ["b", "a"]),
+            ("k*exp(-k*x)+pi", ["k"]),
+            ("abx", ["a", "b"]),
+            ("alpha*x", ["alpha"]),
+            ("x^2", []),
+            ("", []),
+        ):
+            with self.subTest(function=function):
+                self.assertEqual(parameter_names(function), expected)
+
+    def test_a_function_without_brackets_is_no_product_of_letters(self):
+        from parameter_utils import parameter_names
+
+        for function in ("sinx", "2cosx+1", "logx", "sin(", "foo(x)", "sqrtx"):
+            with self.subTest(function=function):
+                self.assertIsNone(parameter_names(function))
+
+    def test_values_keep_their_text(self):
+        from parameter_utils import assignment_texts
+
+        self.assertEqual(assignment_texts("a=2, b = pi/2; c="), {"a": "2", "b": "pi/2"})
+
+
 class ParameterSliderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -84,6 +113,29 @@ class ParameterSliderTests(unittest.TestCase):
         self.assertEqual(len(self.committed), 1)
         self.assertAlmostEqual(self.committed[0][1], 2.0)
 
+    def test_the_box_and_the_slider_show_one_value(self):
+        self.sliders.set_parameters({"a": 1.0})
+        edit = self.sliders.value_edit("a")
+        self.assertEqual(edit.text(), "1")
+        self.sliders.slider("a").setValue(600)
+        self.assertEqual(edit.text(), "2")
+        self.sliders.set_parameters({"a": 3.14159}, {"a": "pi"})
+        self.assertEqual(edit.text(), "pi")
+        self.assertAlmostEqual(self.sliders.value_of("a"), 3.14, places=2)
+
+    def test_a_typed_value_is_announced_as_written(self):
+        typed = []
+        self.sliders.value_typed.connect(lambda n, t: typed.append((n, t)))
+        self.sliders.set_parameters({"a": 1.0})
+        edit = self.sliders.value_edit("a")
+        edit.editingFinished.emit()  # Nothing was changed.
+        edit.setText("sqrt(2)")
+        edit.editingFinished.emit()
+        edit.setText("")
+        edit.editingFinished.emit()
+        self.assertEqual(typed, [("a", "sqrt(2)")])
+        self.assertEqual(edit.text(), "sqrt(2)")
+
     def test_keyboard_step_commits(self):
         self.sliders.set_parameters({"a": 1.0})
         self.sliders.slider("a").setValue(510)
@@ -137,6 +189,34 @@ class TabPreviewTests(unittest.TestCase):
         self.fill("sin(a*x)", "0", "1", "a=1")
         self.assertIsNone(self.tab.preview_request("a="))
 
+    def test_letters_get_a_value_and_keep_it(self):
+        self.fill("a*x+b", "0", "1", "a=3")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=3, b=1")
+        self.tab.set_function_text("x")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "")
+        self.tab.set_function_text("a*x")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=3")
+        self.tab.set_function_text("a*sin(")  # Half-typed.
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=3")
+
+    def test_a_result_is_stale_once_an_input_changes(self):
+        seen = []
+        self.tab.stale_changed.connect(seen.append)
+        self.fill("a*x", "0", "1", "a=1")
+        self.tab._mark_calculated()
+        self.assertEqual(seen, [])
+        self.tab.set_parameter_text("a=2")
+        self.tab.set_parameter_text("a = 1")
+        self.assertEqual(seen, [True, False])
+        self.tab.lower.set_text("1/2")
+        self.tab.lower.changed.emit("1/2")
+        self.tab.reset()
+        self.assertEqual(seen, [True, False, True, False])
+
     def test_parameter_text_changes_are_announced(self):
         seen = []
         self.tab.parameters_text_changed.connect(seen.append)
@@ -175,6 +255,24 @@ class WindowSliderTests(unittest.TestCase):
         slider.setSliderDown(False)
         self.assertEqual(calculator.parameter_text, "a=2")
         self.assertEqual(calculator.recalculate_calls, 1)
+
+    def test_a_typed_value_stays_exact_and_a_bad_one_is_refused(self):
+        from qt_main_window import IntegralCalculatorWindow
+        from test_qt_main_window import _FakeCalculator, _FakePlot, _FakeResultWorkspace
+
+        window = IntegralCalculatorWindow(
+            tab_factory=_FakeCalculator,
+            plot_factory=_FakePlot,
+            result_workspace_factory=_FakeResultWorkspace,
+        )
+        self.addCleanup(window.deleteLater)
+        window.calculator.parameters_text_changed.emit("a=1, b=2")
+        window.parameter_sliders.value_typed.emit("a", "pi/2")
+        self.assertEqual(window.calculator.parameter_text, "a=pi/2, b=2")
+        self.assertEqual(window.parameter_sliders.value_edit("a").text(), "pi/2")
+        window.parameter_sliders.value_typed.emit("b", "two")
+        self.assertEqual(window.calculator.parameter_text, "a=pi/2, b=2")
+        self.assertEqual(window.parameter_sliders.value_edit("b").text(), "2")
 
     def test_keyboard_step_is_written_without_snapping(self):
         from qt_main_window import IntegralCalculatorWindow

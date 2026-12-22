@@ -20,6 +20,7 @@ class MathEditorPanel(QWidget):
     def __init__(self, parent=None, editor_url=None, startup_timeout_ms=5000):
         super().__init__(parent)
         self._fields = {}
+        self._hidden = set()
         self._ready = False
         self._startup_failed = False
         self._error_message = ""
@@ -63,6 +64,8 @@ class MathEditorPanel(QWidget):
             role = FieldRole(role)
         field = MathFieldAdapter(self, field_id, role, initial)
         self._fields[field_id] = field
+        if slot == "parameters":
+            self._hidden.add(field_id)  # Its values have rows of their own.
         if self._active_field_id is None or field_id == "function":
             self._active_field_id = field_id
         self._queue_script(
@@ -216,7 +219,7 @@ class MathEditorPanel(QWidget):
 
     @Slot(str, bool)
     def _focus_next_received(self, field_id, backwards):
-        field_ids = list(self._fields)
+        field_ids = [name for name in self._fields if name not in self._hidden]
         if field_id not in field_ids or not field_ids:
             return
         offset = -1 if backwards else 1

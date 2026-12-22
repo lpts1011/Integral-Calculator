@@ -25,6 +25,18 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+### Added
+
+- The letter after d can be changed. ∫ x·t² dt integrates over t with x as a constant. The answer, the steps, the graph and the history use the chosen letter, which can also be Greek, such as θ. An empty box means x.
+
+### Changed
+
+- The Parameters field is gone. Each other letter in the function gets one row under the integral, with a value that can be typed (also as pi, sqrt(2) or 1/3) or dragged. A new letter starts at 1.
+- A result that no longer matches the inputs is dimmed and says so. The graph could show a = 348 while the field said a = 1.
+- The animation controls sit beside the graph's toolbar, which has smaller buttons, and the analysis is under the results, so the steps have more room.
+- Show Steps is no longer in the toolbar, as the steps are always under the graph. The View menu still opens them as text to copy.
+- In complex mode the left column scrolls instead of making the window taller than the screen.
+
 ## [10.3] - 2026-12-23
 
 ### Added

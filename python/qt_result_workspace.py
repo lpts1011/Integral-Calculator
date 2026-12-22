@@ -17,6 +17,7 @@ from result_presenter import (
     supports_symbolic_steps,
 )
 from theme_utils import CLASSIC
+from variable_names import present
 
 from math_editor.resource_paths import runtime_resource_root
 
@@ -116,6 +117,8 @@ class ResultWorkspace(_MathPage):
         self._live_calc_id: int | None = None
         self._fricas_answers: dict[int, Any] = {}
         self._text: dict[str, object] = {}
+        self._stale = False
+        self._variable = "x"
         self._model = build_result_summary(None)
         self.setObjectName("resultWorkspace")
         # The summary is short; the view fits it once the page reports its height.
@@ -130,7 +133,8 @@ class ResultWorkspace(_MathPage):
         self._generation += 1
         generation = self._generation
         self._record = record
-        self._model = build_result_summary(record)
+        self._variable = str((record or {}).get("variable") or "x")
+        self._model = present(build_result_summary(record), self._variable)
         if record and isinstance(record.get("fricas_check"), dict):
             self._model["fricas_check"] = dict(record["fricas_check"])
         elif (
@@ -151,6 +155,21 @@ class ResultWorkspace(_MathPage):
 
     def clear(self) -> None:
         self.set_record(None)
+
+    def set_stale(self, stale: bool) -> None:
+        """The inputs no longer match the shown result (or match it again)."""
+        if stale == self._stale:
+            return
+        self._stale = stale
+        # A page that is still loading gets the state with its data.
+        if self._ready:
+            script = f"window.resultWorkspace.setStale({json.dumps(stale)});"
+            self._queue_script(script)
+            self.steps_view._queue_script(script)
+            self._schedule_fit()
+
+    def is_stale(self) -> bool:
+        return self._stale
 
     def expect_fricas_answer(self, calc_id: int) -> None:
         """A new calculation started a FriCAS check; older answers no longer count."""
@@ -211,7 +230,7 @@ class ResultWorkspace(_MathPage):
         if generation != self._generation:
             return
         methods = (
-            [m for m in steps if isinstance(m, dict) and m.get("steps")]
+            [present(m, self._variable) for m in steps if isinstance(m, dict) and m.get("steps")]
             if isinstance(steps, list)
             else []
         )
@@ -226,6 +245,7 @@ class ResultWorkspace(_MathPage):
             "model": self._model,
             "labels": self._labels(),
             "theme": self._theme_name,
+            "stale": self._stale,
         }
 
     def _labels(self) -> dict[str, str]:

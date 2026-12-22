@@ -139,6 +139,50 @@ def resolve_function_text(func_str, params_text="", bounds=None):
     return sstr(evaluate_function_with_parameters(func_str, params_text, bounds))
 
 
+def parameter_names(func_str) -> list[str] | None:
+    """The letters besides x in a function, in the order they appear; None if it does not read.
+
+    sinx reads as s*i*n*x. It is a function without its brackets, not three
+    parameters, so it is left for the error message that says so.
+    """
+    text = normalize_input_text(func_str).strip()
+    if not text:
+        return []
+    try:
+        expr = parse_expr(
+            text,
+            local_dict={**SAFE_LOCALS, "x": x_sym},
+            global_dict=SAFE_GLOBALS,
+            transformations=PARSER_TRANSFORMATIONS,
+            evaluate=True,
+        )
+        reject_unknown_functions(expr)
+    except Exception:
+        return None
+    if unknown_function_names(func_str) or _function_without_brackets(text):
+        return None
+    names = {str(symbol) for symbol in expr.free_symbols} - {"x"}
+    return sorted(names, key=lambda name: (text.find(name), name))
+
+
+def _function_without_brackets(text: str) -> bool:
+    functions = [name for name, value in SAFE_LOCALS.items() if callable(value) and len(name) > 1]
+    return any(
+        word not in SAFE_LOCALS and any(word.startswith(name) for name in functions)
+        for word in re.findall(r"[A-Za-z]+", text)
+    )
+
+
+def assignment_texts(params_text) -> dict[str, str]:
+    """{"a": "2", "b": "pi"} for "a=2, b=pi", with each value as it was written."""
+    found = {}
+    for part in re.split(r"[;,]", normalize_input_text(params_text)):
+        name, equals, value = part.partition("=")
+        if equals and name.strip() and value.strip():
+            found[name.strip()] = value.strip()
+    return found
+
+
 def display_function_with_parameters(func_str, params_text=""):
     params = params_text.strip()
     if not params:

@@ -87,6 +87,8 @@ QTabBar::tab {{
 }}
 QTabBar::tab:selected {{ color: {clr["tab_highlight"]}; font-weight: bold; }}
 QTabBar::tab:hover:!selected {{ background: {clr["surface_muted"]}; }}
+QScrollArea#leftScroll, QWidget#leftWorkspace {{ background: {clr["bg"]}; }}
+QLabel#parameterName {{ font-weight: bold; }}
 QStatusBar::item {{ border: 0; }}
 QStatusBar QLabel {{
     border: 1px solid; border-color: {szInset}; padding: 1px 6px;
