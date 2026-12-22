@@ -14,7 +14,7 @@ import time
 from fractions import Fraction
 from itertools import pairwise
 
-SECONDS = 6.0
+SECONDS = 3.0
 # Steps of floor that are added one by one; more only by a formula.
 MAX_STEPS = 6000
 
@@ -50,7 +50,7 @@ class _Search:
         rules = RULES
         if needs_rules_first(expr):
             # Nothing may expand (1 - x^2025)^2025.
-            rules = (_beta, _full_turn, _antiderivative, *RULES)
+            rules = (_beta, _full_turn, _whole_periods, _antiderivative, *RULES)
         for rule in rules:
             with contextlib.suppress(Exception):
                 found = rule(self, expr, a, b, depth)

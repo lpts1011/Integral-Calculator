@@ -183,7 +183,7 @@ def _find_symbolic_singularities_uncached(expr, a, b):
 
     if _is_too_long_to_solve(expr):
         return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
-    if expr.count_ops() > 24 and expr.is_rational_function(x_sym):
+    if expr.count_ops() >= 18 and expr.is_rational_function(x_sym):
         return _rational_poles(expr, lo, hi)
     try:
         singular = singularities(expr, x_sym)

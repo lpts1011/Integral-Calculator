@@ -21,8 +21,14 @@ def exact(function, lower, upper):
 def auto(function, lower="", upper=""):
     context = calculation.read_context(function, "", lower, upper)
     path = calculation.choose_path("Auto", context)
-    result = calculation.auto_result(path, context, timeout=None)
+    result = calculation.auto_result(path, context, timeout=8)
     return calculation.build_record(path, result, context)
+
+
+def setUpModule():
+    from symbolic_service import warm_up
+
+    warm_up()
 
 
 class DefiniteRuleTests(unittest.TestCase):

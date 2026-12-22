@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-SECONDS = 7.0
+SECONDS = 5.0
 
 METHODS = {
     "_huge_powers": "Substitute the base of the large power, so that nothing has to be expanded.",

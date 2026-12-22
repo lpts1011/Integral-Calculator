@@ -16,7 +16,7 @@ import time
 from functools import lru_cache
 from itertools import product
 
-SECONDS = 4.0
+SECONDS = 3.0
 # A power this large must never be expanded.
 BIG_POWER = 40
 _DIGITS = 50
