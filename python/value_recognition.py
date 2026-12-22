@@ -31,7 +31,7 @@ def _product(value):
     return ("-" if value < 0 else "") + ("*".join(powers) or "1")
 
 
-def _identify(text, lower, upper, reference):
+def _identify(text, lower, upper, reference, *, products_only=False):
     from mpmath import mp
 
     from solving import Float, lambdify, simplify, sstr
@@ -65,9 +65,9 @@ def _identify(text, lower, upper, reference):
             return None
         if max(err1, err2, abs(first - second)) > abs(first) * mp.mpf("1e-28"):
             return None
-        candidate = _product(first) or mp.identify(
-            first, constants=CONSTANTS, tol=mp.mpf("1e-25"), maxcoeff=1000
-        )
+        candidate = _product(first)
+        if candidate is None and not products_only:
+            candidate = mp.identify(first, constants=CONSTANTS, tol=mp.mpf("1e-25"), maxcoeff=1000)
         if not candidate or len(candidate) > 100:
             return None
         form = simplify(parse_input_to_solving(candidate))

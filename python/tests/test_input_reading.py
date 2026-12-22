@@ -44,6 +44,31 @@ class InputReadingTests(unittest.TestCase):
     def test_common_factors_still_cancel(self):
         self.assertEqual(read("(x^2-1)/(x-1)"), "x + 1")
 
+    def test_the_analysis_finds_periods_without_simplifying(self):
+        from integral_analysis import analyze_bounds, common_period
+
+        for text, expected in (
+            ("sin(64*x)^2", "pi/64"),
+            ("sin(x)+sin(2*x)", "2*pi"),
+            ("sin(2*x/3)+cos(x/2)", "12*pi"),
+            ("abs(sin(x))", "pi"),
+            ("tan(2*x)", "pi/2"),
+            ("sin(pi*x)", "2"),
+            ("exp(sin(x))", "2*pi"),
+            ("sin(cos(x))", "2*pi"),
+            ("1/(2+cos(3*x))", "2*pi/3"),
+            ("x*sin(x)", "None"),
+            ("sin(x)+sin(pi*x)", "None"),
+            ("sin(x^2)", "None"),
+            ("exp(x)", "None"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(str(common_period(evaluate_symbolic_function(text))), expected)
+        started = time.monotonic()
+        report = analyze_bounds("sin(64*x)^2", "0", "pi")
+        self.assertEqual((report["period"], report["periods"]), ("pi/64", 64))
+        self.assertLess(time.monotonic() - started, 2.0)
+
 
 if __name__ == "__main__":
     unittest.main()

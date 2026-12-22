@@ -304,14 +304,42 @@ def _matches(function, t, sign):
     return abs(left + sign * right) <= mpmath.mpf(10) ** -20 * (1 + abs(right))
 
 
-def _period(expr, lo, hi, report):
+def common_period(expr):
+    """A period of a formula that uses x only inside sin(k*x + c) and the like, or None.
+
+    SymPy's own search simplifies the formula first, which takes half a minute
+    for sin(64*x)^2.
+    """
     from parser_utils import x_sym
 
+    from solving import Dummy, cot, pi, tan
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    periods, hidden = [], {}
+    for wave in expr.atoms(TrigonometricFunction):
+        rate = wave.args[0].diff(x_sym)
+        if rate == 0 or rate.has(x_sym) or not rate.is_real:
+            continue
+        periods.append((pi if isinstance(wave, (tan, cot)) else 2 * pi) / abs(rate))
+        hidden[wave] = Dummy()
+    if not periods or expr.xreplace(hidden).has(x_sym):
+        return None
+    ratios = [each / periods[0] for each in periods]
+    if not all(ratio.is_Rational for ratio in ratios):
+        return None
+    numerator = math.lcm(*(int(ratio.p) for ratio in ratios))
+    denominator = math.gcd(*(int(ratio.q) for ratio in ratios))
+    period = periods[0] * numerator / denominator
+    # sin(x)^2 and |sin(x)| repeat after half the period of sin(x).
+    half = period / 2
+    return half if expr.subs(x_sym, x_sym + half) == expr else period
+
+
+def _period(expr, lo, hi, report):
     from solving import nsimplify, oo, sstr
-    from solving.calculus.util import periodicity
 
     try:
-        period = periodicity(expr, x_sym)
+        period = common_period(expr)
     except Exception:
         return
     if period is None or not period.is_positive:
