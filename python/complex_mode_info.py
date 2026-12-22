@@ -104,10 +104,10 @@ def _pieces(lower: str, upper: str, func: str) -> list[float] | None:
     points = []
     if func.strip():
         try:
-            from interval_utils import find_piecewise_breakpoints
             from parser_utils import evaluate_symbolic_function
+            from special_points import split_points
 
-            points = find_piecewise_breakpoints(evaluate_symbolic_function(func), a, b)
+            points = split_points(evaluate_symbolic_function(func), a, b)
         except Exception:
             points = []
     from interval_utils import build_subintervals
@@ -197,10 +197,13 @@ def rule_shapes(func: str, method: str, segments: list) -> Shapes | None:
     import numpy as np
     from numeric_methods import build_numeric_callable
     from parser_utils import evaluate_symbolic_function
+    from special_points import piece_function
 
-    function = build_numeric_callable(evaluate_symbolic_function(func))
+    expr = evaluate_symbolic_function(func)
+    whole = build_numeric_callable(expr)
+    inner = [float(segment["upper"]) for segment in segments[:-1]]
 
-    def values(xs):
+    def values(function, xs):
         with np.errstate(all="ignore"):
             try:
                 ys = np.asarray(function(np.asarray(xs, dtype=float)), dtype=float)
@@ -209,28 +212,23 @@ def rule_shapes(func: str, method: str, segments: list) -> Shapes | None:
         return np.broadcast_to(ys, np.shape(xs)).astype(float)
 
     polygons, point_x, point_y = [], [], []
-    for index, segment in enumerate(segments):
+    for segment in segments:
         n = _segment_panels(segment)
         a, b = sorted((float(segment["lower"]), float(segment["upper"])))
         if n < 1 or a == b:
             continue
         nodes = np.linspace(a, b, n + 1)
-        # Inner segment ends are where the formula changes; like the engine, each
-        # piece uses its own side's value there.
-        lookup = nodes.copy()
-        if index > 0:
-            lookup[0] = np.nextafter(a, b)
-        if index < len(segments) - 1:
-            lookup[-1] = np.nextafter(b, a)
+        # Like the engine, each piece uses its own side's value at its ends.
+        function = piece_function(expr, whole, a, b, inner)
         if method == "Rectangle":
             samples = (nodes[:-1] + nodes[1:]) / 2
-            heights = values(samples)
+            heights = values(function, samples)
             for left, right, height in zip(nodes[:-1], nodes[1:], heights, strict=True):
                 if math.isfinite(height):
                     polygons.append(([left, left, right, right, left], [0, height, height, 0, 0]))
         else:
             samples = nodes
-            heights = values(lookup)
+            heights = values(function, samples)
             step = _PIECE[method]
             for start in range(0, n - step + 1, step):
                 xs, ys = nodes[start : start + step + 1], heights[start : start + step + 1]

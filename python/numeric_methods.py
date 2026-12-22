@@ -85,17 +85,41 @@ def numeric_integrate_with_error(func, a, b):
     return val, err
 
 
+def gamma_poles(expr, lo, hi, limit=1000):
+    """Poles of gamma(m*x + c) on [lo, hi], where its argument is 0, -1, -2, …"""
+    import math
+
+    from solving import gamma
+
+    points = []
+    for part in expr.atoms(gamma):
+        argument = part.args[0]
+        slope = argument.diff(x_sym)
+        if not slope.is_number or slope == 0 or not slope.is_real:
+            continue
+        offset = argument.subs(x_sym, 0)
+        ends = [slope * end + offset for end in (lo, hi)]
+        if not all(end.is_extended_real for end in ends):
+            continue
+        low, high = sorted(float(end) for end in ends)
+        last = min(0, math.floor(high + 1e-12)) if math.isfinite(high) else 0
+        first = math.ceil(low - 1e-12) if math.isfinite(low) else last - limit
+        points += [(n - offset) / slope for n in range(max(first, last - limit), last + 1)]
+    return points
+
+
 def _find_symbolic_singularities_uncached(expr, a, b):
     if not (np.isfinite(a) and np.isfinite(b)):
         return []
     lo, hi = sorted((float(a), float(b)))
-    try:
-        singular = singularities(expr, x_sym)
-    except Exception:
-        return []
     import math
 
     from solving import FiniteSet, ImageSet, S, Union
+
+    try:
+        singular = singularities(expr, x_sym)
+    except Exception:
+        singular = S.EmptySet
 
     def bounded_points(values):
         if isinstance(values, FiniteSet):
@@ -108,6 +132,11 @@ def _find_symbolic_singularities_uncached(expr, a, b):
             slope = formula.diff(variable)
             if slope.has(variable) or slope == 0:
                 return []
+            if slope.is_imaginary:
+                # exp(x) - 1 is zero at 2*pi*I*n: only one of these is real.
+                real, imaginary = formula.subs(variable, 0).as_real_imag()
+                index = -imaginary / slope.as_real_imag()[1]
+                return [real] if index.is_integer else []
             try:
                 step = float(slope.evalf())
                 offset = float(formula.subs(variable, 0).evalf())
@@ -122,14 +151,14 @@ def _find_symbolic_singularities_uncached(expr, a, b):
                 return []
         return []  # An unresolved symbolic set must never be enumerated.
 
-    points = []
-    for point in bounded_points(singular):
+    points = {}
+    for point in [*bounded_points(singular), *gamma_poles(expr, lo, hi)]:
         if point.is_real is False:
             continue
         value = float(point.evalf())
         if np.isfinite(value) and lo <= value <= hi:
-            points.append(value)
-    return sorted(set(points))
+            points.setdefault(value, point)
+    return [points[value] for value in sorted(points)]
 
 
 @lru_cache(maxsize=512)
@@ -137,24 +166,39 @@ def _find_symbolic_singularities_cached(expr, a, b):
     return tuple(_find_symbolic_singularities_uncached(expr, a, b))
 
 
-def find_symbolic_singularities(expr, a, b):
+def find_symbolic_singularities(expr, a, b, *, symbolic=False):
+    """The singular points on [a, b] as floats, or as expressions with ``symbolic``."""
     try:
         hash(expr)
     except TypeError:
-        return _find_symbolic_singularities_uncached(expr, a, b)
-    return list(_find_symbolic_singularities_cached(expr, a, b))
+        found = _find_symbolic_singularities_uncached(expr, a, b)
+    else:
+        found = _find_symbolic_singularities_cached(expr, a, b)
+    return list(found) if symbolic else [float(point.evalf()) for point in found]
 
 
 def validate_numeric_integrand(expr, func, a, b, *, allow_endpoint_singularities=False):
-    singular_points = find_symbolic_singularities(expr, a, b)
-    if allow_endpoint_singularities:
-        singular_points = [v for v in singular_points if v != a and v != b]
-    if singular_points:
-        points = ", ".join(f"{p:.6g}" for p in singular_points[:5])
-        raise ValueError(
-            f"Function has a singularity inside the interval near x={points}. "
-            "Split the interval or use a different method."
-        )
+    """Refuse a piece the rules cannot take: poles inside, or an infinite end for a closed rule.
+
+    Holes and jumps are no obstacle: the caller splits there (see special_points).
+    """
+    from special_points import SingularIntegrand, special_points
+
+    known = {point.x: point.kind for point in special_points(expr, a, b)}
+    singular = [
+        x
+        for x in find_symbolic_singularities(expr, a, b)
+        if known.get(x) != "bounded" and not (allow_endpoint_singularities and x in (a, b))
+    ]
+    singular += [
+        x
+        for x, kind in known.items()
+        if kind != "bounded"
+        and x not in singular
+        and not (allow_endpoint_singularities and x in (a, b))
+    ]
+    if singular:
+        raise SingularIntegrand(sorted(singular))
     ok, xbad = ensure_finite_on_probe(func, a, b, exclude_endpoints=allow_endpoint_singularities)
     if not ok:
         if xbad is None:

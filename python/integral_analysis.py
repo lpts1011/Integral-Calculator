@@ -119,6 +119,7 @@ def _size(function, point) -> float | None:
 
 def _points_and_gaps(expr, function, lo, hi, report):
     from parser_utils import x_sym
+    from special_points import candidate_points
 
     from solving import FiniteSet, Interval, Union, sign
     from solving.calculus.util import continuous_domain
@@ -128,7 +129,11 @@ def _points_and_gaps(expr, function, lo, hi, report):
     try:
         domain = continuous_domain(expr.replace(sign, lambda _arg: 1), x_sym, Interval(lo, hi))
     except Exception:
+        # SymPy cannot name the domain; a pole found another way still decides.
         report["undetermined"] = True
+        if lo.is_finite and hi.is_finite:
+            for point in candidate_points(expr, float(lo), float(hi))[:MAX_POINTS]:
+                report["points"].append(_classify(function, point, lo, hi, report["gaps"]))
         return
     missing = Interval(lo, hi) - domain
     parts = missing.args if isinstance(missing, Union) else (missing,)
@@ -155,7 +160,7 @@ def _classify(function, point, lo, hi, gaps) -> dict:
         sides.append(1)
     worst = None
     for side in sides:
-        kind, order = _growth(function, c, side)
+        kind, order = growth(function, c, side)
         if kind == "outside":
             continue
         rank = ("bounded", "integrable", "unclear", "pole").index(kind)
@@ -168,7 +173,7 @@ def _classify(function, point, lo, hi, gaps) -> dict:
     return entry
 
 
-def _growth(function, c, side):
+def growth(function, c, side):
     """How |f| behaves on one side of c: bounded, integrable, unclear or pole."""
     distances = (1e-4, 1e-6, 1e-8)
     sizes = [_size(function, c + side * h * max(1.0, abs(c))) for h in distances]
