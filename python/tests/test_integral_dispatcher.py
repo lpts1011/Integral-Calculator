@@ -43,18 +43,18 @@ class PlanTests(unittest.TestCase):
 
     def test_a_rational_antiderivative_asks_sympy_before_fricas(self):
         plan = dispatcher.auto_plan("exact", context("1/(x^3+1)"))
-        self.assertEqual(engines(plan), ["teaching", "sympy", "fricas", "giac"])
+        self.assertEqual(engines(plan), ["teaching", "sympy", "rules", "fricas", "giac"])
         self.assertIsNone(plan[1].seconds)
 
     def test_other_antiderivatives_give_sympy_a_quick_try_then_fricas(self):
         plan = dispatcher.auto_plan("exact", context("x*exp(x)"))
-        self.assertEqual(engines(plan), ["teaching", "sympy", "fricas", "sympy", "giac"])
+        self.assertEqual(engines(plan), ["teaching", "sympy", "rules", "fricas", "sympy", "giac"])
         self.assertEqual(plan[1].seconds, calculation.QUICK_SYMPY_SECONDS)
-        self.assertTrue(plan[3].after_timeout)
+        self.assertTrue(plan[4].after_timeout)
 
     def test_a_definite_integral(self):
         plan = dispatcher.auto_plan("exact", context("x^2", "0", "1"))
-        self.assertEqual(engines(plan), ["sympy", "giac", "recognition", "sympy"])
+        self.assertEqual(engines(plan), ["sympy", "giac", "rules", "recognition", "sympy"])
         self.assertTrue(dispatcher.runs_beside("exact", context("x^2", "0", "1")))
         self.assertFalse(dispatcher.runs_beside("exact", context("x^2")))
         self.assertFalse(dispatcher.runs_beside("numerical", context("x^2", "0", "1")))
@@ -65,7 +65,7 @@ class PlanTests(unittest.TestCase):
             patch("fricas_session.fricas_command", return_value=None),
         ):
             plan = dispatcher.auto_plan("exact", context("x*exp(x)"))
-            self.assertEqual(engines(plan), ["teaching", "sympy", "sympy"])
+            self.assertEqual(engines(plan), ["teaching", "sympy", "rules", "sympy"])
             self.assertFalse(dispatcher.runs_beside("exact", context("x^2", "0", "1")))
 
 
@@ -121,6 +121,7 @@ class RunTests(unittest.TestCase):
         with (
             patch("calculation._derive_lesson", return_value=None),
             patch("calculation.exact_attempt", side_effect=attempt),
+            patch("rule_answers.ask", return_value=None),
             patch("fricas_engine.fricas_integrate", return_value=None),
         ):
             result = calculation.auto_result("exact", context("x*exp(x)"), timeout=8)
@@ -180,7 +181,7 @@ class DefinitePlanTests(unittest.TestCase):
     def test_sympy_gets_a_short_turn_and_the_rest_at_the_end(self):
         with all_engines()[0], all_engines()[1]:
             plan = dispatcher.auto_plan("exact", context("x^2", "0", "1"))
-        self.assertEqual(engines(plan), ["sympy", "giac", "recognition", "sympy"])
+        self.assertEqual(engines(plan), ["sympy", "giac", "rules", "recognition", "sympy"])
         self.assertEqual(plan[0].seconds, calculation.DEFINITE_SYMPY_SECONDS)
         self.assertTrue(plan[-1].after_timeout)
 

@@ -690,11 +690,7 @@ def _endless_steps(expr, part, a, b):
     term = primitive.subs(x, place.subs(n, n + 1)) - primitive.subs(x, place)
     if not rising:
         head, term = -head, -term
-    tail = _series(term, n, start + 1)
-    if tail is not None:
-        return head + tail
-    # The sum alone may have no form when it and the first piece together do.
-    return _recognized_sum(term, n, start + 1, head)
+    return _series(term, n, start + 1, head)
 
 
 def _inside(root, n, a, b):
@@ -706,32 +702,35 @@ def _inside(root, n, a, b):
     return all(v.is_real and low <= float(v) <= high for v in values)
 
 
-def _series(term, n, first):
-    """The exact sum from ``first`` to infinity: SymPy's for a rational term, else recognised."""
-    from solving import Integral, Sum, cancel, oo, simplify, summation
+def _series(term, n, first, head):
+    """``head`` plus the sum from ``first`` to infinity, or None.
 
-    if term.is_rational_function(n):
-        found = summation(cancel(term), (n, first, oo))
-        if not found.has(Sum, Integral) and _is_value(found):
-            # SymPy's own sum of a rational term can be wrong, so it is added up as well.
-            number = _added_up(term, n, first)
-            if number is not None and abs(complex(found.evalf(25)) - complex(number)) < 1e-15:
-                return simplify(found)
-    return None
-
-
-def _recognized_sum(term, n, first, head):
+    The sum is added up to 30 digits and recognised, which takes milliseconds.
+    SymPy's own summation is slower and can be wrong, so its result counts only
+    when it equals that number.
+    """
     import mpmath
     from value_recognition import closed_form
 
-    from solving import sympify
+    from solving import Integral, Sum, cancel, oo, simplify, summation, sympify
 
     number = _added_up(term, n, first)
     if number is None:
         return None
     with mpmath.workdps(45):
-        text = closed_form(number + mpmath.mpmathify(head.evalf(45)))
-    return None if text is None else sympify(text)
+        whole = number + mpmath.mpmathify(head.evalf(45))
+        text = closed_form(whole)
+    if text is not None:
+        return sympify(text)
+    plain = cancel(term) if term.is_rational_function(n) else simplify(term)
+    if not term.is_rational_function(n) and plain.count_ops() >= 12:
+        return None
+    found = summation(plain, (n, first, oo))
+    if found.has(Sum, Integral) or not _is_value(found):
+        return None
+    if abs(complex(found.evalf(25)) - complex(number)) > 1e-15 * (1 + abs(complex(number))):
+        return None
+    return simplify(head + found)
 
 
 def _added_up(term, n, first):
@@ -1078,9 +1077,9 @@ def _antiderivative(search, expr, a, b, depth):
     """One of the calculator's own antiderivatives, when its difference is the integral."""
     from antiderivative_rules import find_antiderivative
 
-    from solving import Pow, limit
+    from solving import Function, Pow, ceiling, floor, limit
 
-    if depth > 1 or expr.count_ops() > 80:
+    if depth > 1 or expr.count_ops() > 80 or expr.has(floor, ceiling):
         return None
     primitive = find_antiderivative(expr)
     if primitive is None:
@@ -1091,7 +1090,7 @@ def _antiderivative(search, expr, a, b, depth):
         return None
     # It may jump inside the interval: then only a number that agrees will do.
     verdict = agrees(value, expr, a, b)
-    smooth = primitive.is_polynomial(x) or all(
+    smooth = not primitive.has(Function) and all(
         part.exp.is_Integer and part.exp > 0 and part.base.is_polynomial(x)
         for part in primitive.atoms(Pow)
         if part.has(x)

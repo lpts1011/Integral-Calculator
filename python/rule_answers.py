@@ -18,7 +18,8 @@ METHODS = {
     "solved for and the result is differentiated back.",
     "_hidden_square_root": "The expression under the root is a perfect square.",
     "_fractional_linear": "Substitute t = (x - a)/(x - b), which leaves the root of a binomial in t.",
-    "_steps": "Split at every step of floor or ceil and add the pieces.",
+    "_steps": "Split at every step of floor or ceil and add the pieces. An endless sum is added "
+    "up to 30 digits and recognised.",
     "_whole_periods": "The interval is a whole number of periods: integrate one and multiply.",
     "_full_turn": "Over a full turn every wave cancels, so only the constant term is left.",
     "_waves_over_power": "Write the product as a sum of waves and integrate each over [0, inf).",
@@ -47,10 +48,8 @@ def find(func: str, lower: str = "", upper: str = "") -> dict | None:
         expr = nsimplify(expr, rational=True)
     if not lower:
         import antiderivative_rules
-        from real_roots import power_form
 
-        # x^(1/3) as it was written: the rules read it on its real branch.
-        found = antiderivative_rules.search(power_form(expr))
+        found = antiderivative_rules.search(plain_roots(expr))
         return None if found is None else {"form": sstr(found[0]), "number": None, "rule": found[1]}
     import definite_rules
 
@@ -61,10 +60,58 @@ def find(func: str, lower: str = "", upper: str = "") -> dict | None:
     if form is None and number is None:
         return None
     if form is not None:
-        if definite_rules.agrees(form, expr, a, b) is False:
-            return None
+        verdict = definite_rules.agrees(form, expr, a, b)
         number = float(form.evalf(25))
+        if verdict is False or (verdict is None and not _plausible(number, func, lower, upper)):
+            return None
     return {"form": None if form is None else sstr(form), "number": number, "rule": rule}
+
+
+def plain_roots(expr):
+    """|u|^(1/3)*sign(u) as u^(1/3) again: the rules read odd roots on their real branch."""
+    from solving import Abs, Integer, Pow, sign
+
+    signs = {part.args[0] for part in expr.atoms(sign)}
+
+    def root(part):
+        inside = part.base.args[0]
+        if part.exp.p % 2 == 0:
+            return Pow(inside, part.exp)
+        return Pow(inside if inside in signs else -inside, part.exp)
+
+    odd = [
+        part
+        for part in expr.atoms(Pow)
+        if isinstance(part.base, Abs) and part.exp.is_Rational and part.exp.q % 2 and part.exp.q > 1
+    ]
+    needed = {
+        side
+        for part in odd
+        if part.exp.p % 2
+        for side in (1, -1)
+        if side * part.base.args[0] in signs or (-part.base.args[0]).expand() in signs
+    }
+    if not odd or (signs and not needed):
+        return expr
+    changed = expr.xreplace({part: root(part) for part in odd})
+    if expr.atoms(Abs) - {part.base for part in odd}:
+        return expr
+    return changed.xreplace({part: Integer(1) for part in changed.atoms(sign)})
+
+
+def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
+    """False when ordinary quadrature finds a clearly different number.
+
+    It is only a rough check: quadrature can miss a few steps of floor, so
+    small differences say nothing, and neither does a failure.
+    """
+    from symbolic_methods import numerical_fallback
+
+    try:
+        number, _error = numerical_fallback(func, lower, upper)
+    except Exception:
+        return True
+    return abs(number - value) <= 1e-2 * max(1e-3, abs(value), abs(number))
 
 
 def wanted_first(context: dict) -> bool:

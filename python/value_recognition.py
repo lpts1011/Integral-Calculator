@@ -74,6 +74,8 @@ def _product(value):
     from mpmath import mp
 
     names = ("pi", "e", "2", "3", "5", "7")
+    if abs(abs(value) - 1) < mp.mpf(10) ** -30:
+        return "1" if value > 0 else "-1"
     logs = [
         mp.log(abs(value)),
         mp.log(mp.pi),

@@ -86,6 +86,7 @@ class ExactAnswers(unittest.TestCase):
                 patch("calculation.exact_attempt", side_effect=SymbolicTimeoutError()),
                 patch("giac_engine.giac_integrate", return_value=None),
                 patch("fricas_engine.fricas_integrate", return_value=None),
+                patch("rule_answers.ask", return_value=None),
             ):
                 out = calculation.auto_result(path, context, timeout=None)
             record = calculation.build_record(path, out, context)
