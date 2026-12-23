@@ -1,0 +1,65 @@
+// Typing an integral: its boxes, and Tab through them in reading order.
+const BOX = "\\placeholder{}";
+export const TEMPLATE = `\\int_{${BOX}}^{${BOX}}${BOX}\\,dx`;
+
+export const isIntegral = (latex) => /^\s*\\int(?![a-z])/.test(latex);
+
+// field.focus() takes effect only after 60 ms, and keys typed meanwhile are
+// lost. The part of the field that receives the keys takes the focus at once.
+export function focusField(field) {
+  const sink = field.shadowRoot?.querySelector(".ML__keyboard-sink");
+  if (sink) sink.focus({preventScroll: true});
+  else field.focus();
+}
+
+// Puts the caret in the lower limit. MathLive keeps the upper one first.
+function startAtLowerLimit(field) {
+  const before = field.position;
+  field.executeCommand("moveToOpposite");
+  if (field.position < before) field.executeCommand("moveToOpposite");
+}
+
+export function insertIntegral(field) {
+  focusField(field);
+  field.insert(TEMPLATE, {selectionMode: "placeholder", format: "latex"});
+  startAtLowerLimit(field);
+}
+
+// MathLive turns a typed "int" into the limits alone; this adds the other boxes.
+export function completeIntegral(field) {
+  if (field.value !== `\\int_{${BOX}}^{${BOX}}`) return;
+  field.value = "";
+  insertIntegral(field);
+}
+
+function select(field, from, to) {
+  field.selection = {ranges: [[from, to]]};
+}
+
+// The position just after the integral sign and its limits.
+function afterLimits(field) {
+  for (let i = 1; i <= field.lastOffset; i += 1) {
+    if (field.getElementInfo(i)?.depth === 0) return i;
+  }
+  return field.lastOffset;
+}
+
+// Lower limit, upper limit, function, variable. False leaves Tab to MathLive.
+export function handleTab(field) {
+  if (!isIntegral(field.getValue("latex"))) return false;
+  const last = field.lastOffset;
+  const start = afterLimits(field);
+  const at = field.position;
+  if (at < start) {
+    field.executeCommand("moveToOpposite");
+    if (field.position < at) return true;
+    // It was the upper limit already: go on to the function.
+    const empty = field.getValue(start, start + 1, "latex") === BOX;
+    select(field, start, empty ? start + 1 : start);
+    return true;
+  }
+  // The variable is the last letter, after d.
+  if (at >= last || !/d$/.test(field.getValue(start, last - 1, "latex").trim())) return false;
+  select(field, last - 1, last);
+  return true;
+}

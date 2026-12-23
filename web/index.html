@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="A graphing calculator for integrals, with exact answers and worked steps.">
+<title>IntegralCanvas</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/mathlive.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main id="app">
+  <section id="bar" aria-label="Lines">
+    <header class="brand">
+      <img src="icons/icon.svg" width="26" height="26" alt="">
+      <h1>IntegralCanvas</h1>
+      <button type="button" class="tool" id="insert-integral" aria-label="Insert an integral" title="Insert an integral (or type int)"><span class="integral-sign" aria-hidden="true">∫</span></button>
+      <button type="button" class="tool" id="undo" aria-label="Undo" title="Bring back the last removed line" disabled>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7.5 4 4 7.5 7.5 11M4.5 7.5H12a4.25 4.25 0 0 1 0 8.5H8"/></svg>
+      </button>
+    </header>
+    <div id="lines"></div>
+  </section>
+  <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag to resize, double-click to restore"></div>
+  <section id="graph" aria-label="Graph">
+    <canvas></canvas>
+    <div class="view-tools" role="group" aria-label="View">
+      <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></button>
+      <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10h11"/></svg></button>
+      <button type="button" id="home" aria-label="Starting view" title="Starting view"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 9.5 10 4l6.5 5.5M5.5 8.5V16h9V8.5"/></svg></button>
+    </div>
+  </section>
+  <div id="split-graph" class="split split-y" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the graph" title="Drag to resize, double-click to restore"></div>
+  <section id="steps" aria-label="Steps" aria-live="polite" tabindex="-1"></section>
+</main>
+</body>
+</html>

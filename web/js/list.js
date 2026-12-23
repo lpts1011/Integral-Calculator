@@ -1,0 +1,206 @@
+// The list of lines: one formula field for each line of the sheet.
+import {formula} from "./formula.js";
+import {completeIntegral, focusField, handleTab, insertIntegral} from "./integral-entry.js";
+
+// MathLive focuses a field a second time, this long after it got the focus.
+const SECOND_FOCUS_MS = 60;
+const CROSS = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';
+
+function button(className, label) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = className;
+  if (label) element.setAttribute("aria-label", label);
+  return element;
+}
+
+export class LineList {
+  #rows = new Map();
+  // The line that should have the caret; null while Tab chooses one.
+  #wanted = null;
+  // The lines whose second focus is still to come.
+  #unsettled = new Set();
+
+  constructor(element, sheet) {
+    this.element = element;
+    this.sheet = sheet;
+    this.addButton = button("", "");
+    this.addButton.id = "add-line";
+    this.addButton.textContent = "Add a line";
+    this.addButton.addEventListener("click", () => {
+      const last = sheet.lines.at(-1);
+      if (last.latex) sheet.add();
+      else this.focus(last.id);
+    });
+    element.append(this.addButton);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") this.#wanted = null;
+    }, {capture: true});
+    sheet.subscribe((change) => this.#follow(change));
+    this.#arrange();
+    this.focus(sheet.selected);
+  }
+
+  focus(id) {
+    const row = this.#rows.get(id);
+    if (!row) return;
+    this.#wanted = id;
+    focusField(row.field);
+    row.element.scrollIntoView({block: "nearest"});
+  }
+
+  insertIntegral() {
+    insertIntegral(this.#rows.get(this.sheet.selected).field);
+  }
+
+  // Shows LaTeX under the formula; "" shows nothing.
+  setAnswer(id, latex) {
+    this.#rows.get(id).answer.replaceChildren(...(latex ? [formula(latex)] : []));
+  }
+
+  // A line without a graph, such as a = 2, has no colour dot.
+  setGraphed(id, graphed) {
+    this.#rows.get(id).element.classList.toggle("no-graph", !graphed);
+  }
+
+  content(id) {
+    return this.#rows.get(id).answer.parentElement;
+  }
+
+  #follow({type}) {
+    this.#arrange();
+    if (["add", "remove", "restore", "select"].includes(type)) {
+      const field = this.#rows.get(this.sheet.selected).field;
+      if (document.activeElement !== field) this.focus(this.sheet.selected);
+    }
+  }
+
+  #arrange() {
+    const {sheet, element} = this;
+    for (const [id, row] of this.#rows) {
+      if (sheet.line(id)) continue;
+      this.#rows.delete(id);
+      row.element.remove();
+    }
+    let place = element.firstChild;
+    sheet.lines.forEach((line, index) => {
+      const row = this.#rows.get(line.id) || this.#newRow(line);
+      if (row.element === place) place = place.nextSibling;
+      else element.insertBefore(row.element, place);
+      this.#show(row, line, index + 1);
+    });
+  }
+
+  #show(row, line, number) {
+    row.element.classList.toggle("selected", line.id === this.sheet.selected);
+    row.element.classList.toggle("hidden-graph", line.hidden);
+    row.number.textContent = number;
+    row.field.setAttribute("aria-label", `Line ${number}`);
+    row.dot.setAttribute("aria-label", `${line.hidden ? "Show" : "Hide"} the graph of line ${number}`);
+    row.dot.title = line.hidden ? "Show the graph" : "Hide the graph";
+    row.remove.setAttribute("aria-label", `Remove line ${number}`);
+  }
+
+  #newRow(line) {
+    const {sheet} = this;
+    const {id} = line;
+    const element = document.createElement("div");
+    element.className = "line";
+    element.style.setProperty("--color", line.color);
+
+    const gutter = document.createElement("div");
+    gutter.className = "gutter";
+    const number = document.createElement("span");
+    const dot = button("dot");
+    dot.addEventListener("click", () => sheet.toggle(id));
+    gutter.append(number, dot);
+
+    const content = document.createElement("div");
+    content.className = "content";
+    const field = this.#newField(line);
+    const answer = document.createElement("div");
+    answer.className = "answer";
+    content.append(field, answer);
+
+    const remove = button("remove");
+    remove.innerHTML = CROSS;
+    remove.title = "Remove this line";
+    remove.addEventListener("click", () => sheet.remove(id));
+
+    element.append(gutter, content, remove);
+    const row = {element, number, dot, field, answer, remove};
+    this.#rows.set(id, row);
+    return row;
+  }
+
+  #newField(line) {
+    const {sheet} = this;
+    const {id} = line;
+    const field = new window.MathfieldElement();
+    field.mathVirtualKeyboardPolicy = "manual";
+    field.value = line.latex;
+    field.addEventListener("focusin", () => {
+      // If the caret has moved on, a second focus must not pull it back.
+      if (this.#unsettled.has(id) && this.#wanted !== id && this.#rows.has(this.#wanted)) {
+        focusField(this.#rows.get(this.#wanted).field);
+        return;
+      }
+      // This timer starts after MathLive's own, so it also ends after it.
+      this.#unsettled.add(id);
+      setTimeout(() => this.#unsettled.delete(id), SECOND_FOCUS_MS);
+      this.#wanted = id;
+      sheet.select(id);
+    });
+    field.addEventListener("input", () => {
+      sheet.edit(id, field.value);
+      // MathLive replaces shortcuts such as "int" just after this event.
+      setTimeout(() => {
+        completeIntegral(field);
+        sheet.edit(id, field.value);
+      });
+    });
+    field.addEventListener("pointerdown", () => {
+      this.#wanted = id;
+      focusField(field);
+    }, {capture: true});
+    // Before MathLive sees the key.
+    field.addEventListener("keydown", (event) => this.#key(event, field, id), {capture: true});
+    return field;
+  }
+
+  // Up and Down first move inside a fraction, an exponent or an integral's limits.
+  #movesInside(field, up) {
+    const at = field.position;
+    if (!field.getElementInfo(at)?.depth) return false;
+    field.executeCommand(up ? "moveUp" : "moveDown");
+    return field.position !== at;
+  }
+
+  #key(event, field, id) {
+    const {sheet} = this;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    // MathLive reports a change a little later; act on what is there now.
+    completeIntegral(field);
+    sheet.edit(id, field.value);
+    let done = false;
+    if (event.key === "Enter") {
+      sheet.add(id);
+      done = true;
+    } else if (event.key === "Backspace" && !field.value && sheet.lines.length > 1) {
+      const above = sheet.neighbour(id, -1);
+      if (above) sheet.select(above);
+      sheet.remove(id);
+      done = true;
+    } else if (event.key === "Tab" && !event.shiftKey) {
+      done = handleTab(field);
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey) {
+      const up = event.key === "ArrowUp";
+      const next = sheet.neighbour(id, up ? -1 : 1);
+      if (next && !this.#movesInside(field, up)) sheet.select(next);
+      done = true;
+    }
+    if (!done) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}

@@ -1,0 +1,25 @@
+// Browser tests. The server is the one the owner uses, on its own port.
+const {defineConfig, devices} = require("@playwright/test");
+
+const PORT = 8792;
+
+module.exports = defineConfig({
+  testDir: ".",
+  testMatch: "*.spec.js",
+  timeout: 20_000,
+  expect: {timeout: 3_000},
+  fullyParallel: true,
+  workers: 4,
+  reporter: [["list"]],
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL: `http://127.0.0.1:${PORT}/`,
+    viewport: {width: 1440, height: 900},
+    trace: "retain-on-failure",
+  },
+  webServer: {
+    command: `python3 ../../serve.py --port ${PORT}`,
+    port: PORT,
+    reuseExistingServer: false,
+  },
+});
