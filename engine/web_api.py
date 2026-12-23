@@ -1,0 +1,514 @@
+"""The Python API the web page calls, without Qt and with JSON-only values.
+
+The page runs this module in Pyodide inside a Web Worker. Nothing here
+returns a SymPy object. Matplotlib and SciPy load later in Pyodide, so
+they are imported only inside the functions that draw or integrate.
+"""
+
+from __future__ import annotations
+
+import io
+
+import calculation
+import complex_mode_info as info
+import engine_choice
+import examples as example_data
+from calculation import AUTO_METHOD, NUMERICAL_METHODS
+from error_utils import friendly_error_message, is_cancellation
+from i18n import ui_text
+from parameter_utils import assignment_texts, parameter_names, parse_parameter_assignments
+from result_presenter import (
+    build_methods,
+    build_result_summary,
+    build_symbolic_steps,
+    supports_symbolic_steps,
+)
+from symbolic_methods import (
+    SYMBOLIC_TIMEOUT_SECONDS,
+    SymbolicTimeoutError,
+    symbolic_timeout_message,
+)
+from tab2_logic import prepare_tab2_inputs
+from variable_names import present, swap_math, swap_prose, variable_from
+
+from math_editor.syntax import FieldRole, calculator_to_asciimath, normalize_mathlive_text
+
+THEME_NAME = "Classic"
+
+# Labels used by the result and steps frames.
+LABEL_KEYS = (
+    *(
+        key
+        for key in ui_text("English")
+        if key.startswith(("engine_", "analysis_", "step_numeric_", "step_symmetry_"))
+        and isinstance(ui_text("English")[key], str)
+    ),
+    "symmetry_note",
+    "solution_methods",
+    "exact_result",
+    "integral_result",
+    "total_time",
+    "integration_steps",
+    "no_result",
+    "stale_note",
+    "not_available",
+    "exact_too_complex",
+    "divergent",
+    "comparison_complete",
+    "steps_empty",
+    "steps_loading",
+    "steps_unavailable",
+    "fundamental_theorem",
+    "step_setup",
+    "step_antiderivative",
+    "step_bounds",
+    "step_substitute",
+    "step_simplify",
+    "recognized_note",
+    "step_recognized",
+    "rules_note",
+    "step_rules",
+    "step_substitution",
+    "step_transformed",
+    "step_partial_fractions",
+    "step_rewrite",
+    "step_identity",
+    "step_conjugate",
+    "step_product_rule",
+    "step_keep_sign",
+    "step_split_sign",
+    "step_piece_value",
+    "step_split_jump",
+    "step_split_pole",
+    "step_diverges",
+    "step_back_substitute",
+    "step_parts",
+    "step_parts_formula",
+    "step_linearity",
+    "step_constant_factor",
+    "step_rubi_binomial",
+    "step_rubi_trig_substitution",
+    "step_rubi_product_to_sum",
+    "step_rubi_trig_identity",
+    "step_rubi_reduce_trig",
+    "step_rubi_reduce_quadratic",
+    "step_rubi_log_substitution",
+    "step_rubi_reduce_log",
+    "step_power_rule",
+    "step_standard_integral",
+    "step_cycle_returns",
+    "step_isolate_integral",
+    "step_trig_substitution",
+    "step_piecewise",
+    "step_combine_cases",
+    "step_piecewise_join",
+    "step_complete_square",
+    "step_reduce_radical",
+    "step_rewrite_primitive",
+    "step_compare_primitives",
+    "step_equivalent_primitive",
+    "step_evaluate_limits",
+    "step_calculated_value",
+    "derivation_unavailable",
+    "step_verify",
+    "step_improper_limit",
+)
+
+ERROR_PREFIX = "Error in integration: "
+
+
+def _field_text(value: str, role: FieldRole) -> str:
+    """What the desktop tab reads from a field: the calculator text when valid, else the raw text."""
+    raw = str(value or "")
+    state = normalize_mathlive_text(raw, role)
+    return state.calculator_text if state.status == "valid" else raw
+
+
+def _error_text(
+    error: Exception, function: str, lower: str, upper: str, variable: str = "x"
+) -> str:
+    message = friendly_error_message(
+        error, function, lower, upper, table=ui_text("English").get("message_text")
+    )
+    return ERROR_PREFIX + swap_prose(message, variable)
+
+
+def labels() -> dict[str, str]:
+    text = ui_text("English")
+    return {key: str(text.get(key, key.replace("_", " ").title())) for key in LABEL_KEYS}
+
+
+FIXED = {"Rectangle", "Trapezoidal", "Simpson", "Simpson 3/8", "Monte Carlo"}
+
+
+def _parameters(texts: dict[str, str], variable: str) -> list[dict]:
+    """A row for each parameter: its name, its value as written, and as a number or None."""
+    rows = []
+    for name, text in texts.items():
+        inner = swap_math(name, variable)
+        try:
+            value = float(parse_parameter_assignments(f"{inner}={text}")[inner])
+        except Exception:
+            value = None
+        rows.append({"name": name, "text": text, "value": value})
+    return rows
+
+
+def letters(request: dict) -> list[dict] | None:
+    """The parameters of the function: every letter but the variable, with its value.
+
+    A new letter gets the value it had before (``remembered``) or 1. None means
+    that the function is half-typed, so the page keeps the rows it has.
+    """
+    function = _field_text(request.get("function", ""), FieldRole.EXPRESSION)
+    given = _field_text(request.get("parameters", ""), FieldRole.PARAMETERS)
+    try:
+        variable = variable_from(request.get("variable", ""))
+    except ValueError:
+        variable = "x"
+    names = parameter_names(swap_math(function, variable))
+    if names is None:
+        return None
+    known = {**(request.get("remembered") or {}), **assignment_texts(given)}
+    names = [swap_math(name, variable) for name in names]
+    return _parameters({name: str(known.get(name, "1")) for name in names}, variable)
+
+
+def preview(request):
+    method = request.get("method")
+    if method not in FIXED:
+        return ""
+    try:
+        return info.step_preview(
+            method,
+            _field_text(request["lower"], FieldRole.BOUND),
+            _field_text(request["upper"], FieldRole.BOUND),
+            request.get("delta", ""),
+            swap_math(
+                _field_text(request["function"], FieldRole.EXPRESSION),
+                variable_from(request.get("variable", "")),
+            ),
+        )
+    except Exception:
+        return ""
+
+
+def start(request: dict) -> dict:
+    """Read and check the inputs and choose the path. Never calculates."""
+    function = _field_text(request.get("function", ""), FieldRole.EXPRESSION)
+    parameters = _field_text(request.get("parameters", ""), FieldRole.PARAMETERS)
+    lower = _field_text(request.get("lower", ""), FieldRole.BOUND)
+    upper = _field_text(request.get("upper", ""), FieldRole.BOUND)
+    method = request.get("method") or AUTO_METHOD
+    variable, rows = "x", None
+    try:
+        variable = variable_from(request.get("variable", ""))
+        rows = letters(request)
+        if rows is not None:
+            parameters = ", ".join(f"{row['name']}={row['text']}" for row in rows)
+        # Everything below works in x: see variable_names.
+        names = [name for name in assignment_texts(parameters) if len(name) > 1]
+        context = calculation.read_context(
+            swap_math(function, variable, names),
+            swap_math(parameters, variable, names),
+            lower,
+            upper,
+        )
+        context["variable"] = variable
+        context["typed_func"] = function
+        context["engine"] = request.get("engine", "auto") if method == AUTO_METHOD else "auto"
+        context["delta"] = request.get("delta", "") if method in FIXED else ""
+        path = calculation.choose_path(method, context)
+        if path == "numerical":
+            # Checks the inputs now, so a bad entry shows its error at once.
+            prepare_tab2_inputs(
+                context["resolved_func"],
+                method,
+                context["lower"],
+                context["upper"],
+                context["delta"],
+                shown_func=context["shown_func"],
+                input_func=context["input_func"],
+                params_text=context["params_text"],
+            )
+    except Exception as exc:
+        return {"error": _error_text(exc, function, lower, upper, variable), "parameters": rows}
+    return {
+        "parameters": rows,
+        "path": path,
+        "needs_exact": path != "numerical",
+        "context": context,
+        "timeout_error": timeout_message(context, path, request.get("limit_seconds")),
+    }
+
+
+def timeout_message(context: dict, path: str, seconds=None) -> str | None:
+    """The error the desktop shows when the exact attempt runs out of time, or None.
+
+    None means the numerical value is shown instead (``fallback``). Only an
+    indefinite integral (blank limits) has no numerical value to fall back on.
+    """
+    if path == "numerical" or calculation.falls_back_on_timeout(path, context):
+        return None
+    if not seconds:
+        seconds = SYMBOLIC_TIMEOUT_SECONDS
+    if isinstance(seconds, float) and seconds.is_integer():
+        seconds = int(seconds)
+    error = SymbolicTimeoutError(symbolic_timeout_message(seconds))
+    return _error_text(
+        error,
+        context.get("typed_func", context.get("input_func", "")),
+        context.get("lower", ""),
+        context.get("upper", ""),
+        context.get("variable", "x"),
+    )
+
+
+# One calculation at a time per worker. Keep symbolic objects inside Python.
+_last_lesson = None
+_last_variable = "x"
+
+
+def alternatives():
+    return present(build_methods(_last_lesson), _last_variable) if _last_lesson else []
+
+
+def payload(path: str, result, context: dict) -> dict:
+    record = calculation.build_record(path, result, context)
+    plot = calculation.plot_request(path, result, context)
+    global _last_lesson, _last_variable
+    variable = _last_variable = context.get("variable", "x")
+    lessons = build_methods(record, alternatives=False) if supports_symbolic_steps(record) else []
+    lessons = present(lessons, variable)
+    _last_lesson = record if lessons and not record.get("substitution") else None
+    result_payload = {
+        "methods": lessons,
+        "can_extend": _last_lesson is not None,
+        "model": present(build_result_summary(record), variable),
+        "labels": labels(),
+        "theme": THEME_NAME,
+        "steps": lessons[0]["steps"] if lessons else [],
+        "plot": list(plot) if plot is not None else None,
+        "variable": variable,
+        "display": swap_math(str(record["display_value"]), variable),
+    }
+
+    if path == "numerical" and plot is not None:
+        shapes = info.rule_shapes(record["resolved_func"], record["method"], record["segments"])
+        if shapes:
+            result_payload["plot"].append(list(shapes))
+    if (
+        context.get("engine", "auto") == "auto"
+        and record["type"] in ("definite", "improper")
+        and record.get("raw_type") == "unevaluated"
+        and record.get("numeric_value")
+    ):
+        result_payload["candidate"] = {
+            key: record.get(key) for key in ("type", "numeric_value", "error", "analysis")
+        }
+    return result_payload
+
+
+def recognize(context: dict, candidate: dict):
+    """Run inside the browser worker. The page enforces the recognition deadline."""
+    from value_recognition import _identify
+
+    try:
+        form = _identify(
+            context["resolved_func"], context["lower"], context["upper"], candidate["numeric_value"]
+        )
+        if form:
+            integral = {key: context[key] for key in ("resolved_func", "lower", "upper")}
+            record = dict(candidate, **integral, raw_type="recognized", raw=form)
+            variable = context.get("variable", "x")
+            found = {
+                "model": build_result_summary(record),
+                "steps": build_symbolic_steps(record),
+            }
+            return present(found, variable)
+    except Exception:
+        pass
+    return None
+
+
+def _guarded(context: dict, work) -> dict:
+    try:
+        return work()
+    except Exception as exc:
+        if is_cancellation(exc):
+            return {"cancelled": True}
+        return {
+            "error": _error_text(
+                exc,
+                context.get("typed_func", context.get("input_func", "")),
+                context.get("lower", ""),
+                context.get("upper", ""),
+                context.get("variable", "x"),
+            )
+        }
+
+
+def exact(context: dict, path: str) -> dict:
+    """The exact or improper attempt, run directly; the page owns the time limit.
+
+    As on the desktop (``calculation.auto_result``), an improper integral left
+    unevaluated gives the numerical value.
+    """
+
+    def work():
+        engine = context.get("engine", "auto")
+        if engine == "auto":
+            out = calculation.auto_result(path, context, timeout=None)
+        else:
+            out = engine_choice.engine_result(engine, path, context, timeout=None)
+        return payload(path, out, context)
+
+    return _guarded(context, work)
+
+
+def fallback(context: dict, path: str, final: bool = False) -> dict:
+    """The value shown when the exact attempt ran out of time.
+
+    With ``final`` the calculator's own rules are asked first, because no other
+    attempt follows; the early estimate wants the number at once.
+    """
+
+    def work():
+        result = None
+        if final and context.get("engine", "auto") == "auto":
+            import integral_dispatcher
+
+            result = integral_dispatcher.own_answer(path, context)
+        if result is None:
+            result = calculation.numerical_fallback_result(context, path)
+        return payload(path, result, context)
+
+    return _guarded(context, work)
+
+
+def numerical(context: dict, method: str) -> dict:
+    return _guarded(
+        context,
+        lambda: payload(
+            "numerical",
+            calculation.run_numerical(method, context, delta_text=context.get("delta", "")),
+            context,
+        ),
+    )
+
+
+def compare(context, path):
+    from tab2_logic import compare_numerical_methods
+
+    def work():
+        if path != "numerical":
+            comparison = engine_choice.compare_engines(path, context)
+            return {
+                "title": "Engine comparison",
+                "summary": comparison["summary"],
+                "columns": ["Engine", "Answer", "Check", "Time"],
+                "rows": [
+                    [
+                        r["name"],
+                        "—"
+                        if r["verdict"] == "failed"
+                        else swap_math(str(r["result"]), context.get("variable", "x")),
+                        r["verdict"].replace("_", " "),
+                        f"{r['time']:.3f} s",
+                    ]
+                    for r in comparison["rows"]
+                ],
+            }
+        inputs = prepare_tab2_inputs(
+            context["resolved_func"],
+            AUTO_METHOD,
+            context["lower"],
+            context["upper"],
+            context["delta"],
+        )
+        results = compare_numerical_methods(inputs)
+
+        def number(value):
+            return "—" if value is None else f"{value:.9g}"
+
+        return {
+            "title": "Numerical comparison",
+            "summary": results[0]["reference_kind"],
+            "columns": ["Method", "Value", "Est. error", "Reference error", "Time", "Status"],
+            "rows": [
+                [
+                    row["method"],
+                    number(row.get("result")),
+                    number(row.get("error")),
+                    number(row.get("actual_error")),
+                    number(row.get("time")) + " s",
+                    note or row["status"].replace("_", " "),
+                ]
+                for row, note in info.rank_comparison(results)
+            ],
+        }
+
+    return _guarded(context, work)
+
+
+def graph_svg(plot: list, variable: str = "x") -> str | None:
+    """The graph as SVG text, or None when nothing could be drawn."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from plot_utils import plot_embedded
+    from theme_utils import THEMES, apply_plot_theme
+
+    function, lower, upper, points, *overlay = plot
+    theme = THEMES[THEME_NAME]
+    figure = Figure(figsize=(6.4, 4.0))
+    canvas = FigureCanvasAgg(figure)
+    axes = figure.add_subplot(111)
+    apply_plot_theme(figure, axes, theme)
+    drawn = plot_embedded(
+        str(function),
+        float(lower),
+        float(upper),
+        axes,
+        canvas,
+        theme,
+        split_points=points,
+        labels={**ui_text("English"), "variable": variable},
+    )
+    if not drawn:
+        return None
+    if overlay:
+        polygons, samples, note = overlay[0]
+        for xs, ys in polygons:
+            axes.fill(xs, ys, facecolor="#8080ff", edgecolor="navy", alpha=0.35)
+        axes.plot(*samples, "o", color="navy", markersize=3)
+        if note:
+            axes.text(0.02, 0.02, note, transform=axes.transAxes, fontsize=8)
+    with matplotlib.rc_context({"svg.fonttype": "none"}):
+        buffer = io.StringIO()
+        figure.savefig(buffer, format="svg", facecolor=figure.get_facecolor())
+    return buffer.getvalue()
+
+
+def methods() -> list[str]:
+    """The method list, as the desktop's More options combo shows it."""
+    return [AUTO_METHOD, *NUMERICAL_METHODS]
+
+
+def examples() -> list[dict]:
+    """The example integrals, with every field in MathLive's ascii-math."""
+    rows = []
+    for item in example_data.EXAMPLES:
+        rows.append(
+            {
+                "label": item["label"],
+                "function": calculator_to_asciimath(item.get("function", "")),
+                "parameters": calculator_to_asciimath(item.get("parameters", "")),
+                "lower": calculator_to_asciimath(item.get("lower", "")),
+                "upper": calculator_to_asciimath(item.get("upper", "")),
+                "method": item.get("method", AUTO_METHOD),
+            }
+        )
+    return rows

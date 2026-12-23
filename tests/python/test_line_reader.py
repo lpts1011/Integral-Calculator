@@ -1,0 +1,217 @@
+"""What each kind of line is read as, and the JavaScript it becomes."""
+
+import json
+import math
+import subprocess
+import unittest
+from pathlib import Path
+
+from line_reader import read_lines
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def read(*texts):
+    return read_lines([{"id": i, "latex": text, "ascii": text} for i, text in enumerate(texts, 1)])
+
+
+def one(text, *others):
+    return read(text, *others)[0]
+
+
+def run_js(cases):
+    """[(js, x, {name: value})] -> values, with the page's own special functions."""
+    script = f"""
+      import * as S from {json.dumps((ROOT / "web/js/special.js").as_uri())};
+      const cases = {json.dumps(cases)};
+      const out = cases.map(([js, x, U]) => new Function("S", "U", "x", "return " + js)(S, U, x));
+      console.log(JSON.stringify(out.map((v) => Number.isFinite(v) ? v : String(v))));
+    """
+    done = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    return json.loads(done.stdout)
+
+
+class KindTests(unittest.TestCase):
+    def test_kinds(self):
+        for text, kind in {
+            "": "empty",
+            "x^2": "curve",
+            "y=x^2": "curve",
+            "x^2=y": "curve",
+            "y=3": "curve",
+            "f(x)=sin (x)": "function",
+            "g(t)=t^2": "function",
+            "a=2": "value",
+            "2/3+sqrt(2)": "value",
+            "x+": "incomplete",
+            "y=": "incomplete",
+            "sin(": "incomplete",
+            "|x": "incomplete",
+        }.items():
+            with self.subTest(text):
+                self.assertEqual(one(text)["kind"], kind)
+
+    def test_integral_and_boxes_are_known_from_the_latex(self):
+        lines = [
+            {"id": 1, "latex": r"\int_0^1x^2\,dx", "ascii": " int _0^1x^2 d x"},
+            {"id": 2, "latex": r"\frac{x}{\placeholder{}}", "ascii": "(x)/()"},
+        ]
+        self.assertEqual([r["kind"] for r in read_lines(lines)], ["integral", "incomplete"])
+
+    def test_messages(self):
+        for text, message in {
+            "y=a x": "a has no value yet. Add a line such as a = 2.",
+            "x^2+y^2=1": "Equations in x and y come in a later stage.",
+            "x=3": "Equations in x and y come in a later stage.",
+            "x+y": "y can only be used in an equation.",
+            "a=x^2": "Write a(x) = … to define a function.",
+            "e=2": "e cannot be used as a name.",
+            "sin(x)=2": "Equations in x and y come in a later stage.",
+            "f(x)=t": "t has no value yet. Add a line such as t = 2.",
+            "f(t)=x": "The variable of f is t, not x.",
+            "y=x=2": "Use only one = in a line.",
+            "f(x,t)=x": "Functions of one variable only, such as f(x).",
+            "x<=2": "Inequalities cannot be drawn yet.",
+            "sin -x": "Write sin with brackets, such as sin(x).",
+            "ln ^(-1)(x)": "Write ln with brackets, such as ln(x).",
+            "y=f^2(x)": "f has no value yet. Add a line such as f = 2.",
+        }.items():
+            with self.subTest(text):
+                result = one(text)
+                self.assertEqual((result["kind"], result["message"]), ("error", message))
+
+
+    def test_messages_that_need_the_latex(self):
+        for latex, message in {
+            r"\sin\frac{1}{2}x": "Write sin with brackets, such as sin(x).",
+            r"\frac{d}{dx}x^2": "Derivatives come in a later version.",
+            r"f'\left(x\right)": "Derivatives come in a later version.",
+            r"\sum_{n=1}^{3}n": "Sums, products and limits cannot be read yet.",
+            r"2\int_0^1x\,dx": "An integral needs a line of its own.",
+        }.items():
+            with self.subTest(latex):
+                result = read_lines([{"id": 1, "latex": latex, "ascii": "x"}])[0]
+                self.assertEqual(result.get("message"), message)
+
+    def test_a_power_of_a_function_name(self):
+        self.assertEqual(one("y=f^2(x)", "f(x)=x")["message"],
+                         "f is a function. Write it with brackets, such as f(x).")
+
+
+class DefinitionTests(unittest.TestCase):
+    def test_order_does_not_matter(self):
+        curve, function, value = read("y=a f(x)", "f(x)=x^2", "a=2")
+        self.assertEqual((curve["kind"], function["kind"], value["kind"]),
+                         ("curve", "function", "value"))
+        self.assertEqual(curve["uses"], ["a", "f"])
+
+    def test_letters_next_to_brackets(self):
+        # f is a function, a is a number, and xf(x) is x times f(x).
+        curve, *_ = read("y=a(x+1)+xf(x)", "f(x)=x", "a=2")
+        self.assertEqual(curve["kind"], "curve")
+        self.assertIn("U.f(x)", curve["js"])
+        self.assertNotIn("U.a(", curve["js"])
+
+    def test_names_with_an_index_and_greek_names(self):
+        curve, *_ = read("y=a_1x+alpha+x a_(12)", "a_1=2", "alpha=3", "a_(12)=1")
+        self.assertEqual((curve["kind"], curve["uses"]), ("curve", ["a_1", "a_12", "alpha"]))
+
+    def test_twice_defined(self):
+        first, second = read("a=2", "a=3")
+        self.assertEqual(first["kind"], "value")
+        self.assertEqual(second["message"], "a is already defined in line 1.")
+
+    def test_circles(self):
+        for lines in (("a=b", "b=a"), ("f(x)=f(x-1)",), ("f(x)=g(x)", "g(x)=2f(x)")):
+            with self.subTest(lines):
+                name = lines[0][0]
+                self.assertEqual(one(*lines)["message"], f"{name} is defined through itself.")
+
+    def test_a_function_needs_its_brackets(self):
+        self.assertEqual(one("y=f+1", "f(x)=x")["message"],
+                         "f is a function. Write it with brackets, such as f(x).")
+
+    def test_a_line_that_uses_a_bad_line_says_so(self):
+        self.assertEqual(one("y=f(x)", "f(x)=q x")["message"], "f has an error in line 2.")
+
+
+class ValueTests(unittest.TestCase):
+    """The JavaScript gives the values that the formula means."""
+
+    X = 1.4
+    CASES = {
+        "x^2 sin (x)": X**2 * math.sin(X),
+        "sec(x)+csc(x)+cot(x)": 1 / math.cos(X) + 1 / math.sin(X) + 1 / math.tan(X),
+        "asin(x/2)+acos(x/2)+atan(x)": math.pi / 2 + math.atan(X),
+        "asec(x)+acsc(x)+acot(x)": math.pi / 2 + math.atan(1 / X),
+        "sinh(x)+cosh(x)": math.exp(X),
+        "tanh(x) coth(x)+sech(x) cosh(x)+csch(x) sinh(x)": 3,
+        "asinh(x)+acosh(x)": math.asinh(X) + math.acosh(X),
+        "atanh(x/2)+acoth(x)": math.atanh(X / 2) + math.atanh(1 / X),
+        "ln(x)+log10(x)+log _2(x)": math.log(X) * (1 + 1 / math.log(10) + 1 / math.log(2)),
+        "e^x+exp(-x)": math.exp(X) + math.exp(-X),
+        "|x-3|+sign(-x)": 0.6,
+        "floor(x)+ceil(x)+mod(x+3,2)": 3.4,
+        "min(x,1)+max(x,2)": 3,
+        "root(3)(x)": X ** (1 / 3),
+        "gamma(x)": math.gamma(X),
+        "erf(x)+erfc(x)": 1,
+        "erf(x)": math.erf(X),
+        "zeta(x)": 3.105547,
+        "2pi x": 2 * math.pi * X,
+        "x^x": X**X,
+        "xsin(x)": X * math.sin(X),
+        "3x/4/2": 3 * X / 8,
+        "-x^2": -(X**2),
+        "2^3^2": 512,
+        "1-2-3x": -1 - 3 * X,
+        # As the editor writes them.
+        "sin ^2(x)": math.sin(X) ** 2,
+        "sin (x)^2": math.sin(X) ** 2,
+        "sin ^(-1)(x/2)": math.asin(X / 2),
+        "x sin x cos x": X * math.sin(X) * math.cos(X),
+        "sin 2x": math.sin(2 * X),
+        "sin x^2+1": math.sin(X**2) + 1,
+        "sin x/2": math.sin(X) / 2,
+        "sin ^2 x": math.sin(X) ** 2,
+        "ln sqrt(x)": math.log(X) / 2,
+        "cos |x-3|": math.cos(X - 3),
+        "2 sin x": 2 * math.sin(X),
+        "⌊x⌋+⌈x⌉": 3,
+        "Gamma(x)": math.gamma(X),
+        "f l o o r (x)": 1,
+        "1.5x": 1.5 * X,
+        "x^(10)": X**10,
+        "(x+1)(x-1)": X**2 - 1,
+        "x(x+1)": X * (X + 1),
+        "2^x": 2**X,
+        "1/2x": X / 2,
+        "x^2/2x": X**3 / 2,
+    }
+
+    def test_values(self):
+        results = [one(text) for text in self.CASES]
+        self.assertEqual({r["kind"] for r in results}, {"curve", "value"}, results)
+        values = run_js([[r["js"], self.X, {}] for r in results])
+        for (text, expected), value in zip(self.CASES.items(), values, strict=True):
+            with self.subTest(text):
+                self.assertAlmostEqual(value, expected, places=6)
+
+    def test_nothing_is_simplified_away(self):
+        texts = ["sqrt(x)^2", "x/x", "ln(x)-ln(x)", "(x^2-1)/(x-1)", "0/x"]
+        at = [-1, 0, -1, 1, 0]
+        values = run_js([[one(t)["js"], x, {}] for t, x in zip(texts, at, strict=True)])
+        self.assertEqual(values, ["NaN"] * 5)
+
+    def test_real_odd_roots_of_negative_numbers(self):
+        texts = ["root(3)(x)", "x^(1/3)", "x^(2/3)", "x^(-1/3)", "x^(1/2)", "x^(3/2)"]
+        values = run_js([[one(t)["js"], -8, {}] for t in texts])
+        for value, expected in zip(values[:4], [-2, -2, 4, -0.5], strict=True):
+            self.assertAlmostEqual(value, expected)
+        self.assertEqual(values[4:], ["NaN", "NaN"])
+
+
+if __name__ == "__main__":
+    unittest.main()
