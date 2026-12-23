@@ -15,6 +15,8 @@ test("labels are short and have no rounding noise", () => {
   assert.equal(stepLabel(0.1 + 0.2, 0.1), "0.3");
   assert.equal(stepLabel(-2, 1), "−2");
   assert.equal(stepLabel(-0.0000001, 1), "0");
+  assert.equal(stepLabel(-0.0001, 0.01), "0");
+  assert.equal(stepLabel(0.006, 0.01), "0.01");
   assert.equal(stepLabel(2000000, 1000000), "2×10⁶");
   assert.equal(stepLabel(-0.00003, 0.00001), "−3×10⁻⁵");
 });

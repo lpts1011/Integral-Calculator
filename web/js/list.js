@@ -24,7 +24,7 @@ export class LineList {
   constructor(element, sheet) {
     this.element = element;
     this.sheet = sheet;
-    this.addButton = button("", "");
+    this.addButton = button("button", "");
     this.addButton.id = "add-line";
     this.addButton.textContent = "Add a line";
     this.addButton.addEventListener("click", () => {
@@ -47,6 +47,14 @@ export class LineList {
     this.#wanted = id;
     focusField(row.field);
     row.element.scrollIntoView({block: "nearest"});
+  }
+
+  // Puts LaTeX at the caret of the selected line; #@ takes what is before it.
+  insert(latex) {
+    const {field} = this.#rows.get(this.sheet.selected);
+    focusField(field);
+    field.insert(latex, {format: "latex", selectionMode: "placeholder"});
+    this.sheet.edit(this.sheet.selected, field.value);
   }
 
   insertIntegral() {

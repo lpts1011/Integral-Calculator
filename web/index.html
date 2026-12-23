@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#c0c0c0">
 <meta name="description" content="A graphing calculator for integrals, with exact answers and worked steps.">
 <title>IntegralCanvas</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -12,29 +13,48 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
+<header class="titlebar">
+  <img src="icons/icon.svg" width="20" height="20" alt="">
+  <h1>IntegralCanvas</h1>
+</header>
+<div class="toolbar" role="toolbar" aria-label="Insert">
+  <button type="button" class="button key sign" id="insert-integral" aria-label="Insert an integral" title="Insert an integral (or type int)">∫</button>
+  <span class="groove"></span>
+  <button type="button" class="button key" data-math="\frac{#@}{#?}" aria-label="Fraction">a/b</button>
+  <button type="button" class="button key" data-math="#@^2" aria-label="Square">x²</button>
+  <button type="button" class="button key" data-math="\sqrt{#0}" aria-label="Square root">√x</button>
+  <button type="button" class="button key" data-math="\sin\left(#0\right)">sin</button>
+  <button type="button" class="button key" data-math="\cos\left(#0\right)">cos</button>
+  <button type="button" class="button key" data-math="\ln\left(#0\right)">ln</button>
+  <button type="button" class="button key sign" data-math="\pi" aria-label="Pi">π</button>
+  <button type="button" class="button key sign" data-math="\infty" aria-label="Infinity">∞</button>
+  <span class="groove"></span>
+  <button type="button" class="button" id="undo" title="Bring back the last removed line" disabled>Undo</button>
+</div>
 <main id="app">
-  <section id="bar" aria-label="Lines">
-    <header class="brand">
-      <img src="icons/icon.svg" width="26" height="26" alt="">
-      <h1>IntegralCanvas</h1>
-      <button type="button" class="tool" id="insert-integral" aria-label="Insert an integral" title="Insert an integral (or type int)"><span class="integral-sign" aria-hidden="true">∫</span></button>
-      <button type="button" class="tool" id="undo" aria-label="Undo" title="Bring back the last removed line" disabled>
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7.5 4 4 7.5 7.5 11M4.5 7.5H12a4.25 4.25 0 0 1 0 8.5H8"/></svg>
-      </button>
-    </header>
+  <section id="bar" aria-labelledby="bar-title">
+    <h2 class="titlebar" id="bar-title">Functions and Integrals</h2>
     <div id="lines"></div>
   </section>
   <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag to resize, double-click to restore"></div>
-  <section id="graph" aria-label="Graph">
-    <canvas></canvas>
-    <div class="view-tools" role="group" aria-label="View">
-      <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></button>
-      <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10h11"/></svg></button>
-      <button type="button" id="home" aria-label="Starting view" title="Starting view"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 9.5 10 4l6.5 5.5M5.5 8.5V16h9V8.5"/></svg></button>
+  <section id="graph" aria-labelledby="graph-title">
+    <div class="titlebar">
+      <h2 id="graph-title">Function Graph</h2>
+      <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+      <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset view</button>
     </div>
+    <div class="view"><canvas></canvas></div>
   </section>
   <div id="split-graph" class="split split-y" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the graph" title="Drag to resize, double-click to restore"></div>
-  <section id="steps" aria-label="Steps" aria-live="polite" tabindex="-1"></section>
+  <section id="steps-panel" aria-labelledby="steps-title">
+    <h2 class="titlebar" id="steps-title">Integration Steps</h2>
+    <div id="steps" aria-live="polite" tabindex="0" role="region" aria-labelledby="steps-title"></div>
+  </section>
 </main>
+<footer class="statusbar">
+  <span class="status-panel" id="tip">Enter: new line. Type int for an integral, then Tab to its next box.</span>
+  <span class="status-panel" id="pointer"></span>
+</footer>
 </body>
 </html>

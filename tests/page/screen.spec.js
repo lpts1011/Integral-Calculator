@@ -1,6 +1,9 @@
 const {expect, test} = require("@playwright/test");
 
 const box = (page, name) => page.locator(name).boundingBox();
+// A panel's size in percent of the working area.
+const share = async (page, name, side) =>
+  (100 * (await box(page, name))[side]) / (await box(page, "#app"))[side];
 const fields = (page) => page.locator("#lines math-field");
 const latex = (page, index = 0) =>
   fields(page).nth(index).evaluate((field) => field.getValue("latex"));
@@ -39,32 +42,33 @@ async function drag(page, name, dx, dy) {
 
 test.describe("panels", () => {
   test("30% lines, then 60% graph above 40% steps", async ({page}) => {
+    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
+    expect(await share(page, "#graph", "height")).toBeCloseTo(60, 0);
+    expect(await share(page, "#steps-panel", "height")).toBeCloseTo(40, 0);
     const [bar, graph, steps] =
-      [await box(page, "#bar"), await box(page, "#graph"), await box(page, "#steps")];
-    expect(bar.width).toBeCloseTo(1440 * 0.3, -1);
-    expect(graph.height).toBeCloseTo(900 * 0.6, -1);
-    expect(steps.height).toBeCloseTo(900 * 0.4, -1);
-    expect(graph.x).toBeGreaterThanOrEqual(bar.width - 1);
-    expect(steps.y).toBeGreaterThanOrEqual(graph.height - 1);
+      [await box(page, "#bar"), await box(page, "#graph"), await box(page, "#steps-panel")];
+    expect(graph.x).toBeGreaterThanOrEqual(bar.x + bar.width - 1);
+    expect(steps.y).toBeGreaterThanOrEqual(graph.y + graph.height - 1);
   });
 
   test("a divider drags, stops at its limits and is restored by a double-click", async ({page}) => {
-    await drag(page, "#split-bar", 144, 0);
-    expect((await box(page, "#bar")).width).toBeCloseTo(1440 * 0.4, -1);
+    const {width} = await box(page, "#app");
+    await drag(page, "#split-bar", width / 10, 0);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(40, 0);
     await drag(page, "#split-bar", -1200, 0);
-    expect((await box(page, "#bar")).width).toBeCloseTo(1440 * 0.18, -1);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(18, 0);
     await page.locator("#split-bar").dblclick();
-    expect((await box(page, "#bar")).width).toBeCloseTo(1440 * 0.3, -1);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
     await drag(page, "#split-graph", 0, 900);
-    expect((await box(page, "#graph")).height).toBeCloseTo(900 * 0.85, -1);
+    expect(await share(page, "#graph", "height")).toBeCloseTo(85, 0);
     await page.locator("#split-graph").dblclick();
-    expect((await box(page, "#graph")).height).toBeCloseTo(900 * 0.6, -1);
+    expect(await share(page, "#graph", "height")).toBeCloseTo(60, 0);
   });
 
   test("arrow keys move a divider", async ({page}) => {
     await page.locator("#split-graph").focus();
     await page.keyboard.press("ArrowUp");
-    expect((await box(page, "#graph")).height).toBeCloseTo(900 * 0.58, -1);
+    expect(await share(page, "#graph", "height")).toBeCloseTo(58, 0);
     await expect(page.locator("#split-graph")).toHaveAttribute("aria-valuenow", "58");
   });
 
@@ -77,8 +81,8 @@ test.describe("panels", () => {
   test("a narrow window stacks the panels", async ({page}) => {
     await page.setViewportSize({width: 700, height: 900});
     const [bar, graph, steps] =
-      [await box(page, "#bar"), await box(page, "#graph"), await box(page, "#steps")];
-    for (const panel of [bar, graph, steps]) expect(panel.width).toBeCloseTo(700, -1);
+      [await box(page, "#bar"), await box(page, "#graph"), await box(page, "#steps-panel")];
+    for (const panel of [bar, graph, steps]) expect(panel.width).toBeGreaterThan(680);
     expect(graph.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
     expect(steps.y).toBeGreaterThanOrEqual(graph.y + graph.height - 1);
     for (const panel of [bar, graph, steps]) expect(panel.height).toBeGreaterThan(150);
@@ -95,8 +99,11 @@ test.describe("graph", () => {
     expect(moved.x).toBeCloseTo(start.x - 100 / start.scale, 5);
     expect(moved.y).toBeCloseTo(start.y + 50 / start.scale, 5);
     const {x, y} = await box(page, "#graph canvas");
-    const under = () => page.evaluate(() => window.graph.toGraph(200, 120));
-    await page.mouse.move(x + 200, y + 120);
+    // The mouse moves in whole pixels, and the canvas may start between two.
+    const at = [Math.ceil(x) + 200, Math.ceil(y) + 120];
+    const under = () =>
+      page.evaluate(([left, top]) => window.graph.toGraph(left, top), [at[0] - x, at[1] - y]);
+    await page.mouse.move(...at);
     const before = await under();
     await page.mouse.wheel(0, -240);
     await expect.poll(async () => (await view(page)).scale).toBeGreaterThan(moved.scale);
@@ -114,6 +121,26 @@ test.describe("graph", () => {
     await drag(page, "#graph canvas", 100, 50);
     await page.getByRole("button", {name: "Starting view"}).click();
     expect(await view(page)).toEqual(start);
+  });
+});
+
+test.describe("toolbar", () => {
+  test("keys insert at the caret and take what is before it", async ({page}) => {
+    await page.keyboard.type("x");
+    await page.getByRole("button", {name: "Square", exact: true}).click();
+    await expect.poll(() => stored(page)).toEqual(["x^2"]);
+    await page.keyboard.type("+");
+    await page.getByRole("button", {name: "sin"}).click();
+    await page.getByRole("button", {name: "Pi"}).click();
+    await expect.poll(() => stored(page)).toEqual(["x^2+\\sin\\left(\\pi\\right)"]);
+  });
+
+  test("the status bar shows the point under the pointer", async ({page}) => {
+    const {x, y, width, height} = await box(page, "#graph canvas");
+    await page.mouse.move(x + width / 2 + 60, y + height / 2 - 120);
+    await expect(page.locator("#pointer")).toHaveText(/^x = 1\.0\d, y = (2\.0\d|1\.9\d)$/);
+    await page.mouse.move(5, 5);
+    await expect(page.locator("#pointer")).toBeEmpty();
   });
 });
 
@@ -249,7 +276,7 @@ test.describe("lines", () => {
       };
     });
     expect(size).toEqual({scrolls: true, wide: 0, pageX: 0, pageY: 0});
-    expect((await box(page, "#bar")).width).toBeCloseTo(1440 * 0.3, -1);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
     await expect(fields(page).last()).toBeInViewport();
   });
 });
@@ -274,5 +301,10 @@ test.describe("steps", () => {
     await page.waitForTimeout(250);
     await expect(page.locator("#steps .step")).toHaveCount(4);
     await expect(page.locator(".line.selected")).toContainText("2");
+    const curves = () => page.evaluate(() => window.graph.curves.length);
+    expect(await curves()).toBe(4);
+    await page.getByRole("button", {name: "Hide the graph of line 4"}).click();
+    expect(await curves()).toBe(3);
+    await expect(page.locator("#steps .step")).toHaveCount(4);
   });
 });

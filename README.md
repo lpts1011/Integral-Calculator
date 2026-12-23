@@ -20,7 +20,7 @@ To see how the finished screen should look, start it and open http://127.0.0.1:8
 | `int` | Inserts an integral |
 | Tab in an integral | Lower limit, upper limit, function, variable |
 
-Leave both limits blank for an indefinite integral.
+The toolbar inserts the same things with the mouse. Leave both limits blank for an indefinite integral.
 
 ## Test
 

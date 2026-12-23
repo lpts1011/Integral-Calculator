@@ -51,22 +51,25 @@ export function showSample({sheet, graph, list, steps}) {
   const slider = document.createElement("div");
   slider.className = "sample-slider";
   slider.innerHTML = '<span>−5</span><input type="range" min="-5" max="5" value="2" step="0.1" aria-label="Sample slider"><span>5</span>';
-  slider.style.cssText = "display:flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:13px";
-  slider.querySelector("input").style.cssText = "flex:1;min-width:0;accent-color:var(--navy)";
+  slider.style.cssText = "display:flex;align-items:center;gap:6px";
   list.content(ids[2]).append(slider);
 
   const colors = sheet.lines.map((line) => line.color);
-  graph.setCurves([
-    {color: colors[0], fn: f},
-    {color: colors[1], fn: f, area: [0, Math.PI]},
-    {color: colors[3], fn: (x) => A * Math.cos(x / 2)},
-    {color: colors[4], path: circle},
+  const curves = new Map([
+    [ids[0], {color: colors[0], fn: f}],
+    [ids[1], {color: colors[1], fn: f, area: [0, Math.PI]}],
+    [ids[3], {color: colors[3], fn: (x) => A * Math.cos(x / 2)}],
+    [ids[4], {color: colors[4], path: circle}],
   ]);
+  const draw = () => graph.setCurves(
+    sheet.lines.filter((line) => !line.hidden && curves.has(line.id)).map((line) => curves.get(line.id)));
+  sheet.subscribe(draw);
+  draw();
   sheet.select(ids[1]);
   steps.show(STEPS);
 
   const label = document.createElement("div");
   label.id = "sample-label";
   label.textContent = "Sample: fixed content to show the look";
-  document.getElementById("graph").append(label);
+  document.querySelector("#graph .view").append(label);
 }

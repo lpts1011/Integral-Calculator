@@ -1,5 +1,5 @@
 import {initDividers} from "./dividers.js";
-import {GraphView} from "./graph.js";
+import {GraphView, stepLabel} from "./graph.js";
 import {isIntegral} from "./integral-entry.js";
 import {LineList} from "./list.js";
 import {Sheet} from "./sheet.js";
@@ -24,9 +24,9 @@ function showSteps() {
   else steps.showEmpty("Steps are available for integrals.");
 }
 
-sheet.subscribe(() => {
+sheet.subscribe(({type}) => {
   $("undo").disabled = !sheet.canUndo;
-  showSteps();
+  if (type !== "toggle") showSteps();
 });
 showSteps();
 
@@ -36,9 +36,22 @@ $("insert-integral").addEventListener("click", () => {
   if (sheet.line(sheet.selected).latex) sheet.add(sheet.selected);
   list.insertIntegral();
 });
+for (const key of document.querySelectorAll("[data-math]")) {
+  key.addEventListener("click", () => list.insert(key.dataset.math));
+}
 $("zoom-in").addEventListener("click", () => graph.zoomIn());
 $("zoom-out").addEventListener("click", () => graph.zoomOut());
 $("home").addEventListener("click", () => graph.home());
+
+// The point under the pointer, with the digits one pixel is worth.
+const canvas = graph.canvas;
+canvas.addEventListener("pointermove", (event) => {
+  const box = canvas.getBoundingClientRect();
+  const {x, y} = graph.toGraph(event.clientX - box.left, event.clientY - box.top);
+  const step = 10 ** Math.floor(Math.log10(1 / graph.view.scale));
+  $("pointer").textContent = `x = ${stepLabel(x, step)}, y = ${stepLabel(y, step)}`;
+});
+canvas.addEventListener("pointerleave", () => { $("pointer").textContent = ""; });
 
 // For the tests.
 Object.assign(window, {sheet, graph});

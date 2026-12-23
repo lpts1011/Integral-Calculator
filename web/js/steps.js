@@ -26,10 +26,10 @@ export class StepsPanel {
     for (const step of steps) {
       const item = element("li", "step");
       item.append(element("h3", "", step.title));
-      if (step.why) item.append(element("p", "", step.why));
       const working = element("div", "formula");
       working.append(formula(step.latex));
       item.append(working);
+      if (step.why) item.append(element("p", "", step.why));
       list.append(item);
     }
     this.panel.replaceChildren(heading, list);

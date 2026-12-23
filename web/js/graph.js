@@ -4,8 +4,8 @@ const LABEL_GAP = 90;  // Wanted distance between labelled grid lines, in pixels
 const START = {x: 0, y: 0, scale: 60};  // Centre of the view, and pixels per unit.
 const SCALE_LIMITS = [1e-9, 1e12];
 const BUTTON_ZOOM = 1.5;
-const FONT = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
-const INK = {minor: "#f0f3f8", major: "#dbe1ec", axis: "#4a5470", label: "#4a5470"};
+const FONT = '13px "Courier New", Courier, monospace';
+const INK = {minor: "#ececec", major: "#c8c8c8", axis: "#000", label: "#000"};
 
 // The step near `targetPixels` wide that is 1, 2 or 5 times a power of ten.
 export function niceStep(unitsPerPixel, targetPixels) {
@@ -18,7 +18,7 @@ export function niceStep(unitsPerPixel, targetPixels) {
 const SUPERSCRIPTS = {"-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹"};
 
 export function stepLabel(value, step) {
-  if (Math.abs(value) < step / 1000) return "0";
+  if (Math.abs(value) < step / 2) return "0";
   const size = Math.abs(value);
   let text;
   if (size >= 1e5 || size < 1e-3) {
@@ -148,7 +148,7 @@ export class GraphView {
     c.moveTo(0, Math.round(origin.y) + .5);
     c.lineTo(width, Math.round(origin.y) + .5);
     c.strokeStyle = INK.axis;
-    c.lineWidth = 1.25;
+    c.lineWidth = 1;
     c.stroke();
   }
 
@@ -224,7 +224,7 @@ export class GraphView {
       }
     }
     c.strokeStyle = color;
-    c.lineWidth = 2.5;
+    c.lineWidth = 2;
     c.lineJoin = c.lineCap = "round";
     c.setLineDash(dashed ? [8, 7] : []);
     c.stroke();
