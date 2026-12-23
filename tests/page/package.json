@@ -1,0 +1,11 @@
+{
+  "name": "integral-canvas-tests",
+  "private": true,
+  "description": "Browser tests for IntegralCanvas",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

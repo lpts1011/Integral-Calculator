@@ -1,0 +1,8 @@
+{
+  "name": "integral-canvas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/unit/*.test.mjs\" && cd tests/page && npx playwright test"
+  }
+}
