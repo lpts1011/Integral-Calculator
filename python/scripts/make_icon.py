@@ -4,8 +4,8 @@ Run from python/ after changing the design:
 
     QT_QPA_PLATFORM=offscreen python scripts/make_icon.py
 
-The icon is an integral sign beside a curve with the area under it. The body,
-the line width and the colours match the CircuitCanvas icon.
+The icon is an integral sign beside a curve with the area under it, in flat
+colours on plain dark blue (no gradients, owner's choice).
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from PySide6.QtGui import (
     QColor,
     QGuiApplication,
     QImage,
-    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -32,8 +31,8 @@ NAME = "IntegralCalculator"
 
 # Everything is drawn on a 1024 grid; the body is Apple's 824 px rounded square.
 BODY = (100, 100, 824, 185)
-TOP, BOTTOM = "#1e3a8a", "#0f172a"
-LIGHT, AREA, CURVE = "#e2e8f0", "#22d3ee", "#fbbf24"
+GROUND = "#14286b"
+LIGHT, AREA, CURVE = "#e2e8f0", "#1f8fb4", "#fbbf24"
 # Each path is a start point and cubic curves (two control points and an end).
 SIGN = ((492, 292), [(478, 232, 400, 226, 380, 322), (356, 440, 356, 584, 332, 702),
                      (312, 798, 234, 792, 220, 732)])  # fmt: skip
@@ -57,21 +56,15 @@ def draw_icon(size: int = 1024, body: tuple[int, int, int, int] = BODY) -> QImag
     painter.scale(size / 1024, size / 1024)
 
     x, y, side, radius = body
-    square = QRectF(x, y, side, side)
-    gradient = QLinearGradient(square.topLeft(), square.bottomLeft())
-    gradient.setColorAt(0.0, QColor(TOP))
-    gradient.setColorAt(1.0, QColor(BOTTOM))
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(gradient)
-    painter.drawRoundedRect(square, radius, radius)
+    painter.setBrush(QColor(GROUND))
+    painter.drawRoundedRect(QRectF(x, y, side, side), radius, radius)
 
     area = _path(*HUMP)
     area.lineTo(HUMP[1][-1][-2], BASE)
     area.lineTo(HUMP[0][0], BASE)
     area.closeSubpath()
-    fill = QColor(AREA)
-    fill.setAlphaF(0.55)
-    painter.fillPath(area, fill)
+    painter.fillPath(area, QColor(AREA))
 
     def pen(colour: str, width: float) -> QPen:
         line = QPen(QColor(colour), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
@@ -99,9 +92,8 @@ def svg() -> str:
     line = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
     x, y, side, radius = BODY
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x} {y} {side} {side}">
-  <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="{TOP}"/><stop offset="1" stop-color="{BOTTOM}"/></linearGradient></defs>
-  <rect x="{x}" y="{y}" width="{side}" height="{side}" rx="{radius}" fill="url(#g)"/>
-  <path d="{d(*HUMP)}L{right} {BASE}L{left} {BASE}Z" fill="{AREA}" fill-opacity=".55"/>
+  <rect x="{x}" y="{y}" width="{side}" height="{side}" rx="{radius}" fill="{GROUND}"/>
+  <path d="{d(*HUMP)}L{right} {BASE}L{left} {BASE}Z" fill="{AREA}"/>
   <path d="M{left} {BASE}L{right} {BASE}" stroke="{LIGHT}" stroke-width="30" {line}/>
   <path d="{d(*HUMP)}" stroke="{CURVE}" stroke-width="34" {line}/>
   <path d="{d(*SIGN)}" stroke="{LIGHT}" stroke-width="58" {line}/>
