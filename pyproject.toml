@@ -1,0 +1,9 @@
+[tool.ruff]
+line-length = 100
+# A copy of another project, never edited here.
+extend-exclude = ["engine"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+# Lists of words are easier to read as one text.
+ignore = ["SIM905"]

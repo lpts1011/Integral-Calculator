@@ -13,6 +13,47 @@ export function pow(base, exponent) {
   return NaN;
 }
 
+// ---- numbers beyond the range of ordinary ones ----
+//
+// e^x / (e^x + 1) at 800 is Infinity / Infinity, although its value is 1. When
+// a formula comes out as not finite, it is worked out again with numbers kept
+// as a sign and a logarithm. The names with "wide" work on such pairs.
+const NOTHING = [NaN, NaN];
+const ZERO = [0, -Infinity];
+
+export const wide = (x) =>
+  (Number.isFinite(x) ? (x ? [Math.sign(x), Math.log(Math.abs(x))] : ZERO) : NOTHING);
+
+const narrow = ([sign, size]) => (sign ? sign * Math.exp(size) : sign);
+
+export function finite(value, again) {
+  return Number.isFinite(value) ? value : narrow(again());
+}
+
+export const wideMul = (...parts) => parts.reduce(([s, a], [t, b]) => {
+  if (Number.isNaN(s) || Number.isNaN(t)) return NOTHING;
+  return s && t ? [s * t, a + b] : ZERO;
+});
+
+export const wideAdd = (...parts) => parts.reduce((a, b) => {
+  if (Number.isNaN(a[0]) || Number.isNaN(b[0])) return NOTHING;
+  if (!a[0] || !b[0]) return a[0] ? a : b;
+  const [large, small] = a[1] >= b[1] ? [a, b] : [b, a];
+  const sum = 1 + large[0] * small[0] * Math.exp(small[1] - large[1]);
+  return sum ? [large[0], large[1] + Math.log(sum)] : ZERO;
+});
+
+export function widePow([sign, size], exponent) {
+  if (Number.isNaN(sign) || !Number.isFinite(exponent)) return NOTHING;
+  if (!sign) return exponent > 0 ? ZERO : exponent ? NOTHING : [1, 0];
+  const result = sign > 0 ? 1 : Math.sign(pow(-1, exponent));
+  return Number.isNaN(result) ? NOTHING : [result, size * exponent];
+}
+
+export const wideExp = (exponent) => (Number.isFinite(exponent) ? [1, exponent] : NOTHING);
+// An ordinary number again, for the inside of sin, sqrt and the like.
+export const number = narrow;
+
 // Lanczos's approximation with g = 607/128.
 const LANCZOS = [
   0.99999999999999709182, 57.156235665862923517, -59.597960355475491248,

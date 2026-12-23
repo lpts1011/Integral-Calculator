@@ -223,7 +223,8 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
   font-size: 18px;
 }
 
-.answer:empty { display: none; }
+.message { padding: 1px 0 3px 5px; color: #800000; font-size: 13px; line-height: 17px; }
+.answer:empty, .message:empty { display: none; }
 
 .remove {
   align-self: center;
@@ -340,6 +341,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   white-space: nowrap;
 }
 
+#status { flex: 0 1 auto; min-width: 90px; }
 #tip { flex: 1; }
 #pointer { width: 270px; white-space: pre; }
 

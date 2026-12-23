@@ -1,5 +1,10 @@
+import {sample} from "./sampler.js";
+
 // The graph: a view that moves and zooms, its grid and axes, and curves given
 // as JavaScript functions. It knows nothing about lines or the engine.
+const SAMPLES_PER_PIXEL = 2;
+// Canvas lines go wrong with much larger coordinates.
+const FAR = 1e5;
 const LABEL_GAP = 90;  // Wanted distance between labelled grid lines, in pixels.
 const START = {x: 0, y: 0, scale: 60};  // Centre of the view, and pixels per unit.
 const SCALE_LIMITS = [1e-9, 1e12];
@@ -211,17 +216,16 @@ export class GraphView {
 
   #curve({color, fn, dashed, path, area}) {
     if (area) return;
-    const {context: c, width} = this;
+    const {context: c} = this;
+    const pieces = path ? [path] : sample(fn, this.#window());
     c.beginPath();
-    if (path) {
-      for (const [x, y] of path) {
+    for (const piece of pieces) {
+      piece.forEach(([x, y], i) => {
         const point = this.toScreen(x, y);
-        c.lineTo(point.x, point.y);
-      }
-    } else {
-      for (let x = 0; x <= width; x += 1) {
-        c.lineTo(x, this.toScreen(0, fn(this.toGraph(x, 0).x)).y);
-      }
+        const height = Math.max(-FAR, Math.min(FAR, point.y));
+        if (i) c.lineTo(point.x, height);
+        else c.moveTo(point.x, height);
+      });
     }
     c.strokeStyle = color;
     c.lineWidth = 2;
@@ -229,6 +233,20 @@ export class GraphView {
     c.setLineDash(dashed ? [8, 7] : []);
     c.stroke();
     c.setLineDash([]);
+  }
+
+  // What is in view, for the sampler.
+  #window() {
+    const corner = this.toGraph(0, 0);
+    const other = this.toGraph(this.width, this.height);
+    return {
+      from: corner.x,
+      to: other.x,
+      low: other.y,
+      high: corner.y,
+      step: 1 / (this.view.scale * SAMPLES_PER_PIXEL),
+      yScale: this.view.scale,
+    };
   }
 
   #listen() {

@@ -9,13 +9,12 @@ from __future__ import annotations
 import re
 
 from js_printer import NotDrawable, to_js
+from math_editor import syntax
 from parser_utils import PARSER_TRANSFORMATIONS, SAFE_GLOBALS, SAFE_LOCALS, normalize_input_text
 from solving.core import Add, Mul, Pow
 from solving.core.function import AppliedUndef, UndefinedFunction
 from solving.core.symbol import Symbol
 from solving.parsing.solving_parser import parse_expr
-
-from math_editor import syntax
 
 GREEK = (
     "alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi "
@@ -29,7 +28,7 @@ RESERVED = (FUNCTIONS - set(GREEK)) | CONSTANTS | AXES
 _WORDS = sorted({*FUNCTIONS, *CONSTANTS, *GREEK, "root"}, key=len, reverse=True)
 _NAME = re.compile("|".join(map(re.escape, _WORDS)) + r"|[A-Za-z]")
 _INVERSE = {name: f"a{name}" for name in "sin cos tan sec csc cot sinh cosh tanh coth".split()}
-LATER = "Equations in x and y come in a later stage."
+LATER = "Equations in x and y cannot be drawn yet."
 
 
 class LineError(ValueError):
@@ -44,11 +43,13 @@ class _Incomplete(ValueError):
 _UNREADABLE = (
     (r"\\int(?![a-z])", "An integral needs a line of its own."),
     (r"\\(sum|prod|lim)(?![a-z])", "Sums, products and limits cannot be read yet."),
-    (r"'|\\prime|\\frac\{d\}\{d|\\frac\{\\partial", "Derivatives come in a later version."),
+    (r"'|\\prime|\\frac\{d\}\{d|\\frac\{\\partial", "Derivatives cannot be read yet."),
     (r"\\(le|ge|lt|gt|ne)(?![a-z])|[<>]", "Inequalities cannot be drawn yet."),
 )
 # sin 1/2 x loses the bar's reach: is it sin(1/2) x or sin(x/2)?
-_FUNCTION_BEFORE_BAR = re.compile(r"\\(?:operatorname\{(\w+)\}|([a-z]+))(?:\^(?:\{[^{}]*\}|.))?\s*\\frac")
+_FUNCTION_BEFORE_BAR = re.compile(
+    r"\\(?:operatorname\{(\w+)\}|([a-z]+))(?:\^(?:\{[^{}]*\}|.))?\s*\\frac"
+)
 
 
 def _reject_unreadable(latex: str) -> None:
@@ -109,10 +110,19 @@ def _with_brackets(tokens: list) -> list:
             if name not in _INVERSE:
                 raise _needs_brackets(name)
             name, power = _INVERSE[name], []
-        call = [_token("identifier", name), _token("delimiter", "("), *_with_brackets(argument),
-                _token("delimiter", ")")]
+        call = [
+            _token("identifier", name),
+            _token("delimiter", "("),
+            *_with_brackets(argument),
+            _token("delimiter", ")"),
+        ]
         if power:
-            call = [_token("delimiter", "("), *call, *_with_brackets(power), _token("delimiter", ")")]
+            call = [
+                _token("delimiter", "("),
+                *call,
+                *_with_brackets(power),
+                _token("delimiter", ")"),
+            ]
         result.extend(call)
     return result
 
@@ -258,8 +268,10 @@ class _Line:
         # A bracket with letters only, and no function that already exists.
         if is_name and names[1:2] == ["("] and names[-1] == ")" and names[0] not in RESERVED:
             inside = left[2:-1]
-            if len(inside) == 1 and inside[0].kind == "identifier" and inside[0].text not in (
-                RESERVED - AXES
+            if (
+                len(inside) == 1
+                and inside[0].kind == "identifier"
+                and inside[0].text not in (RESERVED - AXES)
             ):
                 self.variable = inside[0].text
                 self._define(names[0], right, "function")
@@ -391,8 +403,14 @@ def read_lines(items: list[dict]) -> list[dict]:
             line.kind = "incomplete"
         except Exception:
             line.fail("This formula cannot be read.")
-    circles = [line for line in active if line.name and line.kind != "error"
-               and defined[line.name] is line and _goes_round(line.name, defined)]
+    circles = [
+        line
+        for line in active
+        if line.name
+        and line.kind != "error"
+        and defined[line.name] is line
+        and _goes_round(line.name, defined)
+    ]
     for line in circles:
         line.fail(f"{line.name} is defined through itself.")
     # An error reaches every line that uses the bad one, however far away.

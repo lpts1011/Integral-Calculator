@@ -1,0 +1,48 @@
+// Turns what the line reader wrote (see python/js_printer.py) into functions.
+import * as special from "./special.js";
+
+export function compile(results) {
+  // U holds what the lines define: U.f(x) for functions, U.a for values.
+  const defined = {};
+  const curves = new Map();
+  const values = new Map();
+  const named = new Map(results.filter((line) => line.name && line.js).map((line) => [line.name, line]));
+  const done = new Set();
+
+  const build = (line) => {
+    if (!line || done.has(line.id)) return;
+    done.add(line.id);
+    // The reader has already refused definitions that go round in a circle.
+    line.uses.forEach((name) => build(named.get(name)));
+    const code = new Function("S", "U", "x", `return ${line.js};`);
+    if (line.kind === "value") {
+      const value = code(special, defined);
+      values.set(line.id, value);
+      if (line.name) defined[line.name] = value;
+    } else {
+      const curve = (x) => code(special, defined, x);
+      curves.set(line.id, curve);
+      if (line.name) defined[line.name] = curve;
+    }
+  };
+  const active = results.filter((line) => line.js);
+  active.forEach(build);
+  // In the order of the lines, not of the definitions.
+  const sorted = (map) => new Map(active.filter(({id}) => map.has(id)).map(({id}) => [id, map.get(id)]));
+  return {curves: sorted(curves), values: sorted(values)};
+}
+
+const DIGITS = 10;
+
+export function valueLatex(value) {
+  if (!Number.isFinite(value)) return "\\text{no real value}";
+  const short = Number(value.toPrecision(DIGITS));
+  const same = Math.abs(short - value) <= 1e-15 * Math.abs(value) * 4;
+  let text = String(short);
+  const size = Math.abs(short);
+  if (size && (size >= 1e12 || size < 1e-4)) {
+    const [digits, power] = short.toExponential().split("e");
+    text = `${digits}\\times10^{${Number(power)}}`;
+  }
+  return `${same ? "=" : "\\approx"}${text}`;
+}

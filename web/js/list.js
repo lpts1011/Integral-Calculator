@@ -1,4 +1,5 @@
 // The list of lines: one formula field for each line of the sheet.
+import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
 import {formula} from "./formula.js";
 import {completeIntegral, focusField, handleTab, insertIntegral} from "./integral-entry.js";
 
@@ -53,6 +54,7 @@ export class LineList {
   insert(latex) {
     const {field} = this.#rows.get(this.sheet.selected);
     focusField(field);
+    if (latex.startsWith("\\frac")) selectFunctionBefore(field);
     field.insert(latex, {format: "latex", selectionMode: "placeholder"});
     this.sheet.edit(this.sheet.selected, field.value);
   }
@@ -64,6 +66,17 @@ export class LineList {
   // Shows LaTeX under the formula; "" shows nothing.
   setAnswer(id, latex) {
     this.#rows.get(id).answer.replaceChildren(...(latex ? [formula(latex)] : []));
+  }
+
+  // What is wrong with a line; "" when nothing is.
+  setMessage(id, text) {
+    this.#rows.get(id).message.textContent = text;
+  }
+
+  // The lines as the reader wants them.
+  texts() {
+    return this.sheet.lines.map(({id, latex}) => (
+      {id, latex, ascii: latex ? this.#rows.get(id).field.getValue("ascii-math") : ""}));
   }
 
   // A line without a graph, such as a = 2, has no colour dot.
@@ -128,7 +141,11 @@ export class LineList {
     const field = this.#newField(line);
     const answer = document.createElement("div");
     answer.className = "answer";
-    content.append(field, answer);
+    const message = document.createElement("div");
+    message.className = "message";
+    message.id = `message-${id}`;
+    field.setAttribute("aria-describedby", message.id);
+    content.append(field, answer, message);
 
     const remove = button("remove");
     remove.innerHTML = CROSS;
@@ -136,7 +153,7 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, answer, remove};
+    const row = {element, number, dot, field, answer, message, remove};
     this.#rows.set(id, row);
     return row;
   }
@@ -147,6 +164,7 @@ export class LineList {
     const field = new window.MathfieldElement();
     field.mathVirtualKeyboardPolicy = "manual";
     field.value = line.latex;
+    field.addEventListener("mount", () => improveTyping(field), {once: true});
     field.addEventListener("focusin", () => {
       // If the caret has moved on, a second focus must not pull it back.
       if (this.#unsettled.has(id) && this.#wanted !== id && this.#rows.has(this.#wanted)) {
@@ -206,6 +224,8 @@ export class LineList {
       const next = sheet.neighbour(id, up ? -1 : 1);
       if (next && !this.#movesInside(field, up)) sheet.select(next);
       done = true;
+    } else {
+      done = handleTyping(field, event);
     }
     if (!done) return;
     event.preventDefault();

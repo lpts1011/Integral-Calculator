@@ -23,6 +23,9 @@ test.beforeEach(async ({page}) => {
   page.on("request", (request) => {
     if (!/^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(request.url())) problems.push(request.url());
   });
+  // These tests are about the page alone, so Python is left out.
+  await page.route("**/reader-worker.js", (route) => route.fulfill(
+    {contentType: "text/javascript", body: 'postMessage({type: "ready"});'}));
   await page.goto("/");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   // MathLive takes the focus for the first line twice, 60 ms apart.
@@ -295,7 +298,7 @@ test.describe("steps", () => {
   test("the sample is labelled and never part of the plain page", async ({page}) => {
     await expect(page.locator("#sample-label")).toHaveCount(0);
     expect(await page.evaluate(() =>
-      performance.getEntriesByType("resource").some((item) => item.name.includes("sample")))).toBe(false);
+      performance.getEntriesByType("resource").some((item) => item.name.includes("/sample.js")))).toBe(false);
     await page.goto("/?sample");
     await expect(page.locator("#sample-label")).toContainText("Sample");
     await page.waitForTimeout(250);

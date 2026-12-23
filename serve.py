@@ -14,11 +14,32 @@ import functools
 import sys
 import urllib.request
 import webbrowser
+import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-WEB = Path(__file__).resolve().parent / "web"
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+ENGINE_ZIP = WEB / "engine.zip"
 NAME = "IntegralCanvas"
+
+
+def pack_engine() -> None:
+    """Put the engine and the line reader in one file for the page, if either is newer."""
+    files = [
+        (path.relative_to(folder).as_posix(), path)
+        for folder in (ROOT / "engine", ROOT / "python")
+        for path in sorted(folder.rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+    ]
+    newest = max(path.stat().st_mtime for _, path in files)
+    if ENGINE_ZIP.exists() and ENGINE_ZIP.stat().st_mtime >= newest:
+        return
+    partial = ENGINE_ZIP.with_suffix(".part")
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, path in files:
+            archive.write(path, name)
+    partial.replace(ENGINE_ZIP)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -77,6 +98,7 @@ def main() -> int:
         if args.open:
             webbrowser.open(url)
         return 0
+    pack_engine()
     with server, contextlib.suppress(KeyboardInterrupt):
         print(f"{NAME} is running at {url}\nClose this window to stop it.", flush=True)
         if args.open:

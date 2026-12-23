@@ -1,7 +1,9 @@
+import {compile, valueLatex} from "./compile.js";
 import {initDividers} from "./dividers.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {isIntegral} from "./integral-entry.js";
 import {LineList} from "./list.js";
+import {Reader} from "./reader.js";
 import {Sheet} from "./sheet.js";
 import {StepsPanel} from "./steps.js";
 
@@ -24,9 +26,72 @@ function showSteps() {
   else steps.showEmpty("Steps are available for integrals.");
 }
 
-sheet.subscribe(({type}) => {
+// ---- reading the lines ----
+
+const READ_AFTER_MS = 120;
+// A message about the line being typed waits until the typing stops.
+const COMPLAIN_AFTER_MS = 700;
+const isSample = new URLSearchParams(location.search).has("sample");
+let results = [];
+let curves = new Map();
+let readTimer = 0;
+let complainTimer = 0;
+
+function drawCurves() {
+  graph.setCurves(sheet.lines
+    .filter((line) => !line.hidden && curves.has(line.id))
+    .map((line) => ({color: line.color, fn: curves.get(line.id)})));
+}
+
+function showResults(found) {
+  // Lines removed meanwhile are gone from the list as well.
+  results = found.filter(({id}) => sheet.line(id));
+  const compiled = compile(results);
+  curves = compiled.curves;
+  for (const {id, kind, plain} of results) {
+    const value = compiled.values.get(id);
+    list.setAnswer(id, value === undefined || plain ? "" : valueLatex(value));
+    list.setGraphed(id, kind !== "value");
+    if (id !== sheet.selected) list.setMessage(id, messages(id));
+  }
+  drawCurves();
+}
+
+const messages = (id) => results.find((line) => line.id === id)?.message || "";
+
+const reader = isSample ? null : new Reader({
+  onStatus(text, state) {
+    $("status").textContent = text;
+    document.body.dataset.engine = state;
+  },
+  onResults: showResults,
+});
+
+function readSoon() {
+  clearTimeout(readTimer);
+  readTimer = setTimeout(() => reader.read(list.texts()), READ_AFTER_MS);
+  clearTimeout(complainTimer);
+  complainTimer = setTimeout(() => {
+    if (sheet.line(sheet.selected)) list.setMessage(sheet.selected, messages(sheet.selected));
+  }, COMPLAIN_AFTER_MS);
+}
+
+sheet.subscribe(({type, id}) => {
   $("undo").disabled = !sheet.canUndo;
   if (type !== "toggle") showSteps();
+  if (isSample) return;
+  if (type === "toggle") {
+    drawCurves();
+    return;
+  }
+  if (type === "edit") list.setMessage(id, "");
+  if (type === "select") {
+    for (const line of sheet.lines) {
+      if (line.id !== sheet.selected) list.setMessage(line.id, messages(line.id));
+    }
+    return;
+  }
+  readSoon();
 });
 showSteps();
 
@@ -56,7 +121,7 @@ canvas.addEventListener("pointerleave", () => { $("pointer").textContent = ""; }
 // For the tests.
 Object.assign(window, {sheet, graph});
 
-if (new URLSearchParams(location.search).has("sample")) {
+if (isSample) {
   const {showSample} = await import("./sample.js");
   showSample({sheet, graph, list, steps});
 }

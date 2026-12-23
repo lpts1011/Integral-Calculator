@@ -63,12 +63,12 @@ class KindTests(unittest.TestCase):
     def test_messages(self):
         for text, message in {
             "y=a x": "a has no value yet. Add a line such as a = 2.",
-            "x^2+y^2=1": "Equations in x and y come in a later stage.",
-            "x=3": "Equations in x and y come in a later stage.",
+            "x^2+y^2=1": "Equations in x and y cannot be drawn yet.",
+            "x=3": "Equations in x and y cannot be drawn yet.",
             "x+y": "y can only be used in an equation.",
             "a=x^2": "Write a(x) = … to define a function.",
             "e=2": "e cannot be used as a name.",
-            "sin(x)=2": "Equations in x and y come in a later stage.",
+            "sin(x)=2": "Equations in x and y cannot be drawn yet.",
             "f(x)=t": "t has no value yet. Add a line such as t = 2.",
             "f(t)=x": "The variable of f is t, not x.",
             "y=x=2": "Use only one = in a line.",
@@ -82,12 +82,11 @@ class KindTests(unittest.TestCase):
                 result = one(text)
                 self.assertEqual((result["kind"], result["message"]), ("error", message))
 
-
     def test_messages_that_need_the_latex(self):
         for latex, message in {
             r"\sin\frac{1}{2}x": "Write sin with brackets, such as sin(x).",
-            r"\frac{d}{dx}x^2": "Derivatives come in a later version.",
-            r"f'\left(x\right)": "Derivatives come in a later version.",
+            r"\frac{d}{dx}x^2": "Derivatives cannot be read yet.",
+            r"f'\left(x\right)": "Derivatives cannot be read yet.",
             r"\sum_{n=1}^{3}n": "Sums, products and limits cannot be read yet.",
             r"2\int_0^1x\,dx": "An integral needs a line of its own.",
         }.items():
@@ -96,15 +95,18 @@ class KindTests(unittest.TestCase):
                 self.assertEqual(result.get("message"), message)
 
     def test_a_power_of_a_function_name(self):
-        self.assertEqual(one("y=f^2(x)", "f(x)=x")["message"],
-                         "f is a function. Write it with brackets, such as f(x).")
+        self.assertEqual(
+            one("y=f^2(x)", "f(x)=x")["message"],
+            "f is a function. Write it with brackets, such as f(x).",
+        )
 
 
 class DefinitionTests(unittest.TestCase):
     def test_order_does_not_matter(self):
         curve, function, value = read("y=a f(x)", "f(x)=x^2", "a=2")
-        self.assertEqual((curve["kind"], function["kind"], value["kind"]),
-                         ("curve", "function", "value"))
+        self.assertEqual(
+            (curve["kind"], function["kind"], value["kind"]), ("curve", "function", "value")
+        )
         self.assertEqual(curve["uses"], ["a", "f"])
 
     def test_letters_next_to_brackets(self):
@@ -130,8 +132,10 @@ class DefinitionTests(unittest.TestCase):
                 self.assertEqual(one(*lines)["message"], f"{name} is defined through itself.")
 
     def test_a_function_needs_its_brackets(self):
-        self.assertEqual(one("y=f+1", "f(x)=x")["message"],
-                         "f is a function. Write it with brackets, such as f(x).")
+        self.assertEqual(
+            one("y=f+1", "f(x)=x")["message"],
+            "f is a function. Write it with brackets, such as f(x).",
+        )
 
     def test_a_line_that_uses_a_bad_line_says_so(self):
         self.assertEqual(one("y=f(x)", "f(x)=q x")["message"], "f has an error in line 2.")
@@ -204,6 +208,31 @@ class ValueTests(unittest.TestCase):
         at = [-1, 0, -1, 1, 0]
         values = run_js([[one(t)["js"], x, {}] for t, x in zip(texts, at, strict=True)])
         self.assertEqual(values, ["NaN"] * 5)
+
+    def test_large_powers_do_not_overflow(self):
+        cases = {
+            ("x^1010/(1+x)^2022", 2.0): math.exp(1010 * math.log(2) - 2022 * math.log(3)),
+            ("x^1010/(1+x)^2022", 2.295): math.exp(1010 * math.log(2.295) - 2022 * math.log(3.295)),
+            ("x^201/(1+x^2)^200", -100.0): -math.exp(201 * math.log(100) - 200 * math.log(10001)),
+            ("3x^80", 1.5): 3 * 1.5**80,
+            ("x^100/x^100", 0.0): "NaN",
+            ("e^x/(e^x+1)", 5000.0): 1,
+            ("e^x/(e^x+1)", -5000.0): 0,
+            ("(e^x-e^(-x))/(e^x+e^(-x))", -900.0): -1,
+            ("(1+2x^2022)/(x+x^2023)", -2.0): -1,
+            ("(1+2x^2022)/(x+x^2023)", 0.0): "NaN",
+            ("1/(x^2024-x^4047)", 2.0): 0,
+            ("x^x/(x^x+1)", 400.0): 1,
+            ("e^x sqrt(-x)", 1.0): "NaN",
+            ("e^(-x)/x", 0.0): "NaN",
+        }
+        values = run_js([[one(text)["js"], x, {}] for text, x in cases])
+        for (case, expected), value in zip(cases.items(), values, strict=True):
+            with self.subTest(case):
+                if isinstance(expected, str):
+                    self.assertEqual(value, expected)
+                else:
+                    self.assertAlmostEqual(value, expected, delta=abs(expected) * 1e-9 + 1e-300)
 
     def test_real_odd_roots_of_negative_numbers(self):
         texts = ["root(3)(x)", "x^(1/3)", "x^(2/3)", "x^(-1/3)", "x^(1/2)", "x^(3/2)"]

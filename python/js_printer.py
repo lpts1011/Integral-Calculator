@@ -37,8 +37,17 @@ SIMPLE = {
     "erf": "S.erf",
     "erfc": "S.erfc",
 }
+# A power above this can overflow within the range of an ordinary graph.
+LARGE = 20
 # 1/f(x), and f(1/x).
-RECIPROCAL = {"sec": "cos", "csc": "sin", "cot": "tan", "sech": "cosh", "csch": "sinh", "coth": "tanh"}
+RECIPROCAL = {
+    "sec": "cos",
+    "csc": "sin",
+    "cot": "tan",
+    "sech": "cosh",
+    "csch": "sinh",
+    "coth": "tanh",
+}
 OF_RECIPROCAL = {"asec": "acos", "acsc": "asin", "acot": "atan", "acoth": "atanh"}
 
 
@@ -116,6 +125,46 @@ def _condition(condition, to) -> str:
     raise NotDrawable("This condition cannot be drawn.")
 
 
+def _can_overflow(expr) -> bool:
+    """Whether a part may be too large although the whole is not."""
+    if not expr.args or expr.is_Pow is False and not isinstance(expr, (Add, Mul)):
+        return False
+    for node in _nodes(expr):
+        if node.func.__name__ in {"exp", "gamma"}:
+            return True
+        if isinstance(node, Pow):
+            exponent = _constant(node.exp)
+            if not exponent.is_number or abs(exponent) > LARGE:
+                return True
+    return False
+
+
+def _nodes(expr):
+    waiting = [expr]
+    while waiting:
+        node = waiting.pop()
+        yield node
+        waiting.extend(node.args)
+
+
+def _wide(expr, to) -> str:
+    """The same formula with numbers of unlimited size (see special.js)."""
+
+    def wide(node) -> str:
+        if isinstance(node, (Add, Mul)):
+            name = "wideAdd" if isinstance(node, Add) else "wideMul"
+            return f"S.{name}({', '.join(wide(part) for part in node.args)})"
+        if isinstance(node, Pow):
+            if node.base is Constants.Exp1:
+                return f"S.wideExp({to(node.exp)})"
+            return f"S.widePow({wide(node.base)}, {to(_constant(node.exp))})"
+        if node.func.__name__ == "exp":
+            return f"S.wideExp({to(node.args[0])})"
+        return f"S.wide({to(node)})"
+
+    return wide(expr)
+
+
 def to_js(expr, variable: str | None) -> str:
     """JavaScript for ``expr``; ``variable`` is the name of the letter drawn along x."""
 
@@ -152,4 +201,5 @@ def to_js(expr, variable: str | None) -> str:
             return f"{SIMPLE[name]}({', '.join(arguments)})"
         raise NotDrawable(f"{name} cannot be drawn.")
 
-    return to(expr)
+    text = to(expr)
+    return f"S.finite({text}, () => {_wide(expr, to)})" if _can_overflow(expr) else text

@@ -68,6 +68,7 @@ export function showSample({sheet, graph, list, steps}) {
   sheet.select(ids[1]);
   steps.show(STEPS);
 
+  document.getElementById("status").textContent = "Sample";
   const label = document.createElement("div");
   label.id = "sample-label";
   label.textContent = "Sample: fixed content to show the look";

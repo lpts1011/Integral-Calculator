@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test \"tests/unit/*.test.mjs\" && cd tests/page && npx playwright test"
+    "test": "node --test \"tests/unit/*.test.mjs\" && tests/python/run.sh && cd tests/page && npx playwright test"
   }
 }
