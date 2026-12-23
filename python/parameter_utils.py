@@ -167,6 +167,8 @@ def parameter_names(func_str) -> list[str] | None:
 
 def _function_without_brackets(text: str) -> bool:
     functions = [name for name, value in SAFE_LOCALS.items() if callable(value) and len(name) > 1]
+    # The editor can write the letters of sinx apart.
+    text = re.sub(r"(?<![A-Za-z])([A-Za-z]) +(?=[A-Za-z](?![A-Za-z]))", r"\1", text)
     return any(
         word not in SAFE_LOCALS and any(word.startswith(name) for name in functions)
         for word in re.findall(r"[A-Za-z]+", text)

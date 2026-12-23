@@ -46,7 +46,7 @@ class FunctionLetterTests(unittest.TestCase):
     def test_a_function_without_brackets_is_no_product_of_letters(self):
         from parameter_utils import parameter_names
 
-        for function in ("sinx", "2cosx+1", "logx", "sin(", "foo(x)", "sqrtx"):
+        for function in ("sinx", "s i n x", "2cosx+1", "logx", "sin(", "foo(x)", "sqrtx"):
             with self.subTest(function=function):
                 self.assertIsNone(parameter_names(function))
 
