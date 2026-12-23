@@ -118,23 +118,28 @@ def number_result(context: dict[str, str], path: str, value: float, error) -> di
     }
 
 
-def written_with_i(path: str, result: dict) -> bool:
-    """Whether an exact definite value is real but written with i.
+def hard_to_read(path: str, result: dict) -> bool:
+    """Whether an exact definite value is real but written with i or a hypergeometric function.
 
     log(x)^2/(1+x^2) on [0, inf) gives 2*I*(polylog(3, -I) - polylog(3, I)),
-    which is pi^3/8: right, but a real form is worth looking for.
+    which is pi^3/8, and 1/((x+1)*(x+3)) gives a meijerg for log(3)/2: right, but a
+    plain form is worth looking for.
     """
-    from solving import I
+    from solving import I, hyper, meijerg
 
     if path == "improper":
         form = result.get("expr") if result.get("type") == "exact" else None
     else:
         form = _parse_answer(result["raw_result"]) if result.get("raw_type") == "exact" else None
-    if form is None or not form.has(I):
+    if form is None or not form.has(I, hyper, meijerg):
         return False
     from verification import real_number
 
-    return real_number(form) is not None
+    value = real_number(form)
+    if value is None or form.has(I):
+        return value is not None
+    # Near the ends of floating point no number could confirm another form.
+    return 1e-12 < abs(value) < 1e12
 
 
 def no_antiderivative_wanted(context: dict[str, str]) -> bool:

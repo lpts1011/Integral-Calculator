@@ -24,6 +24,15 @@ WHY = {
     "integrates to a power, a logarithm or an arctangent.",
     "step_rewrite": "An algebraic or trigonometric identity puts the integrand in a form with a "
     "known integral.",
+    "step_identity": "An identity puts the integrand in a form with a known integral.",
+    "step_conjugate": "Multiplying top and bottom by the conjugate clears the sum below the line.",
+    "step_product_rule": "The integrand is the derivative of a product.",
+    "step_keep_sign": "|A| is A or −A, on an interval where A keeps its sign.",
+    "step_split_sign": "Each part has one formula without the absolute value.",
+    "step_piece_value": "Fundamental Theorem of Calculus on this part.",
+    "step_split_jump": "The fundamental theorem holds where the antiderivative is continuous.",
+    "step_split_pole": "Both parts must have a finite value.",
+    "step_diverges": "A limit that is not finite means that the integral diverges.",
     "step_back_substitute": "Replace the new variable by its expression in x.",
     "step_parts": "Integration by parts, ∫u dv = uv − ∫v du: u should become simpler when "
     "differentiated and dv should be easy to integrate.",
@@ -86,6 +95,7 @@ METHOD_NAMES = (
     ("step_trig_substitution", "Trigonometric substitution"),
     ("step_rubi_trig_substitution", "Trigonometric substitution"),
     ("step_partial_fractions", "Partial fractions"),
+    ("step_product_rule", "Product rule backwards"),
     ("step_parts", "Integration by parts"),
     ("step_rubi_reduce_log", "Integration by parts"),
     ("step_rubi_product_to_sum", "Product-to-sum identities"),
@@ -99,7 +109,10 @@ METHOD_NAMES = (
     ("step_rubi_log_substitution", "Substitution"),
     ("step_symmetry_check", "Symmetry"),
     ("step_numeric_rule", "Numerical approximation"),
+    ("step_split_sign", "Splitting at the sign changes"),
     ("step_piecewise", "Splitting the domain"),
+    ("step_conjugate", "Multiplying by the conjugate"),
+    ("step_identity", "Rewriting the integrand"),
     ("step_rewrite", "Rewriting the integrand"),
 )
 
