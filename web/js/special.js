@@ -5,7 +5,7 @@ export function pow(base, exponent) {
   if (!(base < 0) || Number.isInteger(exponent)) return Math.pow(base, exponent);
   for (let q = 3; q < 100; q += 2) {
     const p = Math.round(exponent * q);
-    if (Math.abs(p / q - exponent) < 1e-15 * Math.max(1, Math.abs(exponent))) {
+    if (p && Math.abs(p / q - exponent) < 1e-15 * Math.max(1, Math.abs(exponent))) {
       const size = Math.pow(-base, exponent);
       return p % 2 ? -size : size;
     }
