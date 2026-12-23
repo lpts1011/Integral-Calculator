@@ -8,7 +8,7 @@ os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu")
 
 from i18n import ui_text
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from qt_result_workspace import ResultWorkspace
@@ -171,6 +171,35 @@ class MathEditorBridgeTests(unittest.TestCase):
                         return False
 
                 self.assertTrue(self._wait_until(matches, 3000), field.get_text())
+
+    def test_typing_replaces_the_letter_after_d(self):
+        panel = MathEditorPanel()
+        panel.create_field("function", FieldRole.EXPRESSION, "x^2", slot="integrand")
+        field = panel.create_field("variable", FieldRole.EXPRESSION, "x", slot="variable")
+        panel.resize(500, 200)
+        panel.show()
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        target = panel.web_view.focusProxy() or panel.web_view
+
+        def go_to(name):
+            self._run_javascript(panel, f"window.mathEditor.focus('{name}'); 1")
+            self._wait_until(lambda: False, 200)
+
+        for typed, letter in (("t", "t"), ("theta", "theta"), ("y", "y")):
+            with self.subTest(typed=typed):
+                go_to("variable")
+                QTest.keyClicks(target, typed, delay=20)
+                self.assertTrue(
+                    self._wait_until(lambda letter=letter: field.get_text() == letter),
+                    field.get_text(),
+                )
+                go_to("function")
+        # An empty box means x again.
+        go_to("variable")
+        QTest.keyClick(target, Qt.Key.Key_Backspace)
+        go_to("function")
+        self.assertTrue(self._wait_until(lambda: field.get_text() == "x"), field.get_text())
 
     def test_a_cleared_formula_does_not_come_back(self):
         panel = MathEditorPanel()
@@ -338,8 +367,8 @@ class MathEditorBridgeTests(unittest.TestCase):
                     boundsBeforeIntegrand: upper.left < integrand.left && lower.left < integrand.left,
                     boundOrder: upper.top < lower.top,
                     compactIntegrand: integrand.height < upper.height + lower.height,
-                    parametersBelow: parameters.top >= Math.max(lower.bottom, integrand.bottom),
-                    splitBelow: split.top >= parameters.bottom,
+                    parametersHidden: parameters.width === 0 && parameters.height === 0,
+                    splitBelow: split.top >= Math.max(lower.bottom, integrand.bottom),
                     gridAreas: getComputedStyle(document.body).gridTemplateAreas,
                     api: Object.keys(window.mathEditor).sort(),
                 };
@@ -372,7 +401,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         self.assertTrue(layout["boundsBeforeIntegrand"])
         self.assertTrue(layout["boundOrder"])
         self.assertTrue(layout["compactIntegrand"])
-        self.assertTrue(layout["parametersBelow"])
+        self.assertTrue(layout["parametersHidden"])
         self.assertTrue(layout["splitBelow"])
         self.assertIn("integral upper integrand differential", layout["gridAreas"])
         self.assertTrue(self._wait_until(lambda: bool(reported_heights)))

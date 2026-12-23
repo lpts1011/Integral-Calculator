@@ -86,10 +86,11 @@
     .step-detail, .state, .plain-value { color: var(--muted); }
     .step math-field { font-size: 18px; }
     [hidden] { display: none !important; }
-    /* The same page is shown twice: the summary beside the calculator, and the
-       steps section (and anything below it) under the graph. */
-    body[data-part="summary"] #steps, body[data-part="summary"] #analysis { display: none !important; }
-    #analysis { margin-bottom: 12px; border: 2px inset var(--field-border); }
+    /* The same page is shown twice: the values and the analysis under the
+       calculator, and the steps under the graph. */
+    body[data-part="summary"] #steps, body[data-part="steps"] #analysis { display: none !important; }
+    body[data-part="summary"], html:has(body[data-part="summary"]) { background: #c0c0c0; }
+    #analysis { margin-top: 8px; background: var(--bg); border: 2px inset var(--field-border); }
     .analysis-line { padding: 4px 9px; border-bottom: 1px solid var(--border); white-space: normal; }
     .analysis-line:last-child { border-bottom: 0; }
     .analysis-line.warning { color: #b00000; font-weight: bold; }
@@ -100,10 +101,13 @@
     .method-picker button.chosen { border-style: inset; background: #e0e0e0; font-weight: bold; }
     body[data-part="steps"] .summary { display: none; }
     body[data-part="steps"] #steps { margin-top: 0; }
-    body[data-part="steps"] #analysis:not([hidden]) + #steps { margin-top: 0; }
+    .stale-note { padding: 5px 9px; background: #ffffe1; border: 1px solid #000; margin-bottom: 6px; }
+    body[data-part="steps"] .stale-note { display: none; }
+    body.stale .value, body.stale .step-list, body.stale .analysis-line { opacity: 0.4; }
   </style>
 </head>
 <body>
+  <div class="stale-note" id="stale-note" role="status" hidden></div>
   <section class="summary">
     <div class="summary-item"><div class="label" id="exact-label"></div><div class="value" id="exact"></div></div>
     <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
@@ -313,6 +317,14 @@
       renderFricas(model.fricas_check, labels);
       renderAnalysis(model, labels);
       renderSteps(model, labels, part);
+      document.getElementById('stale-note').textContent = labels.stale_note || '';
+      setStale(Boolean(payload.stale));
+    }
+
+    // The inputs were edited after this result was calculated.
+    function setStale(stale) {
+      document.body.classList.toggle('stale', stale);
+      document.getElementById('stale-note').hidden = !stale;
     }
 
     // Height of what is shown, so the Qt view can fit it with no blank band.
@@ -328,6 +340,7 @@
 
     window.resultWorkspace = {
       setData,
+      setStale,
       contentHeight,
       scrollToSteps() {
         document.getElementById('steps').scrollIntoView({behavior: 'smooth', block: 'start'});

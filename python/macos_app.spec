@@ -7,7 +7,7 @@ sys.path.insert(0, SPECPATH)
 from license_files import license_datas
 
 app_name = "Integral_Calculator_Python"
-app_version = os.environ.get("APP_VERSION", "10.3").strip()
+app_version = os.environ.get("APP_VERSION", "10.4").strip()
 if not app_version:
     raise ValueError("APP_VERSION must not be empty")
 def giac_datas():
@@ -196,7 +196,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name=f"{app_name}.app",
-    icon=None,
+    icon=os.path.join(SPECPATH, "assets", "icon", "IntegralCalculator.icns"),
     bundle_identifier="com.peichili.integralcalculator",
     info_plist={
         "CFBundleName": "Integral Calculator",

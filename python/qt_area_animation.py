@@ -28,6 +28,7 @@ from numeric_methods import (
 from parser_utils import evaluate_symbolic_function
 from plot_utils import _shading_samples
 from PySide6.QtCore import QObject, QTimer, Signal
+from variable_names import swap_prose
 
 import calengine as np
 
@@ -55,6 +56,7 @@ SPEEDS = (
     8.0,
     10.0,
 )
+
 # Curve samples for the filled area.
 SAMPLES = 3001
 # Text shown on the graph; the interface language replaces it.
@@ -443,7 +445,10 @@ class AreaSweepAnimator(QObject):
 
 def labels_from(text: dict[str, object] | None) -> dict[str, object]:
     """The animation's text from the interface text, falling back to English."""
-    return {key: (text or {}).get(key, value) for key, value in ANIMATION_LABELS.items()}
+    labels = {key: (text or {}).get(key, value) for key, value in ANIMATION_LABELS.items()}
+    variable = str((text or {}).get("variable", "x"))
+    key = "animation_mouse_range"
+    return {**labels, key: swap_prose(str(labels[key]), variable)}
 
 
 __all__ = [

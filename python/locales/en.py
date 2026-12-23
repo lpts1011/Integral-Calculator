@@ -55,6 +55,7 @@ UI = {
     "lower": "Lower limit:",
     "func": "Enter target function:",
     "parameters": "Parameters:",
+    "variable": "Integrate over this letter (x if empty)",
     "calculate": "Calculate",
     "reset": "Reset",
     "more_options": "More options",
@@ -108,6 +109,7 @@ UI = {
     "animation_speed": "Speed:",
     "animation_speed_tip": "Animation speed, from 0.2× to 10×",
     # Result panel
+    "stale_note": "The inputs have changed. Press Calculate for the new result.",
     "exact_result": "Exact Result",
     "integral_result": "Integral Result",
     "total_time": "Total Time",

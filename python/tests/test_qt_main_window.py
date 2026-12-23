@@ -547,7 +547,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             shown,
             [
                 w.math_keyboard_action,
-                w.steps_action,
                 w.history_action,
                 w.examples_action,
                 w.mode_action,
@@ -557,6 +556,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(
             w.findChildren(QComboBox, options=Qt.FindChildOption.FindDirectChildrenOnly)
         )
+
+    def test_steps_are_in_the_menu_only(self):
+        # The steps are always under the graph; the menu opens them as text to copy.
+        self.assertIn(self.window.steps_action, self.window.view_menu.actions())
+        self.assertNotIn(self.window.steps_action, self.window.toolbar.actions())
 
     def test_status_bar_shows_ready_method_and_time(self):
         w = self.window
@@ -731,9 +735,9 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIs(self.window.steps_view.parent(), self.window.right_panel)
         layout = self.window.right_panel.layout()
         self.assertIs(layout.itemAt(0).widget(), self.window.plot_widget)
-        # The parameter sliders sit between the graph and the steps.
-        self.assertIs(layout.itemAt(1).widget(), self.window.parameter_sliders)
-        self.assertIs(layout.itemAt(2).widget(), self.window.steps_view)
+        self.assertIs(layout.itemAt(1).widget(), self.window.steps_view)
+        # The parameters belong to the integral, not to the graph.
+        self.assertTrue(self.window.calculator.isAncestorOf(self.window.parameter_sliders))
         self.assertFalse(hasattr(self.window, "history_label"))
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
@@ -762,6 +766,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
 
 class QtAppTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Qt makes no pictures, so no icon either, before there is an application.
+        cls.app = QApplication.instance() or QApplication([])
+
     def test_main_constructs_shows_and_enters_event_loop(self):
         import qt_app
 
