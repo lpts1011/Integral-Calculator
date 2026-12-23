@@ -196,7 +196,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name=f"{app_name}.app",
-    icon=None,
+    icon=os.path.join(SPECPATH, "assets", "icon", "IntegralCalculator.icns"),
     bundle_identifier="com.peichili.integralcalculator",
     info_plist={
         "CFBundleName": "Integral Calculator",

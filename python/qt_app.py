@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import sys
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QSettings
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from qt_main_window import IntegralCalculatorWindow
 from qt_style import configure_application
@@ -47,6 +49,10 @@ def start_warm_up() -> None:
 def main() -> int:
     appCalc = QApplication.instance() or QApplication(sys.argv)
     configure_application(appCalc)
+    # The packaged app has its icon already; this is for a run from the source.
+    pathIcon = Path(__file__).resolve().parent / "assets" / "icon" / "IntegralCalculator.png"
+    if pathIcon.is_file():
+        appCalc.setWindowIcon(QIcon(str(pathIcon)))
     wndMain = IntegralCalculatorWindow(settings=QSettings("Peichi Li", "Integral Calculator"))
     wndMain.show()
     start_warm_up()

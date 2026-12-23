@@ -19,6 +19,20 @@ EXPECTED_MATHLIVE_VERSION = "0.110.0"
 
 
 class QtPackagingTests(unittest.TestCase):
+    def test_the_app_has_its_own_icon_at_every_size(self):
+        import struct
+
+        python = Path(__file__).resolve().parents[1]
+        self.assertIn("IntegralCalculator.icns", (python / "macos_app.spec").read_text("utf-8"))
+        data = (python / "assets" / "icon" / "IntegralCalculator.icns").read_bytes()
+        self.assertEqual((data[:4], struct.unpack(">I", data[4:8])[0]), (b"icns", len(data)))
+        kinds, place = set(), 8
+        while place < len(data):
+            kinds.add(data[place : place + 4])
+            place += struct.unpack(">I", data[place + 4 : place + 8])[0]
+        # 16 to 1024 pixels, with the sharp versions for Retina screens.
+        self.assertLessEqual({b"icp4", b"icp5", b"ic07", b"ic09", b"ic10", b"ic14"}, kinds)
+
     def test_readme_headline_names_the_current_version(self):
         # The front page once said v7.0 while the program was at 7.4.
         version = (PROJECT_ROOT.parent / "VERSION").read_text(encoding="utf-8").strip()

@@ -28,6 +28,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 ### Added
 
 - The letter after d can be changed. ∫ x·t² dt integrates over t with x as a constant. The answer, the steps, the graph and the history use the chosen letter, which can also be Greek, such as θ. An empty box means x.
+- The app has its own icon: an integral sign beside a curve and the area under it.
 
 ### Changed
 
