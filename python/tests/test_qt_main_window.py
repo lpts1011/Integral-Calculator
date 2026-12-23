@@ -766,6 +766,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
 
 class QtAppTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Qt makes no pictures, so no icon either, before there is an application.
+        cls.app = QApplication.instance() or QApplication([])
+
     def test_main_constructs_shows_and_enters_event_loop(self):
         import qt_app
 

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from app_version import app_version
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 from theme_utils import CLASSIC, THEMES
 
@@ -141,3 +143,7 @@ def configure_application(app: QApplication) -> None:
     fntApp.setFamily(THEMES[CLASSIC]["font"])
     fntApp.setStyleHint(QFont.StyleHint.TypeWriter)
     app.setFont(fntApp)
+    # The packaged app has its icon already; this is for a run from the source.
+    pathIcon = Path(__file__).resolve().parent / "assets" / "icon" / "IntegralCalculator.png"
+    if pathIcon.is_file():
+        app.setWindowIcon(QIcon(str(pathIcon)))
