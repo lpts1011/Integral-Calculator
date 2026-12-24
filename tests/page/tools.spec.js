@@ -37,7 +37,6 @@ test("Fit shows the whole integral, and the arrows go through the views", async 
   expect(corners[0].x).toBeLessThan(0);
   expect(corners[1].x).toBeGreaterThan(6);
   expect(corners[1].y).toBeGreaterThan(Math.exp(6));
-  await page.waitForTimeout(400);
   await page.locator("#back").click();
   expect(await view(page)).toEqual({x: 0, y: 0, scale: 60, stretch: 1});
   await page.locator("#forward").click();

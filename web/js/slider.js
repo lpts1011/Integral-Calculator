@@ -29,7 +29,8 @@ export class Slider {
 
   // onMove(text) with each new value, onDone() when it is let go, and
   // onRange([low, high]) when an end is typed.
-  constructor({onMove, onDone, onRange}) {
+  // With a letter, its value stands in front.
+  constructor({onMove, onDone, onRange, letter = ""}) {
     this.element = document.createElement("div");
     this.element.className = "slider";
     this.element.hidden = true;
@@ -40,7 +41,10 @@ export class Slider {
     };
     this.ends = [input("text"), input("text")];
     this.thumb = input("range");
-    this.element.append(this.ends[0], this.thumb, this.ends[1]);
+    this.letter = letter;
+    this.label = document.createElement("span");
+    this.label.hidden = !letter;
+    this.element.append(this.label, this.ends[0], this.thumb, this.ends[1]);
 
     const done = () => {
       if (!this.#moving) return;
@@ -82,6 +86,7 @@ export class Slider {
   // name and value of the line; a null value hides the slider.
   show(name, value, range) {
     this.element.hidden = value === null;
+    this.label.textContent = `${this.letter} = ${String(value).replace("-", "−")}`;
     if (value === null || this.#moving) return;
     this.#value = value;
     this.#range = rangeFor(value, range);

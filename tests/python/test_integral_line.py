@@ -67,7 +67,7 @@ class RequestTests(unittest.TestCase):
             " int  (d x)/(x)": "End the integral with dx.",
             " int  _0^(())x d x": "Fill in both limits, or leave both blank.",
             " int   int  x d x d y": "Double integrals cannot be read yet.",
-            " int  _0^1x d t": "x has no value here. The integral is over t.",
+            " int  _0^1x d t": "x is a constant here and needs a value. The integral is over t.",
             " int  _0^x x d x": "x cannot be in a limit, because the integral is over x.",
             " int  _0^1b x d x": "b has no value yet. Add a line such as b = 2.",
             " int  _(())^(())() d x": "incomplete",

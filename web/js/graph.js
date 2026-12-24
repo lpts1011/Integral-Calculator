@@ -1,7 +1,7 @@
 import {trace} from "./implicit.js";
 import {coordinate, drawMarks} from "./marks.js";
 import {decimal, powerOfTen} from "./number.js";
-import {specialPoints} from "./points.js";
+import {specialPoints, zeros} from "./points.js";
 import {sample} from "./sampler.js";
 
 // The graph: a view that moves and zooms, its grid and axes, and curves given
@@ -30,7 +30,7 @@ const NEAR_MARK = 9;
 const SLOW = 11;
 const REST = 150;
 const GRIP = {width: 11, height: 18};
-const AREAS = {above: "#008000", below: "#c00000"};
+const AREAS = {above: "#008000", below: "#c00000", zero: "#800000"};
 const MARGIN = 0.12;
 const MOST_VIEWS = 50;
 const INK = {minor: "#ececec", major: "#c8c8c8", axis: "#000", label: "#000"};
@@ -196,19 +196,23 @@ export class GraphView {
   // A view is remembered once it has stood still for a moment.
   #remember() {
     clearTimeout(this.#settling);
-    this.#settling = setTimeout(() => {
-      const now = this.#visited[this.#place];
-      if (Object.keys(START).every((key) => now[key] === this.view[key])) return;
-      this.#visited = [...this.#visited.slice(0, this.#place + 1), {...this.view}].slice(-MOST_VIEWS);
-      this.#place = this.#visited.length - 1;
-    }, 300);
+    this.#settling = setTimeout(() => this.#arrive(), 300);
+  }
+
+  #arrive() {
+    clearTimeout(this.#settling);
+    const now = this.#visited[this.#place];
+    if (Object.keys(START).every((key) => now[key] === this.view[key])) return;
+    this.#visited = [...this.#visited.slice(0, this.#place + 1), {...this.view}].slice(-MOST_VIEWS);
+    this.#place = this.#visited.length - 1;
   }
 
   // One view back (-1) or forward (1).
   travel(step) {
+    // The view may not have stood still for long enough yet.
+    this.#arrive();
     const view = this.#visited[this.#place + step];
     if (!view) return;
-    clearTimeout(this.#settling);
     this.#place += step;
     this.view = {...view};
     this.onView();
@@ -525,8 +529,25 @@ export class GraphView {
   #legend() {
     const curve = this.curves.find(({key}) => key === this.signed);
     if (!curve?.area || this.sweep || curve.shapes?.polygons.length) return;
+    // Its zeros, as Integral Calculator shows them.
+    const {context: c} = this;
+    const zeros = this.#zerosOf(curve);
+    c.fillStyle = AREAS.zero;
+    for (const x of zeros) {
+      const at = this.toScreen(x, 0);
+      c.beginPath();
+      c.arc(at.x, at.y, 3.5, 0, 2 * Math.PI);
+      c.fill();
+    }
     const lines = [[AREAS.above, "Positive area"], [AREAS.below, "Negative area"]];
+    if (zeros.length) lines.push([AREAS.zero, "Zeros"]);
     this.#note(lines.map(([ink, text]) => ({ink, text})), this.width - 8, this.height - 26, 1, 1);
+  }
+
+  // More than a few dozen zeros would only be a band.
+  #zerosOf(curve) {
+    const found = zeros(curve.fn, this.#window());
+    return found.length <= 60 ? found : [];
   }
 
   // Lines of text in a box; (right, down) is the corner of the box at (x, y).

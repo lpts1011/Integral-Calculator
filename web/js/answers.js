@@ -81,6 +81,9 @@ function fricasParts(check, labels) {
   const bad = ["differs", "says_diverges"].includes(check.state);
   const parts = [{text: say(labels, key), bad}];
   if (["found", "differs"].includes(check.state) && check.latex) parts.push({latex: check.latex});
+  if (check.fricas_value) {
+    parts.push({text: `FriCAS: ${check.fricas_value}, shown above: ${check.shown_value}`, bad: true});
+  }
   return parts;
 }
 

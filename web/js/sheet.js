@@ -17,13 +17,19 @@ export class Sheet {
     this.lines = [];
     for (const line of Array.isArray(saved?.lines) ? saved.lines : []) {
       if (typeof line?.latex !== "string") continue;
-      const {latex, color, range, method, delta, engine} = line;
+      const {latex, color, range, method, delta, engine, constants} = line;
       const restored = {...this.#newLine(), latex, hidden: line.hidden === true};
       if (COLORS.includes(color)) restored.color = color;
       if (isRange(range)) restored.range = range;
       if (typeof method === "string") restored.method = method;
       if (typeof delta === "string") restored.delta = delta;
       if (typeof engine === "string") restored.engine = engine;
+      for (const letter of ["x", "y"]) {
+        const {value, range: ends} = constants?.[letter] ?? {};
+        if (typeof value !== "string" || !Number.isFinite(Number(value))) continue;
+        restored.constants = {
+          ...restored.constants, [letter]: {value, ...(isRange(ends) && {range: ends})}};
+      }
       this.lines.push(restored);
     }
     if (!this.lines.length) this.lines.push(this.#newLine());
@@ -32,8 +38,8 @@ export class Sheet {
 
   toJSON() {
     return {
-      lines: this.lines.map(({latex, color, hidden, range, method, delta, engine}) => (
-        {latex, color, hidden, range, method, delta, engine})),
+      lines: this.lines.map(({latex, color, hidden, range, method, delta, engine, constants}) => (
+        {latex, color, hidden, range, method, delta, engine, constants})),
       selected: this.#index(this.selected),
     };
   }
@@ -103,9 +109,24 @@ export class Sheet {
   drag(id, latex) {
     const line = this.line(id);
     if (!line) return;
-    this.#dragged ??= {id, latex: line.latex};
+    this.#dragged ??= {id, latex: line.latex, constants: line.constants};
     line.latex = latex;
     this.#announce("drag", id);
+  }
+
+  // The value of x or y in an integral over another letter, while it is dragged.
+  dragConstant(id, letter, value) {
+    const line = this.line(id);
+    if (!line) return;
+    this.#dragged ??= {id, latex: line.latex, constants: line.constants};
+    line.constants = {...line.constants, [letter]: {...line.constants?.[letter], value}};
+    this.#announce("drag", id);
+  }
+
+  setConstant(id, letter, value) {
+    const line = this.line(id);
+    line.constants = {...line.constants, [letter]: {...line.constants?.[letter], value}};
+    this.#announce("constant", id);
   }
 
   drop() {
@@ -115,7 +136,10 @@ export class Sheet {
     const last = this.#undone.at(-1);
     // Several short moves in a row, as with the arrow keys, are one step back.
     const again = last && !last.line && last.id === before.id;
-    if (!again && this.line(before.id) && this.line(before.id).latex !== before.latex) {
+    const line = this.line(before.id);
+    const changed = line
+      && (line.latex !== before.latex || line.constants !== before.constants);
+    if (!again && changed) {
       this.#undone.push(before);
     }
     this.#announce("drop", before.id);
@@ -128,9 +152,11 @@ export class Sheet {
     this.#announce("method", id);
   }
 
-  // The ends of a line's slider, once they have been typed.
-  setRange(id, range) {
-    this.line(id).range = range;
+  // The ends of a line's slider, or of that for its constant, once they are typed.
+  setRange(id, range, letter) {
+    const line = this.line(id);
+    if (letter) line.constants = {...line.constants, [letter]: {...line.constants[letter], range}};
+    else line.range = range;
     this.#announce("range", id);
   }
 
@@ -168,6 +194,7 @@ export class Sheet {
       const line = this.line(last.id);
       if (!line) return this.undo();
       line.latex = last.latex;
+      line.constants = last.constants;
       this.selected = line.id;
       this.#announce("revert", line.id);
       return true;

@@ -140,13 +140,34 @@ export class LineList {
 
   // The lines as the reader wants them.
   texts() {
-    return this.sheet.lines.map(({id, latex}) => (
-      {id, latex, ascii: latex ? this.#rows.get(id).field.getValue("ascii-math") : ""}));
+    return this.sheet.lines.map(({id, latex, constants}) => ({
+      id, latex, ascii: latex ? this.#rows.get(id).field.getValue("ascii-math") : "",
+      constants: Object.fromEntries(
+        Object.entries(constants ?? {}).map(([letter, {value}]) => [letter, value]))}));
   }
 
   // A line without a graph, such as a = 2, has no colour dot.
   setGraphed(id, graphed) {
     this.#rows.get(id).element.classList.toggle("no-graph", !graphed);
+  }
+
+  // The sliders for x and y in an integral over another letter: {x: number}.
+  setConstants(id, values) {
+    const row = this.#rows.get(id);
+    for (const letter of Object.keys(values)) {
+      if (row.constants.has(letter)) continue;
+      const slider = new Slider({
+        letter,
+        onMove: (text) => this.onSlide(`${id}:${letter}`, text),
+        onDone: () => this.sheet.drop(),
+        onRange: (range) => this.sheet.setRange(id, range, letter),
+      });
+      row.constants.set(letter, slider);
+      row.slider.element.after(slider.element);
+    }
+    for (const [letter, slider] of row.constants) {
+      slider.show(letter, values[letter] ?? null, this.sheet.line(id).constants?.[letter]?.range);
+    }
   }
 
   #follow({type, id}) {
@@ -224,7 +245,7 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, slider, answer, message, remove};
+    const row = {element, number, dot, field, slider, constants: new Map(), answer, message, remove};
     this.#rows.set(id, row);
     return row;
   }

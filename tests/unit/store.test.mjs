@@ -27,8 +27,8 @@ test("a sheet comes back as it was", () => {
   const again = new Sheet(saved.sheet);
   assert.deepEqual(again.toJSON(), {
     lines: [
-      {latex: "a=2", color: COLORS[0], hidden: false, range: [0, 5], method: undefined, delta: undefined, engine: undefined},
-      {latex: "y=ax", color: COLORS[2], hidden: true, range: undefined, method: undefined, delta: undefined, engine: undefined},
+      {latex: "a=2", color: COLORS[0], hidden: false, range: [0, 5], method: undefined, delta: undefined, engine: undefined, constants: undefined},
+      {latex: "y=ax", color: COLORS[2], hidden: true, range: undefined, method: undefined, delta: undefined, engine: undefined, constants: undefined},
     ],
     selected: 0,
   });
@@ -47,7 +47,7 @@ test("damaged data gives what can still be read", () => {
   const sheet = new Sheet({
     lines: [{latex: "x", color: "red", range: [3, 1], hidden: "yes"}, 4], selected: "1"});
   assert.deepEqual(sheet.toJSON().lines, [
-    {latex: "x", color: COLORS[0], hidden: false, range: undefined, method: undefined, delta: undefined, engine: undefined}]);
+    {latex: "x", color: COLORS[0], hidden: false, range: undefined, method: undefined, delta: undefined, engine: undefined, constants: undefined}]);
 });
 
 test("nothing is written without a change, and a failure is reported", () => {

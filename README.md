@@ -19,6 +19,7 @@ No internet is needed. After the page has been open once for about half a minute
 | A value with a slider | `a = 2`, then `a x` in another line |
 | An equation in x and y | `x^2 + y^2 = 9` |
 | Arithmetic | `f(3) + sqrt(2)` shows its value |
+| A function in pieces | `Piecewise((x, x<1), (1, True))` |
 | An integral | `int`, then the limits, the function and the variable |
 
 Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Derivatives and inequalities cannot be read yet.

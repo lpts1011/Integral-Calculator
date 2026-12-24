@@ -120,7 +120,7 @@ test("a changed integral never keeps the old answer", async ({page}) => {
   await solved(page);
   await page.keyboard.press("Backspace");
   await page.keyboard.type("t");
-  await expect(page.locator(".line .message")).toHaveText("x has no value here. The integral is over t.");
+  await expect(page.locator(".line .message")).toHaveText("x is a constant here and needs a value. The integral is over t.Add a slider");
   await expect(line(page, 1).locator(".answer")).toBeEmpty();
   expect(await areas(page)).toEqual([]);
 });

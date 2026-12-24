@@ -178,6 +178,35 @@ class DefinitionTests(unittest.TestCase):
         self.assertEqual(one("y=f(x)", "f(x)=q x")["message"], "f has an error in line 2.")
 
 
+class ConstantTests(unittest.TestCase):
+    """x and y in an integral over another letter."""
+
+    def read(self, constants, body="t x", variable="t"):
+        latex, text = rf"\int_0^1{body}\,d{variable}", f"int _0^1{body} d {variable}"
+        return read_lines([{"id": 3, "latex": latex, "ascii": text, "constants": constants}])
+
+    def test_a_constant_needs_a_value(self):
+        line = self.read({})[0]
+        self.assertEqual((line["kind"], line["missing"]), ("error", ["x"]))
+
+    def test_its_value_reaches_the_engine_and_has_a_slider(self):
+        line, constant = self.read({"x": "-2.5", "y": "7"})
+        self.assertEqual(line["request"]["function"], "t*(-(5/2))")
+        self.assertEqual((constant["id"], constant["slider"]), ("3:x", True))
+        self.assertIn(constant["name"], line["uses"])
+        # Over x itself, the value is not used.
+        self.assertEqual(len(self.read({"x": "2"}, "x", "x")), 1)
+
+    def test_functions_in_pieces(self):
+        text = "Piecewise((x,x<1),(1,True))"
+        line = read_lines([{"id": 1, "latex": text, "ascii": text}])[0]
+        self.assertEqual(run_js([[line["js"], x, {}] for x in (0.5, 3)]), [0.5, 1])
+        spaced = "int  _0^2P i e c e w i s e ((x,x<=1),(1,T r u e )) d x"
+        line = read_lines([{"id": 1, "latex": "\\int_0^2" + text, "ascii": spaced}])[0]
+        self.assertEqual(line["request"]["function"], "Piecewise((x,x<=1),(1,True))")
+        self.assertEqual(one("x<1")["message"], "Inequalities cannot be drawn yet.")
+
+
 class ValueTests(unittest.TestCase):
     """The JavaScript gives the values that the formula means."""
 

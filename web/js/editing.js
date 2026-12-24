@@ -14,6 +14,9 @@ const SHORTCUTS = {
   sign: "\\operatorname{sign}",
   erf: "\\operatorname{erf}",
   erfc: "\\operatorname{erfc}",
+  Piecewise: "\\operatorname{Piecewise}",
+  piecewise: "\\operatorname{Piecewise}",
+  True: "\\operatorname{True}",
   // Without these, atan(x) is read as a·tan(x).
   ...INVERSE_NAMES,
 };

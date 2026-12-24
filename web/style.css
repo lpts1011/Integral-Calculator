@@ -256,7 +256,8 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
 .remove:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
 
 .slider { display: flex; align-items: center; gap: 7px; max-width: 420px; padding: 1px 0 4px 4px; }
-.slider[hidden] { display: none; }
+.slider[hidden], .slider span[hidden] { display: none; }
+.slider span { min-width: 66px; font: italic 18px/24px KaTeX_Math, serif; }
 
 .slider input[type="text"], #method-bar input {
   flex: none;

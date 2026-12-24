@@ -51,6 +51,10 @@ const primitives = new Map();
 let moving = new Set();
 const live = new Map();
 
+// The value of x in the integral of line 3 has the id "3:x"; other ids are numbers.
+const ownerOf = (id) => (typeof id === "string" ? Number(id.split(":")[0]) : id);
+const letterOf = (id) => (typeof id === "string" ? id.split(":")[1] : null);
+
 const isSolved = (id) => results.get(id)?.kind === "integral";
 const message = (id) => results.get(id)?.message || "";
 const showMessage = (id) => list.setMessage(id, message(id), results.get(id)?.missing);
@@ -178,6 +182,11 @@ function showAnswer(id) {
 
 function showSlider(id) {
   const line = results.get(id);
+  if (line?.kind === "integral") {
+    list.setConstants(id, Object.fromEntries([...results.keys()]
+      .filter((other) => letterOf(other) && ownerOf(other) === id)
+      .map((other) => [letterOf(other), compiled.values.get(other)])));
+  } else list.setConstants(id, {});
   list.setSlider(id, line?.name, line?.slider ? compiled.values.get(id) : null);
 }
 
@@ -237,7 +246,10 @@ const nameLatex = (name) => {
 };
 
 function defineMissing(id) {
-  for (const name of [...results.get(id).missing].reverse()) sheet.insert(id, `${nameLatex(name)}=1`);
+  for (const name of [...results.get(id).missing].reverse()) {
+    if (["x", "y"].includes(name)) sheet.setConstant(id, name, "1");
+    else sheet.insert(id, `${nameLatex(name)}=1`);
+  }
 }
 
 // ---- dragging a slider or a limit ----
@@ -252,7 +264,7 @@ function follow() {
   frame = 0;
   compiled = compile([...results.values()]);
   moving = dependents(results, dragged);
-  for (const id of moving) {
+  for (const id of [...moving].filter((item) => !letterOf(item))) {
     if (isSolved(id)) live.set(id, liveNumber(compiled, id));
     showAnswer(id);
     showSlider(id);
@@ -261,18 +273,20 @@ function follow() {
   drawCurves();
 }
 
-function move(id, change, latex) {
+function move(id, change, apply) {
   dragged = id;
   results.set(id, {...results.get(id), ...change});
-  sheet.drag(id, latex);
+  apply();
   // A mouse can report more often than the screen is drawn.
   frame ||= requestAnimationFrame(follow);
 }
 
 function moveSlider(id, text) {
   if (!results.get(id)?.slider) return;
-  const {latex} = sheet.line(id);
-  move(id, {js: `(${text})`}, `${latex.slice(0, latex.indexOf("=") + 1)}${text}`);
+  const {latex} = sheet.line(ownerOf(id));
+  move(id, {js: `(${text})`}, letterOf(id)
+    ? () => sheet.dragConstant(ownerOf(id), letterOf(id), text)
+    : () => sheet.drag(id, `${latex.slice(0, latex.indexOf("=") + 1)}${text}`));
 }
 
 function moveLimit(id, index, text) {
@@ -284,7 +298,8 @@ function moveLimit(id, index, text) {
     return;
   }
   const changed = limits.map((js, i) => (i === index ? `(${text})` : js));
-  move(id, {limits: changed}, replaceLimit(sheet.line(id).latex, index, text));
+  move(id, {limits: changed}, () =>
+    sheet.drag(id, replaceLimit(sheet.line(id).latex, index, text)));
 }
 
 list.onSlide = moveSlider;
@@ -296,10 +311,11 @@ function showResults(found) {
   if (sheet.dragging) return;
   moving = new Set();
   // Lines removed meanwhile are gone from the list as well.
-  results = new Map(found.filter(({id}) => sheet.line(id)).map((line) => [line.id, line]));
+  results = new Map(found.filter(({id}) => sheet.line(ownerOf(id))).map((line) => [line.id, line]));
   compiled = compile([...results.values()]);
   wantIntegrals();
   for (const [id, {kind}] of results) {
+    if (letterOf(id)) continue;
     showAnswer(id);
     showSlider(id);
     list.setGraphed(id, kind !== "value");
@@ -460,6 +476,9 @@ function addLines(lines, choice = {}) {
   let last = empty;
   for (const latex of lines) last = sheet.insert(last.id, latex);
   if (choice.method || choice.engine) sheet.setMethod(last.id, choice);
+  for (const [letter, value] of Object.entries(choice.constants ?? {})) {
+    sheet.setConstant(last.id, letter, value);
+  }
   sheet.select(last.id);
   if (!empty.latex) sheet.remove(empty.id);
 }
@@ -473,8 +492,8 @@ function row(latex, note, action) {
   return press;
 }
 
-$("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, method, note}) =>
-  row(lines.join(",\\quad "), note ?? method, () => addLines(lines, {method}))));
+$("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, note, ...choice}) =>
+  row(lines.join(",\\quad "), note ?? choice.method, () => addLines(lines, choice))));
 
 const history = new History();
 function showHistory() {

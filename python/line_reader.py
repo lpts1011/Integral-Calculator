@@ -15,6 +15,7 @@ from math_editor import syntax
 from parser_utils import PARSER_TRANSFORMATIONS, SAFE_GLOBALS, SAFE_LOCALS, normalize_input_text
 from solving.core import Add, Mul, Pow
 from solving.core.function import AppliedUndef, UndefinedFunction
+from solving.core.relational import Ge, Gt, Le, Lt
 from solving.core.symbol import Symbol
 from solving.parsing.solving_parser import parse_expr
 
@@ -67,6 +68,9 @@ _FUNCTION_BEFORE_BAR = re.compile(
 
 def _reject_unreadable(latex: str) -> None:
     for pattern, message in _UNREADABLE:
+        # The conditions of a function given in pieces are inequalities.
+        if "Piecewise" in latex and message.startswith("Inequalities"):
+            continue
         if re.search(pattern, latex):
             raise LineError(message)
     for match in _FUNCTION_BEFORE_BAR.finditer(latex):
@@ -168,6 +172,10 @@ def _tokens(text: str) -> list:
     while i < len(raw):
         token = raw[i]
         i += 1
+        if token.text == "=" and tokens and tokens[-1].text in {"<", ">"}:
+            # One sign, not an equation.
+            tokens[-1] = _token("operator", tokens[-1].text + "=")
+            continue
         if token.kind != "identifier":
             both = [item.text for item in (*tokens[-1:], token) if item.kind == "number"]
             if len(both) == 2 and (both[0].endswith(".") or both[1].startswith(".")):
@@ -294,8 +302,11 @@ def _parsed(tokens: list, functions: set[str]):
             **{name: UndefinedFunction(name) for name in functions},
             "lambda_": Symbol("lambda"),
         },
-        # Without evaluation the parser writes these three itself.
-        global_dict={**SAFE_GLOBALS, "Add": Add, "Mul": Mul, "Pow": Pow},
+        # Without evaluation the parser writes these itself.
+        global_dict={
+            **SAFE_GLOBALS,
+            **{"Add": Add, "Mul": Mul, "Pow": Pow, "Lt": Lt, "Le": Le, "Gt": Gt, "Ge": Ge},
+        },
         transformations=PARSER_TRANSFORMATIONS,
         evaluate=False,
     )
@@ -305,6 +316,13 @@ def _calls(expr) -> list:
     return list(expr.atoms(AppliedUndef))
 
 
+def _joined(text: str) -> str:
+    """The editor writes a name it does not know with spaces, as in P i e c e w i s e."""
+    for name in ("Piecewise", "True"):
+        text = re.sub(r"\s*".join(name) + r"\s*", f" {name} ", text)
+    return text
+
+
 class _Line:
     def __init__(self, item: dict):
         self.id = item["id"]
@@ -312,12 +330,15 @@ class _Line:
         self.name = self.variable = self.body = None
         # An integral's two limits as tokens; none when they are blank.
         self.limits: list[list] = []
+        # x and y in an integral over another letter are constants. Their values belong
+        # to the integral: {letter: text}.
+        self.constants: dict[str, str] = item.get("constants") or {}
         # The right side of an equation, whose left side is the body.
         self.right: list = []
         self.message = ""
         self.missing: list[str] = []
         self.uses: list[str] = []
-        latex, text = item["latex"].strip(), item["ascii"].strip()
+        latex, text = item["latex"].strip(), _joined(item["ascii"]).strip()
         if not latex:
             return
         try:
@@ -349,6 +370,26 @@ class _Line:
         if variable in RESERVED - AXES or "_" in variable:
             raise LineError("Use a single letter after d, such as dx or dt.")
         self.variable, self.kind = variable, "integral"
+        for tokens in (self.body, *self.limits):
+            for token in tokens:
+                if token.text in AXES - {variable} and token.text in self.constants:
+                    token.text = self._constant_name(token.text)
+
+    def _constant_name(self, letter: str) -> str:
+        return f"{letter}__{self.id}"
+
+    def constant_lines(self) -> list[_Line]:
+        """A line of its own for each constant in use, so that it has a slider."""
+        used = {token.text for part in (self.body or [], *self.limits) for token in part}
+        lines = []
+        for letter in sorted(AXES):
+            if self.kind != "integral" or self._constant_name(letter) not in used:
+                continue
+            line = _Line({"id": f"{self.id}:{letter}", "latex": "", "ascii": ""})
+            line.name, line.kind = self._constant_name(letter), "value"
+            line.body = _tokens(self.constants[letter])
+            lines.append(line)
+        return lines
 
     def fail(self, message: str) -> None:
         self.kind, self.message = "error", message
@@ -433,7 +474,11 @@ class _Line:
                 )
             stray = next((axis for axis in "xy" if axis in letters - {variable} | in_limits), None)
             if stray:
-                raise LineError(f"{stray} has no value here. The integral is over {variable}.")
+                raise LineError(
+                    f"{stray} is a constant here and needs a value. "
+                    f"The integral is over {variable}.",
+                    [stray],
+                )
         used = letters - {variable} | in_limits
         if "y" in used:
             raise LineError("y can only be used in an equation.")
@@ -548,6 +593,7 @@ def read_lines(items: list[dict]) -> list[dict]:
     for line, item in zip(lines, items, strict=True):
         # y = 3 is a horizontal line, while 3 alone is a number.
         line.body_is_height = line.kind == "curve" and "=" in item["ascii"]
+    lines += [constant for line in list(lines) for constant in line.constant_lines()]
     numbers = {line.id: number for number, line in enumerate(lines, 1)}
     defined: dict[str, _Line] = {}
     for line in lines:

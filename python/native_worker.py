@@ -58,6 +58,9 @@ def _functions(desktop: Path) -> dict:
     def remembered(path, result, context):
         """The record of the last result, for the comparison with FriCAS."""
         record = build_record(path, result, context)
+        if path == "numerical":
+            # Then the summary says how many pieces of which size were used.
+            record["mode"] = "complex"
         _record.clear()
         _record.update(record)
         return record

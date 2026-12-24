@@ -12,6 +12,7 @@ export const EXAMPLES = [
   {lines: ["\\int_{-1}^1\\frac{1}{x}\\,dx"], note: "divergent, with a principal value"},
   {lines: ["f\\left(x\\right)=x\\sin\\left(x\\right)", "\\int_0^3f\\left(x\\right)\\,dx"],
     note: "a function of another line"},
+  {lines: ["\\int_0^1t\\cdot x\\,dt"], constants: {x: "2"}, note: "over t, with x as a constant"},
   {lines: ["x^2+y^2=9", "y=2\\sin\\left(x\\right)"], note: "click a curve for its special points"},
 ];
 
@@ -40,6 +41,8 @@ export const KEYS = {
       (name) => [name, named(name), `Insert ${name}`]),
     ["Min", "\\min\\left(#0,#?\\right)", "Insert minimum"],
     ["Max", "\\max\\left(#0,#?\\right)", "Insert maximum"],
+    ["cases", "\\operatorname{Piecewise}\\left(\\left(#0,#?\\right),\\left(#?,\\operatorname{True}\\right)\\right)",
+      "Insert a function in pieces: (value, condition), then the value everywhere else"],
     ["Γ", "\\Gamma\\left(#0\\right)", "Insert the gamma function"],
     ["erf", named("erf"), "Insert the error function"],
   ],
@@ -65,6 +68,8 @@ export const KEYS = {
     ["|x|", "\\left|#0\\right|", "Insert absolute value"],
     [",", ",", "Insert comma"],
     ["=", "=", "Insert equals"],
+    ["<", "<", "Insert less than, for a condition"],
+    [">", ">", "Insert greater than, for a condition"],
     ["θ", "\\theta", "Insert theta"],
     ["α", "\\alpha", "Insert alpha"],
   ],
