@@ -34,23 +34,51 @@ export function answerParts(state, labels, before = null) {
   }
   const {exact, result: number} = result.model;
   if (state.method) return [...numberParts(number.latex ?? ""), {text: `Method: ${state.method}`}];
-  if (number.text_key === "divergent") return [{text: "Divergent", bad: true}];
+  const divergent = number.text_key === "divergent";
+  const filled = state.fricas?.fills;
   const parts = [];
-  if (exact.latex) {
+  if (divergent) {
+    parts.push({text: "Divergent", bad: true});
+    const principal = result.model.principal_value;
+    if (principal) {
+      parts.push({latex: `\\mathrm{p.v.}=${principal.latex}`},
+        {text: say(labels, principal.note_key) || "Cauchy principal value"});
+    }
+  } else if (exact.latex) {
     // 5.0 from a function with decimals is no better than 5.
     const plain = DECIMAL.test(exact.latex);
     parts.push({latex: `=${plain ? String(Number(exact.latex)) : exact.latex}`});
     const says = number.latex?.startsWith("\\approx") && !plain && !INTEGER.test(exact.latex);
     if (says) parts.push(...numberParts(number.latex));
   } else {
+    // FriCAS may have found the exact form that the others missed.
+    if (filled) parts.push({latex: `=${state.fricas.latex}`});
     if (number.latex) parts.push(...numberParts(number.latex));
     if (exact.text) parts.push({text: exact.text});
-    else parts.push({text: labels[exact.text_key === "exact_too_complex" ? exact.text_key : ""]
-      || "No exact form was found."});
+    else if (!filled) {
+      const key = exact.text_key === "not_available" ? "" : exact.text_key;
+      parts.push({text: say(labels, key, exact.engine) || "No exact form was found."});
+    }
   }
-  if (["recognized_note", "symmetry_note"].includes(exact.note_key)) {
-    parts.push({text: labels[exact.note_key]});
-  }
+  const note = say(labels, exact.note_key, exact.engine);
+  if (note) parts.push({text: note, bad: exact.note_class === "warning"});
+  parts.push(...(filled ? [{text: say(labels, "fricas_note")}] : fricasParts(state.fricas, labels)));
+  return parts;
+}
+
+// The engine's text for a key, with the name of the engine it speaks of.
+const say = (labels, key, engine = "") => (labels[key] ?? "").replace("{engine}", engine);
+
+// Whether FriCAS, asked on its own, agrees.
+function fricasParts(check, labels) {
+  if (!check) return [];
+  const key = {
+    checking: "fricas_checking", no_form: "fricas_no_form", timeout: "fricas_timeout",
+    no_finite: "fricas_no_finite",
+  }[check.state] ?? `fricas_${check.state}`;
+  const bad = ["differs", "says_diverges"].includes(check.state);
+  const parts = [{text: say(labels, key), bad}];
+  if (["found", "differs"].includes(check.state) && check.latex) parts.push({latex: check.latex});
   return parts;
 }
 
@@ -58,6 +86,7 @@ export function answerParts(state, labels, before = null) {
 export function titleLatex(line, state) {
   if (state?.status !== "done") return line;
   const {exact, result: number} = state.result.model;
+  if (state.fricas?.fills) return `${line}=${state.fricas.latex}`;
   if (exact.latex) return `${line}=${exact.latex}`;
   return number.latex?.startsWith("\\approx") ? `${line}${numberParts(number.latex)[0].latex}` : line;
 }

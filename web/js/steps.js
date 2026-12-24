@@ -108,7 +108,11 @@ export class StepsPanel {
         line.append(...cells.map((text) => element(tag, "", text)));
         return line;
       };
-      grid.append(row("th", table.columns), ...table.rows.map((cells) => row("td", cells)));
+      // The answers of the engines can be long, so they come last.
+      const order = ([name, answer, ...rest]) =>
+        (kind === "engines" ? [name, ...rest, answer] : [name, answer, ...rest]);
+      grid.append(row("th", order(table.columns)),
+        ...table.rows.map((cells) => row("td", order(cells))));
       const frame = element("div", "table");
       frame.append(grid);
       box.append(frame);

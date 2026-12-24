@@ -1,6 +1,10 @@
 // Solver workers: the active one and a warm spare. Python cannot be interrupted,
 // so a solution that takes too long is stopped with its whole worker, and the
 // spare takes over at once. Taken over from Integral-Calculator-Web's app.js.
+//
+// A worker is Integral Calculator's own engine when it is there (desktop-port.js),
+// and otherwise Python in the browser.
+import {DesktopPort} from "./desktop-port.js";
 
 // Small devices keep one worker: several Pythons can get the page killed.
 const LEAN = typeof window !== "undefined"
@@ -9,7 +13,7 @@ const LEAN = typeof window !== "undefined"
 export class StoppedError extends Error {}
 
 class SolverWorker {
-  constructor() {
+  constructor(desktop) {
     this.isReady = this.stopped = false;
     this.nextId = 1;
     this.pending = new Map();
@@ -20,7 +24,8 @@ class SolverWorker {
       this.rejectReady = reject;
     });
     this.ready.catch(() => {});
-    this.worker = new Worker(new URL("./solver-worker.js", import.meta.url), {type: "module"});
+    this.worker = desktop ? new DesktopPort()
+      : new Worker(new URL("./solver-worker.js", import.meta.url), {type: "module"});
     this.worker.onmessage = ({data}) => this.#receive(data);
     this.worker.onerror = (event) => {
       event.preventDefault();
@@ -69,14 +74,15 @@ class SolverWorker {
 }
 
 export class WorkerPool {
-  constructor() {
+  constructor(desktop = false) {
+    this.desktop = desktop;
     this.spare = null;
     this.active = this.#spawn();
     this.#warm(this.active);
   }
 
   #spawn() {
-    const worker = new SolverWorker();
+    const worker = new SolverWorker(this.desktop);
     worker.ready.catch(() => {
       if (worker !== this.spare) return;
       this.spare = null;
@@ -119,7 +125,9 @@ export class WorkerPool {
         if (worker === this.active) return worker;
       } catch (error) {
         if (worker !== this.active) continue;
-        if (replaced || error instanceof StoppedError) throw error;
+        if ((replaced && !this.desktop) || error instanceof StoppedError) throw error;
+        // The server has been stopped: go on in the browser.
+        if (replaced) this.desktop = false;
         replaced = true;
         this.promote();
       }

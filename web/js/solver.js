@@ -1,5 +1,6 @@
 // Solves the integrals of the sheet, one at a time, the selected line first.
 // Answers are kept by what was asked, so the same integral is never solved twice.
+import {desktopState} from "./desktop-port.js";
 import {StoppedError, WorkerPool} from "./worker-pool.js";
 
 const EXACT_MS = 20_000;
@@ -7,6 +8,7 @@ const FALLBACK_MS = 8_000;
 const RECOGNISE_MS = 6_000;
 const METHODS_MS = 3_000;
 const COMPARE_MS = 40_000;
+const FRICAS_MS = 15_000;
 // The "≈" value is shown when the exact form takes longer than this.
 const ESTIMATE_AFTER_MS = 500;
 // A request must stand this long, so that typing does not start one per key.
@@ -14,12 +16,13 @@ const SETTLE_MS = 350;
 // How long an integral that nobody wants any more may still run.
 const GRACE_MS = 600;
 const MOST_KEPT = 200;
+const BROWSER_ENGINES = [{id: "sympy", name: "SymPy"}, {id: "rubi", name: "Rubi rules"}];
 const TIMED_OUT = Symbol("timed out");
 
 const keyOf = (request) => JSON.stringify(request);
 
 // Comparing the methods does not depend on the chosen one, only on the step size.
-const compared = (kind, {method, delta, ...integral}) =>
+const compared = (kind, {method, delta, engine, ...integral}) =>
   (kind === "methods" && delta ? {...integral, delta} : integral);
 
 // Time spent calculating. It stands still while packages load or a worker starts.
@@ -85,15 +88,21 @@ export class Solver {
 
   // onUpdate(ids) after any change; onBusy(true or false); onLabels(labels, methods) once.
   // exactMs is the time limit for the exact form; tests lower it.
-  constructor({onUpdate, onBusy, onLabels, exactMs = EXACT_MS}) {
-    Object.assign(this, {onUpdate, onBusy, onLabels, exactMs});
+  constructor({onUpdate, onBusy, onLabels, onEngine = () => {}, exactMs = EXACT_MS}) {
+    Object.assign(this, {onUpdate, onBusy, onLabels, onEngine, exactMs});
   }
 
   // Starts Python. Before this, requests only wait.
-  begin() {
-    this.#pool = new WorkerPool();
-    this.#pool.whenReady().then((worker) => worker.ready).then(
-      ({labels, methods}) => this.onLabels(labels, methods), () => {});
+  // `ready` resolves when Python in the browser may start as well; the engine on
+  // this computer does not wait for that. onEngine({desktop, reason, engines}).
+  async begin(ready) {
+    const {available, reason} = await desktopState();
+    if (!available) await ready;
+    this.#pool = new WorkerPool(available);
+    this.#pool.whenReady().then((worker) => worker.ready).then(({labels, methods, engines}) => {
+      this.onEngine({desktop: this.#pool.desktop, reason, engines: engines ?? BROWSER_ENGINES});
+      this.onLabels(labels, methods);
+    }, () => {});
     this.#next();
   }
 
@@ -329,12 +338,19 @@ export class Solver {
       }
       return;
     }
-    const estimate = this.#estimateLater(key, context, path, live);
+    // One chosen engine stands for itself: no number from elsewhere, no second try.
+    const estimate = request.engine ? {stop() {}}
+      : this.#estimateLater(key, context, path, live);
     let result;
     try {
       result = checked(await clock.limit(worker.call("exact", context, path), this.exactMs));
     } finally {
       estimate.stop();
+    }
+    if (result === TIMED_OUT && request.engine) {
+      this.#pool.promote();
+      fail("The chosen engine did not finish in time.");
+      return;
     }
     if (result === TIMED_OUT) {
       worker = await again();
@@ -364,8 +380,23 @@ export class Solver {
       return;
     }
     const seconds = clock.seconds;
-    const done = {status: "done", result, methods: result.methods || [], seconds};
+    let done = {status: "done", result, methods: result.methods || [], seconds};
+    const checks = this.#pool.desktop && Boolean(context.lower) && !request.engine;
+    if (checks) done.fricas = {state: "checking"};
     this.#set(key, done);
+    if (checks) {
+      // FriCAS works the integral out as well, and the engine compares the two.
+      const said = checked(
+        await clock.limit(worker.call("check_with_fricas", context), FRICAS_MS));
+      if (said === TIMED_OUT) {
+        done = {...done, fricas: {state: "timeout"}};
+        this.#set(key, done);
+        this.#pool.promote();
+        return;
+      }
+      done = {...done, fricas: said};
+      this.#set(key, done);
+    }
     if (!result.can_extend) return;
     // Other ways to solve it have their own time, and may fail without harm.
     try {

@@ -350,7 +350,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 .comparison .table { overflow-x: auto; background: #fff; }
 .comparison table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .comparison td { padding: 4px 8px; border: 1px solid var(--grid); white-space: nowrap; }
-.comparison td:last-child { white-space: normal; }
+.comparison td:last-child { overflow-wrap: anywhere; white-space: normal; }
 
 .comparison th {
   padding: 4px 8px;
@@ -467,6 +467,8 @@ dialog p { margin: 18px 16px; }
 
 #status { flex: 0 1 auto; min-width: 90px; }
 #tip { flex: 1; }
+#engine:empty { display: none; }
+#engine { flex: none; }
 #pointer { width: 270px; white-space: pre; }
 
 /* ---- narrow windows ---- */

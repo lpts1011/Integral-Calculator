@@ -90,7 +90,7 @@ function showSteps() {
 const hasFiniteLimits = (id) => Boolean(compiled.limits.get(id)?.every(Number.isFinite));
 
 const methodBar = new MethodBar($("method-bar"), {
-  onMethod: (method, delta) => sheet.setMethod(sheet.selected, method, delta),
+  onMethod: (choice) => sheet.setMethod(sheet.selected, choice),
   onCompare: (kind) => solver.compare(sheet.selected, kind),
 });
 steps.onClose = () => solver.closeComparison(sheet.selected);
@@ -98,9 +98,10 @@ steps.onClose = () => solver.closeComparison(sheet.selected);
 // The integrals as they are to be solved now.
 function wantIntegrals() {
   solver.want([...results.values()].filter((line) => line.request).map(({id, request}) => {
-    const {method, delta} = sheet.line(id);
-    const chosen = method && method !== AUTO && methodBar.knows(method) && hasFiniteLimits(id);
-    return {id, request: chosen ? {...request, method, delta: delta || ""} : request};
+    const {method, delta, engine} = sheet.line(id);
+    const numerical = method && method !== AUTO && methodBar.knows(method) && hasFiniteLimits(id);
+    if (numerical) return {id, request: {...request, method, delta: delta || ""}};
+    return {id, request: methodBar.has(engine) ? {...request, engine} : request};
   }), sheet.selected);
 }
 
@@ -150,6 +151,12 @@ const solver = new Solver({
   onBusy(busy) {
     if (document.body.dataset.engine === "ready") $("status").textContent = busy ? "Calculating..." : "Ready";
     document.body.dataset.busy = String(busy);
+  },
+  onEngine({desktop, reason, engines}) {
+    methodBar.offerEngines(engines);
+    $("engine").textContent = desktop ? "Engine: Integral Calculator" : "Engine: browser";
+    $("engine").title = desktop ? engines.map(({name}) => name).join(", ")
+      : `${reason} SymPy and the Rubi rules in the browser are used instead.`;
   },
   onLabels(found, methods) {
     keepOffline();
@@ -246,12 +253,14 @@ function showResults(found) {
   drawCurves();
 }
 
+let readerIsReady;
+// In the browser, one Python after the other: together they would both start late.
+solver.begin(new Promise((resolve) => { readerIsReady = resolve; }));
 const reader = new Reader({
   onStatus(text, state) {
     $("status").textContent = text;
     document.body.dataset.engine = state;
-    // One Python after the other: together they would both start late.
-    if (state === "ready") solver.begin();
+    if (state === "ready") readerIsReady();
   },
   onResults: showResults,
 });

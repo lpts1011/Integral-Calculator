@@ -55,6 +55,7 @@
     <h2 class="titlebar" id="steps-title">Integration Steps</h2>
     <div id="method-bar" role="toolbar" aria-label="How to solve it" hidden>
       <label>Method: <select data-part="method"><option>Auto</option></select></label>
+      <label data-part="symbolic">Engine: <select data-part="engine"><option value="">Auto</option></select></label>
       <label data-part="step" hidden>Step Δx: <input type="text" data-part="delta" placeholder="Default" autocomplete="off"></label>
       <button type="button" class="button" data-part="methods">Compare Methods</button>
       <button type="button" class="button" data-part="engines">Compare Engines</button>
@@ -65,6 +66,7 @@
 <footer class="statusbar">
   <span class="status-panel" id="status" role="status">Loading...</span>
   <span class="status-panel" id="tip">Type int for an integral. Drag its limits on the graph. Click a curve to see its zeros, turning points and intersections.</span>
+  <span class="status-panel" id="engine"></span>
   <span class="status-panel" id="pointer"></span>
 </footer>
 <dialog id="new-question" aria-labelledby="new-title">

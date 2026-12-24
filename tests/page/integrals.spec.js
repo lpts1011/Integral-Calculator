@@ -42,7 +42,7 @@ test("a definite integral: answer, steps and shaded area", async ({page}) => {
   expect((await state(page, 1)).exact.latex).toBe("\\frac{1}{3}");
   await expect(line(page, 1).locator(".answer math-span")).toHaveCount(2);
   await expect(page.locator("#steps .step h4").first()).toHaveText("Set up the integral");
-  await expect(page.locator("#steps .analysis")).toContainText("continuous");
+  await expect(page.locator("#steps .analysis").first()).toContainText("continuous");
   expect(await areas(page)).toEqual([[0, 1]]);
 });
 

@@ -22,9 +22,15 @@ module.exports = defineConfig({
     serviceWorkers: "block",
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: `python3 ../../serve.py --port ${PORT}`,
-    port: PORT,
-    reuseExistingServer: false,
-  },
+  // One server without Integral Calculator, so that the engine in the browser is
+  // tested, and one with it, for native.spec.js.
+  webServer: [
+    {
+      command: `python3 ../../serve.py --port ${PORT}`,
+      port: PORT,
+      reuseExistingServer: false,
+      env: {INTEGRAL_CALCULATOR_HOME: "/nowhere"},
+    },
+    {command: `python3 ../../serve.py --port ${PORT + 6}`, port: PORT + 6, reuseExistingServer: false},
+  ],
 });

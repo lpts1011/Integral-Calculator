@@ -19,7 +19,8 @@ let folder;
 let server = null;
 
 async function start() {
-  server = spawn("python3", [path.join(folder, "serve.py"), "--port", String(PORT)], {stdio: "ignore"});
+  server = spawn("python3", [path.join(folder, "serve.py"), "--port", String(PORT)],
+    {stdio: "ignore", env: {...process.env, INTEGRAL_CALCULATOR_HOME: "/nowhere"}});
   await expect.poll(() => fetch(URL).then((reply) => reply.ok, () => false)).toBe(true);
 }
 

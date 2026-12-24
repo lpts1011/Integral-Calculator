@@ -1,5 +1,7 @@
 """Run IntegralCanvas on this computer (Python standard library only).
 
+If Integral Calculator is there too, the page uses its engine (desktop_engine.py).
+
     python3 serve.py [--port 8791] [--open]
 
 The port stays the same because the browser keeps saved work per address.
@@ -12,12 +14,15 @@ import argparse
 import contextlib
 import functools
 import json
+import signal
 import sys
 import urllib.request
 import webbrowser
 import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from desktop_engine import DesktopEngine, Gone
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -26,6 +31,13 @@ PYODIDE = WEB / "pyodide"
 NAME = "IntegralCanvas"
 # What the page loads in Pyodide (web/js/python.js), with what these depend on.
 PACKAGES = ("numpy", "mpmath", "scipy")
+# The functions of python/native_worker.py that the page may call.
+ALLOWED = frozenset(
+    "labels methods engines preload ping start exact fallback numerical compare recognize "
+    "alternatives check_with_fricas".split()
+)
+LARGEST_REQUEST = 1_000_000
+desktop = DesktopEngine()
 
 
 def pack_engine() -> None:
@@ -91,6 +103,57 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _from_our_page(self) -> bool:
+        """Other web pages can send requests to this address too; theirs are refused."""
+        host = self.headers.get("Host", "")
+        port = self.server.server_address[1]
+        return (
+            host in {f"127.0.0.1:{port}", f"localhost:{port}"}
+            and self.headers.get("Origin") == f"http://{host}"
+            and self.headers.get_content_type() == "application/json"
+        )
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        if not self._from_our_page() or not 0 < length <= LARGEST_REQUEST:
+            self._answer(403, {"error": "Only the IntegralCanvas page can use this."})
+            return
+        try:
+            request = json.loads(self.rfile.read(length))
+            status, answer = self._desktop(self.path.removeprefix("/desktop/"), request)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            status, answer = 400, {"error": "This request cannot be read."}
+        except (Gone, OSError):
+            status, answer = 410, {"error": "The engine was stopped."}
+        self._answer(status, answer)
+
+    def _desktop(self, action: str, request: dict) -> tuple[int, dict]:
+        if action == "state":
+            return 200, {"available": desktop.available(), "reason": desktop.reason}
+        if not desktop.available():
+            return 503, {"error": desktop.reason}
+        if action == "start":
+            return 200, {"id": desktop.start()}
+        if action == "call":
+            if request["name"] not in ALLOWED:
+                raise ValueError
+            return 200, desktop.call(request["id"], request["name"], list(request["args"]))
+        if action == "keep":
+            desktop.keep(list(request["ids"]))
+            return 200, {}
+        if action == "stop":
+            desktop.stop(request["id"])
+            return 200, {}
+        return 404, {"error": "There is no such function."}
+
+    def _answer(self, status: int, answer: dict) -> None:
+        body = json.dumps(answer).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def end_headers(self) -> None:
         if self.path.partition("?")[0].endswith(".whl"):
             # The name holds the version, so the file never changes. Asking again
@@ -125,6 +188,9 @@ def already_running(url: str) -> bool:
 
 
 def main() -> int:
+    # Closing the Terminal window or ending the program stops the engine as well.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: sys.exit(0))
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--open", action="store_true", help="open the page in the browser")
@@ -149,7 +215,10 @@ def main() -> int:
         print(f"{NAME} is running at {url}\nClose this window to stop it.", flush=True)
         if args.open:
             webbrowser.open(url)
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            desktop.stop_all()
     return 0
 
 

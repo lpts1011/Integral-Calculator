@@ -17,12 +17,13 @@ export class Sheet {
     this.lines = [];
     for (const line of Array.isArray(saved?.lines) ? saved.lines : []) {
       if (typeof line?.latex !== "string") continue;
-      const {latex, color, range, method, delta} = line;
+      const {latex, color, range, method, delta, engine} = line;
       const restored = {...this.#newLine(), latex, hidden: line.hidden === true};
       if (COLORS.includes(color)) restored.color = color;
       if (isRange(range)) restored.range = range;
       if (typeof method === "string") restored.method = method;
       if (typeof delta === "string") restored.delta = delta;
+      if (typeof engine === "string") restored.engine = engine;
       this.lines.push(restored);
     }
     if (!this.lines.length) this.lines.push(this.#newLine());
@@ -31,8 +32,8 @@ export class Sheet {
 
   toJSON() {
     return {
-      lines: this.lines.map(({latex, color, hidden, range, method, delta}) => (
-        {latex, color, hidden, range, method, delta})),
+      lines: this.lines.map(({latex, color, hidden, range, method, delta, engine}) => (
+        {latex, color, hidden, range, method, delta, engine})),
       selected: this.#index(this.selected),
     };
   }
@@ -120,9 +121,10 @@ export class Sheet {
     this.#announce("drop", before.id);
   }
 
-  // How an integral is solved, and the step size of a fixed rule ("" for the usual one).
-  setMethod(id, method, delta) {
-    Object.assign(this.line(id), {method, delta});
+  // How an integral is solved: {method, delta, engine}. delta is the step size of a
+  // fixed rule ("" for the usual one), and engine the only one that Auto may use.
+  setMethod(id, {method, delta, engine}) {
+    Object.assign(this.line(id), {method, delta, engine});
     this.#announce("method", id);
   }
 
