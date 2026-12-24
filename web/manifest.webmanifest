@@ -1,0 +1,14 @@
+{
+  "name": "IntegralCanvas",
+  "short_name": "IntegralCanvas",
+  "description": "A graphing calculator for integrals, with exact answers and worked steps.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c0c0c0",
+  "theme_color": "#c0c0c0",
+  "icons": [
+    {"src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

@@ -1,6 +1,9 @@
 // The lines of the sheet, without any page. Views subscribe to its changes.
 import {COLORS} from "./colors.js";
 
+const isRange = (range) => Array.isArray(range) && range.length === 2
+  && range.every(Number.isFinite) && range[0] < range[1];
+
 export class Sheet {
   #nextId = 1;
   // What Undo brings back: {line, index} for a removed line, and {id, latex}
@@ -9,9 +12,40 @@ export class Sheet {
   #dragged = null;
   #listeners = [];
 
-  constructor() {
-    this.lines = [this.#newLine()];
+  // `saved` is what toJSON gave earlier. Whatever does not fit is left out.
+  constructor(saved = null) {
+    this.lines = [];
+    for (const line of Array.isArray(saved?.lines) ? saved.lines : []) {
+      if (typeof line?.latex !== "string") continue;
+      const {latex, color, range} = line;
+      const restored = {...this.#newLine(), latex, hidden: line.hidden === true};
+      if (COLORS.includes(color)) restored.color = color;
+      if (isRange(range)) restored.range = range;
+      this.lines.push(restored);
+    }
+    if (!this.lines.length) this.lines.push(this.#newLine());
+    this.selected = (this.lines[saved?.selected] ?? this.lines[0]).id;
+  }
+
+  toJSON() {
+    return {
+      lines: this.lines.map(({latex, color, hidden, range}) => ({latex, color, hidden, range})),
+      selected: this.#index(this.selected),
+    };
+  }
+
+  get isEmpty() {
+    return this.lines.every((line) => !line.latex);
+  }
+
+  // An empty sheet. This is asked about first, so it cannot be undone.
+  clear() {
+    this.#undone = [];
+    this.#dragged = null;
+    this.lines = [];
+    this.lines.push(this.#newLine());
     this.selected = this.lines[0].id;
+    this.#announce("clear", this.selected);
   }
 
   get canUndo() {

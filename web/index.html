@@ -7,7 +7,10 @@
 <meta name="theme-color" content="#c0c0c0">
 <meta name="description" content="A graphing calculator for integrals, with exact answers and worked steps.">
 <title>IntegralCanvas</title>
+<link rel="icon" href="icons/icon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 <script src="vendor/mathlive.min.js"></script>
 <script type="module" src="js/main.js"></script>
@@ -30,6 +33,7 @@
   <button type="button" class="button key sign" data-math="\infty" aria-label="Infinity">∞</button>
   <span class="groove"></span>
   <button type="button" class="button" id="undo" title="Undo the last removal or drag" disabled>Undo</button>
+  <button type="button" class="button" id="new" title="Start an empty sheet">New</button>
 </div>
 <main id="app">
   <section id="bar" aria-labelledby="bar-title">
@@ -57,5 +61,15 @@
   <span class="status-panel" id="tip">Type int for an integral. Drag its limits on the graph. Click a curve to see its zeros, turning points and intersections.</span>
   <span class="status-panel" id="pointer"></span>
 </footer>
+<dialog id="new-question" aria-labelledby="new-title">
+  <form method="dialog">
+    <h2 class="titlebar" id="new-title">New Sheet</h2>
+    <p>Remove all lines and start an empty sheet?<br>This cannot be undone.</p>
+    <div class="choices">
+      <button class="button" value="new">New sheet</button>
+      <button class="button" value="cancel" autofocus>Cancel</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>

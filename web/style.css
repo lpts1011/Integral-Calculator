@@ -376,6 +376,24 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   font-weight: bold;
 }
 
+/* ---- questions ---- */
+
+dialog {
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  padding: 3px;
+  border: 0;
+  background: var(--bg);
+  box-shadow: var(--raised);
+  color: #000;
+  font: 14px/1.5 var(--font);
+}
+
+dialog::backdrop { background: rgb(0 0 0 / 30%); }
+dialog p { margin: 18px 16px; }
+.choices { display: flex; justify-content: center; gap: 10px; padding-bottom: 14px; }
+.choices .button { min-width: 110px; }
+
 /* ---- the status bar ---- */
 
 .statusbar { display: flex; flex: none; gap: 3px; font-size: 13px; }

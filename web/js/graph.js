@@ -78,6 +78,8 @@ export class GraphView {
   // The limit `index` (0 or 1) of the integral on line `id` was dragged to a
   // number, written as `text`; then it was let go.
   onLimit = () => {};
+  // The view was moved or zoomed.
+  onView = () => {};
   onDrop = () => {};
 
   toScreen(x, y) {
@@ -122,6 +124,17 @@ export class GraphView {
     view.scale = Math.min(SCALE_LIMITS[1], Math.max(SCALE_LIMITS[0], view.scale * factor));
     view.x = fixed.x - (at.x - this.width / 2) / view.scale;
     view.y = fixed.y + (at.y - this.height / 2) / view.scale;
+    this.onView();
+    this.redraw();
+  }
+
+  // Goes to a saved view, if it is one.
+  show(view) {
+    const {x, y, scale} = view ?? {};
+    const good = [x, y, scale].every(Number.isFinite)
+      && scale >= SCALE_LIMITS[0] && scale <= SCALE_LIMITS[1];
+    if (!good) return;
+    this.view = {x, y, scale};
     this.redraw();
   }
 
@@ -130,6 +143,7 @@ export class GraphView {
 
   home() {
     this.view = {...START};
+    this.onView();
     this.redraw();
   }
 
@@ -501,6 +515,7 @@ export class GraphView {
       this.view.x -= (now.x - press.last.x) / this.view.scale;
       this.view.y += (now.y - press.last.y) / this.view.scale;
       press.last = now;
+      this.onView();
       this.redraw();
     });
     const release = (event) => {

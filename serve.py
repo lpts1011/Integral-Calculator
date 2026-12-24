@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import json
 import sys
 import urllib.request
 import webbrowser
@@ -21,7 +22,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 ENGINE_ZIP = WEB / "engine.zip"
+PYODIDE = WEB / "pyodide"
 NAME = "IntegralCanvas"
+# What the page loads in Pyodide (web/js/python.js), with what these depend on.
+PACKAGES = ("numpy", "mpmath", "scipy")
 
 
 def pack_engine() -> None:
@@ -42,6 +46,28 @@ def pack_engine() -> None:
     partial.replace(ENGINE_ZIP)
 
 
+def offline_files() -> dict[str, str]:
+    """Every file the page needs, with a tag that changes when the file does.
+
+    web/sw.js keeps a copy of these, so that the page opens without this server."""
+    packages = json.loads((PYODIDE / "pyodide-lock.json").read_text())["packages"]
+    needed, waiting = set(), list(PACKAGES)
+    while waiting:
+        package = packages[waiting.pop()]
+        if package["file_name"] not in needed:
+            needed.add(package["file_name"])
+            waiting.extend(package["depends"])
+    found = {}
+    for path in sorted(WEB.rglob("*")):
+        name = path.relative_to(WEB).as_posix()
+        unused = path.parent == PYODIDE and path.suffix == ".whl" and path.name not in needed
+        hidden = any(part.startswith(".") for part in Path(name).parts)
+        if path.is_file() and not unused and not hidden and name != "sw.js":
+            stat = path.stat()
+            found[name] = f"{stat.st_size}-{stat.st_mtime_ns}"
+    return found
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = NAME
     extensions_map = {
@@ -50,8 +76,20 @@ class Handler(SimpleHTTPRequestHandler):
         ".mjs": "text/javascript",
         ".wasm": "application/wasm",
         ".svg": "image/svg+xml",
+        ".webmanifest": "application/manifest+json",
         ".woff2": "font/woff2",
     }
+
+    def do_GET(self) -> None:
+        if self.path.partition("?")[0] != "/files.json":
+            super().do_GET()
+            return
+        body = json.dumps(offline_files()).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def end_headers(self) -> None:
         # The browser asks each time, so an updated file is never missed.
@@ -98,6 +136,9 @@ def main() -> int:
         if args.open:
             webbrowser.open(url)
         return 0
+    if not (PYODIDE / "pyodide-lock.json").exists():
+        print("web/pyodide is missing. README.md says how to copy it.")
+        return 1
     pack_engine()
     with server, contextlib.suppress(KeyboardInterrupt):
         print(f"{NAME} is running at {url}\nClose this window to stop it.", flush=True)

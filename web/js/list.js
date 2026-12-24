@@ -16,6 +16,16 @@ function button(className, label) {
   return element;
 }
 
+// For 60 ms after a focus MathLive refuses to blur a field. If the field is
+// removed then, the next focus fails, because it still wants to blur the old one.
+// So this ends the wait. These are inner parts of MathLive 0.110.0.
+function letGo(field) {
+  const inner = field._mathfield;
+  if (!inner) return;
+  inner.focusBlurInProgress = false;
+  inner.onBlur({dispatchEvents: false});
+}
+
 export class LineList {
   #rows = new Map();
   // The line that should have the caret; null while Tab chooses one.
@@ -137,7 +147,7 @@ export class LineList {
       const {field} = this.#rows.get(id);
       field.setValue(this.sheet.line(id).latex, {silenceNotifications: true});
     }
-    if (["add", "remove", "restore", "revert", "select"].includes(type)) {
+    if (["add", "remove", "restore", "revert", "select", "clear"].includes(type)) {
       const field = this.#rows.get(this.sheet.selected).field;
       if (document.activeElement !== field) this.focus(this.sheet.selected);
     }
@@ -148,6 +158,7 @@ export class LineList {
     for (const [id, row] of this.#rows) {
       if (sheet.line(id)) continue;
       this.#rows.delete(id);
+      letGo(row.field);
       row.element.remove();
     }
     let place = element.firstChild;

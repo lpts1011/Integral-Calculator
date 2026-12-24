@@ -50,7 +50,13 @@ class _Incomplete(ValueError):
 _UNREADABLE = (
     (r"\\int(?![a-z])", "An integral needs a line of its own."),
     (r"\\(sum|prod|lim)(?![a-z])", "Sums, products and limits cannot be read yet."),
-    (r"'|\\prime|\\frac\{d\}\{d|\\frac\{\\partial", "Derivatives cannot be read yet."),
+    (
+        r"'|\\prime|\\frac\{d[a-z]?\}\{(d|\\differentialD)|\\frac\{\\partial",
+        "Derivatives cannot be read yet.",
+    ),
+    (r"!", "Write gamma(x+1) for x!."),
+    (r"\\%", "Write mod(x, 2) for the remainder, or /100 for percent."),
+    (r"\\to(?![a-z])", "Sums, products and limits cannot be read yet."),
     (r"\\(le|ge|lt|gt|ne)(?![a-z])|[<>]", "Inequalities cannot be drawn yet."),
 )
 # sin 1/2 x loses the bar's reach: is it sin(1/2) x or sin(x/2)?
@@ -163,6 +169,9 @@ def _tokens(text: str) -> list:
         token = raw[i]
         i += 1
         if token.kind != "identifier":
+            both = [item.text for item in (*tokens[-1:], token) if item.kind == "number"]
+            if len(both) == 2 and (both[0].endswith(".") or both[1].startswith(".")):
+                raise LineError(f"{both[0]}{both[1]} is not a number.")
             tokens.append(token)
             continue
         rest = token.text
@@ -188,6 +197,18 @@ def _tokens(text: str) -> list:
             tokens.append(_token("identifier", match.group()))
             rest = rest[match.end() :]
     return syntax._rejoin_function_names(tokens)
+
+
+def _reject_loose_commas(tokens: list) -> None:
+    """A comma has a meaning only between the arguments of a function."""
+    called = []
+    for previous, token in zip([None, *tokens], tokens, strict=False):
+        if token.text == "(":
+            called.append(previous is not None and previous.kind == "identifier")
+        elif token.text == ")" and called:
+            called.pop()
+        elif token.text == "," and not any(called):
+            raise LineError("Points and lists cannot be drawn yet.")
 
 
 def _formula(tokens: list, functions: set[str]) -> str:
@@ -336,6 +357,7 @@ class _Line:
         """Find what the line defines, and the formula it gives."""
         if not _complete(tokens):
             raise _Incomplete
+        _reject_loose_commas(tokens)
         texts = [token.text for token in tokens]
         if "=" not in texts:
             self.body, self.kind = tokens, "curve"
@@ -348,7 +370,7 @@ class _Line:
                 "The = is inside a bracket, a fraction or a root. Move out of it first."
             )
         left, right = tokens[:middle], tokens[middle + 1 :]
-        if not left:
+        if not left or not right:
             raise _Incomplete
         names = texts[:middle]
         if names == ["y"] or texts[middle + 1 :] == ["y"]:

@@ -15,6 +15,8 @@ module.exports = defineConfig({
     ...devices["Desktop Chrome"],
     baseURL: `http://127.0.0.1:${PORT}/`,
     viewport: {width: 1440, height: 900},
+    // Keeping the offline copy would slow every test down; offline.spec.js allows it.
+    serviceWorkers: "block",
     trace: "retain-on-failure",
   },
   webServer: {

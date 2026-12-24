@@ -1,7 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="#14286b"/>
-  <path d="M520 560C576 540 578 388 656 388C728 388 726 500 804 474L804 724L520 724Z" fill="#1f8fb4"/>
-  <path d="M520 724L804 724" stroke="#e2e8f0" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M520 560C576 540 578 388 656 388C728 388 726 500 804 474" stroke="#fbbf24" stroke-width="34" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M492 292C478 232 400 226 380 322C356 440 356 584 332 702C312 798 234 792 220 732" stroke="#e2e8f0" stroke-width="58" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <clipPath id="canvas"><path d="M7 18h52v41H7z"/></clipPath>
+  <g shape-rendering="crispEdges">
+    <path fill="#000" d="M0 0h64v64H0z"/>
+    <path fill="#fff" d="M0 0h62v62H0z"/>
+    <path fill="#808080" d="M2 2h60v60H2z"/>
+    <path fill="#c0c0c0" d="M2 2h58v58H2z"/>
+    <path fill="#000080" d="M5 5h54v9H5z"/>
+    <path fill="#c0c0c0" d="M51 7h6v5h-6z"/>
+    <path fill="#808080" d="M5 16h54v43H5z"/>
+    <path fill="#fff" d="M7 18h52v41H7z"/>
+  </g>
+  <path fill="#008000" fill-opacity=".3" d="M31 52V39c5-9 10-13 15-9 3 2 5 3 8 1v21z"/>
+  <path stroke="#000" stroke-width="2" d="M7 52h52"/>
+  <path clip-path="url(#canvas)" fill="none" stroke="#008000" stroke-width="3.5" d="M27 47c7-16 13-21 19-17 4 3 9 1 16-9"/>
+  <path fill="none" stroke="#000080" stroke-width="5" stroke-linecap="round" d="M27 25c-1-5-8-5-9 2l-3 22c-1 6-5 7-7 3" transform="translate(3 -1)"/>
 </svg>

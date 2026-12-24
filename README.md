@@ -2,11 +2,13 @@
 
 A graphing calculator built around integrals. You type on the left, see graphs at the top right and read worked steps at the bottom right.
 
-**Status: stage 4 of 5, interaction.** Functions and equations are drawn as you type. Integrals get an exact answer, worked steps and a shaded area. Sliders and limits can be dragged. Lines are not saved yet: they are gone when the page is closed.
+Functions and equations are drawn as you type. Integrals get an exact answer, worked steps and a shaded area. Sliders and limits can be dragged.
 
 ## Start it
 
 Double-click `start.command`. It opens http://127.0.0.1:8791/ in your browser and needs Python 3. Everything stays on your computer. Close the Terminal window to stop it.
+
+No internet is needed. After the page has been open once for about half a minute, the browser also keeps a copy (34 MB), so the address opens even when IntegralCanvas is not running.
 
 ## What you can type
 
@@ -22,6 +24,10 @@ Double-click `start.command`. It opens http://127.0.0.1:8791/ in your browser an
 Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Derivatives and inequalities cannot be read yet.
 
 An integral is solved as soon as you stop typing, and may use functions and values of other lines. Select its line to read the steps. Without limits, the dashed curve is the antiderivative with C = 0. An exact form is sought for at most 20 seconds; the number appears earlier.
+
+## Saving
+
+Lines, sliders and the view are saved in the browser as you work, and come back when you open the page again. They belong to that browser and that address, and clearing the browser's data for the page removes them. **New** starts an empty sheet, after asking. The page was tested in the engines of Chrome and Safari.
 
 ## With the mouse
 
@@ -57,6 +63,8 @@ PYTHON=~/.venvs/integral-calculator/bin/python npm test
 ```
 
 `PYTHON` needs numpy and mpmath. The browser tests need Playwright 1.66 with its Chromium in `tests/page`.
+
+`tools/safari_check.swift` uses the page in the Mac's own WebKit, the engine of Safari; its first lines say how to run it.
 
 ## License
 

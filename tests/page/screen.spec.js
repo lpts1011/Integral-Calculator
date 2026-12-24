@@ -266,6 +266,22 @@ test.describe("lines", () => {
       "\\cos\\left(xy\\right)+x^2+\\sin\\left(ax\\right)");
   });
 
+  for (const [typed, expected] of [
+    ["sin^2(x)+1", "\\sin^2\\left(x\\right)+1"],
+    ["tan^-1(x)", "\\tan^{-1}\\left(x\\right)"],
+    ["log_10(x)", "\\log_{10}\\left(x\\right)"],
+    ["1/log_3(x)", "\\frac{1}{\\log_3\\left(x\\right)}"],
+    ["e^-(x+1)", "e^{-\\left(x+1\\right)}"],
+    ["y=|x-1|+2", "y=\\left|x-1\\right|+2"],
+    ["||x|-1|", "\\left|\\left|x\\right|-1\\right|"],
+    ["2|x+|x||", "2\\left|x+\\left|x\\right|\\right|"],
+  ]) {
+    test(`${typed} is written as it is meant`, async ({page}) => {
+      await page.keyboard.type(typed);
+      await expect.poll(() => latex(page)).toBe(expected);
+    });
+  }
+
   test("words that contain int stay words", async ({page}) => {
     await page.keyboard.type("sin(x)");
     await expect.poll(() => stored(page)).toEqual(["\\sin\\left(x\\right)"]);

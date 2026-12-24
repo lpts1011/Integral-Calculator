@@ -75,11 +75,49 @@ function divide(field, event) {
 // so cos(x y) became cos(x) y); here it does nothing inside one.
 function stayInBracket(field, event) {
   if (event.key !== " " || !field.selectionIsCollapsed) return false;
+  const after = afterParent(field);
+  return after !== field.position && /^\\left(?![a-z])/.test(field.getElementInfo(after)?.latex || "");
+}
+
+// The position after the bracket, exponent, fraction or root around the caret,
+// which stays where it is.
+function afterParent(field) {
   const at = field.position;
   field.executeCommand("moveAfterParent");
   const after = field.position;
   field.position = at;
-  return after !== at && /^\\left(?![a-z])/.test(field.getElementInfo(after)?.latex || "");
+  return after;
+}
+
+const NAMES = "log|ln|sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|sech|csch|coth|exp"
+  + "|arcsin|arccos|arctan|operatorname\\{\\w+\\}";
+const BASE_OR_POWER = new RegExp(`\\\\(${NAMES})(_|\\^)(\\{[^{}]+\\}|[^{}\\s])$`);
+
+// In sin^2(x) and log_2(x) the bracket belongs to the function, not to the 2.
+function openAfterPower(field, event) {
+  if (event.key !== "(" || !field.selectionIsCollapsed) return;
+  const after = afterParent(field);
+  if (after === field.position) return;
+  const [, , sign, inside] = BASE_OR_POWER.exec(field.getValue(0, after, "latex")) || [];
+  if (sign === "_" || /^\{?-?\d+\}?$/.test(inside || "")) field.position = after;
+}
+
+// MathLive takes "|" for a backslash, because it is on the same key.
+function bar(field, event) {
+  if (event.key !== "|") return false;
+  const at = field.position;
+  const after = afterParent(field);
+  const inside = field.selectionIsCollapsed && after === at + 1
+    && /^\\left(\||\\vert)/.test(field.getElementInfo(after)?.latex || "");
+  const before = (field.getElementInfo(at)?.latex || "").trim();
+  const empty = before.startsWith("\\placeholder");
+  // At the end of |x it closes; after | or x + it opens another one.
+  if (inside && before && !empty && !/^([-+=(]|\\cdot|\\times)$/.test(before)) field.position = after;
+  else {
+    if (empty && field.selectionIsCollapsed) field.selection = {ranges: [[at - 1, at]]};
+    field.insert("\\left|#0\\right|", {format: "latex", selectionMode: "placeholder"});
+  }
+  return true;
 }
 
 // Call once the field is on the page.
@@ -91,5 +129,6 @@ export function improveTyping(field) {
 // True when the key is done with. Keys with ctrl, alt or cmd do not come here.
 export function handleTyping(field, event) {
   const extended = extendExponent(field, event);
-  return extended || divide(field, event) || stayInBracket(field, event);
+  openAfterPower(field, event);
+  return extended || bar(field, event) || divide(field, event) || stayInBracket(field, event);
 }

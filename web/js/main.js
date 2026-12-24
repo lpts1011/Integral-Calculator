@@ -11,6 +11,7 @@ import {Reader} from "./reader.js";
 import {Sheet} from "./sheet.js";
 import {Solver} from "./solver.js";
 import {StepsPanel} from "./steps.js";
+import {Saver, load} from "./store.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,10 +20,12 @@ MathfieldElement.fontsDirectory = new URL("../vendor/fonts", import.meta.url).hr
 MathfieldElement.soundsDirectory = null;
 
 initDividers($("app"));
-const sheet = new Sheet();
+const saved = load();
+const sheet = new Sheet(saved?.sheet);
 const graph = new GraphView(document.querySelector("#graph canvas"));
 const list = new LineList($("lines"), sheet);
 const steps = new StepsPanel($("steps"));
+graph.show(saved?.view);
 
 // ---- reading the lines ----
 
@@ -101,6 +104,18 @@ function showSlider(id) {
   list.setSlider(id, line?.name, line?.slider ? compiled.values.get(id) : null);
 }
 
+// Once all is loaded, the browser keeps a copy that opens without the server.
+async function keepOffline() {
+  try {
+    await navigator.serviceWorker.register(new URL("../sw.js", import.meta.url));
+    (await navigator.serviceWorker.ready).active.postMessage("renew");
+    // Asks the browser not to clear what is saved. Firefox would ask the user.
+    if (navigator.vendor) await navigator.storage?.persist?.();
+  } catch {
+    // Some private windows allow no copy. The page works without it.
+  }
+}
+
 const solver = new Solver({
   // ?exact=1000 in the address, for the tests.
   exactMs: Number(new URLSearchParams(location.search).get("exact")) || undefined,
@@ -114,6 +129,7 @@ const solver = new Solver({
     document.body.dataset.busy = String(busy);
   },
   onLabels(found) {
+    keepOffline();
     labels = found;
     sheet.lines.forEach(({id}) => showAnswer(id));
     showSteps();
@@ -225,7 +241,19 @@ function readSoon(delay = READ_AFTER_MS) {
   }, COMPLAIN_AFTER_MS);
 }
 
+const TIP = $("tip").textContent;
+const saver = new Saver(() => ({sheet, view: graph.view}), (worked) => {
+  $("tip").textContent = worked ? TIP
+    : "Your lines cannot be saved: this browser's storage is full or switched off.";
+});
+graph.onView = () => saver.later();
+addEventListener("pagehide", () => saver.now());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saver.now();
+});
+
 sheet.subscribe(({type, id}) => {
+  saver.later();
   $("undo").disabled = !sheet.canUndo;
   if (type === "toggle") {
     drawCurves();
@@ -240,6 +268,13 @@ sheet.subscribe(({type, id}) => {
   if (type === "range") {
     showSlider(id);
     return;
+  }
+  if (type === "clear") {
+    live.clear();
+    moving = new Set();
+    compiled = compile([]);
+    results = new Map();
+    drawCurves();
   }
   if (["edit", "revert"].includes(type)) {
     live.clear();
@@ -260,7 +295,21 @@ sheet.subscribe(({type, id}) => {
 });
 showSteps();
 
+if (!sheet.isEmpty) readSoon(0);
+
 $("undo").addEventListener("click", () => sheet.undo());
+const question = $("new-question");
+const startNew = () => {
+  sheet.clear();
+  graph.marked = null;
+  graph.home();
+};
+$("new").addEventListener("click", () => (sheet.isEmpty ? startNew() : question.showModal()));
+question.addEventListener("close", () => {
+  if (question.returnValue === "new") startNew();
+  else list.focus(sheet.selected);
+  question.returnValue = "";
+});
 $("insert-integral").addEventListener("click", () => {
   // An integral has a line of its own.
   if (sheet.line(sheet.selected).latex) sheet.add(sheet.selected);
@@ -284,6 +333,6 @@ canvas.addEventListener("pointermove", (event) => {
 canvas.addEventListener("pointerleave", () => { $("pointer").textContent = ""; });
 
 // For the tests.
-Object.assign(window, {sheet, graph, solver});
+Object.assign(window, {sheet, graph, solver, saver});
 
 document.body.dataset.ready = "true";
