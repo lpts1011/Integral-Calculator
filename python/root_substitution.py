@@ -19,6 +19,41 @@ from solving import (
 )
 
 
+def nested_roots(expr):
+    """Whether odd roots stand over a + b*(another root), as in (x^(1/3) - 1)^(1/3).
+
+    SymPy looks at these for seconds and finds nothing, while the substitution for the
+    inner root answers at once. With more than that inside, it can take long as well."""
+
+    def roots(part):
+        return [
+            power
+            for power in part.atoms(Pow)
+            if power.exp.is_Rational and power.exp.q > 1 and power.base.has(x_sym)
+        ]
+
+    outer = [power for power in roots(expr) if roots(power.base)]
+    return bool(outer) and all(
+        power.exp.q % 2 and _affine_in_a_root(power.base, roots(power.base)) for power in outer
+    )
+
+
+def _affine_in_a_root(base, inner):
+    from solving import Abs, sign
+
+    while isinstance(base, Abs):  # The outer root on its real branch.
+        base = base.args[0]
+    if found := _in_signed_root(base):
+        t, replaced = found[:2]
+        replaced = replaced.subs(Abs(t) * sign(t), t)
+    elif len(inner) == 1 and inner[0].exp.p == 1:
+        t = Symbol("t", positive=True)
+        replaced = base.xreplace({inner[0]: t})
+    else:
+        return False
+    return not replaced.has(x_sym) and replaced.is_polynomial(t) and replaced.diff(t).is_number
+
+
 def substitute_roots(expr, limit):
     """Return the answer and a serializable derivation, or None outside this method."""
     if isinstance(limit, tuple) and len(limit) == 3:
@@ -98,15 +133,11 @@ def substitute_roots(expr, limit):
     }
 
 
-def signed_root_substitution(expr, limit):
-    """Rationalise real odd roots across a finite interval, splitting at sign changes."""
-    from solving import Abs, FiniteSet, Interval, S, real_root, sign, solveset
+def _in_signed_root(expr):
+    """``(t, expression in t, x in t, base, degree)`` for the real odd roots of one affine
+    base, written |u|^(p/q) and sign(u), with t^degree = u; or None."""
+    from solving import Abs, sign
 
-    if not isinstance(limit, tuple) or len(limit) != 3 or limit[0] != x_sym:
-        return None
-    lower, upper = (S(v) for v in limit[1:])
-    if not all(v.is_real and v.is_finite for v in (lower, upper)):
-        return None
     roots = [
         p
         for p in expr.atoms(Pow)
@@ -136,7 +167,38 @@ def signed_root_substitution(expr, limit):
         {p: (Abs(t) if p.base.func is Abs else t) ** (degree * p.exp) for p in linear}
     )
     replaced = replaced.xreplace({sign(base): sign(t)})
-    transformed = replaced.subs(x_sym, inverse) * inverse.diff(t)
+    return t, replaced.subs(x_sym, inverse), inverse, base, degree
+
+
+def signed_root_zeros(expr) -> list:
+    """The real zeros of an expression such as |x|^(1/3)*sign(x) - 1, which no solver
+    finds in this form; [] when it is of another kind."""
+    from solving import Abs, real_roots, sign
+
+    found = _in_signed_root(expr)
+    if found is None:
+        return []
+    t, replaced, inverse, _base, _degree = found
+    replaced = replaced.subs(Abs(t) * sign(t), t)
+    if not replaced.is_polynomial(t) or not replaced.has(t):
+        return []
+    return [inverse.subs(t, zero) for zero in set(real_roots(replaced, t))]
+
+
+def signed_root_substitution(expr, limit):
+    """Rationalise real odd roots across a finite interval, splitting at sign changes."""
+    from solving import Abs, FiniteSet, Interval, S, real_root, sign, solveset
+
+    if not isinstance(limit, tuple) or len(limit) != 3 or limit[0] != x_sym:
+        return None
+    lower, upper = (S(v) for v in limit[1:])
+    if not all(v.is_real and v.is_finite for v in (lower, upper)):
+        return None
+    found = _in_signed_root(expr)
+    if found is None:
+        return None
+    t, replaced, inverse, base, degree = found
+    transformed = replaced * inverse.diff(t)
     # For odd n, |t|**n sign(t) is t**n, including t=0.
     transformed = transformed.replace(
         lambda node: node.is_Mul and node.has(sign(t)),

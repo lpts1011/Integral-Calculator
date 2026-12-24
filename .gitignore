@@ -22,3 +22,18 @@ dist/
 *.tmp
 *.bak
 .env
+
+# The website: downloads and test results
+web/.pyodide-cache/
+web/tests/node_modules/
+web/tests/test-results/
+web/tests/.parity-expected.json
+web/tests/playwright-report/
+web/tests/blob-report/
+.ruff_cache/
+.venv/
+rust/target/
+# Giac and FriCAS for the browser are part of the repository.
+!web/giac/dist/
+!web/fricas/dist/
+!web/fricas/build/

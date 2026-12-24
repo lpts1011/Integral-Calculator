@@ -19,8 +19,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: The release you downloaded (its zip name ends with the version), or "main" for source.
-      placeholder: "8.5"
+      description: The version shown in the status bar of the website or in the app under Help > About, or "main" for source.
+      placeholder: "2.0.0"
     validations:
       required: true
   - type: dropdown
@@ -28,6 +28,7 @@ body:
     attributes:
       label: System
       options:
+        - Website (please name the browser above)
         - macOS app
         - Windows app
         - From source

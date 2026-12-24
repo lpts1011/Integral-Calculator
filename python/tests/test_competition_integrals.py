@@ -3,14 +3,21 @@
 import math
 import time
 import unittest
+from unittest.mock import patch
 
 import antiderivative_rules
 import calculation
 import definite_rules
 import rule_answers
+import symbolic_methods
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+from root_substitution import nested_roots
+from symbolic_service import BESIDE, MAIN
 
 from solving import simplify
+
+# In the browser the page keeps the time.
+TIMEOUT = None if MAIN is BESIDE else 8
 
 
 def exact(function, lower, upper):
@@ -21,8 +28,18 @@ def exact(function, lower, upper):
 def auto(function, lower="", upper=""):
     context = calculation.read_context(function, "", lower, upper)
     path = calculation.choose_path("Auto", context)
-    result = calculation.auto_result(path, context, timeout=8)
+    result = calculation.auto_result(path, context, timeout=TIMEOUT)
     return calculation.build_record(path, result, context)
+
+
+def recognised(function, lower, upper):
+    """The constant for the number, where the page has to stop SymPy first."""
+    from symbolic_methods import numerical_fallback
+    from value_recognition import _identify
+
+    text = calculation.read_context(function, "", lower, upper)["resolved_func"]
+    number, _error = numerical_fallback(text, lower, upper)
+    return _identify(text, lower, upper, number)
 
 
 def setUpModule():
@@ -240,6 +257,58 @@ class AutoTests(unittest.TestCase):
         record = auto("1/(x*log(x))", "2", "inf")
         self.assertEqual(record["display_value"], calculation.DIVERGENT)
 
+    def test_powers_near_one_are_not_called_divergent(self):
+        """The website said so of the first until 2.0. A sampled slope cannot tell."""
+        for function, lower, upper, expected in (
+            ("cos(x)/x^(99/100)", "0", "1", 99.76140644368783),
+            ("1/x^(99/100)", "0", "1", 100),
+            ("1/x^(101/100)", "1", "inf", 100),
+            ("1/x^(101/100)", "0", "1", None),
+            ("1/x^(99/100)", "1", "inf", None),
+        ):
+            with self.subTest(function=function, lower=lower):
+                record = auto(function, lower, upper)
+                if expected is None:
+                    self.assertEqual(record["display_value"], calculation.DIVERGENT)
+                    continue
+                value = record["numeric_value"]
+                if value is None:
+                    value = float(calculation._parse_answer(str(record["raw"])).evalf())
+                self.assertAlmostEqual(value, expected, places=6)
+
+    def test_nested_roots_do_not_wait_for_sympy(self):
+        for lower, upper, expected in (
+            ("-8", "8", "801/140 - 1107*3**(1/3)/140"),
+            ("1", "-1", "99*2**(1/3)/70"),
+            ("0", "1", "-81/140"),
+        ):
+            with (
+                self.subTest(lower=lower),
+                patch("symbolic_methods.integrate", side_effect=AssertionError("asked")),
+            ):
+                context = calculation.read_context("(x^(1/3)-1)^(1/3)", "", lower, upper)
+                found = symbolic_methods._compute_tab1_result_direct(
+                    context["resolved_func"], lower, upper
+                )
+                self.assertEqual(found["raw_result"], expected)
+                # The interval is split at the corner x = 1, so a number confirms the value.
+                self.assertFalse(found["unchecked"])
+
+    def test_which_nested_roots_the_substitution_is_for(self):
+        for function, wanted in (
+            ("(x^(1/3)-1)^(1/3)", True),
+            ("(2-3*x^(1/5))^(2/3)*x", True),
+            ("(1-x^(3/2))^(3/2)-(1-x^(2/3))^(2/3)", False),
+            ("(1+x+x^(1/3))^(1/3)", False),
+            ("sqrt(1+sqrt(x))", False),
+            ("x^(1/3)", False),
+        ):
+            for lower in ("0", "-1"):
+                context = calculation.read_context(function, "", lower, "1")
+                expr = evaluate_symbolic_function(context["resolved_func"])
+                with self.subTest(function=function, lower=lower):
+                    self.assertEqual(nested_roots(expr), wanted)
+
     def test_values_are_recognised(self):
         for function, lower, upper, expected in (
             ("atan(x)/x", "0", "1", "Catalan"),
@@ -250,7 +319,11 @@ class AutoTests(unittest.TestCase):
             ("log(82+2*(cos(x)*sqrt(81-sin(x)^2)-sin(x)^2))", "-pi", "pi", "2*pi*log(80)"),
         ):
             with self.subTest(function=function):
-                raw = parse_input_to_solving(str(auto(function, lower, upper)["raw"]))
+                if MAIN is BESIDE:
+                    found = recognised(function, lower, upper)
+                else:
+                    found = auto(function, lower, upper)["raw"]
+                raw = parse_input_to_solving(str(found))
                 gap = simplify(raw - parse_input_to_solving(expected)).evalf(20)
                 self.assertLess(abs(gap), 1e-15)
 

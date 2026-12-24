@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#b8b6ad">
+<meta name="description" content="A graphing calculator for integrals, with exact answers and worked steps.">
+<title>Integral Studio · Canvas</title>
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script src="../mathlive.min.js"></script>
+<script src="../compute.js"></script>
+<script src="../history-lock.js"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header class="titlebar">
+  <img src="../icons/icon.svg" width="20" height="20" alt="">
+  <h1>Integral Studio · Canvas</h1>
+</header>
+<div class="toolbar" role="toolbar" aria-label="Insert">
+  <button type="button" class="button key sign" id="insert-integral" aria-label="Insert an integral" title="Insert an integral (or type int)">∫</button>
+  <span class="groove"></span>
+  <button type="button" class="button key" data-math="\frac{#@}{#?}" aria-label="Fraction">a/b</button>
+  <button type="button" class="button key" data-math="#@^2" aria-label="Square">x²</button>
+  <button type="button" class="button key" data-math="\sqrt{#0}" aria-label="Square root">√x</button>
+  <button type="button" class="button key" data-math="\sin\left(#0\right)">sin</button>
+  <button type="button" class="button key" data-math="\cos\left(#0\right)">cos</button>
+  <button type="button" class="button key" data-math="\ln\left(#0\right)">ln</button>
+  <button type="button" class="button key sign" data-math="\pi" aria-label="Pi">π</button>
+  <button type="button" class="button key sign" data-math="\infty" aria-label="Infinity">∞</button>
+  <span class="groove"></span>
+  <button type="button" class="button" id="undo" title="Undo the last change" disabled>Undo</button>
+  <button type="button" class="button" id="redo" title="Make the change again" disabled>Redo</button>
+  <button type="button" class="button" id="new" title="Start an empty sheet">New</button>
+  <span class="groove"></span>
+  <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
+  <button type="button" class="button" id="open-history">History</button>
+  <button type="button" class="button" id="open-examples">Examples</button>
+  <button type="button" class="button" id="focus-graph" aria-pressed="false" title="Expand the graph. Escape restores the columns.">Graph only</button>
+  <button type="button" class="button" id="open-help">Help</button>
+</div>
+<main id="app">
+  <section id="bar" aria-labelledby="bar-title">
+    <h2 class="titlebar" id="bar-title">Functions and Integrals</h2>
+    <div id="lines"></div>
+    <div id="sheets">
+      <select id="sheet-list" aria-label="Active sheet"></select>
+      <button class="button" id="add-sheet" aria-label="Add sheet" title="Add sheet">+</button>
+      <button class="button" id="rename-sheet">Rename</button>
+      <button class="button" id="delete-sheet" title="Delete sheet" aria-label="Delete sheet">×</button>
+    </div>
+  </section>
+  <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag or use arrow keys to resize, double-click to restore"></div>
+  <section id="graph" aria-labelledby="graph-title">
+    <div class="titlebar">
+      <h2 id="graph-title">Function Graph</h2>
+      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ <span class="long">Animation</span><span class="short">Play</span></button>
+      <input type="range" id="speed" min="0" step="1" aria-label="Animation speed" title="Animation speed, from 0.2× to 10×">
+      <span id="speed-text"></span>
+      <button type="button" class="button caption" id="back" aria-label="Previous view" title="Previous view">←</button>
+      <button type="button" class="button caption" id="forward" aria-label="Next view" title="Next view">→</button>
+      <button type="button" class="button caption" id="box" aria-label="Zoom to a rectangle" title="Draw a rectangle to zoom into it" aria-pressed="false">⬚</button>
+      <button type="button" class="button caption wide" id="fit" title="Fit the selected integral or curve">Fit</button>
+      <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+      <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+      <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset<span class="long"> view</span></button>
+      <button type="button" class="button caption wide" id="save-graph" title="Save the graph as a picture">Save</button>
+    </div>
+    <div class="view"><canvas></canvas></div>
+    <div id="legend" hidden></div>
+  </section>
+  <div id="split-steps" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the steps" title="Drag or use arrow keys to resize, double-click to restore"></div>
+  <section id="steps-panel" aria-labelledby="steps-title">
+    <div class="titlebar">
+      <h2 id="steps-title">Integration Steps</h2>
+      <button type="button" class="button caption" id="fold-steps" aria-controls="steps">▸</button>
+    </div>
+    <div id="method-bar" role="toolbar" aria-label="How to solve it" hidden>
+      <label>Method: <select data-part="method"><option>Auto</option></select></label>
+      <label data-part="symbolic">Engine: <select data-part="engine"><option value="">Auto</option></select></label>
+      <label data-part="step" hidden>Step Δx: <input type="text" data-part="delta" placeholder="Default" autocomplete="off"></label>
+      <button type="button" class="button" data-part="methods" aria-label="Compare Methods">Compare</button>
+      <button type="button" class="button" data-part="engines" aria-label="Compare Engines" title="Compare the engines">Compare</button>
+    </div>
+    <div id="steps" aria-live="polite" tabindex="0" role="region" aria-labelledby="steps-title"></div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span class="status-panel" id="status" role="status">Loading...</span>
+  <span class="status-panel" id="tip">Type int for an integral. Drag its limits on the graph. Click a curve to see its zeros, turning points and intersections.</span>
+  <span class="status-panel" id="engine"></span>
+  <span class="status-panel" id="pointer"></span>
+</footer>
+<dialog class="window" id="keyboard" aria-label="Math Keyboard">
+  <div class="titlebar"><h2>Math Keyboard</h2></div>
+  <div class="tabs" role="tablist"></div>
+  <div class="keys"></div>
+</dialog>
+<dialog class="window" id="history" aria-label="History">
+  <div class="titlebar"><h2>History</h2></div>
+  <input id="search-history" type="text" aria-label="Search history" placeholder="Search history" autocomplete="off">
+  <div class="rows"></div>
+  <div class="choices"><button type="button" class="button" id="clear-history">Clear history</button><button class="button" id="undo-clear" hidden>Undo clear</button></div>
+</dialog>
+<dialog class="window" id="examples" aria-label="Examples">
+  <div class="titlebar"><h2>Examples</h2></div>
+  <p>Click an example to put it on the sheet.</p>
+  <div class="rows"></div>
+</dialog>
+<dialog class="window" id="help" aria-label="Help">
+  <div class="titlebar"><h2>Help</h2></div>
+  <div class="text">
+    <h3>What to type</h3>
+    <ul>
+      <li><b>int</b> – an integral. Tab moves to the next box; blank limits give an antiderivative.</li>
+      <li><b>y = x^2</b>, <b>f(x) = sin(x)</b> – curves. <b>x^2 + y^2 = 9</b> – an equation.</li>
+      <li><b>d/dx (x^2)</b> – a derivative; without brackets it reaches to the next + or −. <b>f'(x)</b>, <b>f''(x)</b> – the derivatives of an f(x) from another line. <b>d^2/dx^2</b> works too.</li>
+      <li><b>dy/dx = x − y</b> or <b>y' = x − y</b> – a slope field. The boxes under the line set its domain and range; empty ones mean the whole graph.</li>
+      <li><b>a = 2</b> – a value with a slider, for use in other lines.</li>
+      <li>sqrt, ln, log10, exp, sin … atanh, abs or |x|, floor, gamma, erf; pi, e and inf.</li>
+      <li><b>⌘Z</b> or <b>Undo</b> takes back the last change, whatever it was; <b>⇧⌘Z</b> or <b>Redo</b> makes it again.</li>
+      <li>After a fraction, a power or a root, the right arrow key leads out of it.</li>
+    </ul>
+    <h3>Integrals</h3>
+    <ul>
+      <li><b>Method</b> chooses Auto or one of ten numerical methods, with a step size Δx for the fixed rules.</li>
+      <li><b>Engine</b> lets one engine answer alone: SymPy, the Rubi rules, FriCAS or Giac. Answers that fail the numerical check are not shown.</li>
+      <li><b>Compare</b> beside Method or Engine runs them all.</li>
+      <li>The arrow above the steps folds them away and leaves the room to the graph. Drag the lines between the columns to change their widths.</li>
+      <li><b>Copy</b> above the steps takes the answer along: as plain text, as LaTeX or as a number.</li>
+      <li>FriCAS checks each definite integral on its own and says whether it agrees.</li>
+    </ul>
+    <h3>Graph</h3>
+    <ul>
+      <li>Drag a line number to move the formula. You can also focus the number and use the up and down arrows. Undo reverses a move.</li>
+      <li>Use + below the lines to add a sheet. Select a name to switch sheets. New clears only the current sheet.</li>
+      <li>The coloured square of a line hides its graph. An integral without limits has two: f is the function, F its dashed antiderivative.</li>
+      <li><b>Fit</b> shows the selected integral or curve, however large its values are.</li>
+      <li><b>▶ Animation</b> (<b>Play</b> where there is little room) shows how the area adds up. Afterwards, move the mouse over the graph.</li>
+      <li>Drag the dashed limits. Click a curve for its zeros, turning points and intersections.</li>
+      <li>← and → go through earlier views, ⬚ zooms to a rectangle, and Save keeps a picture.</li>
+    </ul>
+    <h3>About</h3>
+    <p id="where">Integral Studio runs SymPy, the Rubi rules, FriCAS and Giac in your browser. Your sheet and calculations stay on this device.</p>
+  </div>
+</dialog>
+<dialog id="sheet-dialog" aria-labelledby="sheet-title">
+  <form method="dialog">
+    <h2 class="titlebar" id="sheet-title"></h2>
+    <p id="sheet-question"></p>
+    <input id="sheet-name" type="text" aria-label="Sheet name" maxlength="48" autocomplete="off">
+    <div class="choices">
+      <button class="button" id="sheet-ok" value="ok"></button>
+      <button class="button" value="cancel" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="new-question" aria-labelledby="new-title">
+  <form method="dialog">
+    <h2 class="titlebar" id="new-title">New Sheet</h2>
+    <p>Remove all lines and start an empty sheet?<br>Undo brings them back, until this window is closed.</p>
+    <div class="choices">
+      <button class="button" value="new">New sheet</button>
+      <button class="button" value="cancel" autofocus>Cancel</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

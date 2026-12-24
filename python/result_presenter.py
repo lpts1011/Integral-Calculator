@@ -7,7 +7,7 @@ import math
 from typing import Any
 
 from definite_lessons import divergence, evaluated, split_at_signs
-from formatting import display_number, is_complicated
+from formatting import KNOWN_VALUES, display_number, is_complicated
 from integral_analysis import analysis_lines
 from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -121,11 +121,12 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     else:
         try:
             exact_expr = _parse_expression(record.get("raw"))
+            by_giac = "giac" in (record.get("exact_source"), record.get("engine"))
             if (
                 record.get("raw_type") != "recognized"
                 and numeric is not None
                 and record.get("rule") != "_reciprocal_wave"
-                and is_complicated(exact_expr)
+                and is_complicated(exact_expr, KNOWN_VALUES if by_giac else frozenset())
             ):
                 exact = {"text_key": "exact_too_complex"}
             else:
@@ -636,14 +637,7 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
                 step["why"] = method
             return [step]
         if source in ("giac", "fricas"):
-            steps = builder(record, require_derivation=True)
-            return steps or [
-                _step(
-                    f"step_{source}",
-                    latex(_parse_expression(record["raw"])),
-                    "external_derivation_unavailable",
-                )
-            ]
+            return builder(record, require_derivation=True) or engine_step(record)
         return builder(record)
     except Exception:
         return []
@@ -674,7 +668,12 @@ def _pv_steps(record):
     return [
         _step("step_setup", rf"\int_{{{a}}}^{{{b}}} {f}\,dx"),
         _step("step_pv_definition", rf"{pv}=\lim_{{\varepsilon \to 0^{{+}}}}\left({pieces}\right)"),
-        _step("step_pv_result", f"{pv}={principal_value_latex(record['principal_value'])}"),
+        _step(
+            "step_pv_result",
+            pv
+            + ("=" if record["principal_value"].get("raw") else "")
+            + principal_value_latex(record["principal_value"]),
+        ),
     ]
 
 
@@ -768,14 +767,32 @@ def _numeric_steps(record):
 METHOD_COUNT = 5
 
 
+def engine_step(record):
+    """The answer of Giac or FriCAS where there is no derivation."""
+    return [
+        _step(
+            f"step_{record['exact_source']}",
+            latex(_parse_expression(record["raw"])),
+            "external_derivation_unavailable",
+        )
+    ]
+
+
 def build_methods(
-    record: dict[str, Any] | None, *, alternatives=True, primary=None
+    record: dict[str, Any] | None,
+    *,
+    alternatives=True,
+    primary=None,
+    seconds=None,
+    on_timeout=None,
 ) -> list[dict[str, Any]]:
     """Every way shown to reach the result, each ``{"label", "steps"}``, explained.
 
     The first is the derivation ``build_symbolic_steps`` gives. Then come other
     checked derivations, the symmetry argument when it applies, and a numerical
-    approximation for a definite integral over a finite interval.
+    approximation for a definite integral over a finite interval. ``seconds`` is what
+    the first derivation may take instead of STEP_SECONDS; ``on_timeout`` is called when
+    it was not enough. ``primary`` is that derivation when it is known already.
     """
     from step_explanations import explain_steps, method_label
 
@@ -786,11 +803,17 @@ def build_methods(
         quick = record is not None and (
             record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
         )
-        with time_limit(QUICK_SECONDS if quick else STEP_SECONDS) as limit:
+        budget = STEP_SECONDS if seconds is None else seconds
+        with time_limit(min(budget, QUICK_SECONDS) if quick else budget) as limit:
             primary = build_symbolic_steps(record)
+        if limit.reached and not quick and on_timeout:
+            on_timeout()
         if limit.reached and record.get("type") == "indefinite":
             with contextlib.suppress(Exception):
-                primary = _indefinite_steps(record, lesson=None)
+                by_engine = record.get("exact_source") in ("giac", "fricas")
+                primary = (
+                    engine_step(record) if by_engine else _indefinite_steps(record, lesson=None)
+                )
     methods, seen = [], set()
     # A detour much longer than the shown derivation teaches little.
     longest = max(12, 2 * len(primary))
@@ -857,5 +880,6 @@ __all__ = [
     "build_methods",
     "build_result_summary",
     "build_symbolic_steps",
+    "engine_step",
     "supports_symbolic_steps",
 ]

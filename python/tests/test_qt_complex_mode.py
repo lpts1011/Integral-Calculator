@@ -389,7 +389,7 @@ class ComplexModeTests(unittest.TestCase):
                 },
                 {
                     "engine": "giac",
-                    "name": "Giac (KhiCAS)",
+                    "name": "Giac",
                     "verdict": "unavailable",
                     "result": "",
                     "time": None,

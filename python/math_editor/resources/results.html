@@ -85,6 +85,14 @@
     .step-title { font-weight: bold; color: var(--accent); }
     .step-detail, .state, .plain-value { color: var(--muted); }
     .step math-field { font-size: 18px; }
+    .formula-lines { display: flex; flex-wrap: wrap; align-items: center; }
+    .formula-lines math-field { flex: none; }
+    .step-why, .step-detail, .step-title { overflow-wrap: anywhere; }
+    @media (max-width: 450px) {
+      .step math-field { font-size: 16px; }
+      .step > div + div { padding-inline: 5px; }
+      .step { grid-template-columns: 26px minmax(0, 1fr); }
+    }
     [hidden] { display: none !important; }
     /* The same page is shown twice: the values and the analysis under the
        calculator, and the steps under the graph. */
@@ -104,6 +112,8 @@
     .stale-note { padding: 5px 9px; background: #ffffe1; border: 1px solid #000; margin-bottom: 6px; }
     body[data-part="steps"] .stale-note { display: none; }
     body.stale .value, body.stale .step-list, body.stale .analysis-line { opacity: 0.4; }
+  .principal-value { grid-column: 1 / -1; border-top: 1px solid var(--border); }
+    .principal-value[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -213,7 +223,56 @@
       });
     }
 
+    // Break only between complete terms. Preserve the original LaTeX for
+    // copying, and keep indivisible expressions horizontally scrollable.
+    function terms(latex) {
+      if (/\\(?:begin|end|over|atop|choose)\b/.test(latex)) return [];
+      const parts = [], groups = [];
+      let start = 0, depth = 0;
+      for (const {0: token, index} of latex.matchAll(/\\(?:[a-zA-Z]+|.)|[{}()[\],=+\-]/g)) {
+        if ('{(['.includes(token) || token === '\\{' || token === '\\left') depth++;
+        else if ('})]'.includes(token) || token === '\\}' || token === '\\right') depth--;
+        else if (!depth && index > start && /^[,=+\-]$/.test(token)) {
+          if (/[eE]/.test(latex[index-1]) && /\d/.test(latex[index-2])) continue;
+          const end = index + Number(token === ',');
+          if (/[a-zA-Z0-9})\]]/.test(latex.slice(start, end)) && !/[_^]/.test(latex[index-1])) {
+            if (token === ',') groups.push(end);
+            parts.push(latex.slice(start, end));
+            start = end;
+          }
+        }
+        if (depth < 0) return [];
+      }
+      if (depth || !parts.length || !latex.slice(start).trim()) return [];
+      // Prefer keeping each assignment in a comma-separated list together.
+      if (groups.length) {
+        groups.unshift(0);
+        return [...groups.slice(1), latex.length].map((end, i) => latex.slice(groups[i], end));
+      }
+      return [...parts, latex.slice(start)];
+    }
+
+    const wrap = new ResizeObserver(entries => {
+      for (const {target} of entries) {
+        const line = target.closest('.step-formula');
+        if (!line || !line.isConnected) continue;
+        const field = line.firstElementChild;
+        if (!field || !line.clientWidth || field.offsetWidth <= line.clientWidth) continue;
+        wrap.unobserve(line);
+        wrap.unobserve(field);
+        const pieces = terms(line.source);
+        if (!pieces.length) continue;
+        line.className = 'formula-lines';
+        line.replaceChildren(...pieces.map(piece => {
+          const group = document.createElement('div');
+          setMath(group, {latex:piece}, {});
+          return group.firstElementChild;
+        }));
+      }
+    });
+
     function renderSteps(model, labels, part) {
+      wrap.disconnect();
       const section = document.getElementById('steps');
       const content = document.getElementById('steps-content');
       const state = model.steps_state || 'hidden';
@@ -272,6 +331,17 @@
         title.textContent = labels[item.key] || item.key;
         const formula = document.createElement('div');
         setMath(formula, item, labels);
+        if (item.latex && part === 'steps') {
+          const line = document.createElement('div');
+          line.className = 'step-formula';
+          line.source = item.latex;
+          line.append(formula.firstElementChild);
+          formula.prepend(line);
+          // The math fonts can arrive after the first layout. The field then
+          // grows even when the width of its containing column is unchanged.
+          wrap.observe(line);
+          wrap.observe(line.firstElementChild);
+        }
         body.append(title, formula);
         if (item.why) {
           const why = document.createElement('div');

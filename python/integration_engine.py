@@ -22,6 +22,15 @@ class CalculationCancelled(ValueError):
     pass
 
 
+class FriCASNotLoaded(BaseException):
+    """Only in the browser, where FriCAS is loaded when it is first needed.
+
+    Not an Exception, so that no stage takes it for an integral without an answer.
+    ``again`` is for the second call: what need not be tried once more."""
+
+    again: dict | None = None
+
+
 def check_cancelled(cancel):
     if cancel is not None and cancel.is_set():
         raise CalculationCancelled("Calculation cancelled.")

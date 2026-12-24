@@ -40,7 +40,7 @@ def _sleeping_program(folder):
 
 def _run_program(program):
     # Runs in the isolated worker, which has its own giac_engine module.
-    with patch("giac_engine.giac_program", return_value=Path(program)):
+    with patch("giac_process.giac_program", return_value=Path(program)):
         return run_giac("1", timeout=30)
 
 
@@ -149,7 +149,7 @@ class GiacProcess(unittest.TestCase):
             pid_file = Path(folder) / "pid"
             script.write_text(f"#!/bin/sh\necho $$ > '{pid_file}'\nexec sleep 30\n")
             script.chmod(script.stat().st_mode | stat.S_IEXEC)
-            with patch("giac_engine.giac_program", return_value=script):
+            with patch("giac_process.giac_program", return_value=script):
                 start = time.monotonic()
                 # Starting the stand-in program takes 0.3-0.7 s here, so a 0.5 s
                 # limit sometimes stopped it before it wrote its pid.
@@ -163,7 +163,16 @@ class GiacProcess(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             script, pid_file = _sleeping_program(folder)
             cancel = threading.Event()
-            threading.Timer(1.5, cancel.set).start()
+
+            def cancel_when_started():
+                # The program writes its pid first; a busy computer needs a while.
+                end = time.monotonic() + 20
+                while time.monotonic() < end and not pid_file.exists():
+                    time.sleep(0.05)
+                time.sleep(0.2)
+                cancel.set()
+
+            threading.Thread(target=cancel_when_started, daemon=True).start()
             with self.assertRaises(CalculationCancelled):
                 run_isolated(_run_program, (str(script),), timeout=30, cancel=cancel)
             self.assertTrue(_gone(int(pid_file.read_text())))
@@ -178,16 +187,16 @@ class GiacProcess(unittest.TestCase):
             here = os.getcwd()
             os.chdir(work)
             try:
-                with patch("giac_engine.giac_program", return_value=script):
+                with patch("giac_process.giac_program", return_value=script):
                     self.assertEqual(run_giac("1"), "1")
             finally:
                 os.chdir(here)
             self.assertEqual(os.listdir(work), [])
 
     def test_missing_program(self):
-        with patch("giac_engine.giac_program", return_value=None):
+        with patch("giac_process.giac_program", return_value=None):
             self.assertFalse(giac_engine.giac_available())
-            context = {"giac_func": ROOT, "lower": "0", "upper": "1"}
+            context = {"original_func": ROOT, "lower": "0", "upper": "1"}
             self.assertIsNone(giac_integrate(context))
 
 

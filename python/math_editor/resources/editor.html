@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="color-scheme" content="light">
   <script src="./mathlive.min.js"></script>
+  <script src="./field-text.js"></script>
   <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
   <style>
     :root {
@@ -144,7 +145,7 @@
   function updateAdaptiveWidth(field) {
     const container = field.closest('.math-field-container');
     if (!container || container.dataset.slot !== 'integrand') return;
-    const ascii = field.getValue('ascii-math') || '';
+    const ascii = FieldText.read(field);
     const latex = field.getValue('latex') || '';
     const complexity = Math.max(ascii.length, Math.ceil(latex.length * 0.72));
     const available = Math.max(190, window.innerWidth - 284);
@@ -154,7 +155,7 @@
 
   function notifyInput(field) {
     updateAdaptiveWidth(field);
-    if (bridge) bridge.inputChanged(field.dataset.fieldId, field.getValue('ascii-math'));
+    if (bridge) bridge.inputChanged(field.dataset.fieldId, FieldText.read(field));
   }
 
   window.addEventListener('resize', () => {
@@ -229,7 +230,7 @@
     field.addEventListener('keydown', divideByTyping, {capture: true});
     field.addEventListener('keydown', extendExponent, {capture: true});
     field.addEventListener('pointerdown', () => digitBefore.set(field, false));
-    field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
+    field.setValue(FieldText.show(value), {silenceNotifications: true});
     contentResizeObserver.observe(container);
     updateAdaptiveWidth(field);
     reportContentHeight();
@@ -303,7 +304,7 @@
     setValue(id, value) {
       const field = fields.get(id);
       if (field) {
-        field.setValue(value || '', {format: 'ascii-math', silenceNotifications: true});
+        field.setValue(FieldText.show(value), {silenceNotifications: true});
         // MathLive remembers the last keys for its shortcuts: after sin(x)/x was
         // cleared, typing x read "xx" as a times sign and restored the old formula.
         field.executeCommand('moveToMathfieldEnd');
@@ -341,7 +342,7 @@
     },
     value(id) {
       const field = fields.get(id);
-      return field ? field.getValue('ascii-math') : '';
+      return field ? FieldText.read(field) : '';
     },
   };
 

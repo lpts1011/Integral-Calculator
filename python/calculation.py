@@ -71,9 +71,9 @@ def read_context(func_text: str, params_text: str, lower: str, upper: str) -> di
         "input_func": func_text,
         "params_text": params_text,
         "resolved_func": _with_real_roots(resolved, bounds),
-        # Giac gets the function before the real-root rewrite; it writes odd
-        # roots as its own real roots (surd).
-        "giac_func": resolved,
+        # Before the real-root rewrite: Giac writes odd roots as its own real roots
+        # (surd), and the Rubi rules see the integrand as typed.
+        "original_func": resolved,
         "shown_func": display_function_with_parameters(func_text, params_text),
         "lower": lower.strip(),
         "upper": upper.strip(),
@@ -322,7 +322,8 @@ def analysis_decision(path, context, analysis) -> dict | None:
     if analysis is None:
         # Without a report (it ran out of time), poles of rational functions are still found.
         return divergent_result(path, context) if has_rational_pole(context) else None
-    if analysis.get("pole_inside"):
+    if analysis.get("convergence") == "divergent":
+        # A pole in the interval, or an infinite limit where the area does not settle.
         return divergent_result(path, context)
     if analysis.get("zero_by_symmetry") and path == "exact":
         return zero_by_symmetry(path, context)

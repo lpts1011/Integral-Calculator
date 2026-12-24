@@ -8,6 +8,7 @@ os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu")
 
 from i18n import ui_text
+from parser_utils import evaluate_symbolic_function
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -61,6 +62,60 @@ class MathEditorBridgeTests(unittest.TestCase):
             normalize_mathlive_text(round_trip, FieldRole.EXPRESSION).calculator_text,
             "sin(x)",
         )
+
+    def test_a_filled_field_shows_and_reads_what_was_given(self):
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        for text, shown in (
+            ("sin(x)/x", r"\frac{\sin\left(x\right)}{x}"),
+            ("1/sqrt(x)", r"\frac{1}{\sqrt{x}}"),
+            ("1/x^2", r"\frac{1}{x^{2}}"),
+            ("floor(x)/x", r"\frac{\operatorname{floor}\left(x\right)}{x}"),
+        ):
+            with self.subTest(text=text):
+                field.set_text(text)
+                latex = self._run_javascript(
+                    panel,
+                    "document.querySelector('[data-field-id=\"function\"]').getValue('latex')",
+                )
+                self.assertEqual(latex.replace(" ", ""), shown)
+                read = self._run_javascript(panel, "window.mathEditor.value('function')")
+                self.assertEqual(
+                    evaluate_symbolic_function(
+                        normalize_mathlive_text(read, FieldRole.EXPRESSION).calculator_text
+                    ),
+                    evaluate_symbolic_function(text),
+                )
+
+    def test_a_fraction_after_a_function_is_its_argument(self):
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        for latex, meaning in (
+            (r"\sin\frac{x}{2}", "sin(x/2)"),
+            (r"\frac{x}{2}^2", "(x/2)^2"),
+            (r"x+\ln\frac{x+1}{x}", "x+ln((x+1)/x)"),
+        ):
+            with self.subTest(latex=latex):
+                self._run_javascript(
+                    panel,
+                    "(() => {const f = document.querySelector('[data-field-id=\"function\"]');"
+                    f"f.setValue({json.dumps(latex)});"
+                    "f.dispatchEvent(new InputEvent('input', {bubbles: true}));})()",
+                )
+                wanted = evaluate_symbolic_function(meaning)
+                self.assertTrue(
+                    self._wait_until(
+                        lambda wanted=wanted: (
+                            field.validation_status == "valid"
+                            and evaluate_symbolic_function(field.get_text()) == wanted
+                        )
+                    ),
+                    field.get_text(),
+                )
 
     def test_actual_mathlive_input_reaches_adapter_as_calculator_text(self):
         panel = MathEditorPanel()
@@ -450,7 +505,7 @@ class MathEditorBridgeTests(unittest.TestCase):
         )
         self.assertEqual(
             details["value"].replace(" ", ""),
-            "sin(x)+cos(x)+exp(x)+log(x)+sqrt(x)",
+            "sin(x)+cos(x)+e^x+log(x)+sqrt(x)",
         )
         self.assertGreater(details["width"], before, details)
 
