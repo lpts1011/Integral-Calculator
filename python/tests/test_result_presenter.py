@@ -142,7 +142,8 @@ class ResultPresenterTests(unittest.TestCase):
 
     def test_rules_for_radicals_trig_and_piecewise_integrands(self):
         cases = [
-            ("sqrt(4-x^2)", "x*sqrt(4-x^2)/2+2*asin(x/2)", "step_reduce_radical"),
+            ("sqrt(4-x^2)", "x*sqrt(4-x^2)/2+2*asin(x/2)", "step_trig_substitution"),
+            ("sqrt(4+x^2)", "x*sqrt(4+x^2)/2+2*asinh(x/2)", "step_reduce_radical"),
             ("(1+x^2)^(-3/2)", "x/sqrt(x^2+1)", "step_trig_substitution"),
             ("1/sqrt(x^2-4)", "log(x+sqrt(x^2-4))", "step_equivalent_primitive"),
         ]

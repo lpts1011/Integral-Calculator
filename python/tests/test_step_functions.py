@@ -135,7 +135,7 @@ class RealFormTests(unittest.TestCase):
     def test_a_real_value_is_not_written_with_i(self):
         context = calculation.read_context("log(x)^2/(1+x^2)", "", "0", "inf")
         out = calculation.exact_attempt(context, timeout=None)
-        self.assertTrue(calculation.written_with_i("improper", out))
+        self.assertTrue(calculation.hard_to_read("improper", out))
         record = auto("log(x)^2/(1+x^2)", "0", "inf")
         self.assertNotIn("I", str(record.get("recognized") or record["raw"]).replace("Pi", ""))
         self.assertAlmostEqual(record["numeric_value"], math.pi**3 / 8, places=8)

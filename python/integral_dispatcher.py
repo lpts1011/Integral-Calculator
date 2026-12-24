@@ -449,7 +449,7 @@ def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None)
                 if out.get("unchecked") and (found := own_value()) and not _unevaluated(found):
                     # No number could confirm SymPy's value: a theorem decides.
                     return found
-                if not calculation.written_with_i(path, result):
+                if not calculation.hard_to_read(path, result):
                     return result
                 with_i = result
                 try:

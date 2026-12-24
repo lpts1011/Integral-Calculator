@@ -25,9 +25,10 @@ class StepExplanationTests(unittest.TestCase):
                 "raw_type": "divergent",
             }
         )
-        self.assertEqual(steps, DIVERGENT_MESSAGE)
+        self.assertTrue(steps.endswith(DIVERGENT_MESSAGE))
+        self.assertIn("lim x→0+ F(x) = −∞", steps)
 
-    def test_steps_are_not_shown_for_an_antiderivative_that_jumps(self):
+    def test_an_antiderivative_that_jumps_is_used_in_pieces(self):
         # The antiderivative of atan(tan x) jumps at x = pi/2, so F(4) - F(0) is
         # 8 - 4*pi while the integral the calculator found is about 0.368.
         record = {
@@ -40,8 +41,11 @@ class StepExplanationTests(unittest.TestCase):
             "raw_type": "exact",
             "numeric_value": 0.3684315862,
         }
-        self.assertEqual(build_steps_for_record(record), DISCONTINUOUS_MESSAGE)
-        self.assertEqual(build_symbolic_steps(record), [])
+        self.assertIn("step_split_jump", [step["key"] for step in build_symbolic_steps(record)])
+        # A value that the pieces do not give is never explained by them.
+        wrong = record | {"raw": "0.5", "numeric_value": 0.5}
+        self.assertEqual(build_steps_for_record(wrong), DISCONTINUOUS_MESSAGE)
+        self.assertEqual(build_symbolic_steps(wrong), [])
         # An antiderivative SymPy corrects with floor terms still gets steps.
         corrected = build_steps_for_record(
             {

@@ -95,7 +95,11 @@ class ExactAnswers(unittest.TestCase):
             self.assertAlmostEqual(record["numeric_value"], v)
             self.assertEqual(build_result_summary(record)["exact"]["note_key"], "recognized_note")
             self.assertIn(UI["recognized_note"], build_steps_for_record(record))
-            self.assertEqual([s["key"] for s in build_symbolic_steps(record)], ["step_recognized"])
+            # A derivation proves the value that was recognised by its digits.
+            self.assertEqual(build_symbolic_steps(record)[-1]["key"], "step_simplify")
+        catalan = record | {"func": "atan(x)/x", "resolved_func": "atan(x)/x", "raw": "Catalan"}
+        catalan |= {"type": "definite", "upper": "1", "numeric_value": 0.915965594177219}
+        self.assertEqual([s["key"] for s in build_symbolic_steps(catalan)], ["step_recognized"])
 
     def test_timeout_and_cancel(self):
         ctx = calculation.read_context("sin(x^2)", "", "0", "1")
