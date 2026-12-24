@@ -7,7 +7,9 @@ const INTEGER = /^-?\d+$/;
 
 // "≈ 0.78 (± 3·10⁻¹¹)" as two parts, which fit a narrow bar.
 const numberParts = (latex) => {
-  const [value, error] = latex.split(" \\quad ");
+  // 1.35e-13 as a power of ten.
+  const [value, error] = latex.replace(/e([-+]?)0*(\d+)/g, (_, sign, power) =>
+    ` \\cdot 10^{${sign === "-" ? "-" : ""}${power}}`).split(" \\quad ");
   return error ? [{latex: value}, {latex: error}] : [{latex: value}];
 };
 

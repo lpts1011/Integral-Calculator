@@ -25,7 +25,7 @@ async function start() {
 }
 
 async function stop() {
-  if (!server) return;
+  if (!server || server.exitCode !== null) return;
   const ended = new Promise((done) => server.once("exit", done));
   server.kill();
   await ended;
@@ -38,7 +38,9 @@ test.beforeEach(async () => {
   for (const name of ["engine", "python"]) {
     fs.symlinkSync(path.join(ROOT, name), path.join(folder, name));
   }
-  fs.copyFileSync(path.join(ROOT, "serve.py"), path.join(folder, "serve.py"));
+  for (const name of ["serve.py", "desktop_engine.py"]) {
+    fs.copyFileSync(path.join(ROOT, name), path.join(folder, name));
+  }
   fs.mkdirSync(path.join(folder, "web"));
   for (const name of fs.readdirSync(path.join(ROOT, "web"))) {
     const [from, to] = [path.join(ROOT, "web", name), path.join(folder, "web", name)];

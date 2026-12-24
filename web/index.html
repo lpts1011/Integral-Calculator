@@ -34,6 +34,11 @@
   <span class="groove"></span>
   <button type="button" class="button" id="undo" title="Undo the last removal or drag" disabled>Undo</button>
   <button type="button" class="button" id="new" title="Start an empty sheet">New</button>
+  <span class="groove"></span>
+  <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
+  <button type="button" class="button" id="open-history">History</button>
+  <button type="button" class="button" id="open-examples">Examples</button>
+  <button type="button" class="button" id="open-help">Help</button>
 </div>
 <main id="app">
   <section id="bar" aria-labelledby="bar-title">
@@ -44,9 +49,17 @@
   <section id="graph" aria-labelledby="graph-title">
     <div class="titlebar">
       <h2 id="graph-title">Function Graph</h2>
+      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ Animation</button>
+      <input type="range" id="speed" min="0" step="1" aria-label="Animation speed" title="Animation speed, from 0.2× to 10×">
+      <span id="speed-text"></span>
+      <button type="button" class="button caption" id="back" aria-label="Previous view" title="Previous view">←</button>
+      <button type="button" class="button caption" id="forward" aria-label="Next view" title="Next view">→</button>
+      <button type="button" class="button caption" id="box" aria-label="Zoom to a rectangle" title="Draw a rectangle to zoom into it" aria-pressed="false">⬚</button>
+      <button type="button" class="button caption wide" id="fit" title="Fit the selected integral or curve">Fit</button>
       <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
       <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset view</button>
+      <button type="button" class="button caption wide" id="save-graph" title="Save the graph as a picture">Save</button>
     </div>
     <div class="view"><canvas></canvas></div>
   </section>
@@ -69,6 +82,51 @@
   <span class="status-panel" id="engine"></span>
   <span class="status-panel" id="pointer"></span>
 </footer>
+<dialog class="window" id="keyboard" aria-label="Math Keyboard">
+  <div class="titlebar"><h2>Math Keyboard</h2></div>
+  <div class="tabs" role="tablist"></div>
+  <div class="keys"></div>
+</dialog>
+<dialog class="window" id="history" aria-label="History">
+  <div class="titlebar"><h2>History</h2></div>
+  <p>Click a row to put the integral on the sheet again.</p>
+  <div class="rows"></div>
+  <div class="choices"><button type="button" class="button" id="clear-history">Clear history</button></div>
+</dialog>
+<dialog class="window" id="examples" aria-label="Examples">
+  <div class="titlebar"><h2>Examples</h2></div>
+  <p>Click an example to put it on the sheet.</p>
+  <div class="rows"></div>
+</dialog>
+<dialog class="window" id="help" aria-label="Help">
+  <div class="titlebar"><h2>Help</h2></div>
+  <div class="text">
+    <h3>What to type</h3>
+    <ul>
+      <li><b>int</b> – an integral. Tab moves to the next box; blank limits give an antiderivative.</li>
+      <li><b>y = x^2</b>, <b>f(x) = sin(x)</b> – curves. <b>x^2 + y^2 = 9</b> – an equation.</li>
+      <li><b>a = 2</b> – a value with a slider, for use in other lines.</li>
+      <li>sqrt, ln, log10, exp, sin … atanh, abs or |x|, floor, gamma, erf; pi, e and inf.</li>
+      <li>After a fraction, a power or a root, the right arrow key leads out of it.</li>
+    </ul>
+    <h3>Integrals</h3>
+    <ul>
+      <li><b>Method</b> chooses Auto or one of ten numerical methods, with a step size Δx for the fixed rules.</li>
+      <li><b>Engine</b> lets one engine answer alone: SymPy, the Rubi rules, FriCAS or Giac. Answers that fail the numerical check are not shown.</li>
+      <li><b>Compare Methods</b> and <b>Compare Engines</b> run them all.</li>
+      <li>FriCAS checks each definite integral on its own and says whether it agrees.</li>
+    </ul>
+    <h3>Graph</h3>
+    <ul>
+      <li><b>Fit</b> shows the selected integral or curve, however large its values are.</li>
+      <li><b>Animation</b> shows how the area adds up. Afterwards, move the mouse over the graph.</li>
+      <li>Drag the dashed limits. Click a curve for its zeros, turning points and intersections.</li>
+      <li>← and → go through earlier views, ⬚ zooms to a rectangle, and Save keeps a picture.</li>
+    </ul>
+    <h3>About</h3>
+    <p>IntegralCanvas calls the engines of Integral Calculator on this computer. Without it, SymPy and the Rubi rules run in the browser. Everything stays on this computer.</p>
+  </div>
+</dialog>
 <dialog id="new-question" aria-labelledby="new-title">
   <form method="dialog">
     <h2 class="titlebar" id="new-title">New Sheet</h2>

@@ -19,8 +19,6 @@ import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# Shorter than the page's own limit (web/js/solver.js), so that the engine can say so.
-ENGINE_SECONDS = 18
 _record: dict = {}
 
 
@@ -42,14 +40,19 @@ def _functions(desktop: Path) -> dict:
     import engine_choice
     import fricas_check
     from i18n import ui_text
+    from symbolic_methods import SYMBOLIC_TIMEOUT_SECONDS
 
-    engine_result = engine_choice.engine_result
+    def as_on_the_desktop(function):
+        """With the desktop's own time limit, which web_api leaves out. Only with it does
+        the engine try the other ways, and the number, when one way takes too long."""
 
-    def limited(engine, path, context, *, timeout, **options):
-        """One chosen engine. web_api gives no limit, which only Auto can do without."""
-        return engine_result(engine, path, context, timeout=timeout or ENGINE_SECONDS, **options)
+        def limited(*args, timeout=None, **options):
+            return function(*args, timeout=timeout or SYMBOLIC_TIMEOUT_SECONDS, **options)
 
-    engine_choice.engine_result = limited
+        return limited
+
+    calculation.auto_result = as_on_the_desktop(calculation.auto_result)
+    engine_choice.engine_result = as_on_the_desktop(engine_choice.engine_result)
     build_record = calculation.build_record
 
     def remembered(path, result, context):
@@ -94,15 +97,17 @@ def _functions(desktop: Path) -> dict:
         "labels": labels,
         "engines": engines,
         "check_with_fricas": check_with_fricas,
-        "preload": lambda: engine_choice.engine_available("fricas") and _warm_up(),
+        "preload": _warm_up,
         "ping": lambda: web_api.THEME_NAME,
     }
 
 
 def _warm_up() -> bool:
     import fricas_session
+    import symbolic_service
 
     fricas_session.warm_up_fricas()
+    symbolic_service.warm_up()
     return True
 
 

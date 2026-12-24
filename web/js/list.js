@@ -74,6 +74,14 @@ export class LineList {
     this.sheet.edit(this.sheet.selected, field.value);
   }
 
+  // A key of the math keyboard that moves the caret or deletes.
+  command(name) {
+    const {field} = this.#rows.get(this.sheet.selected);
+    focusField(field);
+    field.executeCommand(name);
+    this.sheet.edit(this.sheet.selected, field.value);
+  }
+
   insertIntegral() {
     insertIntegral(this.#rows.get(this.sheet.selected).field);
   }

@@ -14,6 +14,7 @@ import argparse
 import contextlib
 import functools
 import json
+import os
 import signal
 import sys
 import urllib.request
@@ -51,7 +52,8 @@ def pack_engine() -> None:
     newest = max(path.stat().st_mtime for _, path in files)
     if ENGINE_ZIP.exists() and ENGINE_ZIP.stat().st_mtime >= newest:
         return
-    partial = ENGINE_ZIP.with_suffix(".part")
+    # Two servers may start at the same moment.
+    partial = ENGINE_ZIP.with_suffix(f".{os.getpid()}.part")
     with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in files:
             archive.write(path, name)

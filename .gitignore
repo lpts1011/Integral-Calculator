@@ -4,3 +4,4 @@ __pycache__/
 .DS_Store
 web/pyodide/
 web/engine.zip
+web/engine.*.part

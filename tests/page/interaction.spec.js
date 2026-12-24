@@ -104,7 +104,7 @@ test("letters without a value get sliders from a button", async ({page}) => {
   await type(page, "y=a x+b");
   await line(page, 1).getByRole("button", {name: "Add sliders"}).click();
   await expect.poll(() => latex(page)).toEqual(["y=ax+b", "a=1", "b=1"]);
-  await expect(page.getByRole("slider")).toHaveCount(2);
+  await expect(page.locator("#lines").getByRole("slider")).toHaveCount(2);
   await expect(line(page, 1).locator(".message")).toBeEmpty();
   expect(await page.evaluate(() => window.graph.curves[0].fn(2))).toBe(3);
 });

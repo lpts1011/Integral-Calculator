@@ -88,7 +88,7 @@ test("damaged data does not stop the page", async ({page}) => {
   });
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
-  expect(await view(page)).toEqual({x: 0, y: 0, scale: 60});
+  expect(await view(page)).toEqual({x: 0, y: 0, scale: 60, stretch: 1});
   await page.getByRole("button", {name: "Add a line"}).click();
   await page.keyboard.type("x");
   await expect.poll(async () => (await sheet(page)).lines.at(-1).latex).toBe("x");
@@ -116,7 +116,7 @@ test("New asks first, and starts an empty sheet", async ({page}) => {
   await page.getByRole("button", {name: "New sheet"}).click();
   await expect(page.locator(".line")).toHaveCount(1);
   expect(await page.evaluate(() => window.graph.curves.length)).toBe(0);
-  expect(await view(page)).toEqual({x: 0, y: 0, scale: 60});
+  expect(await view(page)).toEqual({x: 0, y: 0, scale: 60, stretch: 1});
   await expect(page.getByRole("button", {name: "Undo"})).toBeDisabled();
   // The caret is in the empty line.
   await page.keyboard.type("x^2");

@@ -1,0 +1,41 @@
+// The integrals solved so far, newest first, kept in this browser.
+const KEY = "integral-canvas-history";
+const MOST = 100;
+
+export class History {
+  constructor(storage = () => window.localStorage) {
+    this.storage = storage;
+    this.entries = [];
+    try {
+      const saved = JSON.parse(storage().getItem(KEY));
+      if (Array.isArray(saved)) {
+        this.entries = saved.filter((entry) =>
+          typeof entry?.latex === "string" && typeof entry.shown === "string").slice(0, MOST);
+      }
+    } catch {
+      // Nothing that can be read.
+    }
+  }
+
+  // {latex: to solve it again, shown: with its answer, note, method, delta, engine}.
+  // The same integral solved again moves to the top.
+  add(entry) {
+    const same = ({latex, method, delta, engine}) => latex === entry.latex
+      && method === entry.method && delta === entry.delta && engine === entry.engine;
+    this.entries = [entry, ...this.entries.filter((old) => !same(old))].slice(0, MOST);
+    this.#save();
+  }
+
+  clear() {
+    this.entries = [];
+    this.#save();
+  }
+
+  #save() {
+    try {
+      this.storage().setItem(KEY, JSON.stringify(this.entries));
+    } catch {
+      // Then the history lasts as long as the page.
+    }
+  }
+}

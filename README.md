@@ -25,6 +25,14 @@ Drag the graph to move it, and scroll or pinch to zoom. The coloured square hide
 
 An integral is solved as soon as you stop typing, and may use functions and values of other lines. Select its line to read the steps. Without limits, the dashed curve is the antiderivative with C = 0. An exact form is sought for at most 20 seconds; the number appears earlier.
 
+## Integral Calculator's engines
+
+If the [Integral Calculator](https://github.com/lpts1011/Integral-Calculator) project lies beside this folder, its own code solves the integrals: SymPy, the Rubi rules, FriCAS and Giac. The status bar says which engine is in use. It is only read and run, never changed. `serve.py` looks for `../Integral-Calculator` (or the folder in `INTEGRAL_CALCULATOR_HOME`), its Python environment and the FriCAS that its app contains. Without it, SymPy and the Rubi rules run in the browser.
+
+For the selected integral, **Method** chooses Auto or one of ten numerical methods, **Engine** lets one engine answer alone, and **Compare Methods** and **Compare Engines** run them all. FriCAS checks every definite integral on its own.
+
+**Animation** shows how the area adds up, **Fit** shows the selected integral whatever its size, and **History**, **Examples** and **Math Keyboard** open as small windows.
+
 ## Saving
 
 Lines, sliders and the view are saved in the browser as you work, and come back when you open the page again. They belong to that browser and that address, and clearing the browser's data for the page removes them. **New** starts an empty sheet, after asking. The page was tested in the engines of Chrome and Safari.
@@ -71,5 +79,7 @@ cd tests/page && BROWSER=webkit npx playwright test
 `tools/safari_check.swift` uses the page in the Mac's own WebKit; its first lines say how to run it.
 
 ## License
+
+IntegralCanvas calls Integral Calculator, which is under the GNU GPL v3, as a separate program on your own computer. Shipping the two together would need the GPL for both.
 
 [MIT](LICENSE). The formula editor is MathLive 0.110.0. The calculation engine in `engine/` comes from Integral-Calculator-Web and contains a modified SymPy. See [LICENSES](LICENSES).

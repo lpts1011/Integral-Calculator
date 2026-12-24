@@ -1,8 +1,11 @@
-import {answerParts, liveParts} from "./answers.js";
+import {answerParts, liveParts, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {initDividers} from "./dividers.js";
 import {GraphView, stepLabel} from "./graph.js";
+import {formula} from "./formula.js";
+import {History} from "./history.js";
 import {isIntegral} from "./integral-entry.js";
+import {EXAMPLES, KEYS} from "./keys.js";
 import {replaceLimit} from "./limits.js";
 import {LineList} from "./list.js";
 import {dependents, liveNumber, sliderOf} from "./live.js";
@@ -11,8 +14,10 @@ import {numberText} from "./number.js";
 import {Reader} from "./reader.js";
 import {Sheet} from "./sheet.js";
 import {Solver} from "./solver.js";
+import {SPEEDS, Sweep} from "./sweep.js";
 import {StepsPanel} from "./steps.js";
 import {Saver, load} from "./store.js";
+import {FloatingWindow} from "./windows.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,7 +75,55 @@ function drawCurves() {
     const dashed = primitive(id);
     if (dashed) curves.push({key: `${id}+C`, id, color, fn: dashed, dashed: true});
   }
+  graph.signed = isSolved(sheet.selected) && compiled.limits.has(sheet.selected)
+    ? `${sheet.selected}` : null;
   graph.setCurves(curves);
+  showSweepButton();
+}
+
+// ---- the animation of the selected integral ----
+
+const sweep = new Sweep((state) => {
+  graph.sweep = state;
+  graph.redraw();
+  showSweepButton();
+});
+// The integral that is animated, as [id, limits]: any change ends the animation.
+let swept = null;
+
+const canSweep = () => {
+  const id = sheet.selected;
+  return isSolved(id) && !moving.has(id) && !sheet.line(id).hidden && hasFiniteLimits(id);
+};
+
+function showSweepButton() {
+  const id = sheet.selected;
+  const now = `${id} ${compiled.limits.get(id)} ${results.get(id)?.js}`;
+  if (sweep.data && (!canSweep() || swept !== now)) {
+    sweep.stop();
+    return;
+  }
+  const press = $("animate");
+  press.disabled = !canSweep();
+  const text = sweep.playing ? "■ Stop" : sweep.data ? "↻ Replay" : "▶ Animation";
+  if (press.textContent !== text) press.textContent = text;
+}
+
+function playSweep() {
+  const id = sheet.selected;
+  if (sweep.playing) {
+    sweep.stop();
+    return;
+  }
+  const model = solver.state(id)?.result?.model;
+  // The solver's number is more exact than the page's own.
+  const found = Number(/^\\approx (-?[\d.]+)(?: |$)/.exec(model?.result.latex ?? "")?.[1] ?? NaN);
+  swept = `${id} ${compiled.limits.get(id)} ${results.get(id)?.js}`;
+  graph.marked = null;
+  const started = sweep.start(compiled.curves.get(id), ...compiled.limits.get(id),
+    Number.isFinite(found) ? found : undefined);
+  if (!started) say("The animation could not start for this integral.");
+  showSweepButton();
 }
 
 function showSteps() {
@@ -144,7 +197,10 @@ const solver = new Solver({
   // ?exact=1000 in the address, for the tests.
   exactMs: Number(new URLSearchParams(location.search).get("exact")) || undefined,
   onUpdate(ids) {
-    ids.filter((id) => sheet.line(id) && isSolved(id)).forEach(showAnswer);
+    ids.filter((id) => sheet.line(id) && isSolved(id)).forEach((id) => {
+      showAnswer(id);
+      if (!moving.has(id)) record(id);
+    });
     if (ids.includes(sheet.selected)) showSteps();
     drawCurves();
   },
@@ -275,6 +331,13 @@ function readSoon(delay = READ_AFTER_MS) {
 }
 
 const TIP = $("tip").textContent;
+let tipTimer = 0;
+// A message in the status bar, for a few seconds.
+function say(text) {
+  $("tip").textContent = text;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { $("tip").textContent = TIP; }, 6000);
+}
 const saver = new Saver(() => ({sheet, view: graph.view}), (worked) => {
   $("tip").textContent = worked ? TIP
     : "Your lines cannot be saved: this browser's storage is full or switched off.";
@@ -327,6 +390,7 @@ sheet.subscribe(({type, id}) => {
       if (line.id !== id) showMessage(line.id);
     }
     showSteps();
+    drawCurves();
     return;
   }
   // An edited integral keeps its old steps until it has been read again.
@@ -361,18 +425,134 @@ for (const key of document.querySelectorAll("[data-math]")) {
 $("zoom-in").addEventListener("click", () => graph.zoomIn());
 $("zoom-out").addEventListener("click", () => graph.zoomOut());
 $("home").addEventListener("click", () => graph.home());
+$("fit").addEventListener("click", () => graph.fit(sheet.selected));
+$("back").addEventListener("click", () => graph.travel(-1));
+$("forward").addEventListener("click", () => graph.travel(1));
+const setBox = (on) => {
+  graph.boxZoom = on;
+  $("box").setAttribute("aria-pressed", String(on));
+  graph.canvas.classList.toggle("box", on);
+};
+$("box").addEventListener("click", () => setBox(!graph.boxZoom));
+graph.onBox = () => setBox(false);
+$("save-graph").addEventListener("click", () => {
+  graph.canvas.toBlob((blob) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "IntegralCanvas graph.png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  });
+});
+$("animate").addEventListener("click", playSweep);
+
+// ---- the windows ----
+
+const windows = Object.fromEntries(["keyboard", "history", "examples", "help"].map((name) => {
+  const item = new FloatingWindow($(name));
+  $(`open-${name}`).addEventListener("click", () => item.toggle());
+  return [name, item];
+}));
+
+// Puts lines at the end of the sheet; the last one is selected.
+function addLines(lines, choice = {}) {
+  const empty = sheet.lines.at(-1);
+  let last = empty;
+  for (const latex of lines) last = sheet.insert(last.id, latex);
+  if (choice.method || choice.engine) sheet.setMethod(last.id, choice);
+  sheet.select(last.id);
+  if (!empty.latex) sheet.remove(empty.id);
+}
+
+function row(latex, note, action) {
+  const press = document.createElement("button");
+  press.type = "button";
+  press.append(formula(latex));
+  if (note) press.append(Object.assign(document.createElement("small"), {textContent: note}));
+  press.addEventListener("click", action);
+  return press;
+}
+
+$("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, method, note}) =>
+  row(lines.join(",\\quad "), note ?? method, () => addLines(lines, {method}))));
+
+const history = new History();
+function showHistory() {
+  $("history").querySelector(".rows").replaceChildren(...history.entries.map((entry) =>
+    row(entry.shown, entry.note, () => addLines([entry.latex], entry))));
+}
+$("open-history").addEventListener("click", showHistory);
+$("clear-history").addEventListener("click", () => {
+  history.clear();
+  showHistory();
+});
+
+// Notes a solved integral. What other lines define is written out, so that it can be
+// solved again without them.
+function record(id) {
+  const state = solver.state(id);
+  if (state?.status !== "done" || state.fricas?.state === "checking" || state.recorded) return;
+  state.recorded = true;
+  const line = results.get(id);
+  const {function: body, lower, upper, variable} = line.request;
+  const text = (part) => window.MathLive.convertAsciiMathToLatex(part.replace(/\binf\b/g, "oo"));
+  const box = "\\placeholder{}";
+  const latex = line.uses.length
+    ? `\\int_{${lower ? text(lower) : box}}^{${upper ? text(upper) : box}}${text(body)}\\,d${variable}`
+    : sheet.line(id).latex;
+  const {method, delta, engine} = sheet.line(id);
+  const divergent = state.result.model.result.text_key === "divergent";
+  const numerical = method && method !== AUTO ? {method, delta} : {engine};
+  history.add({
+    latex, shown: titleLatex(latex, state), ...numerical,
+    note: [divergent && "Divergent", numerical.method, numerical.engine].filter(Boolean).join(" · ")});
+  if (windows.history.isOpen) showHistory();
+}
+
+// The math keyboard, one page of keys at a time.
+const pages = Object.keys(KEYS);
+function showKeys(page) {
+  $("keyboard").querySelector(".tabs").replaceChildren(...pages.map((name) => {
+    const tab = Object.assign(document.createElement("button"), {
+      type: "button", className: "button", textContent: name});
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(name === page));
+    tab.addEventListener("click", () => showKeys(name));
+    return tab;
+  }));
+  $("keyboard").querySelector(".keys").replaceChildren(...KEYS[page].map(([label, latex, title, kind]) => {
+    const key = Object.assign(document.createElement("button"), {
+      type: "button", className: "button", textContent: label, title});
+    key.addEventListener("click", () => (kind ? list.command(latex) : list.insert(latex)));
+    return key;
+  }));
+}
+showKeys(pages[0]);
+const showSpeed = () => {
+  sweep.speed = SPEEDS[$("speed").value];
+  $("speed-text").textContent = `${sweep.speed}×`;
+};
+$("speed").max = SPEEDS.length - 1;
+$("speed").value = SPEEDS.indexOf(1);
+$("speed").addEventListener("input", showSpeed);
+showSpeed();
+graph.onHover = (x) => sweep.follow(x);
 
 // The point under the pointer, with the digits one pixel is worth.
 const canvas = graph.canvas;
 canvas.addEventListener("pointermove", (event) => {
   const box = canvas.getBoundingClientRect();
   const {x, y} = graph.toGraph(event.clientX - box.left, event.clientY - box.top);
-  const step = 10 ** Math.floor(Math.log10(1 / graph.view.scale));
-  $("pointer").textContent = `x = ${stepLabel(x, step)}, y = ${stepLabel(y, step)}`;
+  const {scale, stretch} = graph.view;
+  const label = (value, size) => stepLabel(value, 10 ** Math.floor(Math.log10(1 / size)));
+  $("pointer").textContent = `x = ${label(x, scale)}, y = ${label(y, scale * stretch)}`;
 });
-canvas.addEventListener("pointerleave", () => { $("pointer").textContent = ""; });
+canvas.addEventListener("pointerleave", () => {
+  $("pointer").textContent = "";
+  sweep.end();
+});
 
 // For the tests.
-Object.assign(window, {sheet, graph, solver, saver});
+Object.assign(window, {sheet, graph, solver, saver, sweep});
 
 document.body.dataset.ready = "true";

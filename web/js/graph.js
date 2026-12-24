@@ -10,7 +10,9 @@ const SAMPLES_PER_PIXEL = 2;
 // Canvas lines go wrong with much larger coordinates.
 const FAR = 1e5;
 const LABEL_GAP = 90;  // Wanted distance between labelled grid lines, in pixels.
-const START = {x: 0, y: 0, scale: 60};  // Centre of the view, and pixels per unit.
+// The centre of the view, the pixels per unit along x, and how many times as many
+// there are along y. Only Fit and a drawn rectangle change that from 1.
+const START = {x: 0, y: 0, scale: 60, stretch: 1};
 const SCALE_LIMITS = [1e-9, 1e12];
 const BUTTON_ZOOM = 1.5;
 const FONT = '13px "Courier New", Courier, monospace';
@@ -28,6 +30,9 @@ const NEAR_MARK = 9;
 const SLOW = 11;
 const REST = 150;
 const GRIP = {width: 11, height: 18};
+const AREAS = {above: "#008000", below: "#c00000"};
+const MARGIN = 0.12;
+const MOST_VIEWS = 50;
 const INK = {minor: "#ececec", major: "#c8c8c8", axis: "#000", label: "#000"};
 
 // The step near `targetPixels` wide that is 1, 2 or 5 times a power of ten.
@@ -66,6 +71,11 @@ export class GraphView {
     this.rest = 0;
     // The key of the curve whose special points are shown, and those points.
     this.marked = null;
+    // The key of the integral whose area is green and red, and the animation on it.
+    this.signed = null;
+    this.sweep = null;
+    // Whether the next drag draws a rectangle to zoom into.
+    this.boxZoom = false;
     this.marks = [];
     this.hovered = null;
     // What implicit.js found for each equation, by its key.
@@ -78,15 +88,17 @@ export class GraphView {
   // The limit `index` (0 or 1) of the integral on line `id` was dragged to a
   // number, written as `text`; then it was let go.
   onLimit = () => {};
-  // The view was moved or zoomed.
+  // The view was moved or zoomed; the rectangle was used; the pointer is at x.
   onView = () => {};
+  onBox = () => {};
+  onHover = () => {};
   onDrop = () => {};
 
   toScreen(x, y) {
     const {view} = this;
     return {
       x: this.width / 2 + (x - view.x) * view.scale,
-      y: this.height / 2 - (y - view.y) * view.scale,
+      y: this.height / 2 - (y - view.y) * view.scale * view.stretch,
     };
   }
 
@@ -94,7 +106,7 @@ export class GraphView {
     const {view} = this;
     return {
       x: view.x + (x - this.width / 2) / view.scale,
-      y: view.y - (y - this.height / 2) / view.scale,
+      y: view.y - (y - this.height / 2) / view.scale / view.stretch,
     };
   }
 
@@ -124,18 +136,82 @@ export class GraphView {
     const {view} = this;
     view.scale = Math.min(SCALE_LIMITS[1], Math.max(SCALE_LIMITS[0], view.scale * factor));
     view.x = fixed.x - (at.x - this.width / 2) / view.scale;
-    view.y = fixed.y + (at.y - this.height / 2) / view.scale;
+    view.y = fixed.y + (at.y - this.height / 2) / view.scale / view.stretch;
     this.onView();
     this.redraw();
   }
 
   // Goes to a saved view, if it is one.
   show(view) {
-    const {x, y, scale} = view ?? {};
-    const good = [x, y, scale].every(Number.isFinite)
-      && scale >= SCALE_LIMITS[0] && scale <= SCALE_LIMITS[1];
+    const {x, y, scale, stretch = 1} = view ?? {};
+    const good = [x, y, scale, stretch].every(Number.isFinite)
+      && scale >= SCALE_LIMITS[0] && scale <= SCALE_LIMITS[1] && stretch > 0;
     if (!good) return;
-    this.view = {x, y, scale};
+    this.view = {x, y, scale, stretch};
+    this.#visited = [{...this.view}];
+    this.#place = 0;
+    this.redraw();
+  }
+
+  // Shows everything between two corners of the graph.
+  showRange(from, to, low, high) {
+    const scale = this.width / (to - from);
+    const stretch = this.height / (high - low) / scale;
+    if (![scale, stretch].every((item) => Number.isFinite(item) && item > 0)) return;
+    this.view = {x: (from + to) / 2, y: (low + high) / 2, scale, stretch};
+    this.onView();
+    this.redraw();
+  }
+
+  // The integral on line `id` with room around it, or the curve in the width of the
+  // view. A pole does not count for the height.
+  fit(id) {
+    const curve = this.curves.find((item) => item.id === id && item.fn && !item.dashed);
+    if (!curve) return;
+    let [from, to] = [this.toGraph(0, 0).x, this.toGraph(this.width, 0).x];
+    if (curve.area?.every(Number.isFinite) && curve.area[0] !== curve.area[1]) {
+      [from, to] = [Math.min(...curve.area), Math.max(...curve.area)];
+      const room = MARGIN * (to - from);
+      [from, to] = [from - room, to + room];
+    }
+    const values = Array.from({length: 1000}, (_, i) => curve.fn(from + ((to - from) * (i + .5)) / 1000))
+      .filter(Number.isFinite).sort((a, b) => a - b);
+    if (!values.length) return;
+    const quantile = (share) => values[Math.round(share * (values.length - 1))];
+    const [q1, q3] = [quantile(.1), quantile(.9)];
+    const usual = 4 * (q3 - q1);
+    let low = Math.min(0, Math.max(values[0], usual ? q1 - usual : values[0]));
+    let high = Math.max(0, Math.min(values.at(-1), usual ? q3 + usual : values.at(-1)));
+    if (low === high) [low, high] = [low - 1, high + 1];
+    const room = MARGIN * (high - low);
+    this.showRange(from, to, low - room, high + room);
+  }
+
+  // ---- earlier views ----
+
+  #visited = [{...START}];
+  #place = 0;
+  #settling = 0;
+
+  // A view is remembered once it has stood still for a moment.
+  #remember() {
+    clearTimeout(this.#settling);
+    this.#settling = setTimeout(() => {
+      const now = this.#visited[this.#place];
+      if (Object.keys(START).every((key) => now[key] === this.view[key])) return;
+      this.#visited = [...this.#visited.slice(0, this.#place + 1), {...this.view}].slice(-MOST_VIEWS);
+      this.#place = this.#visited.length - 1;
+    }, 300);
+  }
+
+  // One view back (-1) or forward (1).
+  travel(step) {
+    const view = this.#visited[this.#place + step];
+    if (!view) return;
+    clearTimeout(this.#settling);
+    this.#place += step;
+    this.view = {...view};
+    this.onView();
     this.redraw();
   }
 
@@ -149,6 +225,7 @@ export class GraphView {
   }
 
   redraw() {
+    this.#remember();
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
@@ -166,7 +243,10 @@ export class GraphView {
     c.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     c.fillStyle = "#fff";
     c.fillRect(0, 0, width, height);
-    const step = niceStep(1 / this.view.scale, LABEL_GAP);
+    const {scale, stretch} = this.view;
+    const step = {
+      x: niceStep(1 / scale, LABEL_GAP),
+      y: niceStep(1 / scale / stretch, stretch === 1 ? LABEL_GAP : LABEL_GAP * .6)};
     this.#grid(step);
     for (const curve of this.curves) this.#area(curve);
     this.#trace(quick);
@@ -177,31 +257,52 @@ export class GraphView {
     this.#labels(step);
     for (const curve of this.curves) this.#grips(curve);
     this.#mark(quick);
+    this.#legend();
+    this.#sweep();
+    this.#rectangle();
     if (!quick) this.cost = performance.now() - start;
   }
 
+  // implicit.js and points.js work with as many pixels per unit along y as along x.
+  // So they get the curves stretched, and what they find has stretched heights.
+  #stretched() {
+    const {stretch, scale} = this.view;
+    const window = this.#window();
+    return {
+      ...window, low: window.low * stretch, high: window.high * stretch, scale, yScale: scale};
+  }
+
+  #stretch({fn, equation, ...curve}) {
+    const {stretch} = this.view;
+    return {
+      ...curve,
+      fn: fn && ((x) => fn(x) * stretch),
+      equation: equation && ((x, y) => equation(x, y / stretch)),
+      segments: this.traces.get(curve.key)?.segments,
+    };
+  }
+
   #trace(quick) {
-    const {from, to, low, high} = this.#window();
-    const view = {from, to, low, high, scale: this.view.scale};
+    const window = this.#stretched();
     this.traces = new Map(this.curves.filter(({equation}) => equation).map(
-      ({key, equation}) => [key, trace(equation, view, quick)]));
+      (curve) => [curve.key, trace(this.#stretch(curve).equation, window, quick)]));
   }
 
   // The special points of the curve that was clicked.
   #mark(quick) {
     const {context: c, view} = this;
-    const withLines = (curve) => ({...curve, segments: this.traces.get(curve.key)?.segments});
     const curve = this.curves.find(({key}) => key === this.marked);
     if (!curve || quick) {
       this.marks = [];
       return;
     }
-    const others = this.curves.filter((other) => other !== curve).map(withLines);
-    const window = {...this.#window(), scale: view.scale};
-    this.marks = specialPoints(withLines(curve), others, window).map(([gx, gy]) => ({
-      ...this.toScreen(gx, gy),
-      text: `(${coordinate(gx, view.scale)}, ${coordinate(gy, view.scale)})`,
-    }));
+    const others = this.curves.filter((other) => other !== curve).map((item) => this.#stretch(item));
+    const found = specialPoints(this.#stretch(curve), others, this.#stretched());
+    this.marks = found.map(([gx, tall]) => {
+      const gy = tall / view.stretch;
+      const [across, up] = [coordinate(gx, view.scale), coordinate(gy, view.scale * view.stretch)];
+      return {...this.toScreen(gx, gy), text: `(${across}, ${up})`};
+    });
     drawMarks(c, this.marks, curve.color, this.#markAt(this.hovered), this);
   }
 
@@ -215,7 +316,7 @@ export class GraphView {
   // The key of the curve nearest to a pixel, or null when none is near.
   #curveAt({x, y}) {
     let best = null;
-    const {scale} = this.view;
+    const {scale, stretch} = this.view;
     const from = this.toGraph(x - 2 * NEAR_CURVE, 0).x;
     const to = this.toGraph(x + 2 * NEAR_CURVE, 0).x;
     const consider = (key, a, b) => {
@@ -231,11 +332,11 @@ export class GraphView {
         const reach = 4 * NEAR_CURVE / scale;
         for (let i = 0; i < segments.length; i += 4) {
           if (segments[i] < from - reach || segments[i] > to + reach) continue;
-          consider(key, this.toScreen(segments[i], segments[i + 1]),
-            this.toScreen(segments[i + 2], segments[i + 3]));
+          consider(key, this.toScreen(segments[i], segments[i + 1] / stretch),
+            this.toScreen(segments[i + 2], segments[i + 3] / stretch));
         }
         for (let i = 0; i < dots.length; i += 2) {
-          const dot = this.toScreen(dots[i], dots[i + 1]);
+          const dot = this.toScreen(dots[i], dots[i + 1] / stretch);
           consider(key, dot, dot);
         }
         continue;
@@ -264,17 +365,17 @@ export class GraphView {
 
   #grid(step) {
     const {context: c, width, height} = this;
-    const lines = (size, color) => {
+    const lines = (sizeX, sizeY, color) => {
       c.beginPath();
       // Half pixels keep one-pixel lines sharp.
-      this.#each("x", size, (_, x) => { c.moveTo(Math.round(x) + .5, 0); c.lineTo(Math.round(x) + .5, height); });
-      this.#each("y", size, (_, y) => { c.moveTo(0, Math.round(y) + .5); c.lineTo(width, Math.round(y) + .5); });
+      this.#each("x", sizeX, (_, x) => { c.moveTo(Math.round(x) + .5, 0); c.lineTo(Math.round(x) + .5, height); });
+      this.#each("y", sizeY, (_, y) => { c.moveTo(0, Math.round(y) + .5); c.lineTo(width, Math.round(y) + .5); });
       c.strokeStyle = color;
       c.lineWidth = 1;
       c.stroke();
     };
-    lines(this.#minor(step), INK.minor);
-    lines(step, INK.major);
+    lines(this.#minor(step.x), this.#minor(step.y), INK.minor);
+    lines(step.x, step.y, INK.major);
     const origin = this.toScreen(0, 0);
     c.beginPath();
     c.moveTo(Math.round(origin.x) + .5, 0);
@@ -302,14 +403,14 @@ export class GraphView {
     c.textBaseline = "top";
     c.textAlign = "center";
     const row = Math.min(height - 18, Math.max(4, origin.y + 6));
-    this.#each("x", step, (value, x) => {
-      const text = stepLabel(value, step);
+    this.#each("x", step.x, (value, x) => {
+      const text = stepLabel(value, step.x);
       if (text !== "0" && x > 14 && x < width - 14) write(text, x, row);
     });
     c.textBaseline = "middle";
     c.textAlign = "right";
-    this.#each("y", step, (value, y) => {
-      const text = stepLabel(value, step);
+    this.#each("y", step.y, (value, y) => {
+      const text = stepLabel(value, step.y);
       const room = c.measureText(text).width;
       const column = Math.min(width - 6, Math.max(room + 6, origin.x - 7));
       if (text !== "0" && y > 10 && y < height - 10) write(text, column, y);
@@ -321,8 +422,13 @@ export class GraphView {
   }
 
   // Between the curve and the x axis, from one limit to the other.
-  #area({color, fn, area, shapes}) {
+  #area({key, color, fn, area, shapes}) {
     if (!area || area.some(Number.isNaN)) return;
+    const signed = key === this.signed ? 1 : 0;
+    if (this.sweep && signed) {
+      this.#limits(color, area);
+      return;
+    }
     const {context: c} = this;
     const view = this.#window();
     const [from, to] = [Math.min(...area), Math.max(...area)];
@@ -330,26 +436,45 @@ export class GraphView {
     const right = Math.min(to, view.to);
     if (shapes?.polygons.length) this.#pieces(shapes, color);
     else if (left < right) {
-      const zero = this.#height(0);
+      this.#fill(fn, left, right, view, signed, color);
+    }
+    this.#limits(color, area);
+  }
+
+  // Between the curve and the x axis: in one colour, or with `signed` 1 green above
+  // and red below. With -1 it is the other way round, as when the line moves left.
+  #fill(fn, left, right, view, signed, color) {
+    const {context: c} = this;
+    const zero = this.#height(0);
+    const pieces = sample(fn, {...view, from: left, to: right});
+    const inks = [AREAS.above, AREAS.below];
+    if (signed < 0) inks.reverse();
+    const parts = signed ? [[inks[0], (y) => Math.max(0, y)], [inks[1], (y) => Math.min(0, y)]]
+      : [[color, (y) => y]];
+    for (const [ink, part] of parts) {
       c.beginPath();
-      for (const piece of sample(fn, {...view, from: left, to: right})) {
+      for (const piece of pieces) {
         const inside = piece.filter(([x]) => x > left && x < right);
         // The samples do not fall on the limits.
         if (piece[0][0] <= left) inside.unshift([left, fn(left)]);
         if (piece.at(-1)[0] >= right) inside.push([right, fn(right)]);
-        const points = inside.filter(([, y]) => Number.isFinite(y));
+        const points = inside.filter(([, y]) => Number.isFinite(y)).map(([x, y]) => [x, part(y)]);
         if (points.length < 2) continue;
         c.moveTo(this.toScreen(points[0][0], 0).x, zero);
         for (const [x, y] of points) c.lineTo(this.toScreen(x, 0).x, this.#height(y));
         c.lineTo(this.toScreen(points.at(-1)[0], 0).x, zero);
         c.closePath();
       }
-      c.fillStyle = color;
-      c.globalAlpha = .18;
+      c.fillStyle = ink;
+      c.globalAlpha = signed ? .25 : .18;
       c.fill();
       c.globalAlpha = 1;
     }
-    // The limits themselves, over the whole height.
+  }
+
+  // The limits themselves, over the whole height.
+  #limits(color, area) {
+    const {context: c} = this;
     c.beginPath();
     for (const x of area.filter(Number.isFinite)) {
       const at = Math.round(this.toScreen(x, 0).x) + .5;
@@ -372,7 +497,7 @@ export class GraphView {
       c.globalAlpha = .18;
       c.beginPath();
       for (let i = 0; i < areas.length; i += 4) {
-        const corner = this.toScreen(areas[i], areas[i + 1]);
+        const corner = this.toScreen(areas[i], areas[i + 1] / this.view.stretch);
         const [wide, tall] = [areas[i + 2] * this.view.scale, areas[i + 3] * this.view.scale];
         c.rect(corner.x, corner.y - tall, wide, tall);
       }
@@ -380,13 +505,13 @@ export class GraphView {
       c.globalAlpha = 1;
     }
     for (let i = 0; i < dots.length; i += 2) {
-      const {x, y} = this.toScreen(dots[i], dots[i + 1]);
+      const {x, y} = this.toScreen(dots[i], dots[i + 1] / this.view.stretch);
       c.fillRect(x - 1, y - 1, 2, 2);
     }
     c.beginPath();
     for (let i = 0; i < segments.length; i += 4) {
-      const from = this.toScreen(segments[i], segments[i + 1]);
-      const to = this.toScreen(segments[i + 2], segments[i + 3]);
+      const from = this.toScreen(segments[i], segments[i + 1] / this.view.stretch);
+      const to = this.toScreen(segments[i + 2], segments[i + 3] / this.view.stretch);
       c.moveTo(from.x, from.y);
       c.lineTo(to.x, to.y);
     }
@@ -394,6 +519,78 @@ export class GraphView {
     c.lineWidth = key === this.marked ? 3 : 2;
     c.lineCap = "round";
     c.stroke();
+  }
+
+  // What the two colours of the selected integral mean.
+  #legend() {
+    const curve = this.curves.find(({key}) => key === this.signed);
+    if (!curve?.area || this.sweep || curve.shapes?.polygons.length) return;
+    const lines = [[AREAS.above, "Positive area"], [AREAS.below, "Negative area"]];
+    this.#note(lines.map(([ink, text]) => ({ink, text})), this.width - 8, this.height - 26, 1, 1);
+  }
+
+  // Lines of text in a box; (right, down) is the corner of the box at (x, y).
+  #note(lines, x, y, right, down) {
+    const {context: c} = this;
+    c.font = FONT;
+    const wide = Math.max(...lines.map(({ink, text}) => c.measureText(text).width + (ink ? 22 : 0))) + 14;
+    const tall = lines.length * 18 + 8;
+    const [left, top] = [Math.round(x - right * wide), Math.round(y - down * tall)];
+    c.fillStyle = "#000";
+    c.fillRect(left, top, wide, tall);
+    c.fillStyle = "#ffffe1";
+    c.fillRect(left + 1, top + 1, wide - 2, tall - 2);
+    c.textAlign = "left";
+    c.textBaseline = "middle";
+    lines.forEach(({ink, text, color = "#000", bold}, i) => {
+      const middle = top + 13 + i * 18;
+      if (ink) {
+        c.fillStyle = "#fff";
+        c.fillRect(left + 7, middle - 6, 15, 11);
+        c.fillStyle = ink;
+        c.globalAlpha = .4;
+        c.fillRect(left + 7, middle - 6, 15, 11);
+        c.globalAlpha = 1;
+      }
+      c.font = bold ? `bold ${FONT}` : FONT;
+      c.fillStyle = color;
+      c.fillText(text, left + 7 + (ink ? 22 : 0), middle);
+    });
+  }
+
+  // The moving line of the animation, with the area behind it (sweep.js).
+  #sweep() {
+    const curve = this.sweep && this.curves.find(({key}) => key === this.signed);
+    if (!curve?.fn) return;
+    const {context: c} = this;
+    const {at, from, title, hint, adding} = this.sweep;
+    const view = this.#window();
+    const [left, right] = [Math.max(view.from, Math.min(at, from)), Math.min(view.to, Math.max(at, from))];
+    // Going left, what lies above the axis is taken away.
+    const [start, end] = curve.area ?? [0, 1];
+    if (left < right) this.#fill(curve.fn, left, right, view, end < start ? -1 : 1, curve.color);
+    const across = Math.round(this.toScreen(at, 0).x) + .5;
+    c.beginPath();
+    c.moveTo(across, 0);
+    c.lineTo(across, this.height);
+    c.strokeStyle = "#000080";
+    c.lineWidth = 2;
+    c.stroke();
+    const color = adding === undefined ? "#000" : adding ? AREAS.above : AREAS.below;
+    this.#note([{text: title, bold: true}, {text: hint, color}], 8, 8, 0, 0);
+  }
+
+  // The rectangle that is being drawn to zoom into it.
+  #rectangle() {
+    const {press, context: c} = this;
+    if (!press?.box || !press.moved) return;
+    const [x, y] = [Math.min(press.start.x, press.last.x), Math.min(press.start.y, press.last.y)];
+    c.setLineDash([4, 3]);
+    c.strokeStyle = "#000";
+    c.lineWidth = 1;
+    c.strokeRect(Math.round(x) + .5, Math.round(y) + .5,
+      Math.round(Math.abs(press.start.x - press.last.x)), Math.round(Math.abs(press.start.y - press.last.y)));
+    c.setLineDash([]);
   }
 
   // A raised tab at the foot of each limit, like those on a ruler.
@@ -503,7 +700,7 @@ export class GraphView {
       low: other.y,
       high: corner.y,
       step: 1 / (this.view.scale * SAMPLES_PER_PIXEL),
-      yScale: this.view.scale,
+      yScale: this.view.scale * this.view.stretch,
     };
   }
 
@@ -517,14 +714,18 @@ export class GraphView {
       if (event.button !== 0 || this.press) return;
       canvas.setPointerCapture(event.pointerId);
       const start = at(event);
-      const limit = this.#limitAt(start.x, REACH[event.pointerType] ?? REACH.mouse);
-      this.press = {pointer: event.pointerId, start, last: start, moved: false, limit};
-      if (!limit) canvas.classList.add("moving");
+      const box = this.boxZoom;
+      const limit = box || this.sweep ? null
+        : this.#limitAt(start.x, REACH[event.pointerType] ?? REACH.mouse);
+      this.press = {pointer: event.pointerId, start, last: start, moved: false, limit, box};
+      if (!limit && !box) canvas.classList.add("moving");
     });
     canvas.addEventListener("pointermove", (event) => {
       const {press} = this;
       const now = at(event);
       if (!press) {
+        this.onHover(this.toGraph(now.x, 0).x);
+        if (this.sweep) return;
         const onLimit = this.#limitAt(now.x, REACH.mouse) !== null;
         canvas.classList.toggle("on-limit", onLimit);
         canvas.classList.toggle("on-curve", !onLimit && this.#curveAt(now) !== null);
@@ -536,12 +737,17 @@ export class GraphView {
       if (press.pointer !== event.pointerId) return;
       press.moved ||= Math.hypot(now.x - press.start.x, now.y - press.start.y) > STILL;
       if (!press.moved) return;
+      if (press.box) {
+        press.last = now;
+        this.redraw();
+        return;
+      }
       if (press.limit) {
         this.onLimit(press.limit.id, press.limit.index, this.#limitText(now.x));
         return;
       }
       this.view.x -= (now.x - press.last.x) / this.view.scale;
-      this.view.y += (now.y - press.last.y) / this.view.scale;
+      this.view.y += (now.y - press.last.y) / this.view.scale / this.view.stretch;
       press.last = now;
       this.onView();
       this.redraw();
@@ -551,6 +757,15 @@ export class GraphView {
       if (press?.pointer !== event.pointerId) return;
       this.press = null;
       canvas.classList.remove("moving");
+      if (press.box) {
+        this.onBox();
+        const [a, b] = [this.toGraph(press.start.x, press.start.y), this.toGraph(press.last.x, press.last.y)];
+        const wide = Math.min(Math.abs(press.start.x - press.last.x), Math.abs(press.start.y - press.last.y));
+        if (event.type === "pointerup" && wide > 6) {
+          this.showRange(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y));
+        } else this.redraw();
+        return;
+      }
       if (event.type !== "pointerup") {
         if (press.limit && press.moved) this.onDrop();
       } else if (!press.moved) {
