@@ -223,6 +223,9 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
   font-size: 18px;
 }
 
+/* A number that changes while something is dragged, in the formulas' own font. */
+.live { font: 19px/24px KaTeX_Main, serif; white-space: pre; }
+
 .note { color: var(--muted); font-size: 13px; line-height: 22px; }
 .note.bad { color: #800000; }
 .button.small { min-height: 20px; margin-left: 8px; padding: 1px 8px 2px; font-size: 13px; }
@@ -247,6 +250,25 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
 .line:hover .remove, .line.selected .remove, .line:focus-within .remove { visibility: visible; }
 .remove:active { box-shadow: var(--sunken); }
 .remove:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+
+.slider { display: flex; align-items: center; gap: 7px; max-width: 420px; padding: 1px 0 4px 4px; }
+.slider[hidden] { display: none; }
+
+.slider input[type="text"] {
+  flex: none;
+  width: 58px;
+  height: 22px;
+  padding: 1px 5px 2px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+
+.slider input[type="text"]:first-child { text-align: right; }
+.slider input[type="text"]:focus { outline: 1px dotted #000; outline-offset: 1px; }
 
 #add-line { margin: 8px 0 10px 52px; }
 
@@ -288,11 +310,14 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 .view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .view canvas { position: absolute; display: block; cursor: grab; inset: 0; touch-action: none; }
 .view canvas.moving { cursor: grabbing; }
+.view canvas.on-curve { cursor: pointer; }
+.view canvas.on-limit { cursor: col-resize; }
 
 /* ---- the steps ---- */
 
 #steps { flex: 1; min-height: 0; overflow: auto; }
 #steps:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+#steps.stale { opacity: .4; }
 .steps-empty { margin: 0; padding: 12px; color: var(--muted); }
 
 .steps-title {

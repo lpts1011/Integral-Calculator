@@ -1,6 +1,7 @@
 // The list of lines: one formula field for each line of the sheet.
 import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
 import {formula} from "./formula.js";
+import {Slider} from "./slider.js";
 import {completeIntegral, focusField, handleTab, insertIntegral} from "./integral-entry.js";
 
 // MathLive focuses a field a second time, this long after it got the focus.
@@ -23,6 +24,8 @@ export class LineList {
   #unsettled = new Set();
 
   onAction = () => {};
+  // A slider was moved to a number, written as `text`.
+  onSlide = () => {};
 
   constructor(element, sheet) {
     this.element = element;
@@ -65,15 +68,22 @@ export class LineList {
     insertIntegral(this.#rows.get(this.sheet.selected).field);
   }
 
-  // Shows parts under the formula: {latex} or {text, bad?}, with an action's name
-  // for a button that calls onAction(id, action). No parts show nothing.
-  setAnswer(id, parts) {
+  // Shows parts under the formula: {latex}, {number} or {text, bad?}, with an
+  // action's name for a button that calls onAction(id, action). No parts show
+  // nothing. With `hold` the answer keeps its height, so that the lines below stay
+  // where they are during a drag.
+  setAnswer(id, parts, hold = false) {
     const row = this.#rows.get(id);
     row.element.classList.remove("stale");
-    row.answer.replaceChildren(...parts.map(({latex, text, bad, action}) => {
+    if (!hold) row.answer.style.minHeight = "";
+    else row.answer.style.minHeight ||= `${row.answer.offsetHeight}px`;
+    row.answer.replaceChildren(...parts.map(({latex, number, text, bad, action}) => {
       const part = document.createElement("div");
       if (latex) part.append(formula(latex));
-      else {
+      else if (number) {
+        part.className = "live";
+        part.textContent = number;
+      } else {
         part.className = bad ? "note bad" : "note";
         part.textContent = text;
       }
@@ -93,9 +103,21 @@ export class LineList {
     this.#rows.get(id).element.classList.add("stale");
   }
 
-  // What is wrong with a line; "" when nothing is.
-  setMessage(id, text) {
-    this.#rows.get(id).message.textContent = text;
+  // What is wrong with a line; "" when nothing is. Letters that only miss a value
+  // get a button for it.
+  setMessage(id, text, missing = []) {
+    const {message} = this.#rows.get(id);
+    message.textContent = text;
+    if (!text || !missing.length) return;
+    const press = button("button small", "");
+    press.textContent = missing.length > 1 ? "Add sliders" : "Add a slider";
+    press.addEventListener("click", () => this.onAction(id, "define"));
+    message.append(press);
+  }
+
+  // The slider of a line that gives a number a name; a null value shows none.
+  setSlider(id, name, value) {
+    this.#rows.get(id).slider.show(name, value, this.sheet.line(id).range);
   }
 
   // The lines as the reader wants them.
@@ -109,9 +131,13 @@ export class LineList {
     this.#rows.get(id).element.classList.toggle("no-graph", !graphed);
   }
 
-  #follow({type}) {
+  #follow({type, id}) {
     this.#arrange();
-    if (["add", "remove", "restore", "select"].includes(type)) {
+    if (["drag", "revert"].includes(type)) {
+      const {field} = this.#rows.get(id);
+      field.setValue(this.sheet.line(id).latex, {silenceNotifications: true});
+    }
+    if (["add", "remove", "restore", "revert", "select"].includes(type)) {
       const field = this.#rows.get(this.sheet.selected).field;
       if (document.activeElement !== field) this.focus(this.sheet.selected);
     }
@@ -166,7 +192,12 @@ export class LineList {
     message.className = "message";
     message.id = `message-${id}`;
     field.setAttribute("aria-describedby", message.id);
-    content.append(field, answer, message);
+    const slider = new Slider({
+      onMove: (text) => this.onSlide(id, text),
+      onDone: () => sheet.drop(),
+      onRange: (range) => sheet.setRange(id, range),
+    });
+    content.append(field, slider.element, answer, message);
 
     const remove = button("remove");
     remove.innerHTML = CROSS;
@@ -174,7 +205,7 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, answer, message, remove};
+    const row = {element, number, dot, field, slider, answer, message, remove};
     this.#rows.set(id, row);
     return row;
   }

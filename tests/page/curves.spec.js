@@ -122,7 +122,8 @@ test("a message waits for the typing to stop, and goes when the line is right", 
   await page.keyboard.type("y=b x");
   await page.waitForTimeout(300);
   await expect(message(page, 1)).toBeEmpty();
-  await expect(message(page, 1)).toHaveText("b has no value yet. Add a line such as b = 2.");
+  await expect(message(page, 1)).toHaveText(
+    "b has no value yet. Add a line such as b = 2.Add a slider");
   await page.keyboard.press("Enter");
   await page.keyboard.type("b=2");
   await expect(message(page, 1)).toBeEmpty();
@@ -137,9 +138,9 @@ test("a message waits for the typing to stop, and goes when the line is right", 
 
 test("one bad line leaves the others alone", async ({page}) => {
   await open(page);
-  await type(page, "x^2", "foo(x)", "x^2+y^2=1", "x+3");
+  await type(page, "x^2", "foo(x)", "x<2", "x+3");
   await expect.poll(() => values(page, 2)).toEqual([4, 5]);
-  await expect(message(page, 3)).toHaveText("Equations in x and y cannot be drawn yet.");
+  await expect(message(page, 3)).toHaveText("Inequalities cannot be drawn yet.");
 });
 
 test("five curves move within the time of a frame", async ({page}) => {

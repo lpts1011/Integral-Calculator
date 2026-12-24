@@ -71,6 +71,17 @@ function divide(field, event) {
   return true;
 }
 
+// Space leaves an exponent, a fraction or a root. MathLive also leaves a bracket,
+// so cos(x y) became cos(x) y); here it does nothing inside one.
+function stayInBracket(field, event) {
+  if (event.key !== " " || !field.selectionIsCollapsed) return false;
+  const at = field.position;
+  field.executeCommand("moveAfterParent");
+  const after = field.position;
+  field.position = at;
+  return after !== at && /^\\left(?![a-z])/.test(field.getElementInfo(after)?.latex || "");
+}
+
 // Call once the field is on the page.
 export function improveTyping(field) {
   field.inlineShortcuts = {...field.inlineShortcuts, ...SHORTCUTS};
@@ -80,5 +91,5 @@ export function improveTyping(field) {
 // True when the key is done with. Keys with ctrl, alt or cmd do not come here.
 export function handleTyping(field, event) {
   const extended = extendExponent(field, event);
-  return extended || divide(field, event);
+  return extended || divide(field, event) || stayInBracket(field, event);
 }

@@ -1,7 +1,8 @@
 """Write a parsed formula as JavaScript, exactly as it stands.
 
 Nothing is simplified, so sqrt(x)^2 stays undefined below 0. The code uses x for
-the variable, U for what other lines define and S for web/js/special.js.
+the variable, U for what other lines define and S for web/js/special.js. In an
+equation it uses y as well.
 """
 
 from __future__ import annotations
@@ -165,11 +166,15 @@ def _wide(expr, to) -> str:
     return wide(expr)
 
 
-def to_js(expr, variable: str | None) -> str:
-    """JavaScript for ``expr``; ``variable`` is the name of the letter drawn along x."""
+def to_js(expr, variable: str | None, *, plane: bool = False) -> str:
+    """JavaScript for ``expr``; ``variable`` is the name of the letter drawn along x.
+
+    With ``plane`` the letter y is the height, as in an equation."""
 
     def to(node) -> str:
         if node.is_Symbol:
+            if plane and node.name == "y":
+                return "y"
             return "x" if node.name == variable else f"U.{node.name}"
         if node is Constants.ImaginaryUnit:
             raise NotDrawable("Complex numbers cannot be drawn.")

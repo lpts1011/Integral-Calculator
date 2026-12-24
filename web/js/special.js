@@ -54,6 +54,14 @@ export const wideExp = (exponent) => (Number.isFinite(exponent) ? [1, exponent] 
 // An ordinary number again, for the inside of sin, sqrt and the like.
 export const number = narrow;
 
+// Left side minus right side of an equation. What only rounding keeps apart is
+// equal, so that |x| + |y| = |x + y| holds on a whole area.
+const ROUNDING = 8e-16;
+export function difference(left, right) {
+  const apart = left - right;
+  return Math.abs(apart) <= ROUNDING * (Math.abs(left) + Math.abs(right)) ? 0 : apart;
+}
+
 // Lanczos's approximation with g = 607/128.
 const LANCZOS = [
   0.99999999999999709182, 57.156235665862923517, -59.597960355475491248,

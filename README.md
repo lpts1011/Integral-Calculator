@@ -2,7 +2,7 @@
 
 A graphing calculator built around integrals. You type on the left, see graphs at the top right and read worked steps at the bottom right.
 
-**Status: stage 3 of 5, integrals.** Functions are drawn as you type. Integrals get an exact answer, worked steps and a shaded area.
+**Status: stage 4 of 5, interaction.** Functions and equations are drawn as you type. Integrals get an exact answer, worked steps and a shaded area. Sliders and limits can be dragged. Lines are not saved yet: they are gone when the page is closed.
 
 ## Start it
 
@@ -14,13 +14,21 @@ Double-click `start.command`. It opens http://127.0.0.1:8791/ in your browser an
 |---|---|
 | A curve | `y = tan(x)`, or just `x^2` |
 | A named function | `f(x) = x sin(x)`, then `f(x)/2` in another line |
-| A value | `a = 2`, then `a x` in another line |
+| A value with a slider | `a = 2`, then `a x` in another line |
+| An equation in x and y | `x^2 + y^2 = 9` |
 | Arithmetic | `f(3) + sqrt(2)` shows its value |
 | An integral | `int`, then the limits, the function and the variable |
 
-Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Equations in x and y, sliders and derivatives cannot be read yet.
+Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Derivatives and inequalities cannot be read yet.
 
 An integral is solved as soon as you stop typing, and may use functions and values of other lines. Select its line to read the steps. Without limits, the dashed curve is the antiderivative with C = 0. An exact form is sought for at most 20 seconds; the number appears earlier.
+
+## With the mouse
+
+- **Sliders:** drag the slider under `a = 2`; the numbers at its ends can be changed. A letter without a value gets a button that adds one.
+- **Limits:** drag the dashed line of a limit, or the tab at its foot. While you drag, the line shows a number (≈); let go for the exact answer. When the number would not be reliable, it says so instead.
+- **Special points:** click a curve to see its zeros, highest and lowest points and intersections. Click beside it to hide them.
+- **Undo** brings back a removed line, or the line as it was before a drag.
 
 ## Keys
 

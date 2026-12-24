@@ -1,5 +1,7 @@
 // What stands under an integral, from what the solver knows about it (see
-// solver.js): parts {latex} or {text, bad?}, with action "cancel" or "retry".
+// solver.js): parts {latex}, {number} or {text, bad?}, with action "cancel" or "retry".
+import {numberText} from "./number.js";
+
 const DECIMAL = /^-?\d+\.\d+$/;
 const INTEGER = /^-?\d+$/;
 
@@ -9,15 +11,24 @@ const numberParts = (latex) => {
   return error ? [{latex: value}, {latex: error}] : [{latex: value}];
 };
 
-export function answerParts(state, labels) {
+// A number that is replaced many times a second, so it is not set as a formula.
+const live = (value) => ({number: `≈ ${numberText(value, 6)}`});
+
+// While something is dragged. null: there is no number to rely on.
+export function liveParts(value) {
+  return [value === null ? {text: "Let go to calculate."} : live(value)];
+}
+
+// `before` is the number from the end of a drag, shown until there is a better one.
+export function answerParts(state, labels, before = null) {
   if (!state) return [];
   const {status, estimate, result, error} = state;
   if (status === "failed") return [{text: error, bad: true}];
   if (status === "cancelled") return [{text: "Cancelled.", action: "retry"}];
   if (status !== "done") {
-    if (!estimate) return [{text: "Calculating...", action: "cancel"}];
+    if (!estimate && before === null) return [{text: "Calculating...", action: "cancel"}];
     return [
-      numberParts(estimate.model.result.latex)[0],
+      estimate ? numberParts(estimate.model.result.latex)[0] : live(before),
       {text: "Looking for an exact form...", action: "cancel"},
     ];
   }

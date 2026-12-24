@@ -29,7 +29,7 @@
   <button type="button" class="button key sign" data-math="\pi" aria-label="Pi">π</button>
   <button type="button" class="button key sign" data-math="\infty" aria-label="Infinity">∞</button>
   <span class="groove"></span>
-  <button type="button" class="button" id="undo" title="Bring back the last removed line" disabled>Undo</button>
+  <button type="button" class="button" id="undo" title="Undo the last removal or drag" disabled>Undo</button>
 </div>
 <main id="app">
   <section id="bar" aria-labelledby="bar-title">
@@ -54,7 +54,7 @@
 </main>
 <footer class="statusbar">
   <span class="status-panel" id="status" role="status">Loading...</span>
-  <span class="status-panel" id="tip">Enter: new line. Type int for an integral, then Tab to its next box.</span>
+  <span class="status-panel" id="tip">Type int for an integral. Drag its limits on the graph. Click a curve to see its zeros, turning points and intersections.</span>
   <span class="status-panel" id="pointer"></span>
 </footer>
 </body>

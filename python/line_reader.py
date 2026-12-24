@@ -1,4 +1,4 @@
-"""Read the lines of the sheet: curves, functions, values and integrals.
+"""Read the lines of the sheet: curves, functions, values, equations and integrals.
 
 All lines are read together, because a line may use what another defines, in any
 order. Each formula comes back as JavaScript (see js_printer).
@@ -7,6 +7,7 @@ order. Each formula comes back as JavaScript (see js_printer).
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 
 from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
@@ -29,11 +30,16 @@ RESERVED = (FUNCTIONS - set(GREEK)) | CONSTANTS | AXES
 _WORDS = sorted({*FUNCTIONS, *CONSTANTS, *GREEK, "root"}, key=len, reverse=True)
 _NAME = re.compile("|".join(map(re.escape, _WORDS)) + r"|[A-Za-z]")
 _INVERSE = {name: f"a{name}" for name in "sin cos tan sec csc cot sinh cosh tanh coth".split()}
-LATER = "Equations in x and y cannot be drawn yet."
 
 
 class LineError(ValueError):
-    """What is wrong with a line, in words for the reader."""
+    """What is wrong with a line, in words for the reader.
+
+    ``missing`` names the letters that need a value."""
+
+    def __init__(self, message: str, missing: list[str] | None = None):
+        super().__init__(message)
+        self.missing = missing or []
 
 
 class _Incomplete(ValueError):
@@ -218,6 +224,21 @@ def _bracketed(tokens: list) -> list:
     return [_token("delimiter", "("), *tokens, _token("delimiter", ")")]
 
 
+def _with_fractions(tokens: list) -> list:
+    """The tokens with 1.25 as (5/4): the engine rounds what it finds from decimals."""
+    result = []
+    for token in tokens:
+        if token.kind != "number" or "." not in token.text:
+            result.append(token)
+            continue
+        value = Fraction(token.text)
+        parts = [_token("number", str(value.numerator))]
+        if value.denominator > 1:
+            parts += [_token("operator", "/"), _token("number", str(value.denominator))]
+        result.extend(_bracketed(parts))
+    return result
+
+
 def _prepared(tokens: list) -> list:
     """The tokens with logarithm bases, roots, bars and brackets written out."""
     tokens = syntax._read_logarithm_bases(tokens)
@@ -270,7 +291,10 @@ class _Line:
         self.name = self.variable = self.body = None
         # An integral's two limits as tokens; none when they are blank.
         self.limits: list[list] = []
+        # The right side of an equation, whose left side is the body.
+        self.right: list = []
         self.message = ""
+        self.missing: list[str] = []
         self.uses: list[str] = []
         latex, text = item["latex"].strip(), item["ascii"].strip()
         if not latex:
@@ -319,6 +343,10 @@ class _Line:
         if texts.count("=") > 1:
             raise LineError("Use only one = in a line.")
         middle = texts.index("=")
+        if texts[:middle].count("(") != texts[:middle].count(")"):
+            raise LineError(
+                "The = is inside a bracket, a fraction or a root. Move out of it first."
+            )
         left, right = tokens[:middle], tokens[middle + 1 :]
         if not left:
             raise _Incomplete
@@ -326,10 +354,10 @@ class _Line:
         if names == ["y"] or texts[middle + 1 :] == ["y"]:
             self.body, self.kind = (right if names == ["y"] else left), "curve"
             if "y" in (token.text for token in self.body):
-                raise LineError(LATER)
+                self._equate(left, right)
             return
         is_name = left[0].kind == "identifier" and left[0].text not in FUNCTIONS - set(GREEK)
-        if len(left) == 1 and is_name and names[0] != "x":
+        if len(left) == 1 and is_name and names[0] != "x" and "y" not in texts:
             self._define(names[0], right, "value")
             if "x" in (token.text for token in right):
                 raise LineError(f"Write {self.name}(x) = … to define a function.")
@@ -347,7 +375,10 @@ class _Line:
                 return
             if any(token.text == "," for token in inside):
                 raise LineError("Functions of one variable only, such as f(x).")
-        raise LineError(LATER)
+        self._equate(left, right)
+
+    def _equate(self, left: list, right: list) -> None:
+        self.body, self.right, self.kind = left, right, "equation"
 
     def _define(self, name: str, body: list, kind: str) -> None:
         if name in RESERVED:
@@ -358,10 +389,15 @@ class _Line:
         self.body = _prepared(self.body)
         self.limits = [_prepared(limit) for limit in self.limits]
         self.expr = _parsed(self.body, functions)
+        if self.kind == "equation":
+            self.right_expr = _parsed(_prepared(self.right), functions)
         self.limit_exprs = [_parsed(limit, functions) for limit in self.limits]
 
     def check(self, lines: dict[str, _Line]) -> None:
         """Every letter must be the variable or have a value in another line."""
+        if self.kind == "equation":
+            self._check_equation(lines)
+            return
         letters = {symbol.name for symbol in self.expr.free_symbols}
         in_limits = {symbol.name for limit in self.limit_exprs for symbol in limit.free_symbols}
         calls = [call for part in (self.expr, *self.limit_exprs) for call in _calls(part)]
@@ -376,20 +412,39 @@ class _Line:
             stray = next((axis for axis in "xy" if axis in letters - {variable} | in_limits), None)
             if stray:
                 raise LineError(f"{stray} has no value here. The integral is over {variable}.")
-        for name in sorted(letters - {variable} | in_limits):
-            if name == "y":
-                raise LineError("y can only be used in an equation.")
-            if name not in lines:
-                raise LineError(f"{name} has no value yet. Add a line such as {name} = 2.")
-        if any(len(call.args) != 1 for call in calls):
-            raise LineError("Functions of one variable only, such as f(x).")
-        self.uses = sorted(letters - {variable} | in_limits | {c.func.__name__ for c in calls})
+        used = letters - {variable} | in_limits
+        if "y" in used:
+            raise LineError("y can only be used in an equation.")
+        self._use(used, calls, lines)
         if self.kind == "curve":
             if "x" in letters or self.body_is_height:
                 self.variable = "x"
             else:
                 self.kind = "value"
         self.js = to_js(self.expr, self.variable)
+
+    def _use(self, letters: set[str], calls: list, lines: dict[str, _Line]) -> None:
+        """Note what the line needs from others, which must have a value for it."""
+        missing = sorted(letters - set(lines))
+        if missing:
+            verb = "has" if len(missing) == 1 else "have"
+            raise LineError(
+                f"{' and '.join(missing)} {verb} no value yet. "
+                f"Add a line such as {missing[0]} = 2.",
+                missing,
+            )
+        if any(len(call.args) != 1 for call in calls):
+            raise LineError("Functions of one variable only, such as f(x).")
+        self.uses = sorted(letters | {call.func.__name__ for call in calls})
+
+    def _check_equation(self, lines: dict[str, _Line]) -> None:
+        sides = (self.expr, self.right_expr)
+        letters = {symbol.name for side in sides for symbol in side.free_symbols}
+        if not letters & AXES:
+            raise LineError("An equation needs x or y.")
+        self._use(letters - AXES, [call for side in sides for call in _calls(side)], lines)
+        left, right = (to_js(side, "x", plane=True) for side in sides)
+        self.js = f"S.difference({left}, {right})"
 
     def expanded(self, tokens: list, lines: dict[str, _Line], own: dict[str, list]) -> list:
         """The tokens with every definition filled in. ``own`` says what the
@@ -416,8 +471,9 @@ class _Line:
     def request(self, lines: dict[str, _Line]) -> dict:
         """The integral for the engine (engine/web_api.py), without other lines' names."""
         own = {self.variable: [_token("identifier", self.variable)]}
-        text = [_formula(self.expanded(self.body, lines, own), set())]
-        text += [_formula(self.expanded(limit, lines, {}), set()) for limit in self.limits]
+        filled = [self.expanded(self.body, lines, own)]
+        filled += [self.expanded(limit, lines, {}) for limit in self.limits]
+        text = [_formula(_with_fractions(tokens), set()) for tokens in filled]
         lower, upper = text[1:] or ("", "")
         return {
             "function": text[0],
@@ -431,12 +487,20 @@ class _Line:
     def result(self) -> dict:
         found = {"id": self.id, "kind": self.kind, "uses": self.uses}
         if self.kind == "error":
-            found["message"] = self.message
+            found |= {"message": self.message, "missing": self.missing}
+        if self.kind == "equation":
+            found["js"] = self.js
         if self.kind in {"curve", "function", "value"}:
             found |= {"js": self.js, "name": self.name, "variable": self.variable}
             # A bare number needs no answer under it.
             found["plain"] = self.kind == "value" and all(
                 token.kind == "number" or token.text == "-" for token in self.body
+            )
+            # A named number can be moved with a slider; 3 - 2 cannot.
+            found["slider"] = bool(found["plain"] and self.name) and (
+                [token.kind for token in self.body[-1:]] == ["number"]
+                and all(token.text == "-" for token in self.body[:-1])
+                and len(self.body) <= 2
             )
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked}
@@ -476,13 +540,15 @@ def read_lines(items: list[dict]) -> list[dict]:
         else:
             defined[line.name] = line
     functions = {name for name, line in defined.items() if line.variable is not None}
-    active = [line for line in lines if line.kind in {"curve", "function", "value", "integral"}]
+    formulas = {"curve", "function", "value", "equation", "integral"}
+    active = [line for line in lines if line.kind in formulas]
     for line in active:
         try:
             line.parse(functions)
             line.check(defined)
         except (LineError, NotDrawable) as error:
             line.fail(str(error))
+            line.missing = getattr(error, "missing", [])
         except syntax._IncompleteAbsoluteValue:
             line.kind = "incomplete"
         except Exception:

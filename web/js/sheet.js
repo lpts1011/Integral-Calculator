@@ -3,7 +3,10 @@ import {COLORS} from "./colors.js";
 
 export class Sheet {
   #nextId = 1;
-  #removed = [];
+  // What Undo brings back: {line, index} for a removed line, and {id, latex}
+  // for the text of a line before it was dragged.
+  #undone = [];
+  #dragged = null;
   #listeners = [];
 
   constructor() {
@@ -12,7 +15,7 @@ export class Sheet {
   }
 
   get canUndo() {
-    return this.#removed.length > 0;
+    return this.#undone.length > 0;
   }
 
   // Calls fn({type, id}) after each change.
@@ -37,11 +40,53 @@ export class Sheet {
     return line;
   }
 
+  // Puts a line below another without moving the selection.
+  insert(afterId, latex) {
+    const line = {...this.#newLine(), latex};
+    this.lines.splice(this.#index(afterId) + 1, 0, line);
+    this.#announce("insert", line.id);
+    return line;
+  }
+
   edit(id, latex) {
     const line = this.line(id);
     if (!line || line.latex === latex) return;
     line.latex = latex;
+    // Undo must not throw away what has been typed since a drag.
+    this.#undone = this.#undone.filter((item) => item.line || item.id !== id);
     this.#announce("edit", id);
+  }
+
+  get dragging() {
+    return this.#dragged !== null;
+  }
+
+  // The text of a line while its number is dragged; drop() ends the drag.
+  drag(id, latex) {
+    const line = this.line(id);
+    if (!line) return;
+    this.#dragged ??= {id, latex: line.latex};
+    line.latex = latex;
+    this.#announce("drag", id);
+  }
+
+  drop() {
+    const before = this.#dragged;
+    if (!before) return;
+    this.#dragged = null;
+    const last = this.#undone.at(-1);
+    // Several short moves in a row, as with the arrow keys, are one step back.
+    const again = last && !last.line && last.id === before.id;
+    if (!again && this.line(before.id) && this.line(before.id).latex !== before.latex) {
+      this.#undone.push(before);
+    }
+    this.#announce("drop", before.id);
+  }
+
+  // The ends of a line's slider, once they have been typed.
+  setRange(id, range) {
+    this.line(id).range = range;
+    this.#announce("range", id);
   }
 
   toggle(id) {
@@ -61,7 +106,7 @@ export class Sheet {
     const index = this.#index(id);
     if (index < 0) return;
     const [line] = this.lines.splice(index, 1);
-    if (line.latex) this.#removed.push({line, index});
+    if (line.latex) this.#undone.push({line, index});
     // There is always somewhere to type.
     if (!this.lines.length) this.lines.push(this.#newLine());
     if (this.selected === id) {
@@ -70,10 +115,18 @@ export class Sheet {
     this.#announce("remove", id);
   }
 
-  // Brings back the line removed last. False when there is none.
+  // Takes back the last removal or drag. False when there is none.
   undo() {
-    const last = this.#removed.pop();
+    const last = this.#undone.pop();
     if (!last) return false;
+    if (!last.line) {
+      const line = this.line(last.id);
+      if (!line) return this.undo();
+      line.latex = last.latex;
+      this.selected = line.id;
+      this.#announce("revert", line.id);
+      return true;
+    }
     // The empty line that stood in for it goes away again.
     if (this.lines.length === 1 && !this.lines[0].latex) this.lines.pop();
     this.lines.splice(last.index, 0, last.line);

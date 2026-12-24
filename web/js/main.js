@@ -1,9 +1,12 @@
-import {answerParts} from "./answers.js";
+import {answerParts, liveParts} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {initDividers} from "./dividers.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {isIntegral} from "./integral-entry.js";
+import {replaceLimit} from "./limits.js";
 import {LineList} from "./list.js";
+import {dependents, liveNumber, sliderOf} from "./live.js";
+import {numberText} from "./number.js";
 import {Reader} from "./reader.js";
 import {Sheet} from "./sheet.js";
 import {Solver} from "./solver.js";
@@ -27,18 +30,24 @@ const READ_AFTER_MS = 120;
 // A message about the line being typed waits until the typing stops.
 const COMPLAIN_AFTER_MS = 700;
 let results = new Map();
-let compiled = {curves: new Map(), values: new Map(), limits: new Map()};
+let compiled = compile([]);
 let labels = {};
 let readTimer = 0;
 let complainTimer = 0;
 // Antiderivatives as functions, by their JavaScript.
 const primitives = new Map();
 
+// While a slider or a limit is dragged: the lines that change with it, and the
+// numbers of their integrals. The numbers stay until there is an exact answer.
+let moving = new Set();
+const live = new Map();
+
 const isSolved = (id) => results.get(id)?.kind === "integral";
 const message = (id) => results.get(id)?.message || "";
+const showMessage = (id) => list.setMessage(id, message(id), results.get(id)?.missing);
 
 function primitive(id) {
-  const js = isSolved(id) && solver.state(id)?.result?.antiderivative;
+  const js = isSolved(id) && !moving.has(id) && solver.state(id)?.result?.antiderivative;
   if (!js) return null;
   if (!primitives.has(js)) primitives.set(js, compileAlone(js));
   return primitives.get(js);
@@ -47,18 +56,22 @@ function primitive(id) {
 function drawCurves() {
   const curves = [];
   for (const {id, color, hidden} of sheet.lines) {
+    if (hidden) continue;
     const fn = compiled.curves.get(id);
-    if (hidden || !fn) continue;
-    curves.push({color, fn, area: compiled.limits.get(id)});
+    const equation = compiled.equations.get(id);
+    if (equation) curves.push({key: `${id}`, id, color, equation});
+    if (!fn) continue;
+    curves.push({key: `${id}`, id, color, fn, area: compiled.limits.get(id)});
     const dashed = primitive(id);
-    if (dashed) curves.push({color, fn: dashed, dashed: true});
+    if (dashed) curves.push({key: `${id}+C`, id, color, fn: dashed, dashed: true});
   }
   graph.setCurves(curves);
 }
 
 function showSteps() {
   const {id, latex} = sheet.line(sheet.selected);
-  if (!latex) steps.showEmpty("Type an integral to see its steps.");
+  if (moving.has(id)) steps.setStale();
+  else if (!latex) steps.showEmpty("Type an integral to see its steps.");
   else if (!isIntegral(latex)) steps.showEmpty("Steps are available for integrals.");
   else if (message(id)) steps.showEmpty(message(id));
   else if (!isSolved(id)) steps.showEmpty("Fill in the integral to see its steps.");
@@ -67,11 +80,25 @@ function showSteps() {
 
 function showAnswer(id) {
   if (isSolved(id)) {
-    list.setAnswer(id, answerParts(solver.state(id), labels));
+    if (moving.has(id)) {
+      list.setAnswer(id, liveParts(live.get(id) ?? null), true);
+      return;
+    }
+    const state = solver.state(id);
+    if (["done", "failed", "cancelled"].includes(state?.status)) live.delete(id);
+    list.setAnswer(id, answerParts(state, labels, live.get(id)), live.has(id));
     return;
   }
   const value = compiled.values.get(id);
-  list.setAnswer(id, value === undefined || results.get(id)?.plain ? [] : [{latex: valueLatex(value)}]);
+  if (value === undefined || results.get(id)?.plain) list.setAnswer(id, []);
+  else if (moving.has(id) && Number.isFinite(value)) {
+    list.setAnswer(id, [{number: `= ${numberText(value, 6)}`}], true);
+  } else list.setAnswer(id, [{latex: valueLatex(value)}]);
+}
+
+function showSlider(id) {
+  const line = results.get(id);
+  list.setSlider(id, line?.name, line?.slider ? compiled.values.get(id) : null);
 }
 
 const solver = new Solver({
@@ -92,9 +119,77 @@ const solver = new Solver({
     showSteps();
   },
 });
-list.onAction = (id, action) => (action === "cancel" ? solver.cancel(id) : solver.retry(id));
+list.onAction = (id, action) => {
+  if (action === "cancel") solver.cancel(id);
+  else if (action === "retry") solver.retry(id);
+  else defineMissing(id);
+};
+
+// alpha and a_12 as LaTeX.
+const nameLatex = (name) => {
+  const [letter, index] = name.split("_");
+  return `${letter.length > 1 ? "\\" : ""}${letter}${index ? `_{${index}}` : ""}`;
+};
+
+function defineMissing(id) {
+  for (const name of [...results.get(id).missing].reverse()) sheet.insert(id, `${nameLatex(name)}=1`);
+}
+
+// ---- dragging a slider or a limit ----
+//
+// Until it is let go, only the page works: the number takes its place in the
+// JavaScript of one line. Then the line is read and solved as if it were typed.
+let dragged = null;
+let frame = 0;
+
+function follow() {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  compiled = compile([...results.values()]);
+  moving = dependents(results, dragged);
+  for (const id of moving) {
+    if (isSolved(id)) live.set(id, liveNumber(compiled, id));
+    showAnswer(id);
+    showSlider(id);
+  }
+  if (moving.has(sheet.selected)) steps.setStale();
+  drawCurves();
+}
+
+function move(id, change, latex) {
+  dragged = id;
+  results.set(id, {...results.get(id), ...change});
+  sheet.drag(id, latex);
+  // A mouse can report more often than the screen is drawn.
+  frame ||= requestAnimationFrame(follow);
+}
+
+function moveSlider(id, text) {
+  if (!results.get(id)?.slider) return;
+  const {latex} = sheet.line(id);
+  move(id, {js: `(${text})`}, `${latex.slice(0, latex.indexOf("=") + 1)}${text}`);
+}
+
+function moveLimit(id, index, text) {
+  const limits = results.get(id)?.limits;
+  if (!limits) return;
+  const slider = sliderOf(results, limits[index]);
+  if (slider !== undefined) {
+    moveSlider(slider, text);
+    return;
+  }
+  const changed = limits.map((js, i) => (i === index ? `(${text})` : js));
+  move(id, {limits: changed}, replaceLimit(sheet.line(id).latex, index, text));
+}
+
+list.onSlide = moveSlider;
+graph.onLimit = moveLimit;
+graph.onDrop = () => sheet.drop();
 
 function showResults(found) {
+  // Read before the drag began. The sheet is read again when it ends.
+  if (sheet.dragging) return;
+  moving = new Set();
   // Lines removed meanwhile are gone from the list as well.
   results = new Map(found.filter(({id}) => sheet.line(id)).map((line) => [line.id, line]));
   compiled = compile([...results.values()]);
@@ -103,8 +198,9 @@ function showResults(found) {
     sheet.selected);
   for (const [id, {kind}] of results) {
     showAnswer(id);
+    showSlider(id);
     list.setGraphed(id, kind !== "value");
-    if (id !== sheet.selected) list.setMessage(id, message(id));
+    if (id !== sheet.selected) showMessage(id);
   }
   showSteps();
   drawCurves();
@@ -120,12 +216,12 @@ const reader = new Reader({
   onResults: showResults,
 });
 
-function readSoon() {
+function readSoon(delay = READ_AFTER_MS) {
   clearTimeout(readTimer);
-  readTimer = setTimeout(() => reader.read(list.texts()), READ_AFTER_MS);
+  readTimer = setTimeout(() => reader.read(list.texts()), delay);
   clearTimeout(complainTimer);
   complainTimer = setTimeout(() => {
-    if (sheet.line(sheet.selected)) list.setMessage(sheet.selected, message(sheet.selected));
+    if (sheet.line(sheet.selected)) showMessage(sheet.selected);
   }, COMPLAIN_AFTER_MS);
 }
 
@@ -135,20 +231,31 @@ sheet.subscribe(({type, id}) => {
     drawCurves();
     return;
   }
-  if (type === "edit") {
+  if (type === "drag") return;
+  if (type === "drop") {
+    if (frame) follow();
+    readSoon(0);
+    return;
+  }
+  if (type === "range") {
+    showSlider(id);
+    return;
+  }
+  if (["edit", "revert"].includes(type)) {
+    live.clear();
     list.setMessage(id, "");
     list.setStale(id);
   }
   if (type === "select") {
     solver.select(id);
     for (const line of sheet.lines) {
-      if (line.id !== id) list.setMessage(line.id, message(line.id));
+      if (line.id !== id) showMessage(line.id);
     }
     showSteps();
     return;
   }
   // An edited integral keeps its old steps until it has been read again.
-  if (type !== "edit" || !isSolved(id) || !isIntegral(sheet.line(id).latex)) showSteps();
+  if (!["edit", "revert"].includes(type) || !isSolved(id) || !isIntegral(sheet.line(id).latex)) showSteps();
   readSoon();
 });
 showSteps();

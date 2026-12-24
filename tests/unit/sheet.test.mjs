@@ -102,6 +102,54 @@ test("removing an empty line is not something to undo", () => {
   assert.equal(sheet.canUndo, false);
 });
 
+test("a line can be put below another without selecting it", () => {
+  const sheet = filled("y=a", "b");
+  const {selected} = sheet;
+  sheet.insert(sheet.lines[0].id, "a=1");
+  assert.deepEqual(texts(sheet), ["y=a", "a=1", "b"]);
+  assert.equal(sheet.selected, selected);
+});
+
+test("a drag is undone in one step, together with the ones just before it", () => {
+  const sheet = filled("a=1", "b");
+  const {id} = sheet.lines[0];
+  for (const text of ["a=2", "a=3"]) sheet.drag(id, text);
+  assert.equal(sheet.dragging, true);
+  sheet.drop();
+  assert.equal(sheet.dragging, false);
+  sheet.drag(id, "a=4");
+  sheet.drop();
+  sheet.drop();
+  assert.deepEqual(texts(sheet), ["a=4", "b"]);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a=1", "b"]);
+  assert.equal(sheet.canUndo, false);
+});
+
+test("a drag that ends where it began is nothing to undo", () => {
+  const sheet = filled("a=1");
+  sheet.drag(sheet.lines[0].id, "a=2");
+  sheet.drag(sheet.lines[0].id, "a=1");
+  sheet.drop();
+  assert.equal(sheet.canUndo, false);
+});
+
+test("undo never throws away what was typed after a drag", () => {
+  const sheet = filled("a=1", "b");
+  sheet.drag(sheet.lines[0].id, "a=2");
+  sheet.drop();
+  sheet.edit(sheet.lines[0].id, "a=25");
+  assert.equal(sheet.canUndo, false);
+  // A line that was dragged and then removed comes back first, then its old text.
+  sheet.drag(sheet.lines[0].id, "a=3");
+  sheet.drop();
+  sheet.remove(sheet.lines[0].id);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a=3", "b"]);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a=25", "b"]);
+});
+
 test("neighbour finds the line above or below", () => {
   const sheet = filled("a", "b");
   const [first, second] = sheet.lines;

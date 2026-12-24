@@ -45,6 +45,11 @@ class KindTests(unittest.TestCase):
             "g(t)=t^2": "function",
             "a=2": "value",
             "2/3+sqrt(2)": "value",
+            "x^2+y^2=1": "equation",
+            "x=3": "equation",
+            "y=x y+1": "equation",
+            "sin(x)=2": "equation",
+            "2=x": "equation",
             "x+": "incomplete",
             "y=": "incomplete",
             "sin(": "incomplete",
@@ -63,12 +68,13 @@ class KindTests(unittest.TestCase):
     def test_messages(self):
         for text, message in {
             "y=a x": "a has no value yet. Add a line such as a = 2.",
-            "x^2+y^2=1": "Equations in x and y cannot be drawn yet.",
-            "x=3": "Equations in x and y cannot be drawn yet.",
+            "x^2+y^2=r^2": "r has no value yet. Add a line such as r = 2.",
+            "b=a y^2": "a and b have no value yet. Add a line such as a = 2.",
+            "2=3": "An equation needs x or y.",
+            "(1)/(x=2)": "The = is inside a bracket, a fraction or a root. Move out of it first.",
             "x+y": "y can only be used in an equation.",
             "a=x^2": "Write a(x) = … to define a function.",
             "e=2": "e cannot be used as a name.",
-            "sin(x)=2": "Equations in x and y cannot be drawn yet.",
             "f(x)=t": "t has no value yet. Add a line such as t = 2.",
             "f(t)=x": "The variable of f is t, not x.",
             "y=x=2": "Use only one = in a line.",
@@ -105,6 +111,25 @@ class DefinitionTests(unittest.TestCase):
     def test_a_bare_number_needs_no_answer(self):
         plain = [line.get("plain") for line in read("a=2", "b=-2.5", "c=2pi", "3")]
         self.assertEqual(plain, [True, True, False, True])
+
+    def test_a_named_number_has_a_slider(self):
+        lines = read("a=2", "b=-2.5", "c=2pi", "3", "d=3-2", "k=2a")
+        self.assertEqual(
+            [line.get("slider") for line in lines], [True, True, False, False, False, False]
+        )
+
+    def test_letters_without_a_value_are_named(self):
+        lines = read("y=a x+b", "x^2=c y", "y=q(x)+d", "d=2")
+        self.assertEqual([line.get("missing") for line in lines[:3]], [["a", "b"], ["c"], ["q"]])
+
+    def test_decimals_reach_the_engine_as_fractions(self):
+        text = r"\int_0^{1.25}2.50x^{1.5}\,dx"
+        ascii_text = "int _0^(1.25)2.50x^(1.5) d x"
+        line = read_lines([{"id": 1, "latex": text, "ascii": ascii_text}])[0]
+        self.assertEqual(
+            line["request"],
+            {"function": "(5/2)*x^((3/2))", "lower": "0", "upper": "(5/4)", "variable": "x"},
+        )
 
     def test_order_does_not_matter(self):
         curve, function, value = read("y=a f(x)", "f(x)=x^2", "a=2")
@@ -206,6 +231,24 @@ class ValueTests(unittest.TestCase):
         for (text, expected), value in zip(self.CASES.items(), values, strict=True):
             with self.subTest(text):
                 self.assertAlmostEqual(value, expected, places=6)
+
+    def test_equations_are_the_difference_of_their_sides(self):
+        lines = read("x^2+y^2=r^2", "r=5", "f(t)=t^2", "x y+e^y=f(y)")
+        script = f"""
+          import * as S from {json.dumps((ROOT / "web/js/special.js").as_uri())};
+          const U = {{r: 5, f: (t) => t * t}};
+          const at = (js, x, y) => new Function("S", "U", "x", "y", "return " + js)(S, U, x, y);
+          const [circle, other] = {json.dumps([lines[0]["js"], lines[3]["js"]])};
+          console.log(JSON.stringify([at(circle, 3, 4), at(circle, 6, 0), at(other, 2, 1)]));
+        """
+        done = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        for value, expected in zip(json.loads(done.stdout), [0, 11, 1 + math.e], strict=True):
+            self.assertAlmostEqual(value, expected)
 
     def test_nothing_is_simplified_away(self):
         texts = ["sqrt(x)^2", "x/x", "ln(x)-ln(x)", "(x^2-1)/(x-1)", "0/x"]

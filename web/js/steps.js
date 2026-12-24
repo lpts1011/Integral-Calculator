@@ -18,13 +18,20 @@ export class StepsPanel {
     this.panel = panel;
   }
 
+  // The steps belong to an integral that is being changed.
+  setStale() {
+    this.panel.classList.add("stale");
+  }
+
   showEmpty(text) {
+    this.panel.classList.remove("stale");
     this.#shown = "";
     this.panel.replaceChildren(element("p", "steps-empty", text));
   }
 
   // latex: the line; state: from the solver; labels: the engine's texts.
   show(latex, state, labels) {
+    this.panel.classList.remove("stale");
     const parts = [];
     const heading = element("h3", "steps-title");
     heading.append(formula(titleLatex(latex, state)));

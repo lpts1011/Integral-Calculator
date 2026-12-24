@@ -260,6 +260,12 @@ test.describe("lines", () => {
     await expect.poll(async () => (await stored(page))[0]).toMatch(/du$/);
   });
 
+  test("Space stays inside a bracket and leaves an exponent", async ({page}) => {
+    await page.keyboard.type("cos(x y)+x^2 +sin(a x)");
+    await expect.poll(() => latex(page)).toBe(
+      "\\cos\\left(xy\\right)+x^2+\\sin\\left(ax\\right)");
+  });
+
   test("words that contain int stay words", async ({page}) => {
     await page.keyboard.type("sin(x)");
     await expect.poll(() => stored(page)).toEqual(["\\sin\\left(x\\right)"]);
