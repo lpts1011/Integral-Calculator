@@ -53,6 +53,12 @@
   <div id="split-graph" class="split split-y" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the graph" title="Drag to resize, double-click to restore"></div>
   <section id="steps-panel" aria-labelledby="steps-title">
     <h2 class="titlebar" id="steps-title">Integration Steps</h2>
+    <div id="method-bar" role="toolbar" aria-label="How to solve it" hidden>
+      <label>Method: <select data-part="method"><option>Auto</option></select></label>
+      <label data-part="step" hidden>Step Δx: <input type="text" data-part="delta" placeholder="Default" autocomplete="off"></label>
+      <button type="button" class="button" data-part="methods">Compare Methods</button>
+      <button type="button" class="button" data-part="engines">Compare Engines</button>
+    </div>
     <div id="steps" aria-live="polite" tabindex="0" role="region" aria-labelledby="steps-title"></div>
   </section>
 </main>

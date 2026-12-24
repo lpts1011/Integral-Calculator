@@ -6,6 +6,7 @@ const EXACT_MS = 20_000;
 const FALLBACK_MS = 8_000;
 const RECOGNISE_MS = 6_000;
 const METHODS_MS = 3_000;
+const COMPARE_MS = 40_000;
 // The "≈" value is shown when the exact form takes longer than this.
 const ESTIMATE_AFTER_MS = 500;
 // A request must stand this long, so that typing does not start one per key.
@@ -16,6 +17,10 @@ const MOST_KEPT = 200;
 const TIMED_OUT = Symbol("timed out");
 
 const keyOf = (request) => JSON.stringify(request);
+
+// Comparing the methods does not depend on the chosen one, only on the step size.
+const compared = (kind, {method, delta, ...integral}) =>
+  (kind === "methods" && delta ? {...integral, delta} : integral);
 
 // Time spent calculating. It stands still while packages load or a worker starts.
 class Clock {
@@ -66,6 +71,10 @@ class Clock {
 //  estimate?, result?, methods?, error?, seconds?}
 export class Solver {
   #known = new Map();
+  // The comparison asked for on each line, "methods" or "engines", and what is known:
+  // {status: "waiting" | "running" | "done" | "failed", kind, table?, error?}.
+  #asked = new Map();
+  #comparisons = new Map();
   #wanted = new Map();
   #selected = null;
   // {key}: a new object for each run, so that a stopped run is never taken for a later one.
@@ -74,7 +83,7 @@ export class Solver {
   #settle = 0;
   #pool = null;
 
-  // onUpdate(ids) after any change; onBusy(true or false); onLabels(labels) once.
+  // onUpdate(ids) after any change; onBusy(true or false); onLabels(labels, methods) once.
   // exactMs is the time limit for the exact form; tests lower it.
   constructor({onUpdate, onBusy, onLabels, exactMs = EXACT_MS}) {
     Object.assign(this, {onUpdate, onBusy, onLabels, exactMs});
@@ -83,7 +92,8 @@ export class Solver {
   // Starts Python. Before this, requests only wait.
   begin() {
     this.#pool = new WorkerPool();
-    this.#pool.whenReady().then((worker) => worker.ready).then(this.onLabels, () => {});
+    this.#pool.whenReady().then((worker) => worker.ready).then(
+      ({labels, methods}) => this.onLabels(labels, methods), () => {});
     this.#next();
   }
 
@@ -132,8 +142,38 @@ export class Solver {
     this.#next();
   }
 
+  compare(id, kind) {
+    if (!this.#wanted.has(id)) return;
+    this.#asked.set(id, kind);
+    const key = this.#comparisonKey(id);
+    const old = this.#comparisons.get(key);
+    if (!old || old.status === "failed") this.#comparisons.set(key, {status: "waiting", kind});
+    this.onUpdate([id]);
+    this.#next();
+  }
+
+  comparison(id) {
+    return this.#comparisons.get(this.#comparisonKey(id)) || null;
+  }
+
+  closeComparison(id) {
+    const key = this.#comparisonKey(id);
+    this.#asked.delete(id);
+    if (key && !this.#isWanted(key) && this.#comparisons.get(key)?.status !== "done") {
+      this.#comparisons.delete(key);
+      if (this.#running?.key === key) this.#stop();
+    }
+    this.onUpdate([id]);
+  }
+
+  #comparisonKey(id) {
+    const [kind, wanted] = [this.#asked.get(id), this.#wanted.get(id)];
+    return kind && wanted ? `${kind}:${keyOf(compared(kind, wanted.request))}` : null;
+  }
+
   #isWanted(key) {
-    return [...this.#wanted.values()].some((item) => item.key === key);
+    return [...this.#wanted].some(([id, item]) =>
+      item.key === key || this.#comparisonKey(id) === key);
   }
 
   // The oldest answers go first.
@@ -168,6 +208,7 @@ export class Solver {
         this.#grace = 0;
         if (this.#running !== run || this.#isWanted(run.key)) return;
         this.#known.delete(run.key);
+        this.#comparisons.delete(run.key);
         this.#stop();
       }, GRACE_MS);
     }
@@ -181,26 +222,47 @@ export class Solver {
       .sort(([a], [b]) => (b === this.#selected) - (a === this.#selected));
     const now = performance.now();
     const due = waiting.find(([, {since}]) => now - since >= SETTLE_MS);
-    if (!due) {
-      if (waiting.length) this.#settle = setTimeout(() => this.#next(), SETTLE_MS / 2);
-      this.onBusy(false);
+    if (due) {
+      const {key, request} = due[1];
+      this.#set(key, {status: "solving"});
+      this.#run(key, (live) => this.#work(key, request, live),
+        (error) => this.#set(key, {status: "failed", error}));
       return;
     }
-    this.#solve(due[1]);
+    if (waiting.length) this.#settle = setTimeout(() => this.#next(), SETTLE_MS / 2);
+    else if (this.#compareNext()) return;
+    this.onBusy(false);
   }
 
-  async #solve({key, request}) {
+  // Whether there was a comparison to begin.
+  #compareNext() {
+    for (const [id, {request}] of this.#wanted) {
+      const key = this.#comparisonKey(id);
+      const {status, kind} = this.#comparisons.get(key) || {};
+      if (status !== "waiting") continue;
+      const set = (state) => {
+        this.#comparisons.set(key, {kind, ...state});
+        this.onUpdate([...this.#wanted.keys()].filter((line) => this.#comparisonKey(line) === key));
+      };
+      set({status: "running"});
+      this.#run(key, (live) => this.#tabulate(kind, compared(kind, request), live, set),
+        (error) => set({status: "failed", error}));
+      return true;
+    }
+    return false;
+  }
+
+  async #run(key, work, fail) {
     const run = {key};
     this.#running = run;
     this.onBusy(true);
     const live = () => this.#running === run;
-    this.#set(key, {status: "solving"});
     try {
-      await this.#work(key, request, live);
+      await work(live);
     } catch (error) {
       if (live() && !(error instanceof StoppedError)) {
         // solve_api catches Python's errors, so the worker itself is in trouble.
-        this.#set(key, {status: "failed", error: error.message});
+        fail(error.message);
         this.#pool.promote();
       }
     }
@@ -209,17 +271,36 @@ export class Solver {
     this.#next();
   }
 
+  // A ready worker, with a clock that stands still while something loads.
+  async #worker(clock, live) {
+    clock.run(false);
+    const worker = await this.#pool.whenReady();
+    if (!live()) throw new StoppedError();
+    worker.onLoading = (on) => clock.run(!on);
+    clock.run(true);
+    return worker;
+  }
+
+  async #tabulate(kind, request, live, set) {
+    const clock = new Clock();
+    const worker = await this.#worker(clock, live);
+    // Any method makes the engine check the limits; a step size needs a fixed rule.
+    const method = request.delta ? "Simpson" : "Adaptive Gauss-Kronrod";
+    const started = await worker.call("start", kind === "methods" ? {...request, method} : request);
+    const table = started.error ? started
+      : await clock.limit(worker.call("compare", started.context, started.path), COMPARE_MS);
+    if (!live()) return;
+    if (table === TIMED_OUT) {
+      this.#pool.promote();
+      set({status: "failed", error: "The comparison took too long."});
+    } else if (table.error) set({status: "failed", error: table.error});
+    else set({status: "done", table});
+  }
+
   // The order and the limits are those of Integral-Calculator-Web.
   async #work(key, request, live) {
     const clock = new Clock();
-    const ready = async () => {
-      clock.run(false);
-      const worker = await this.#pool.whenReady();
-      if (!live()) throw new StoppedError();
-      worker.onLoading = (on) => clock.run(!on);
-      clock.run(true);
-      return worker;
-    };
+    const ready = () => this.#worker(clock, live);
     const again = () => {
       this.#pool.promote();
       return ready();
@@ -237,6 +318,17 @@ export class Solver {
       return;
     }
     const {context, path} = started;
+    if (path === "numerical") {
+      const found = checked(
+        await clock.limit(worker.call("numerical", context, request.method), this.exactMs));
+      if (found === TIMED_OUT) this.#pool.promote();
+      if (found === TIMED_OUT || found.error) fail(found.error || "This method took too long.");
+      else {
+        this.#set(key, {
+          status: "done", result: found, methods: [], seconds: clock.seconds, method: request.method});
+      }
+      return;
+    }
     const estimate = this.#estimateLater(key, context, path, live);
     let result;
     try {

@@ -6,6 +6,7 @@ import {isIntegral} from "./integral-entry.js";
 import {replaceLimit} from "./limits.js";
 import {LineList} from "./list.js";
 import {dependents, liveNumber, sliderOf} from "./live.js";
+import {AUTO, MethodBar} from "./method-bar.js";
 import {numberText} from "./number.js";
 import {Reader} from "./reader.js";
 import {Sheet} from "./sheet.js";
@@ -64,7 +65,8 @@ function drawCurves() {
     const equation = compiled.equations.get(id);
     if (equation) curves.push({key: `${id}`, id, color, equation});
     if (!fn) continue;
-    curves.push({key: `${id}`, id, color, fn, area: compiled.limits.get(id)});
+    const shapes = !moving.has(id) && isSolved(id) && solver.state(id)?.result?.shapes;
+    curves.push({key: `${id}`, id, color, fn, area: compiled.limits.get(id), shapes: shapes || null});
     const dashed = primitive(id);
     if (dashed) curves.push({key: `${id}+C`, id, color, fn: dashed, dashed: true});
   }
@@ -78,7 +80,28 @@ function showSteps() {
   else if (!isIntegral(latex)) steps.showEmpty("Steps are available for integrals.");
   else if (message(id)) steps.showEmpty(message(id));
   else if (!isSolved(id)) steps.showEmpty("Fill in the integral to see its steps.");
-  else steps.show(latex, solver.state(id), labels);
+  else {
+    steps.show(latex, solver.state(id), labels, {
+      comparison: solver.comparison(id), about: methodBar.describe(sheet.line(id).method)});
+  }
+  methodBar.show(isSolved(id) ? sheet.line(id) : null, hasFiniteLimits(id));
+}
+
+const hasFiniteLimits = (id) => Boolean(compiled.limits.get(id)?.every(Number.isFinite));
+
+const methodBar = new MethodBar($("method-bar"), {
+  onMethod: (method, delta) => sheet.setMethod(sheet.selected, method, delta),
+  onCompare: (kind) => solver.compare(sheet.selected, kind),
+});
+steps.onClose = () => solver.closeComparison(sheet.selected);
+
+// The integrals as they are to be solved now.
+function wantIntegrals() {
+  solver.want([...results.values()].filter((line) => line.request).map(({id, request}) => {
+    const {method, delta} = sheet.line(id);
+    const chosen = method && method !== AUTO && methodBar.knows(method) && hasFiniteLimits(id);
+    return {id, request: chosen ? {...request, method, delta: delta || ""} : request};
+  }), sheet.selected);
 }
 
 function showAnswer(id) {
@@ -128,9 +151,12 @@ const solver = new Solver({
     if (document.body.dataset.engine === "ready") $("status").textContent = busy ? "Calculating..." : "Ready";
     document.body.dataset.busy = String(busy);
   },
-  onLabels(found) {
+  onLabels(found, methods) {
     keepOffline();
     labels = found;
+    methodBar.offer(methods);
+    // A saved method that the engine does not know becomes Auto.
+    if (!sheet.dragging) wantIntegrals();
     sheet.lines.forEach(({id}) => showAnswer(id));
     showSteps();
   },
@@ -209,9 +235,7 @@ function showResults(found) {
   // Lines removed meanwhile are gone from the list as well.
   results = new Map(found.filter(({id}) => sheet.line(id)).map((line) => [line.id, line]));
   compiled = compile([...results.values()]);
-  solver.want(
-    [...results.values()].filter((line) => line.request).map(({id, request}) => ({id, request})),
-    sheet.selected);
+  wantIntegrals();
   for (const [id, {kind}] of results) {
     showAnswer(id);
     showSlider(id);
@@ -263,6 +287,13 @@ sheet.subscribe(({type, id}) => {
   if (type === "drop") {
     if (frame) follow();
     readSoon(0);
+    return;
+  }
+  if (type === "method") {
+    wantIntegrals();
+    showAnswer(id);
+    showSteps();
+    drawCurves();
     return;
   }
   if (type === "range") {

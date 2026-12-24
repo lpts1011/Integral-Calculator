@@ -32,7 +32,7 @@ class SolverWorker {
     if (this.stopped) return;
     if (message.type === "ready") {
       this.isReady = true;
-      this.resolveReady(message.labels);
+      this.resolveReady(message);
     } else if (message.type === "loading") {
       this.onLoading(message.on);
     } else if (message.id === "start") {

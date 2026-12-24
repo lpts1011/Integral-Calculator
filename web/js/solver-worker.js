@@ -1,11 +1,11 @@
 // Python in the background: solves integrals (python/solve_api.py).
 //
-// From the page: {id, name, args}. To the page: {type: "ready", labels},
+// From the page: {id, name, args}. To the page: {type: "ready", labels, methods},
 // {type: "loading", on} while a call waits for scipy, {type: "reply", id, value}
 // and {type: "failed", id, message}, with id "start" when Python did not start.
 import {loadModule, startPython} from "./python.js";
 
-const NEEDS_SCIPY = new Set(["exact", "fallback"]);
+const NEEDS_SCIPY = new Set(["exact", "fallback", "numerical", "compare"]);
 let pyodide = null;
 let call = null;
 let scipy = null;
@@ -26,7 +26,8 @@ const ready = startPython().then((started) => {
   pyodide = started;
   call = pyodide.runPython(
     "import solve_api\nlambda name, args: json.dumps(getattr(solve_api, name)(*json.loads(args)))");
-  self.postMessage({type: "ready", labels: JSON.parse(call("labels", "[]"))});
+  const [labels, methods] = ["labels", "methods"].map((name) => JSON.parse(call(name, "[]")));
+  self.postMessage({type: "ready", labels, methods});
 });
 ready.catch((error) => self.postMessage(
   {type: "failed", id: "start", message: String(error?.message || error)}));

@@ -33,6 +33,7 @@ export function answerParts(state, labels, before = null) {
     ];
   }
   const {exact, result: number} = result.model;
+  if (state.method) return [...numberParts(number.latex ?? ""), {text: `Method: ${state.method}`}];
   if (number.text_key === "divergent") return [{text: "Divergent", bad: true}];
   const parts = [];
   if (exact.latex) {

@@ -254,7 +254,7 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
 .slider { display: flex; align-items: center; gap: 7px; max-width: 420px; padding: 1px 0 4px 4px; }
 .slider[hidden] { display: none; }
 
-.slider input[type="text"] {
+.slider input[type="text"], #method-bar input {
   flex: none;
   width: 58px;
   height: 22px;
@@ -268,7 +268,7 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
 }
 
 .slider input[type="text"]:first-child { text-align: right; }
-.slider input[type="text"]:focus { outline: 1px dotted #000; outline-offset: 1px; }
+.slider input[type="text"]:focus, #method-bar input:focus { outline: 1px dotted #000; outline-offset: 1px; }
 
 #add-line { margin: 8px 0 10px 52px; }
 
@@ -314,6 +314,63 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 .view canvas.on-limit { cursor: col-resize; }
 
 /* ---- the steps ---- */
+
+#method-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid #808080;
+  background: var(--bg);
+}
+
+#method-bar[hidden], #method-bar label[hidden] { display: none; }
+#method-bar .button { min-height: 24px; padding: 2px 10px 3px; font-size: 13px; }
+#method-bar input { width: 74px; }
+
+#method-bar select {
+  height: 24px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+
+#method-bar select:disabled { background: var(--bg); color: #808080; }
+#method-bar select:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+
+.comparison { margin: 8px; padding: 2px; background: var(--bg); box-shadow: var(--raised); }
+.comparison h3 { flex: 1; margin: 0; font: inherit; }
+.comparison > p { background: #fff; }
+.comparison .table { overflow-x: auto; background: #fff; }
+.comparison table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.comparison td { padding: 4px 8px; border: 1px solid var(--grid); white-space: nowrap; }
+.comparison td:last-child { white-space: normal; }
+
+.comparison th {
+  padding: 4px 8px;
+  border: 1px solid;
+  border-color: #fff #808080 #808080 #fff;
+  background: var(--bg);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.about {
+  display: grid;
+  margin: 0;
+  border-bottom: 1px solid var(--grid);
+  font-size: 13px;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.about dt { padding: 4px 10px; font-weight: bold; }
+.about dd { margin: 0; padding: 4px 10px; }
 
 #steps { flex: 1; min-height: 0; overflow: auto; }
 #steps:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }

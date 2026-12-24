@@ -1,10 +1,13 @@
-"""What the solver worker calls: the engine's web_api, with two additions.
+"""What the solver worker calls: the engine's web_api, with a few additions.
 
-An indefinite integral also gives its antiderivative as JavaScript, so that the
-page can draw it, and errors are cut to the one line that fits under a formula.
+An indefinite integral also gives its antiderivative as JavaScript and a fixed
+rule the pieces it used, so that the page can draw them. Errors are cut to the
+one line that fits under a formula.
 """
 
 from __future__ import annotations
+
+import math
 
 import mpmath
 import web_api
@@ -24,7 +27,8 @@ def _short(error: str) -> str:
 
 
 def start(request: dict) -> dict:
-    """See web_api.start. The page's request has only the four parts of an integral."""
+    """See web_api.start. The page's request has the four parts of an integral, and
+    ``method`` and ``delta`` when it is not to be solved by Auto."""
     started = web_api.start({**request, "limit_seconds": LIMIT_SECONDS})
     for key in ("error", "timeout_error"):
         if started.get(key):
@@ -88,10 +92,25 @@ def antiderivative(function: str, display: str, variable: str) -> str | None:
         return None
 
 
+def _shapes(plot) -> dict | None:
+    """The rectangles, trapezoids or parabola pieces of a fixed rule."""
+    if not plot or len(plot) < 5:
+        return None
+    polygons, (xs, ys, *_), note = plot[4]
+    points = [[x, y] for x, y in zip(xs, ys, strict=True) if math.isfinite(x) and math.isfinite(y)]
+    return {
+        "polygons": [
+            [[float(x), float(y)] for x, y in zip(*polygon, strict=True)] for polygon in polygons
+        ],
+        "points": points,
+        "note": note,
+    }
+
+
 def _finished(result: dict, context: dict) -> dict:
     # The page draws the graph itself. This one can hold infinite limits, which
     # JSON does not know.
-    result.pop("plot", None)
+    result["shapes"] = _shapes(result.pop("plot", None))
     if result.get("error"):
         result["error"] = _short(result["error"])
     elif "model" in result:
@@ -113,6 +132,39 @@ def exact(context: dict, path: str) -> dict:
 
 def fallback(context: dict, path: str, final: bool = False) -> dict:
     return _finished(web_api.fallback(context, path, final), context)
+
+
+def numerical(context: dict, method: str) -> dict:
+    return _finished(web_api.numerical(context, method), context)
+
+
+def _duration(text: str) -> str:
+    """0.000152541994 s as 0.153 ms."""
+    try:
+        seconds = float(text.removesuffix(" s"))
+    except ValueError:
+        return text
+    return f"{seconds:.3g} s" if seconds >= 1 else f"{seconds * 1000:.3g} ms"
+
+
+def compare(context: dict, path: str) -> dict:
+    """The table of web_api.compare: the ten methods, or the engines for ``exact``."""
+    table = web_api.compare(context, path)
+    if table.get("error"):
+        table["error"] = _short(table["error"])
+    elif "rows" in table:
+        column = table["columns"].index("Time")
+        for row in table["rows"]:
+            row[column] = _duration(row[column])
+    return table
+
+
+def methods() -> dict:
+    return {
+        "names": web_api.methods(),
+        "fixed": sorted(web_api.FIXED),
+        "descriptions": web_api.info.METHOD_INFO,
+    }
 
 
 def recognize(context: dict, candidate: dict):

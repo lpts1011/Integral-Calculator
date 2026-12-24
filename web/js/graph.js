@@ -112,7 +112,8 @@ export class GraphView {
     this.draw();
   }
 
-  // Each: {key, id, color, fn or equation, dashed?, area?: [from, to]}.
+  // Each: {key, id, color, fn or equation, dashed?, area?: [from, to], shapes?}.
+  // shapes: the pieces of a numerical rule, {polygons: [[[x, y], ...]], points: [[x, y]]}.
   setCurves(curves) {
     this.curves = curves;
     this.redraw();
@@ -320,14 +321,15 @@ export class GraphView {
   }
 
   // Between the curve and the x axis, from one limit to the other.
-  #area({color, fn, area}) {
+  #area({color, fn, area, shapes}) {
     if (!area || area.some(Number.isNaN)) return;
     const {context: c} = this;
     const view = this.#window();
     const [from, to] = [Math.min(...area), Math.max(...area)];
     const left = Math.max(from, view.from);
     const right = Math.min(to, view.to);
-    if (left < right) {
+    if (shapes?.polygons.length) this.#pieces(shapes, color);
+    else if (left < right) {
       const zero = this.#height(0);
       c.beginPath();
       for (const piece of sample(fn, {...view, from: left, to: right})) {
@@ -439,6 +441,32 @@ export class GraphView {
     const {x} = this.toGraph(across, 0);
     const line = Math.round(x / grid) * grid;
     return decimal(Math.abs(line - x) <= MAGNET * unit ? line : x, round);
+  }
+
+  // The rectangles or trapezoids of a numerical rule, and where it looked.
+  #pieces({polygons, points}, color) {
+    const {context: c} = this;
+    c.beginPath();
+    for (const polygon of polygons) {
+      polygon.forEach(([x, y], i) => {
+        const across = this.toScreen(x, 0).x;
+        if (i) c.lineTo(across, this.#height(y));
+        else c.moveTo(across, this.#height(y));
+      });
+    }
+    c.fillStyle = c.strokeStyle = color;
+    c.globalAlpha = .18;
+    c.fill();
+    c.globalAlpha = .7;
+    c.lineWidth = 1;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.beginPath();
+    for (const [x, y] of points) {
+      const at = this.toScreen(x, y);
+      if (Math.abs(at.y) < FAR) c.rect(at.x - 2, at.y - 2, 4, 4);
+    }
+    c.fill();
   }
 
   // Pixels from the top, kept within what a canvas can draw.

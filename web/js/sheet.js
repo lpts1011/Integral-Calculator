@@ -17,10 +17,12 @@ export class Sheet {
     this.lines = [];
     for (const line of Array.isArray(saved?.lines) ? saved.lines : []) {
       if (typeof line?.latex !== "string") continue;
-      const {latex, color, range} = line;
+      const {latex, color, range, method, delta} = line;
       const restored = {...this.#newLine(), latex, hidden: line.hidden === true};
       if (COLORS.includes(color)) restored.color = color;
       if (isRange(range)) restored.range = range;
+      if (typeof method === "string") restored.method = method;
+      if (typeof delta === "string") restored.delta = delta;
       this.lines.push(restored);
     }
     if (!this.lines.length) this.lines.push(this.#newLine());
@@ -29,7 +31,8 @@ export class Sheet {
 
   toJSON() {
     return {
-      lines: this.lines.map(({latex, color, hidden, range}) => ({latex, color, hidden, range})),
+      lines: this.lines.map(({latex, color, hidden, range, method, delta}) => (
+        {latex, color, hidden, range, method, delta})),
       selected: this.#index(this.selected),
     };
   }
@@ -115,6 +118,12 @@ export class Sheet {
       this.#undone.push(before);
     }
     this.#announce("drop", before.id);
+  }
+
+  // How an integral is solved, and the step size of a fixed rule ("" for the usual one).
+  setMethod(id, method, delta) {
+    Object.assign(this.line(id), {method, delta});
+    this.#announce("method", id);
   }
 
   // The ends of a line's slider, once they have been typed.

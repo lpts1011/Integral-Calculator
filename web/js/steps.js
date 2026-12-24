@@ -9,10 +9,14 @@ function element(tag, className, text) {
   return item;
 }
 
+const seconds = (value) => (value < 1 ? `${Math.max(1, Math.round(value * 1000))} ms` : `${value.toFixed(2)} s`);
+
 export class StepsPanel {
   // The way of solving chosen for each integral, by its LaTeX.
   #chosen = new Map();
   #shown = "";
+  // Shows the same once more, after another way of solving was chosen.
+  #again = () => {};
 
   constructor(panel) {
     this.panel = panel;
@@ -29,16 +33,24 @@ export class StepsPanel {
     this.panel.replaceChildren(element("p", "steps-empty", text));
   }
 
-  // latex: the line; state: from the solver; labels: the engine's texts.
-  show(latex, state, labels) {
+  // Called when the comparison on show is closed.
+  onClose = () => {};
+
+  // latex: the line; state and comparison: from the solver; labels: the engine's
+  // texts; about: what is worth knowing about the chosen method.
+  show(latex, state, labels, {comparison = null, about = []} = {}) {
     this.panel.classList.remove("stale");
+    this.#again = () => this.show(latex, state, labels, {comparison, about});
     const parts = [];
     const heading = element("h3", "steps-title");
     heading.append(formula(titleLatex(latex, state)));
     parts.push(heading);
+    if (comparison) parts.push(this.#comparison(comparison));
     if (state?.status === "done") {
       parts.push(...this.#analysis(state.result.model.analysis || []));
-      parts.push(...this.#methods(latex, state, labels));
+      if (state.method) parts.push(...this.#numerical(state, about));
+      else parts.push(...this.#methods(latex, state, labels));
+      parts.push(element("p", "analysis", `Total time: ${seconds(state.seconds)}`));
     } else if (state?.status === "failed") {
       parts.push(element("p", "steps-empty", state.error));
     } else if (state?.status === "cancelled") {
@@ -61,6 +73,49 @@ export class StepsPanel {
     });
   }
 
+  #numerical({method, result}, about) {
+    const list = element("dl", "about");
+    const add = (name, text) => {
+      if (text) list.append(element("dt", "", name), element("dd", "", text));
+    };
+    add("Method", method);
+    add("Formula", about[0]);
+    add("Accuracy", about[1]);
+    add("Run", result.model.result.detail?.split("; ").slice(1).join("; ").replaceAll("_", " "));
+    add("Graph", result.shapes?.note);
+    return [list, element("p", "steps-empty",
+      "A numerical method has no symbolic steps. Choose Auto for the exact form.")];
+  }
+
+  #comparison({status, kind, table, error}) {
+    const box = element("section", "comparison");
+    const title = element("div", "titlebar");
+    title.append(element("h3", "", table?.title
+      || (kind === "engines" ? "Engine comparison" : "Numerical comparison")));
+    const close = element("button", "button caption", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close the comparison");
+    close.addEventListener("click", () => this.onClose());
+    title.append(close);
+    box.append(title);
+    if (status === "failed") box.append(element("p", "analysis warning", error));
+    else if (!table) box.append(element("p", "steps-empty", "Comparing..."));
+    else {
+      box.append(element("p", "analysis", table.summary));
+      const grid = element("table");
+      const row = (tag, cells) => {
+        const line = element("tr");
+        line.append(...cells.map((text) => element(tag, "", text)));
+        return line;
+      };
+      grid.append(row("th", table.columns), ...table.rows.map((cells) => row("td", cells)));
+      const frame = element("div", "table");
+      frame.append(grid);
+      box.append(frame);
+    }
+    return box;
+  }
+
   #methods(latex, state, labels) {
     const {methods} = state;
     if (!methods.length) return [element("p", "steps-empty", labels.steps_unavailable)];
@@ -79,7 +134,7 @@ export class StepsPanel {
       button.setAttribute("aria-pressed", String(index === chosen));
       button.addEventListener("click", () => {
         this.#chosen.set(latex, method.label);
-        this.show(latex, state, labels);
+        this.#again();
         this.panel.querySelectorAll(".methods button")[index].focus();
       });
       picker.append(button);

@@ -5,6 +5,7 @@ import math
 import unittest
 
 import solve_api
+import web_api
 from test_line_reader import run_js
 
 
@@ -34,6 +35,56 @@ class AnswerTests(unittest.TestCase):
 
     def test_a_definite_integral_has_no_curve(self):
         self.assertIsNone(solve("x^2", "0", "1")["antiderivative"])
+
+
+class NumericalTests(unittest.TestCase):
+    CASES = (
+        ("e^x*sin(x^2)", "-(7/20)", "2*pi", ""),
+        ("x*sin(3*x)", "0", "5/2", ""),
+        ("1/(1+x^2)", "-1", "2", "1/10"),
+        ("|x-1|", "0", "3", ""),
+    )
+
+    def test_every_method_gives_what_the_calculator_gives(self):
+        found = 0
+        for function, lower, upper, delta in self.CASES:
+            integral = {"function": function, "lower": lower, "upper": upper, "variable": "x"}
+            for method in solve_api.methods()["names"][1:]:
+                with self.subTest(function=function, method=method):
+                    request = {**integral, "method": method, "delta": delta}
+                    started = solve_api.start(request)
+                    self.assertEqual(started["path"], "numerical")
+                    ours = solve_api.numerical(started["context"], method)
+                    json.dumps(ours, allow_nan=False)
+                    context = web_api.start(request)["context"]
+                    theirs = web_api.numerical(context, method)
+                    if "error" in theirs:
+                        self.assertIn(ours["error"], theirs["error"])
+                        continue
+                    found += 1
+                    self.assertEqual(ours["model"]["result"], theirs["model"]["result"])
+        self.assertGreater(found, 34)
+
+    def test_a_fixed_rule_gives_its_pieces(self):
+        request = {"function": "x^2", "lower": "0", "upper": "1", "variable": "x"}
+        started = solve_api.start({**request, "method": "Trapezoidal", "delta": "0.25"})
+        shapes = solve_api.numerical(started["context"], "Trapezoidal")["shapes"]
+        self.assertEqual(len(shapes["polygons"]), 4)
+        self.assertEqual(shapes["points"][2], [0.5, 0.25])
+
+    def test_the_comparisons(self):
+        request = {"function": "sin(x)", "lower": "0", "upper": "3", "variable": "x"}
+        started = solve_api.start({**request, "method": "Simpson"})
+        table = solve_api.compare(started["context"], started["path"])
+        json.dumps(table, allow_nan=False)
+        self.assertEqual(
+            {row[0] for row in table["rows"]}, set(solve_api.methods()["names"]) - {"Auto"}
+        )
+        self.assertTrue(all(row[4].endswith("s") for row in table["rows"]))
+        started = solve_api.start(request)
+        table = solve_api.compare(started["context"], started["path"])
+        self.assertEqual(table["columns"][0], "Engine")
+        self.assertGreaterEqual(len(table["rows"]), 2)
 
 
 class AntiderivativeTests(unittest.TestCase):
