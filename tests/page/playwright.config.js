@@ -2,6 +2,8 @@
 const {defineConfig, devices} = require("@playwright/test");
 
 const PORT = 8792;
+// BROWSER=webkit runs the same tests in the engine of Safari.
+const BROWSER = process.env.BROWSER || "chromium";
 
 module.exports = defineConfig({
   testDir: ".",
@@ -9,10 +11,11 @@ module.exports = defineConfig({
   timeout: 20_000,
   expect: {timeout: 3_000},
   fullyParallel: true,
-  workers: 4,
+  // More at once take the processor from the test of smooth dragging.
+  workers: BROWSER === "webkit" ? 2 : 4,
   reporter: [["list"]],
   use: {
-    ...devices["Desktop Chrome"],
+    ...devices[BROWSER === "webkit" ? "Desktop Safari" : "Desktop Chrome"],
     baseURL: `http://127.0.0.1:${PORT}/`,
     viewport: {width: 1440, height: 900},
     // Keeping the offline copy would slow every test down; offline.spec.js allows it.

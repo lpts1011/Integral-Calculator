@@ -105,6 +105,11 @@ export class Solver {
     this.#next();
   }
 
+  // Whether a second Python is waiting to take over.
+  get hasSpare() {
+    return Boolean(this.#pool?.spare?.isReady);
+  }
+
   select(id) {
     this.#selected = id;
   }

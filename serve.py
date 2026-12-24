@@ -92,8 +92,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def end_headers(self) -> None:
-        # The browser asks each time, so an updated file is never missed.
-        self.send_header("Cache-Control", "no-cache")
+        if self.path.partition("?")[0].endswith(".whl"):
+            # The name holds the version, so the file never changes. Asking again
+            # makes WebKit check the hash of the empty answer "not modified" and fail.
+            self.send_header("Cache-Control", "max-age=31536000, immutable")
+        else:
+            # The browser asks each time, so an updated file is never missed.
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def log_message(self, *args) -> None:

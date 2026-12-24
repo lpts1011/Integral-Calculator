@@ -46,6 +46,16 @@ test("a definite integral: answer, steps and shaded area", async ({page}) => {
   expect(await areas(page)).toEqual([[0, 1]]);
 });
 
+test("both solvers start, and no file is refused", async ({page}) => {
+  // WebKit refused the packages of the second Python, and only said so here.
+  const refused = [];
+  page.on("console", (item) => { if (item.type() === "error") refused.push(item.text()); });
+  await integral(page, "0", "1", "x^2");
+  await solved(page);
+  await expect.poll(() => page.evaluate(() => window.solver.hasSpare), SOLVED).toBe(true);
+  expect(refused).toEqual([]);
+});
+
 test("another method can be chosen", async ({page}) => {
   await integral(page, "0", "pi", "xsin(x)");
   const buttons = page.locator(".methods button");

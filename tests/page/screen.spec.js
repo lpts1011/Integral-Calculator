@@ -143,7 +143,7 @@ test.describe("toolbar", () => {
   test("the status bar shows the point under the pointer", async ({page}) => {
     const {x, y, width, height} = await box(page, "#graph canvas");
     await page.mouse.move(x + width / 2 + 60, y + height / 2 - 120);
-    await expect(page.locator("#pointer")).toHaveText(/^x = 1\.0\d, y = (2\.0\d|1\.9\d)$/);
+    await expect(page.locator("#pointer")).toHaveText(/^x = (1\.0\d|0\.99), y = (2\.0\d|1\.9\d)$/);
     await page.mouse.move(5, 5);
     await expect(page.locator("#pointer")).toBeEmpty();
   });

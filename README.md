@@ -62,9 +62,13 @@ python3 tools/copy_engine.py ../Integral-Calculator-Web --commit a637f26
 PYTHON=~/.venvs/integral-calculator/bin/python npm test
 ```
 
-`PYTHON` needs numpy and mpmath. The browser tests need Playwright 1.66 with its Chromium in `tests/page`.
+`PYTHON` needs numpy and mpmath. The browser tests need Playwright 1.66 with its Chromium in `tests/page`. With Playwright's WebKit, the engine of Safari, the same tests run there:
 
-`tools/safari_check.swift` uses the page in the Mac's own WebKit, the engine of Safari; its first lines say how to run it.
+```sh
+cd tests/page && BROWSER=webkit npx playwright test
+```
+
+`tools/safari_check.swift` uses the page in the Mac's own WebKit; its first lines say how to run it.
 
 ## License
 
