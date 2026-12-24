@@ -1,11 +1,21 @@
 // Turns what the line reader wrote (see python/js_printer.py) into functions.
 import * as special from "./special.js";
 
+const make = (js) => new Function("S", "U", "x", `return ${js};`);
+
+// A formula that uses no other line, such as an antiderivative.
+export const compileAlone = (js) => {
+  const code = make(js);
+  return (x) => code(special, {}, x);
+};
+
 export function compile(results) {
   // U holds what the lines define: U.f(x) for functions, U.a for values.
   const defined = {};
   const curves = new Map();
   const values = new Map();
+  // The limits of the definite integrals: id -> [from, to].
+  const limits = new Map();
   const named = new Map(results.filter((line) => line.name && line.js).map((line) => [line.name, line]));
   const done = new Set();
 
@@ -14,7 +24,7 @@ export function compile(results) {
     done.add(line.id);
     // The reader has already refused definitions that go round in a circle.
     line.uses.forEach((name) => build(named.get(name)));
-    const code = new Function("S", "U", "x", `return ${line.js};`);
+    const code = make(line.js);
     if (line.kind === "value") {
       const value = code(special, defined);
       values.set(line.id, value);
@@ -23,13 +33,16 @@ export function compile(results) {
       const curve = (x) => code(special, defined, x);
       curves.set(line.id, curve);
       if (line.name) defined[line.name] = curve;
+      if (line.limits) {
+        limits.set(line.id, line.limits.map((js) => make(js)(special, defined)));
+      }
     }
   };
   const active = results.filter((line) => line.js);
   active.forEach(build);
   // In the order of the lines, not of the definitions.
   const sorted = (map) => new Map(active.filter(({id}) => map.has(id)).map(({id}) => [id, map.get(id)]));
-  return {curves: sorted(curves), values: sorted(values)};
+  return {curves: sorted(curves), values: sorted(values), limits};
 }
 
 const DIGITS = 10;

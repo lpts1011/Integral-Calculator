@@ -26,6 +26,8 @@ test.beforeEach(async ({page}) => {
   // These tests are about the page alone, so Python is left out.
   await page.route("**/reader-worker.js", (route) => route.fulfill(
     {contentType: "text/javascript", body: 'postMessage({type: "ready"});'}));
+  await page.route("**/solver-worker.js", (route) => route.fulfill(
+    {contentType: "text/javascript", body: ""}));
   await page.goto("/");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   // MathLive takes the focus for the first line twice, 60 ms apart.
@@ -291,23 +293,7 @@ test.describe("steps", () => {
     await expect(page.locator("#steps")).toContainText("Steps are available for integrals.");
     await page.keyboard.press("Enter");
     await page.keyboard.type("int");
-    await expect(page.locator("#steps")).toContainText("not connected yet");
+    await expect(page.locator("#steps")).toContainText("Fill in the integral to see its steps.");
     await page.keyboard.press("ArrowUp");
-  });
-
-  test("the sample is labelled and never part of the plain page", async ({page}) => {
-    await expect(page.locator("#sample-label")).toHaveCount(0);
-    expect(await page.evaluate(() =>
-      performance.getEntriesByType("resource").some((item) => item.name.includes("/sample.js")))).toBe(false);
-    await page.goto("/?sample");
-    await expect(page.locator("#sample-label")).toContainText("Sample");
-    await page.waitForTimeout(250);
-    await expect(page.locator("#steps .step")).toHaveCount(4);
-    await expect(page.locator(".line.selected")).toContainText("2");
-    const curves = () => page.evaluate(() => window.graph.curves.length);
-    expect(await curves()).toBe(4);
-    await page.getByRole("button", {name: "Hide the graph of line 4"}).click();
-    expect(await curves()).toBe(3);
-    await expect(page.locator("#steps .step")).toHaveCount(4);
   });
 });

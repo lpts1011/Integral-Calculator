@@ -79,7 +79,7 @@ export class GraphView {
     this.draw();
   }
 
-  // Each: {color, fn, dashed?, area?: [from, to], path?: [[x, y], …]}.
+  // Each: {color, fn, dashed?, area?: [from, to]}.
   setCurves(curves) {
     this.curves = curves;
     this.redraw();
@@ -191,40 +191,62 @@ export class GraphView {
     }
   }
 
+  // Between the curve and the x axis, from one limit to the other.
   #area({color, fn, area}) {
-    if (!area) return;
+    if (!area || area.some(Number.isNaN)) return;
     const {context: c} = this;
-    const [from, to] = area.map((x) => this.toScreen(x, 0).x);
-    const zero = this.toScreen(0, 0).y;
-    const at = (x) => this.toScreen(0, fn(this.toGraph(x, 0).x)).y;
+    const view = this.#window();
+    const [from, to] = [Math.min(...area), Math.max(...area)];
+    const left = Math.max(from, view.from);
+    const right = Math.min(to, view.to);
+    if (left < right) {
+      const zero = this.#height(0);
+      c.beginPath();
+      for (const piece of sample(fn, {...view, from: left, to: right})) {
+        const inside = piece.filter(([x]) => x > left && x < right);
+        // The samples do not fall on the limits.
+        if (piece[0][0] <= left) inside.unshift([left, fn(left)]);
+        if (piece.at(-1)[0] >= right) inside.push([right, fn(right)]);
+        const points = inside.filter(([, y]) => Number.isFinite(y));
+        if (points.length < 2) continue;
+        c.moveTo(this.toScreen(points[0][0], 0).x, zero);
+        for (const [x, y] of points) c.lineTo(this.toScreen(x, 0).x, this.#height(y));
+        c.lineTo(this.toScreen(points.at(-1)[0], 0).x, zero);
+        c.closePath();
+      }
+      c.fillStyle = color;
+      c.globalAlpha = .18;
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    // The limits themselves, over the whole height.
     c.beginPath();
-    c.moveTo(from, zero);
-    for (let x = from; x < to; x += 1) c.lineTo(x, at(x));
-    c.lineTo(to, at(to));
-    c.lineTo(to, zero);
-    c.closePath();
-    c.fillStyle = color;
-    c.globalAlpha = .18;
-    c.fill();
-    c.globalAlpha = 1;
-    c.beginPath();
-    for (const x of [from, to]) { c.moveTo(x, zero); c.lineTo(x, at(x)); }
+    for (const x of area.filter(Number.isFinite)) {
+      const at = Math.round(this.toScreen(x, 0).x) + .5;
+      c.moveTo(at, 0);
+      c.lineTo(at, this.height);
+    }
     c.strokeStyle = color;
-    c.lineWidth = 1.5;
+    c.lineWidth = 1;
+    c.setLineDash([3, 3]);
     c.stroke();
+    c.setLineDash([]);
   }
 
-  #curve({color, fn, dashed, path, area}) {
-    if (area) return;
+  // Pixels from the top, kept within what a canvas can draw.
+  #height(y) {
+    return Math.max(-FAR, Math.min(FAR, this.toScreen(0, y).y));
+  }
+
+  #curve({color, fn, dashed}) {
     const {context: c} = this;
-    const pieces = path ? [path] : sample(fn, this.#window());
+    const pieces = sample(fn, this.#window());
     c.beginPath();
     for (const piece of pieces) {
       piece.forEach(([x, y], i) => {
-        const point = this.toScreen(x, y);
-        const height = Math.max(-FAR, Math.min(FAR, point.y));
-        if (i) c.lineTo(point.x, height);
-        else c.moveTo(point.x, height);
+        const across = this.toScreen(x, 0).x;
+        if (i) c.lineTo(across, this.#height(y));
+        else c.moveTo(across, this.#height(y));
       });
     }
     c.strokeStyle = color;

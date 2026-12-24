@@ -102,6 +102,10 @@ class KindTests(unittest.TestCase):
 
 
 class DefinitionTests(unittest.TestCase):
+    def test_a_bare_number_needs_no_answer(self):
+        plain = [line.get("plain") for line in read("a=2", "b=-2.5", "c=2pi", "3")]
+        self.assertEqual(plain, [True, True, False, True])
+
     def test_order_does_not_matter(self):
         curve, function, value = read("y=a f(x)", "f(x)=x^2", "a=2")
         self.assertEqual(

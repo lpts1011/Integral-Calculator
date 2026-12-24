@@ -22,6 +22,8 @@ export class LineList {
   // The lines whose second focus is still to come.
   #unsettled = new Set();
 
+  onAction = () => {};
+
   constructor(element, sheet) {
     this.element = element;
     this.sheet = sheet;
@@ -35,7 +37,7 @@ export class LineList {
     });
     element.append(this.addButton);
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Tab") this.#wanted = null;
+      if (event.key === "Tab" && event.target.localName !== "math-field") this.#wanted = null;
     }, {capture: true});
     sheet.subscribe((change) => this.#follow(change));
     this.#arrange();
@@ -63,9 +65,32 @@ export class LineList {
     insertIntegral(this.#rows.get(this.sheet.selected).field);
   }
 
-  // Shows LaTeX under the formula; "" shows nothing.
-  setAnswer(id, latex) {
-    this.#rows.get(id).answer.replaceChildren(...(latex ? [formula(latex)] : []));
+  // Shows parts under the formula: {latex} or {text, bad?}, with an action's name
+  // for a button that calls onAction(id, action). No parts show nothing.
+  setAnswer(id, parts) {
+    const row = this.#rows.get(id);
+    row.element.classList.remove("stale");
+    row.answer.replaceChildren(...parts.map(({latex, text, bad, action}) => {
+      const part = document.createElement("div");
+      if (latex) part.append(formula(latex));
+      else {
+        part.className = bad ? "note bad" : "note";
+        part.textContent = text;
+      }
+      if (action) {
+        const name = action === "cancel" ? "Cancel" : "Calculate";
+        const press = button("button small", "");
+        press.textContent = name;
+        press.addEventListener("click", () => this.onAction(id, action));
+        part.append(press);
+      }
+      return part;
+    }));
+  }
+
+  // The answer belongs to the formula before the last key.
+  setStale(id) {
+    this.#rows.get(id).element.classList.add("stale");
   }
 
   // What is wrong with a line; "" when nothing is.
@@ -82,10 +107,6 @@ export class LineList {
   // A line without a graph, such as a = 2, has no colour dot.
   setGraphed(id, graphed) {
     this.#rows.get(id).element.classList.toggle("no-graph", !graphed);
-  }
-
-  content(id) {
-    return this.#rows.get(id).answer.parentElement;
   }
 
   #follow({type}) {
@@ -227,6 +248,7 @@ export class LineList {
     } else {
       done = handleTyping(field, event);
     }
+    if (!done && event.key === "Tab") this.#wanted = null;
     if (!done) return;
     event.preventDefault();
     event.stopImmediatePropagation();

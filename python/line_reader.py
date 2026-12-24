@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
 from math_editor import syntax
 from parser_utils import PARSER_TRANSFORMATIONS, SAFE_GLOBALS, SAFE_LOCALS, normalize_input_text
@@ -211,30 +212,98 @@ def _complete(tokens: list) -> bool:
     )
 
 
+def _bracketed(tokens: list) -> list:
+    if len(tokens) == 1:
+        return tokens
+    return [_token("delimiter", "("), *tokens, _token("delimiter", ")")]
+
+
+def _prepared(tokens: list) -> list:
+    """The tokens with logarithm bases, roots, bars and brackets written out."""
+    tokens = syntax._read_logarithm_bases(tokens)
+    tokens = syntax._replace_roots(tokens)
+    return _with_brackets(syntax._replace_absolute_values(tokens))
+
+
+def _parsed(tokens: list, functions: set[str]):
+    """The formula as an expression, exactly as written."""
+    names = {token.text for token in tokens if token.kind == "identifier"}
+    letters = names - FUNCTIONS - CONSTANTS - functions
+    texts = [token.text for token in tokens]
+    for i, token in enumerate(tokens):
+        if texts[i + 1 : i + 2] == ["("]:
+            continue
+        # A Greek letter such as gamma is a function only in front of a bracket.
+        if token.text in FUNCTIONS:
+            if token.text not in GREEK:
+                raise _needs_brackets(token.text)
+            letters.add(token.text)
+        if token.text in functions:
+            raise LineError(
+                f"{token.text} is a function. Write it with brackets, such as {token.text}(x)."
+            )
+    # The parser runs Python, where lambda is a word of the language.
+    text = re.sub(r"\blambda\b", "lambda_", _formula(tokens, functions))
+    return parse_expr(
+        text.replace("^", "**"),
+        local_dict={
+            **SAFE_LOCALS,
+            **{name: Symbol(name) for name in letters if not name.startswith("_")},
+            **{name: UndefinedFunction(name) for name in functions},
+            "lambda_": Symbol("lambda"),
+        },
+        # Without evaluation the parser writes these three itself.
+        global_dict={**SAFE_GLOBALS, "Add": Add, "Mul": Mul, "Pow": Pow},
+        transformations=PARSER_TRANSFORMATIONS,
+        evaluate=False,
+    )
+
+
+def _calls(expr) -> list:
+    return list(expr.atoms(AppliedUndef))
+
+
 class _Line:
     def __init__(self, item: dict):
         self.id = item["id"]
         self.kind = "empty"
-        self.name = self.variable = self.body = self.expr = None
+        self.name = self.variable = self.body = None
+        # An integral's two limits as tokens; none when they are blank.
+        self.limits: list[list] = []
         self.message = ""
         self.uses: list[str] = []
         latex, text = item["latex"].strip(), item["ascii"].strip()
         if not latex:
             return
-        if re.match(r"\\int(?![a-z])", latex):
-            self.kind = "integral"
-            return
         try:
+            if re.match(r"\\int(?![a-z])", latex):
+                self._divide_integral(latex, text)
+                return
             if r"\placeholder" in latex:
                 raise _Incomplete
             _reject_unreadable(latex)
             self._divide(_tokens(text))
         except (_Incomplete, syntax._IncompleteAbsoluteValue):
             self.kind = "incomplete"
-        except LineError as error:
+        except (LineError, IntegralError) as error:
             self.fail(str(error))
         except Exception:
             self.fail("This formula cannot be read.")
+
+    def _divide_integral(self, latex: str, text: str) -> None:
+        lower, upper, body, variable = split_integral(text)
+        if not body.strip("() "):
+            raise _Incomplete
+        _reject_unreadable(latex[latex.index("t") + 1 :])
+        self.body = _tokens(body)
+        self.limits = [_tokens(limit) for limit in (lower, upper) if limit]
+        if not all(_complete(part) for part in (self.body, *self.limits)):
+            raise _Incomplete
+        if "=" in (token.text for part in (self.body, *self.limits) for token in part):
+            raise LineError("An integral needs a line of its own.")
+        if variable in RESERVED - AXES or "_" in variable:
+            raise LineError("Use a single letter after d, such as dx or dt.")
+        self.variable, self.kind = variable, "integral"
 
     def fail(self, message: str) -> None:
         self.kind, self.message = "error", message
@@ -286,65 +355,76 @@ class _Line:
         self.name, self.body, self.kind = name, body, kind
 
     def parse(self, functions: set[str]) -> None:
-        self.body = syntax._read_logarithm_bases(self.body)
-        self.body = syntax._replace_roots(self.body)
-        self.body = _with_brackets(syntax._replace_absolute_values(self.body))
-        names = {token.text for token in self.body if token.kind == "identifier"}
-        letters = names - FUNCTIONS - CONSTANTS - functions
-        # A Greek letter such as gamma is a function only in front of a bracket.
-        texts = [token.text for token in self.body]
-        for i, token in enumerate(self.body):
-            if token.text in FUNCTIONS and texts[i + 1 : i + 2] != ["("]:
-                if token.text not in GREEK:
-                    raise _needs_brackets(token.text)
-                letters.add(token.text)
-            if token.text in functions and texts[i + 1 : i + 2] != ["("]:
-                raise LineError(
-                    f"{token.text} is a function. Write it with brackets, such as {token.text}(x)."
-                )
-        # The parser runs Python, where lambda is a word of the language.
-        text = _formula(self.body, functions)
-        text = re.sub(r"\blambda\b", "lambda_", text)
-        self.expr = parse_expr(
-            text.replace("^", "**"),
-            local_dict={
-                **SAFE_LOCALS,
-                **{name: Symbol(name) for name in letters if not name.startswith("_")},
-                **{name: UndefinedFunction(name) for name in functions},
-                "lambda_": Symbol("lambda"),
-            },
-            # Without evaluation the parser writes these three itself.
-            global_dict={**SAFE_GLOBALS, "Add": Add, "Mul": Mul, "Pow": Pow},
-            transformations=PARSER_TRANSFORMATIONS,
-            evaluate=False,
-        )
-        self.letters = sorted(symbol.name for symbol in self.expr.free_symbols)
-        self.called = sorted({call.func.__name__ for call in self.expr.atoms(AppliedUndef)})
+        self.body = _prepared(self.body)
+        self.limits = [_prepared(limit) for limit in self.limits]
+        self.expr = _parsed(self.body, functions)
+        self.limit_exprs = [_parsed(limit, functions) for limit in self.limits]
 
-    def check(self, lines: dict[str, _Line], numbers: dict[int, int]) -> None:
+    def check(self, lines: dict[str, _Line]) -> None:
         """Every letter must be the variable or have a value in another line."""
+        letters = {symbol.name for symbol in self.expr.free_symbols}
+        in_limits = {symbol.name for limit in self.limit_exprs for symbol in limit.free_symbols}
+        calls = [call for part in (self.expr, *self.limit_exprs) for call in _calls(part)]
         variable = self.variable or ("x" if self.kind == "curve" else None)
-        if self.kind == "function" and variable != "x" and "x" in self.letters:
+        if self.kind == "function" and variable != "x" and "x" in letters:
             raise LineError(f"The variable of {self.name} is {variable}, not x.")
-        for name in self.letters:
-            if name == variable:
-                continue
+        if self.kind == "integral":
+            if variable in in_limits:
+                raise LineError(
+                    f"{variable} cannot be in a limit, because the integral is over {variable}."
+                )
+            stray = next((axis for axis in "xy" if axis in letters - {variable} | in_limits), None)
+            if stray:
+                raise LineError(f"{stray} has no value here. The integral is over {variable}.")
+        for name in sorted(letters - {variable} | in_limits):
             if name == "y":
                 raise LineError("y can only be used in an equation.")
             if name not in lines:
                 raise LineError(f"{name} has no value yet. Add a line such as {name} = 2.")
-            self.uses.append(name)
-        for name in self.called:
-            if any(len(call.args) != 1 for call in self.expr.atoms(AppliedUndef)):
-                raise LineError("Functions of one variable only, such as f(x).")
-            self.uses.append(name)
-        self.uses.sort()
+        if any(len(call.args) != 1 for call in calls):
+            raise LineError("Functions of one variable only, such as f(x).")
+        self.uses = sorted(letters - {variable} | in_limits | {c.func.__name__ for c in calls})
         if self.kind == "curve":
-            if "x" in self.letters or self.body_is_height:
+            if "x" in letters or self.body_is_height:
                 self.variable = "x"
             else:
                 self.kind = "value"
         self.js = to_js(self.expr, self.variable)
+
+    def expanded(self, tokens: list, lines: dict[str, _Line], own: dict[str, list]) -> list:
+        """The tokens with every definition filled in. ``own`` says what the
+        variable of this line stands for; it comes before any value of that name."""
+        result, i = [], 0
+        while i < len(tokens):
+            token = tokens[i]
+            i += 1
+            line = lines.get(token.text) if token.kind == "identifier" else None
+            if token.kind == "identifier" and token.text in own:
+                result.extend(own[token.text])
+            elif line is None:
+                result.append(token)
+            elif line.variable is None:
+                result.extend(_bracketed(line.expanded(line.body, lines, {})))
+            else:
+                end = syntax._closing_bracket(tokens, i)
+                argument = _bracketed(self.expanded(tokens[i + 1 : end], lines, own))
+                inside = line.expanded(line.body, lines, {line.variable: argument})
+                result.extend(_bracketed(inside))
+                i = end + 1
+        return result
+
+    def request(self, lines: dict[str, _Line]) -> dict:
+        """The integral for the engine (engine/web_api.py), without other lines' names."""
+        own = {self.variable: [_token("identifier", self.variable)]}
+        text = [_formula(self.expanded(self.body, lines, own), set())]
+        text += [_formula(self.expanded(limit, lines, {}), set()) for limit in self.limits]
+        lower, upper = text[1:] or ("", "")
+        return {
+            "function": text[0],
+            "lower": lower.replace("oo", "inf"),
+            "upper": upper.replace("oo", "inf"),
+            "variable": self.variable,
+        }
 
     body_is_height = False
 
@@ -358,6 +438,10 @@ class _Line:
             found["plain"] = self.kind == "value" and all(
                 token.kind == "number" or token.text == "-" for token in self.body
             )
+        if self.kind == "integral":
+            found |= {"js": self.js, "request": self.asked}
+            limits = [to_js(limit, None) for limit in self.limit_exprs]
+            found["limits"] = limits or None
         return found
 
 
@@ -392,11 +476,11 @@ def read_lines(items: list[dict]) -> list[dict]:
         else:
             defined[line.name] = line
     functions = {name for name, line in defined.items() if line.variable is not None}
-    active = [line for line in lines if line.kind in {"curve", "function", "value"}]
+    active = [line for line in lines if line.kind in {"curve", "function", "value", "integral"}]
     for line in active:
         try:
             line.parse(functions)
-            line.check(defined, numbers)
+            line.check(defined)
         except (LineError, NotDrawable) as error:
             line.fail(str(error))
         except syntax._IncompleteAbsoluteValue:
@@ -422,4 +506,7 @@ def read_lines(items: list[dict]) -> list[dict]:
             if line.kind not in {"error", "incomplete"} and bad:
                 line.fail(f"{bad} has an error in line {numbers[defined[bad].id]}.")
                 changed = True
+    for line in lines:
+        if line.kind == "integral":
+            line.asked = line.request(defined)
     return [line.result() for line in lines]

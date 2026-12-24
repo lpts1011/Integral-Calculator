@@ -223,6 +223,10 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
   font-size: 18px;
 }
 
+.note { color: var(--muted); font-size: 13px; line-height: 22px; }
+.note.bad { color: #800000; }
+.button.small { min-height: 20px; margin-left: 8px; padding: 1px 8px 2px; font-size: 13px; }
+.line.stale .answer { opacity: .4; }
 .message { padding: 1px 0 3px 5px; color: #800000; font-size: 13px; line-height: 17px; }
 .answer:empty, .message:empty { display: none; }
 
@@ -323,9 +327,29 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   text-align: center;
 }
 
-.step h3 { margin: 0; color: var(--navy); font: bold 14px/20px var(--font); }
+.step h4 { margin: 0; color: var(--navy); font: bold 14px/20px var(--font); }
 .step p { margin: 0; color: var(--muted); font-size: 13px; font-style: italic; }
 .step .formula { overflow: auto hidden; padding: 6px 0; font-size: 18px; }
+
+.analysis { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.analysis.ok { color: #006400; }
+.analysis.warning { color: #800000; font-weight: bold; }
+
+.methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--grid);
+}
+
+.methods .button { min-height: 22px; padding: 2px 9px 3px; font-size: 13px; }
+.methods .button[aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: var(--sunken);
+  font-weight: bold;
+}
 
 /* ---- the status bar ---- */
 
@@ -344,16 +368,6 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 #status { flex: 0 1 auto; min-width: 90px; }
 #tip { flex: 1; }
 #pointer { width: 270px; white-space: pre; }
-
-#sample-label {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 2px 7px;
-  border: 1px solid #000;
-  background: #ffffe1;
-  font-size: 13px;
-}
 
 /* ---- narrow windows ---- */
 
