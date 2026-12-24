@@ -1,9 +1,11 @@
 // The integrals solved so far, newest first, kept in this browser.
+import {browserStorage} from "./store.js";
+
 const KEY = "integral-canvas-history";
 const MOST = 100;
 
 export class History {
-  constructor(storage = () => window.localStorage) {
+  constructor(storage = browserStorage) {
     this.storage = storage;
     this.entries = [];
     try {

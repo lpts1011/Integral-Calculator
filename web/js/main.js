@@ -190,8 +190,13 @@ function showSlider(id) {
   list.setSlider(id, line?.name, line?.slider ? compiled.values.get(id) : null);
 }
 
+// Inside Integral Studio, which has its own title bar and always its own server.
+const IN_APP = navigator.userAgent.includes("QtWebEngine");
+document.body.classList.toggle("in-app", IN_APP);
+
 // Once all is loaded, the browser keeps a copy that opens without the server.
 async function keepOffline() {
+  if (IN_APP) return;
   try {
     await navigator.serviceWorker.register(new URL("../sw.js", import.meta.url));
     (await navigator.serviceWorker.ready).active.postMessage("renew");

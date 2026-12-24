@@ -52,6 +52,7 @@ body {
 }
 
 header.titlebar { padding-left: 4px; }
+.in-app header.titlebar { display: none; }
 .titlebar h1 { margin-left: 3px; font-size: 16px; }
 
 /* ---- buttons ---- */

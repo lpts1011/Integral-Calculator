@@ -1,10 +1,12 @@
 // Keeps the sheet and the view in this browser. Nothing is sent anywhere.
 const KEY = "integral-canvas";
+// Integral Studio keeps the data in a file of its own and gives the page this.
+export const browserStorage = () => window.studioStorage ?? window.localStorage;
 const VERSION = 1;
 const WAIT_MS = 400;
 
 // What was saved, or null when there is nothing that can be read.
-export function load(storage = () => window.localStorage) {
+export function load(storage = browserStorage) {
   try {
     const saved = JSON.parse(storage().getItem(KEY));
     return saved?.version === VERSION ? saved : null;
@@ -20,7 +22,7 @@ export class Saver {
   #changed = false;
 
   // contents() gives what to save; onResult(true or false) says whether it worked.
-  constructor(contents, onResult = () => {}, storage = () => window.localStorage) {
+  constructor(contents, onResult = () => {}, storage = browserStorage) {
     Object.assign(this, {contents, onResult, storage});
   }
 
