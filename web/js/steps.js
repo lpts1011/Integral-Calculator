@@ -1,6 +1,6 @@
 // The steps panel: a message, or the worked steps of one integral.
 import {titleLatex} from "./answers.js";
-import {formula} from "./formula.js";
+import {drawFormulas, formula} from "./formula.js";
 
 function element(tag, className, text) {
   const item = document.createElement(tag);
@@ -15,6 +15,8 @@ export class StepsPanel {
   // The way of solving chosen for each integral, by its LaTeX.
   #chosen = new Map();
   #shown = "";
+  // What the panel was last made from. The same is not drawn again.
+  #made = [];
   // Shows the same once more, after another way of solving was chosen.
   #again = () => {};
 
@@ -30,7 +32,14 @@ export class StepsPanel {
   showEmpty(text) {
     this.panel.classList.remove("stale");
     this.#shown = "";
+    if (this.#isMade(["empty", text])) return;
     this.panel.replaceChildren(element("p", "steps-empty", text));
+  }
+
+  #isMade(from) {
+    const same = from.length === this.#made.length && from.every((item, i) => item === this.#made[i]);
+    this.#made = from;
+    return same;
   }
 
   // Called when the comparison on show is closed.
@@ -41,6 +50,8 @@ export class StepsPanel {
   show(latex, state, labels, {comparison = null, about = []} = {}) {
     this.panel.classList.remove("stale");
     this.#again = () => this.show(latex, state, labels, {comparison, about});
+    const chosen = this.#chosen.get(latex);
+    if (this.#isMade([latex, state, labels, comparison, chosen, JSON.stringify(about)])) return;
     const parts = [];
     const heading = element("h3", "steps-title");
     heading.append(formula(titleLatex(latex, state)));
@@ -62,6 +73,7 @@ export class StepsPanel {
     const top = this.#shown === latex ? this.panel.scrollTop : 0;
     this.#shown = latex;
     this.panel.replaceChildren(...parts);
+    drawFormulas(this.panel);
     this.panel.scrollTop = top;
   }
 

@@ -1,6 +1,6 @@
 // The list of lines: one formula field for each line of the sheet.
 import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
-import {formula} from "./formula.js";
+import {drawFormulas, formula} from "./formula.js";
 import {Slider} from "./slider.js";
 import {completeIntegral, focusField, handleTab, insertIntegral} from "./integral-entry.js";
 
@@ -89,12 +89,16 @@ export class LineList {
   // Shows parts under the formula: {latex}, {number} or {text, bad?}, with an
   // action's name for a button that calls onAction(id, action). No parts show
   // nothing. With `hold` the answer keeps its height, so that the lines below stay
-  // where they are during a drag.
+  // where they are during a drag or a calculation. An answer that is there already
+  // is left alone: every line is answered again with each key.
   setAnswer(id, parts, hold = false) {
     const row = this.#rows.get(id);
     row.element.classList.remove("stale");
     if (!hold) row.answer.style.minHeight = "";
     else row.answer.style.minHeight ||= `${row.answer.offsetHeight}px`;
+    const shown = JSON.stringify(parts);
+    if (row.shown === shown) return;
+    row.shown = shown;
     row.answer.replaceChildren(...parts.map(({latex, number, text, bad, action}) => {
       const part = document.createElement("div");
       if (latex) part.append(formula(latex));
@@ -114,6 +118,7 @@ export class LineList {
       }
       return part;
     }));
+    drawFormulas(row.answer);
   }
 
   // The answer belongs to the formula before the last key.
@@ -245,7 +250,7 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, slider, constants: new Map(), answer, message, remove};
+    const row = {element, number, dot, field, slider, constants: new Map(), answer, shown: "[]", message, remove};
     this.#rows.set(id, row);
     return row;
   }

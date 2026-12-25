@@ -11,11 +11,14 @@ import math
 
 import mpmath
 import web_api
+from exact_points import exact_points
 from js_printer import NotDrawable, to_js
 from parser_utils import SAFE_LOCALS
 from solving import Abs, Symbol, lambdify, log
 from solving.core.function import AppliedUndef
 from solving.parsing.solving_parser import parse_expr
+
+__all__ = ["exact_points"]
 
 LIMIT_SECONDS = 20
 # Points where the slope of an antiderivative is compared with the function.

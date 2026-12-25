@@ -1,8 +1,9 @@
-// Special points on the graph: a square with its coordinates in a small box.
+// Special points on the graph: a square with its coordinates in a small box, exact
+// ones above the numbers.
 import {decimal, numberText} from "./number.js";
 
 const SIZE = 9;
-const BOX = {height: 19, padding: 5, away: 8};
+const BOX = {height: 19, line: 16, padding: 5, away: 8};
 const FONT = '13px "Courier New", Courier, monospace';
 
 // A coordinate to about a fiftieth of a pixel.
@@ -15,8 +16,21 @@ export function coordinate(value, scale) {
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
   && a.y < b.y + b.height && b.y < a.y + a.height;
 
-// Draws marks {x, y, text} given in pixels. Boxes that would cover each other or
-// a mark are left out, except that of the mark `chosen`.
+// The places for a box with these lines, the best first.
+function places(c, {x, y}, lines) {
+  const width = Math.ceil(Math.max(...lines.map((line) => c.measureText(line).width))) + 2 * BOX.padding;
+  const height = BOX.height + (lines.length - 1) * BOX.line;
+  const [above, below] = [y - BOX.away - height, y + BOX.away];
+  const [right, left] = [x + BOX.away, x - BOX.away - width];
+  return [
+    [right, above], [left, above], [right, below], [left, below],
+    [right + 3, y - height / 2], [left - 3, y - height / 2],
+  ].map(([across, down]) => ({x: Math.round(across), y: Math.round(down), width, height, lines}));
+}
+
+// Draws marks {x, y, text, exact} given in pixels. Boxes that would cover each other
+// or a mark are left out, except that of the mark `chosen`. Where there is no room
+// for two lines, the exact one is enough.
 export function drawMarks(c, marks, color, chosen, {width, height}) {
   c.font = FONT;
   const squares = marks.map(({x, y}) => (
@@ -24,24 +38,18 @@ export function drawMarks(c, marks, color, chosen, {width, height}) {
   const boxes = [];
   const order = [...marks].sort((a, b) => (b === chosen) - (a === chosen));
   for (const mark of order) {
-    const wide = Math.ceil(c.measureText(mark.text).width) + 2 * BOX.padding;
-    const {x, y} = mark;
-    const above = y - BOX.away - BOX.height;
-    const beside = y - BOX.height / 2;
-    const box = [
-      [x + BOX.away, above], [x - BOX.away - wide, above],
-      [x + BOX.away, y + BOX.away], [x - BOX.away - wide, y + BOX.away],
-      [x + BOX.away + 3, beside], [x - BOX.away - 3 - wide, beside],
-    ].map(([left, top]) => (
-      {x: Math.round(left), y: Math.round(top), width: wide, height: BOX.height, text: mark.text}
-    )).find((item) => item.x >= 0 && item.y >= 0
+    const both = mark.exact ? [[mark.exact, `≈ ${mark.text}`], [mark.exact]] : [[mark.text]];
+    const wanted = both.map((lines) => places(c, mark, lines));
+    const box = wanted.flat().find((item) => item.x >= 0 && item.y >= 0
       && item.x + item.width <= width && item.y + item.height <= height
       && ![...squares, ...boxes].some((other) => overlap(item, other)));
     if (box) boxes.push(box);
     else if (mark === chosen) {
+      const [first] = wanted[0];
       boxes.push({
-        x: Math.round(Math.min(width - wide, Math.max(0, x + BOX.away))),
-        y: Math.round(Math.max(0, above)), width: wide, height: BOX.height, text: mark.text});
+        ...first,
+        x: Math.round(Math.min(width - first.width, Math.max(0, first.x))),
+        y: Math.max(0, first.y)});
     }
   }
   for (const {x, y} of marks) {
@@ -55,12 +63,13 @@ export function drawMarks(c, marks, color, chosen, {width, height}) {
   }
   c.textAlign = "left";
   c.textBaseline = "middle";
-  for (const {x, y, width: wide, height: tall, text} of boxes) {
+  for (const {x, y, width: wide, height: tall, lines} of boxes) {
     c.fillStyle = "#000";
     c.fillRect(x, y, wide, tall);
     c.fillStyle = "#ffffe1";
     c.fillRect(x + 1, y + 1, wide - 2, tall - 2);
     c.fillStyle = "#000";
-    c.fillText(text, x + BOX.padding, y + tall / 2 + 1);
+    lines.forEach((line, i) =>
+      c.fillText(line, x + BOX.padding, y + BOX.height / 2 + 1 + i * BOX.line));
   }
 }

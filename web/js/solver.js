@@ -9,6 +9,9 @@ const RECOGNISE_MS = 6_000;
 const METHODS_MS = 3_000;
 const COMPARE_MS = 40_000;
 const FRICAS_MS = 15_000;
+// Python itself stops after two seconds, unless a single point takes too long.
+const POINTS_MS = 6_000;
+const POINTS = "points";
 // The "≈" value is shown when the exact form takes longer than this.
 const ESTIMATE_AFTER_MS = 500;
 // A request must stand this long, so that typing does not start one per key.
@@ -79,6 +82,8 @@ export class Solver {
   #asked = new Map();
   #comparisons = new Map();
   #wanted = new Map();
+  // The points whose exact coordinates are wanted: {args, answer}. Only the newest count.
+  #points = null;
   #selected = null;
   // {key}: a new object for each run, so that a stopped run is never taken for a later one.
   #running = null;
@@ -175,13 +180,23 @@ export class Solver {
     this.onUpdate([id]);
   }
 
+  // Exact coordinates of special points (python/exact_points.py), when nothing else is
+  // to be done. Resolves to null when others are asked about before it was their turn.
+  exactPoints(...args) {
+    this.#points?.answer(null);
+    return new Promise((answer) => {
+      this.#points = {args, answer};
+      this.#next();
+    });
+  }
+
   #comparisonKey(id) {
     const [kind, wanted] = [this.#asked.get(id), this.#wanted.get(id)];
     return kind && wanted ? `${kind}:${keyOf(compared(kind, wanted.request))}` : null;
   }
 
   #isWanted(key) {
-    return [...this.#wanted].some(([id, item]) =>
+    return key === POINTS || [...this.#wanted].some(([id, item]) =>
       item.key === key || this.#comparisonKey(id) === key);
   }
 
@@ -241,6 +256,7 @@ export class Solver {
     if (waiting.length) this.#settle = setTimeout(() => this.#next(), SETTLE_MS / 2);
     else if (this.#compareNext()) return;
     this.onBusy(false);
+    if (!waiting.length) this.#pointsNext();
   }
 
   // Whether there was a comparison to begin.
@@ -261,10 +277,27 @@ export class Solver {
     return false;
   }
 
+  #pointsNext() {
+    if (!this.#points) return;
+    const {args, answer} = this.#points;
+    this.#points = null;
+    const none = () => answer(args[2].map(() => null));
+    this.#run(POINTS, async (live) => {
+      const clock = new Clock();
+      const worker = await this.#worker(clock, live);
+      const found = await clock.limit(worker.call("exact_points", ...args), POINTS_MS);
+      if (!live()) return;
+      if (found === TIMED_OUT) {
+        this.#pool.promote();
+        none();
+      } else answer(found);
+    }, none);
+  }
+
   async #run(key, work, fail) {
     const run = {key};
     this.#running = run;
-    this.onBusy(true);
+    this.onBusy(key !== POINTS);
     const live = () => this.#running === run;
     try {
       await work(live);

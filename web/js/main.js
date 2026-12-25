@@ -2,6 +2,7 @@ import {answerParts, liveParts, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {initDividers} from "./dividers.js";
 import {GraphView, stepLabel} from "./graph.js";
+import {ExactPoints} from "./exact.js";
 import {formula} from "./formula.js";
 import {History} from "./history.js";
 import {isIntegral} from "./integral-entry.js";
@@ -72,12 +73,20 @@ function drawCurves() {
     if (hidden) continue;
     const fn = compiled.curves.get(id);
     const equation = compiled.equations.get(id);
-    if (equation) curves.push({key: `${id}`, id, color, equation});
+    // As text for Python. During a drag it is out of date.
+    const sides = moving.has(id) ? null : results.get(id)?.sides;
+    if (equation) curves.push({key: `${id}`, id, color, equation, sides});
     if (!fn) continue;
     const shapes = !moving.has(id) && isSolved(id) && solver.state(id)?.result?.shapes;
-    curves.push({key: `${id}`, id, color, fn, area: compiled.limits.get(id), shapes: shapes || null});
+    curves.push({
+      key: `${id}`, id, color, fn, sides, area: compiled.limits.get(id), shapes: shapes || null});
     const dashed = primitive(id);
-    if (dashed) curves.push({key: `${id}+C`, id, color, fn: dashed, dashed: true});
+    if (dashed) {
+      const form = results.get(id).request.variable === "x"
+        && solver.state(id).result.display.replace(/\+ C$/, "").trim();
+      curves.push({
+        key: `${id}+C`, id, color, fn: dashed, dashed: true, sides: form ? [form] : null});
+    }
   }
   graph.signed = isSolved(sheet.selected) && compiled.limits.has(sheet.selected)
     ? `${sheet.selected}` : null;
@@ -169,8 +178,9 @@ function showAnswer(id) {
       return;
     }
     const state = solver.state(id);
-    if (["done", "failed", "cancelled"].includes(state?.status)) live.delete(id);
-    list.setAnswer(id, answerParts(state, labels, live.get(id)), live.has(id));
+    const finished = ["done", "failed", "cancelled"].includes(state?.status);
+    if (finished) live.delete(id);
+    list.setAnswer(id, answerParts(state, labels, live.get(id)), !finished);
     return;
   }
   const value = compiled.values.get(id);
@@ -238,6 +248,8 @@ const solver = new Solver({
     showSteps();
   },
 });
+const exact = new ExactPoints((...args) => solver.exactPoints(...args), () => graph.redraw());
+graph.exactPoints = (...args) => exact.look(...args);
 list.onAction = (id, action) => {
   if (action === "cancel") solver.cancel(id);
   else if (action === "retry") solver.retry(id);

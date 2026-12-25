@@ -35,7 +35,7 @@ PACKAGES = ("numpy", "mpmath", "scipy")
 # The functions of python/native_worker.py that the page may call.
 ALLOWED = frozenset(
     "labels methods engines preload ping start exact fallback numerical compare recognize "
-    "alternatives check_with_fricas".split()
+    "alternatives check_with_fricas exact_points".split()
 )
 LARGEST_REQUEST = 1_000_000
 desktop = DesktopEngine()

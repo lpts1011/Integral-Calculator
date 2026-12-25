@@ -549,6 +549,14 @@ class _Line:
             "variable": self.variable,
         }
 
+    def sides(self, lines: dict[str, _Line]) -> list[str]:
+        """The curve as text without other lines' names, for exact_points: [f(x)], or
+        the two sides of an equation."""
+        own = {self.variable or "x": [_token("identifier", "x")]}
+        parts = [self.body] if self.kind != "equation" else [self.body, _prepared(self.right)]
+        filled = [_with_fractions(self.expanded(part, lines, own)) for part in parts]
+        return [_formula(tokens, set()) for tokens in filled]
+
     body_is_height = False
 
     def result(self) -> dict:
@@ -574,6 +582,9 @@ class _Line:
             limits = [to_js(limit, None) for limit in self.limit_exprs]
             found["limits"] = limits or None
         return found
+
+
+_DRAWN = {"curve", "function", "equation", "integral"}
 
 
 def _goes_round(name: str, lines: dict[str, _Line]) -> bool:
@@ -643,4 +654,8 @@ def read_lines(items: list[dict]) -> list[dict]:
     for line in lines:
         if line.kind == "integral":
             line.asked = line.request(defined)
-    return [line.result() for line in lines]
+    return [
+        line.result()
+        | ({"sides": line.sides(defined)} if line.kind in _DRAWN else {})
+        for line in lines
+    ]

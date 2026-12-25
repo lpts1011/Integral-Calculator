@@ -1,4 +1,5 @@
 import {trace} from "./implicit.js";
+import {exactText} from "./exact.js";
 import {coordinate, drawMarks} from "./marks.js";
 import {decimal, powerOfTen} from "./number.js";
 import {specialPoints, zeros} from "./points.js";
@@ -76,6 +77,8 @@ export class GraphView {
     this.sweep = null;
     // Whether the next drag draws a rectangle to zoom into.
     this.boxZoom = false;
+    // What is known about exact coordinates (exact.js): (curve, others, points, scale).
+    this.exactPoints = (curve, others, points) => points.map(() => null);
     this.marks = [];
     this.hovered = null;
     // What implicit.js found for each equation, by its key.
@@ -300,12 +303,14 @@ export class GraphView {
       this.marks = [];
       return;
     }
-    const others = this.curves.filter((other) => other !== curve).map((item) => this.#stretch(item));
-    const found = specialPoints(this.#stretch(curve), others, this.#stretched());
-    this.marks = found.map(([gx, tall]) => {
-      const gy = tall / view.stretch;
+    const others = this.curves.filter((other) => other !== curve);
+    const found = specialPoints(this.#stretch(curve), others.map((item) => this.#stretch(item)),
+      this.#stretched()).map(([gx, tall]) => [gx, tall / view.stretch]);
+    const exact = this.exactPoints(curve, others, found, view.scale * Math.max(1, view.stretch));
+    this.marks = found.map(([gx, gy], i) => {
       const [across, up] = [coordinate(gx, view.scale), coordinate(gy, view.scale * view.stretch)];
-      return {...this.toScreen(gx, gy), text: `(${across}, ${up})`};
+      return {
+        ...this.toScreen(gx, gy), text: `(${across}, ${up})`, exact: exactText(exact[i], across, up)};
     });
     drawMarks(c, this.marks, curve.color, this.#markAt(this.hovered), this);
   }

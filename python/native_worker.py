@@ -35,6 +35,7 @@ def _functions(desktop: Path) -> dict:
     sys.path[:] = [str(desktop), *(p for p in sys.path if Path(p or ".").resolve() != HERE)]
     web_api = _load("web_api", HERE.parent / "engine" / "web_api.py")
     _load("js_printer", HERE / "js_printer.py")
+    _load("exact_points", HERE / "exact_points.py")
     solve_api = _load("solve_api", HERE / "solve_api.py")
     import calculation
     import engine_choice
@@ -94,7 +95,9 @@ def _functions(desktop: Path) -> dict:
         )
         return found
 
-    names = "start exact fallback numerical compare recognize alternatives methods".split()
+    names = (
+        "start exact fallback numerical compare recognize alternatives methods exact_points"
+    ).split()
     return {
         **{name: getattr(solve_api, name) for name in names},
         "labels": labels,
