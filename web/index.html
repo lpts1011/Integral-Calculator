@@ -49,7 +49,7 @@
   <section id="graph" aria-labelledby="graph-title">
     <div class="titlebar">
       <h2 id="graph-title">Function Graph</h2>
-      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ Animation</button>
+      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ <span class="long">Animation</span><span class="short">Play</span></button>
       <input type="range" id="speed" min="0" step="1" aria-label="Animation speed" title="Animation speed, from 0.2× to 10×">
       <span id="speed-text"></span>
       <button type="button" class="button caption" id="back" aria-label="Previous view" title="Previous view">←</button>
@@ -58,20 +58,23 @@
       <button type="button" class="button caption wide" id="fit" title="Fit the selected integral or curve">Fit</button>
       <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-      <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset view</button>
+      <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset<span class="long"> view</span></button>
       <button type="button" class="button caption wide" id="save-graph" title="Save the graph as a picture">Save</button>
     </div>
     <div class="view"><canvas></canvas></div>
   </section>
-  <div id="split-graph" class="split split-y" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Height of the graph" title="Drag to resize, double-click to restore"></div>
+  <div id="split-steps" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the steps" title="Drag to resize, double-click to restore"></div>
   <section id="steps-panel" aria-labelledby="steps-title">
-    <h2 class="titlebar" id="steps-title">Integration Steps</h2>
+    <div class="titlebar">
+      <h2 id="steps-title">Integration Steps</h2>
+      <button type="button" class="button caption" id="fold-steps" aria-controls="steps">▸</button>
+    </div>
     <div id="method-bar" role="toolbar" aria-label="How to solve it" hidden>
       <label>Method: <select data-part="method"><option>Auto</option></select></label>
       <label data-part="symbolic">Engine: <select data-part="engine"><option value="">Auto</option></select></label>
       <label data-part="step" hidden>Step Δx: <input type="text" data-part="delta" placeholder="Default" autocomplete="off"></label>
-      <button type="button" class="button" data-part="methods">Compare Methods</button>
-      <button type="button" class="button" data-part="engines">Compare Engines</button>
+      <button type="button" class="button" data-part="methods" aria-label="Compare Methods">Compare</button>
+      <button type="button" class="button" data-part="engines" aria-label="Compare Engines" title="Compare the engines">Compare</button>
     </div>
     <div id="steps" aria-live="polite" tabindex="0" role="region" aria-labelledby="steps-title"></div>
   </section>
@@ -113,13 +116,14 @@
     <ul>
       <li><b>Method</b> chooses Auto or one of ten numerical methods, with a step size Δx for the fixed rules.</li>
       <li><b>Engine</b> lets one engine answer alone: SymPy, the Rubi rules, FriCAS or Giac. Answers that fail the numerical check are not shown.</li>
-      <li><b>Compare Methods</b> and <b>Compare Engines</b> run them all.</li>
+      <li><b>Compare</b> beside Method or Engine runs them all.</li>
+      <li>The arrow above the steps folds them away and leaves the room to the graph. Drag the lines between the columns to change their widths.</li>
       <li>FriCAS checks each definite integral on its own and says whether it agrees.</li>
     </ul>
     <h3>Graph</h3>
     <ul>
       <li><b>Fit</b> shows the selected integral or curve, however large its values are.</li>
-      <li><b>Animation</b> shows how the area adds up. Afterwards, move the mouse over the graph.</li>
+      <li><b>▶ Animation</b> (<b>Play</b> where there is little room) shows how the area adds up. Afterwards, move the mouse over the graph.</li>
       <li>Drag the dashed limits. Click a curve for its zeros, turning points and intersections.</li>
       <li>← and → go through earlier views, ⬚ zooms to a rectangle, and Save keeps a picture.</li>
     </ul>

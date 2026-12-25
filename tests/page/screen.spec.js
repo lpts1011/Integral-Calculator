@@ -46,42 +46,103 @@ async function drag(page, name, dx, dy) {
 }
 
 test.describe("panels", () => {
-  test("30% lines, then 60% graph above 40% steps", async ({page}) => {
-    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
-    expect(await share(page, "#graph", "height")).toBeCloseTo(60, 0);
-    expect(await share(page, "#steps-panel", "height")).toBeCloseTo(40, 0);
-    const [bar, graph, steps] =
-      [await box(page, "#bar"), await box(page, "#graph"), await box(page, "#steps-panel")];
+  test("lines, graph and steps stand side by side, each as high as the page", async ({page}) => {
+    expect(await share(page, "#bar", "width")).toBeCloseTo(27, 0);
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(34, 0);
+    const panels = [];
+    for (const name of ["#bar", "#graph", "#steps-panel"]) {
+      expect(await share(page, name, "height")).toBeCloseTo(100, 0);
+      panels.push(await box(page, name));
+    }
+    const [bar, graph, steps] = panels;
     expect(graph.x).toBeGreaterThanOrEqual(bar.x + bar.width - 1);
-    expect(steps.y).toBeGreaterThanOrEqual(graph.y + graph.height - 1);
+    expect(steps.x).toBeGreaterThanOrEqual(graph.x + graph.width - 1);
   });
 
   test("a divider drags, stops at its limits and is restored by a double-click", async ({page}) => {
     const {width} = await box(page, "#app");
     await drag(page, "#split-bar", width / 10, 0);
-    expect(await share(page, "#bar", "width")).toBeCloseTo(40, 0);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(37, 0);
     await drag(page, "#split-bar", -1200, 0);
     expect(await share(page, "#bar", "width")).toBeCloseTo(18, 0);
     await page.locator("#split-bar").dblclick();
-    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
-    await drag(page, "#split-graph", 0, 900);
-    expect(await share(page, "#graph", "height")).toBeCloseTo(85, 0);
-    await page.locator("#split-graph").dblclick();
-    expect(await share(page, "#graph", "height")).toBeCloseTo(60, 0);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(27, 0);
+    // The graph always keeps a fifth of the width.
+    await drag(page, "#split-steps", -1200, 0);
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(53, 0);
+    expect(await share(page, "#graph", "width")).toBeCloseTo(20, 0);
+    await drag(page, "#split-steps", 1200, 0);
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(20, 0);
+    await page.locator("#split-steps").dblclick();
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(34, 0);
   });
 
   test("arrow keys move a divider", async ({page}) => {
-    await page.locator("#split-graph").focus();
-    await page.keyboard.press("ArrowUp");
-    expect(await share(page, "#graph", "height")).toBeCloseTo(58, 0);
-    await expect(page.locator("#split-graph")).toHaveAttribute("aria-valuenow", "58");
+    await page.locator("#split-steps").focus();
+    await page.keyboard.press("ArrowLeft");
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(36, 0);
+    await expect(page.locator("#split-steps")).toHaveAttribute("aria-valuenow", "36");
   });
 
-  test("the graph's canvas follows its panel", async ({page}) => {
-    await drag(page, "#split-graph", 0, -200);
-    await expect.poll(async () => page.locator("#graph canvas").evaluate((canvas) =>
-      Math.abs(canvas.height / devicePixelRatio - canvas.parentElement.clientHeight))).toBeLessThan(2);
+  test("the steps fold away to a strip, and the graph takes their room", async ({page}) => {
+    const canvas = () => page.locator("#graph canvas").evaluate((item) => ({
+      wide: item.getBoundingClientRect().width,
+      off: Math.abs(item.width / devicePixelRatio - item.parentElement.clientWidth)}));
+    const before = await canvas();
+    await page.getByRole("button", {name: "Hide the steps"}).click();
+    await expect(page.locator("#steps")).toBeHidden();
+    expect((await box(page, "#steps-panel")).width).toBeLessThan(40);
+    await expect.poll(async () => (await canvas()).wide).toBeGreaterThan(1.7 * before.wide);
+    await expect.poll(async () => (await canvas()).off).toBeLessThan(2);
+    // The whole strip is a button.
+    await page.locator("#steps-title").click();
+    await expect(page.locator("#steps")).toBeVisible();
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(34, 0);
   });
+
+  test("the widths and the folded steps are kept", async ({page}) => {
+    const {width} = await box(page, "#app");
+    await drag(page, "#split-bar", width / 20, 0);
+    await page.getByRole("button", {name: "Hide the steps"}).click();
+    await page.waitForTimeout(600);
+    await page.reload();
+    await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
+    await expect(page.locator("#steps")).toBeHidden();
+    expect(await share(page, "#bar", "width")).toBeCloseTo(32, 0);
+    await page.getByRole("button", {name: "Show the steps"}).click();
+    expect(await share(page, "#steps-panel", "width")).toBeCloseTo(34, 0);
+  });
+
+  test("a layout that cannot be read is replaced by the usual one", async ({page}) => {
+    await page.evaluate(() => {
+      window.sheet.edit(window.sheet.lines[0].id, "x");
+      window.saver.now();
+      const saved = JSON.parse(localStorage.getItem("integral-canvas"));
+      localStorage.setItem("integral-canvas", JSON.stringify({...saved, layout: {bar: "wide", steps: 900, closed: 1}}));
+    });
+    await page.reload();
+    await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
+    expect(await share(page, "#bar", "width")).toBeCloseTo(27, 0);
+    expect(await share(page, "#graph", "width")).toBeGreaterThan(19);
+    await expect(page.locator("#steps")).toBeVisible();
+  });
+
+  for (const width of [800, 1000, 1440]) {
+    test(`nothing is cut off in a window of ${width}`, async ({page}) => {
+      await page.setViewportSize({width, height: 560});
+      const cut = () => page.evaluate(() => [...document.querySelectorAll(".titlebar, #method-bar")]
+        .filter((bar) => bar.offsetParent && bar.scrollWidth > bar.clientWidth + 1).length);
+      await page.evaluate(() => { document.getElementById("method-bar").hidden = false; });
+      expect(await cut()).toBe(0);
+      const {x, width: wide} = await box(page, "#save-graph");
+      const graph = await box(page, "#graph");
+      // At the width of an ordinary window the buttons take one line.
+      if (width >= 1000) expect((await box(page, "#graph .titlebar")).height).toBeLessThan(30);
+      expect(x + wide).toBeLessThanOrEqual(graph.x + graph.width);
+      await page.getByRole("button", {name: "Hide the steps"}).click();
+      expect(await cut()).toBe(0);
+    });
+  }
 
   test("a narrow window stacks the panels", async ({page}) => {
     await page.setViewportSize({width: 700, height: 900});
@@ -142,7 +203,7 @@ test.describe("toolbar", () => {
 
   test("the status bar shows the point under the pointer", async ({page}) => {
     const {x, y, width, height} = await box(page, "#graph canvas");
-    await page.mouse.move(x + width / 2 + 60, y + height / 2 - 120);
+    await page.mouse.move(x + width / 2 + 45, y + height / 2 - 90);
     await expect(page.locator("#pointer")).toHaveText(/^x = (1\.0\d|0\.99), y = (2\.0\d|1\.9\d)$/);
     await page.mouse.move(5, 5);
     await expect(page.locator("#pointer")).toBeEmpty();
@@ -303,7 +364,7 @@ test.describe("lines", () => {
       };
     });
     expect(size).toEqual({scrolls: true, wide: 0, pageX: 0, pageY: 0});
-    expect(await share(page, "#bar", "width")).toBeCloseTo(30, 0);
+    expect(await share(page, "#bar", "width")).toBeCloseTo(27, 0);
     await expect(fields(page).last()).toBeInViewport();
   });
 });

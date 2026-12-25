@@ -1,6 +1,6 @@
 // The steps panel: a message, or the worked steps of one integral.
 import {titleLatex} from "./answers.js";
-import {drawFormulas, formula} from "./formula.js";
+import {drawFormulas, formula, formulas} from "./formula.js";
 
 function element(tag, className, text) {
   const item = document.createElement(tag);
@@ -162,7 +162,7 @@ export class StepsPanel {
     const item = element("li", "step");
     item.append(element("h4", "", labels[step.key] || step.key));
     const working = element("div", "formula");
-    if (step.latex) working.append(formula(step.latex));
+    if (step.latex) working.append(...formulas(step.latex));
     else working.textContent = step.text || "";
     item.append(working);
     if (step.why) item.append(element("p", "", step.why));

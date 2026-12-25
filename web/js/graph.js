@@ -13,7 +13,7 @@ const FAR = 1e5;
 const LABEL_GAP = 90;  // Wanted distance between labelled grid lines, in pixels.
 // The centre of the view, the pixels per unit along x, and how many times as many
 // there are along y. Only Fit and a drawn rectangle change that from 1.
-const START = {x: 0, y: 0, scale: 60, stretch: 1};
+const START = {x: 0, y: 0, scale: 45, stretch: 1};
 const SCALE_LIMITS = [1e-9, 1e12];
 const BUTTON_ZOOM = 1.5;
 const FONT = '13px "Courier New", Courier, monospace';

@@ -188,3 +188,16 @@ test("when the time runs out, there is still a number, or a plain message", asyn
   await expect.poll(async () => (await state(page, 2))?.status, late).toBe("failed");
   await expect(line(page, 2).locator(".note.bad")).toHaveText(/^Symbolic integration exceeded 20 seconds/);
 });
+
+test("u, dv, du and v go on in the next line where the steps are narrow", async ({page}) => {
+  await integral(page, "0", "1", "x e^x");
+  const row = page.locator("#steps .step", {hasText: "Choose u and dv"}).first().locator(".formula");
+  await expect(row.locator("math-span")).toHaveCount(4, SOLVED);
+  const lines = () => row.evaluate((item) => ({
+    lines: new Set([...item.children].map((part) => Math.round(part.offsetTop / 12))).size,
+    cut: item.scrollWidth - item.clientWidth}));
+  expect(await lines()).toEqual({lines: 1, cut: 0});
+  await page.setViewportSize({width: 900, height: 700});
+  await expect.poll(async () => (await lines()).lines).toBeGreaterThan(1);
+  expect((await lines()).cut).toBe(0);
+});

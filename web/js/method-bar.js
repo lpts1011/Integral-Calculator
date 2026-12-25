@@ -62,8 +62,9 @@ export class MethodBar {
     this.select.value = method;
     this.compareMethods.disabled = !finite;
     this.select.disabled = !finite || !this.#info;
-    this.select.title = this.compareMethods.title = finite ? ""
-      : "The numerical methods need two finite limits.";
+    const needs = "The numerical methods need two finite limits.";
+    this.select.title = finite ? "" : needs;
+    this.compareMethods.title = finite ? "Compare the methods" : needs;
     this.symbolic.hidden = method !== AUTO;
     const engine = this.has(line.engine) ? line.engine : "";
     if (!this.#engines) this.engine.replaceChildren(new Option(engine || "Auto", engine));

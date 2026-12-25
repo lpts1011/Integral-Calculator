@@ -1,6 +1,5 @@
 import {answerParts, liveParts, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
-import {initDividers} from "./dividers.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {ExactPoints} from "./exact.js";
 import {formula} from "./formula.js";
@@ -8,6 +7,7 @@ import {History} from "./history.js";
 import {isIntegral} from "./integral-entry.js";
 import {EXAMPLES, KEYS} from "./keys.js";
 import {replaceLimit} from "./limits.js";
+import {Layout} from "./layout.js";
 import {LineList} from "./list.js";
 import {dependents, liveNumber, sliderOf} from "./live.js";
 import {AUTO, MethodBar} from "./method-bar.js";
@@ -26,8 +26,8 @@ const {MathfieldElement} = window;
 MathfieldElement.fontsDirectory = new URL("../vendor/fonts", import.meta.url).href;
 MathfieldElement.soundsDirectory = null;
 
-initDividers($("app"));
 const saved = load();
+const layout = new Layout($("app"), $("fold-steps"), saved?.layout, () => saver.later());
 const sheet = new Sheet(saved?.sheet);
 const graph = new GraphView(document.querySelector("#graph canvas"));
 const list = new LineList($("lines"), sheet);
@@ -109,6 +109,9 @@ const canSweep = () => {
   return isSolved(id) && !moving.has(id) && !sheet.line(id).hidden && hasFiniteLimits(id);
 };
 
+// "Animation", or "Play" where there is little room (style.css).
+const idle = [...$("animate").childNodes];
+
 function showSweepButton() {
   const id = sheet.selected;
   const now = `${id} ${compiled.limits.get(id)} ${results.get(id)?.js}`;
@@ -118,8 +121,10 @@ function showSweepButton() {
   }
   const press = $("animate");
   press.disabled = !canSweep();
-  const text = sweep.playing ? "■ Stop" : sweep.data ? "↻ Replay" : "▶ Animation";
-  if (press.textContent !== text) press.textContent = text;
+  const text = sweep.playing ? "■ Stop" : sweep.data ? "↻ Replay" : "";
+  if (press.dataset.text === text) return;
+  press.dataset.text = text;
+  press.replaceChildren(...(text ? [text] : idle));
 }
 
 function playSweep() {
@@ -371,7 +376,7 @@ function say(text) {
   clearTimeout(tipTimer);
   tipTimer = setTimeout(() => { $("tip").textContent = TIP; }, 6000);
 }
-const saver = new Saver(() => ({sheet, view: graph.view}), (worked) => {
+const saver = new Saver(() => ({sheet, view: graph.view, layout}), (worked) => {
   $("tip").textContent = worked ? TIP
     : "Your lines cannot be saved: this browser's storage is full or switched off.";
 });

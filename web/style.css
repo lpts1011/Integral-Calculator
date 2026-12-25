@@ -1,8 +1,8 @@
 /* The look of Integral Calculator: grey bevelled panels, navy title bars and
    Courier New. */
 :root {
-  --bar: 30%;
-  --graph: 60%;
+  --bar: 27%;
+  --steps: 34%;
   --bg: #c0c0c0;
   --soft: #e0e0e0;
   --navy: #000080;
@@ -87,7 +87,7 @@ header.titlebar { padding-left: 4px; }
   place-items: center;
 }
 
-.caption.wide { width: auto; padding: 0 8px 1px; font-size: 13px; }
+.caption.wide { display: block; width: auto; padding: 0 8px 1px; font-size: 13px; white-space: nowrap; }
 .caption:focus-visible { outline-offset: -4px; }
 .caption[aria-pressed="true"] { background: var(--soft); box-shadow: var(--sunken); }
 
@@ -123,8 +123,8 @@ header.titlebar { padding-left: 4px; }
   flex: 1;
   min-height: 0;
   margin: 7px 4px 5px;
-  grid-template: var(--graph) minmax(0, 1fr) / var(--bar) minmax(0, 1fr);
-  grid-template-areas: "bar graph" "bar steps";
+  grid-template: minmax(0, 1fr) / var(--bar) minmax(0, 1fr) var(--steps);
+  grid-template-areas: "bar graph steps";
 }
 
 #bar, #graph, #steps-panel {
@@ -140,13 +140,20 @@ header.titlebar { padding-left: 4px; }
 
 /* The dividers lie in these gaps. */
 #bar { grid-area: bar; border-right: 4px solid var(--bg); }
-#graph { grid-area: graph; border-bottom: 4px solid var(--bg); border-left: 4px solid var(--bg); }
-#steps-panel { grid-area: steps; border-top: 4px solid var(--bg); border-left: 4px solid var(--bg); }
+#graph { grid-area: graph; border-right: 4px solid var(--bg); border-left: 4px solid var(--bg); container: graph / inline-size; }
+#steps-panel { grid-area: steps; border-left: 4px solid var(--bg); container: steps / inline-size; }
+
+/* The steps folded away: a strip that opens them again. */
+.steps-closed { --steps: 34px !important; }
+.steps-closed #method-bar, .steps-closed #steps, .steps-closed #split-steps { display: none; }
+.steps-closed #steps-panel .titlebar { flex: 1; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; padding: 4px 2px; cursor: pointer; }
+.steps-closed #steps-title { flex: none; writing-mode: vertical-rl; }
 
 .split { position: absolute; z-index: 2; touch-action: none; }
 .split:hover, .split.dragging, .split:focus-visible { background: var(--navy); outline: none; }
-.split-x { top: 0; bottom: 0; left: calc(var(--bar) - 3px); width: 6px; cursor: col-resize; }
-.split-y { top: calc(var(--graph) - 3px); right: 0; left: calc(var(--bar) + 4px); height: 6px; cursor: row-resize; }
+.split-x { top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+#split-bar { left: calc(var(--bar) - 3px); }
+#split-steps { right: calc(var(--steps) - 3px); }
 
 /* ---- the lines ---- */
 
@@ -313,6 +320,20 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 
 /* ---- the graph ---- */
 
+#graph .short { display: none; }
+
+@container graph (max-width: 720px) {
+  #graph .long { display: none; }
+  #graph .short { display: inline; }
+}
+
+@container graph (max-width: 620px) {
+  #graph-title, #speed-text { display: none; }
+  .titlebar { flex-wrap: wrap; }
+  .caption.wide { padding: 0 4px 1px; }
+  #speed { flex: 1 1 32px; min-width: 32px; max-width: 140px; margin: 0 auto 0 4px; }
+}
+
 .view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .view canvas { position: absolute; display: block; cursor: grab; inset: 0; touch-action: none; }
 .view canvas.moving { cursor: grabbing; }
@@ -323,21 +344,29 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 /* ---- the steps ---- */
 
 #method-bar {
-  display: flex;
+  display: grid;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  padding: 5px 8px;
+  gap: 4px 6px;
+  padding: 5px 6px;
   border-bottom: 1px solid #808080;
+  grid-template-columns: minmax(0, 1fr) max-content;
   background: var(--bg);
 }
 
+#method-bar label { display: grid; align-items: center; grid-column: 1; grid-template-columns: 60px minmax(0, 1fr); }
+/* A step size and an engine are never chosen together. */
+#method-bar [data-part="symbolic"], #method-bar [data-part="step"] { grid-row: 2; }
+#method-bar [data-part="step"] { grid-template-columns: 60px 90px; }
+#method-bar [data-part="methods"] { grid-area: 1 / 2; }
+#method-bar [data-part="engines"] { grid-area: 2 / 2; }
 #method-bar[hidden], #method-bar label[hidden] { display: none; }
-#method-bar .button { min-height: 24px; padding: 2px 10px 3px; font-size: 13px; }
-#method-bar input { width: 74px; }
+#method-bar .button { min-height: 24px; padding: 2px 8px 3px; font-size: 13px; }
+#method-bar input { width: 100%; }
 
 #method-bar select {
+  width: 100%;
+  min-width: 0;
   height: 24px;
   padding: 1px 4px;
   border: 0;
@@ -419,6 +448,8 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 .step h4 { margin: 0; color: var(--navy); font: bold 14px/20px var(--font); }
 .step p { margin: 0; color: var(--muted); font-size: 13px; font-style: italic; }
 .step .formula { overflow: auto hidden; padding: 6px 0; font-size: 18px; }
+/* u, dv, du and v: as many in a row as there is room for. */
+.step .formula math-span { display: inline-block; margin-right: 14px; vertical-align: middle; white-space: nowrap; }
 
 .analysis { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--grid); font-size: 13px; }
 .analysis.ok { color: #006400; }
@@ -438,6 +469,12 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   background: var(--soft);
   box-shadow: var(--sunken);
   font-weight: bold;
+}
+
+@container steps (max-width: 440px) {
+  .step { padding: 5px 6px 6px 32px; }
+  .step::before { width: 24px; }
+  .step .formula { font-size: 16px; }
 }
 
 /* ---- questions ---- */
@@ -535,7 +572,11 @@ dialog p { margin: 18px 16px; }
     row-gap: 8px;
   }
   #bar, #graph, #steps-panel { border: 0; }
-  .split { display: none; }
+  .split, #fold-steps { display: none; }
+  .steps-closed #steps { display: block; }
+  .steps-closed #method-bar:not([hidden]) { display: grid; }
+  .steps-closed #steps-panel .titlebar { flex: none; flex-direction: row; padding: 3px 4px 3px 7px; cursor: default; }
+  .steps-closed #steps-title { flex: 1; writing-mode: horizontal-tb; }
   .groove { margin: 0 3px; }
   #pointer { width: auto; }
   #pointer:empty { display: none; }

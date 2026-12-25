@@ -38,7 +38,7 @@ test("Fit shows the whole integral, and the arrows go through the views", async 
   expect(corners[1].x).toBeGreaterThan(6);
   expect(corners[1].y).toBeGreaterThan(Math.exp(6));
   await page.locator("#back").click();
-  expect(await view(page)).toEqual({x: 0, y: 0, scale: 60, stretch: 1});
+  expect(await view(page)).toEqual({x: 0, y: 0, scale: 45, stretch: 1});
   await page.locator("#forward").click();
   expect((await view(page)).stretch).toBeLessThan(0.1);
 });
@@ -60,7 +60,7 @@ test("a rectangle zooms, and dragging moves again afterwards", async ({page}) =>
   await page.locator("#box").click();
   await page.mouse.move(x + width / 2, y + height / 2);
   await page.mouse.down();
-  await page.mouse.move(x + width / 2 + 120, y + height / 2 - 60, {steps: 4});
+  await page.mouse.move(x + width / 2 + 90, y + height / 2 - 45, {steps: 4});
   await page.mouse.up();
   await expect.poll(async () => (await view(page)).x).toBeCloseTo(1, 1);
   expect((await view(page)).y).toBeCloseTo(0.5, 1);
