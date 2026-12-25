@@ -28,6 +28,7 @@ from interactive_values import numeric_parameters
 from parameter_utils import assignment_texts, parameter_names
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QDialog,
@@ -150,6 +151,8 @@ class IntegralTab(QWidget):
     fricas_answer_ready = Signal(int, object)
     fricas_check_started = Signal(int)
     busy_changed = Signal(bool)
+    progress_changed = Signal(int, str)
+    engine_row = Signal(int, object)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
     # "a=2, b=pi", whenever it changes; the window shows a row for each.
@@ -181,6 +184,9 @@ class IntegralTab(QWidget):
         # A drag or slider release during a calculation: stop it and start again.
         self._restart_pending = False
         self.calc_id = 0
+        self._comparison = None
+        self.engine_row.connect(self._add_engine_row)
+        self.progress_changed.connect(self._progress)
         self._fricas_cancel: threading.Event | None = None
         self._fricas_pending = False
         self.worker_running = False
@@ -341,10 +347,11 @@ class IntegralTab(QWidget):
         self.progress_bar.setRange(0, 0)
         self.cancel_button = QPushButton(self)
         self.cancel_button.clicked.connect(self._stop)
-        self.cancel_button.clicked.connect(self._cancel_fricas_check)
         self.busy_panel = QWidget(self)
         hboxBusy = QHBoxLayout(self.busy_panel)
         hboxBusy.setContentsMargins(0, 0, 0, 0)
+        self.stage_label = QLabel()
+        hboxBusy.addWidget(self.stage_label)
         hboxBusy.addWidget(self.progress_bar, stretch=1)
         hboxBusy.addWidget(self.cancel_button)
         self.busy_panel.hide()
@@ -743,10 +750,16 @@ class IntegralTab(QWidget):
         except Exception as exc:
             self._show_error("integration_error", "Error in integration: ", exc)
             return
-        self._mark_calculated()
+        self._request_inputs = self._current_inputs()
+        self._check_stale()
         # The FriCAS verification box belongs to Auto; complex mode asked one engine.
         self._start_fricas_check(szPath if self._mode == "simple" else "numerical", recRequest)
         self._expect_exact(szPath, recRequest)
+        request_id = self.calc_id
+        if self._mode == "simple" and szPath != "numerical":
+            recRequest["_progress"] = lambda message: self.progress_changed.emit(
+                request_id, message
+            )
         self._begin_work()
         run_in_background(
             self.thread_pool,
@@ -764,6 +777,14 @@ class IntegralTab(QWidget):
         )
 
     # Number first (simple mode, Auto, both limits).
+
+    def _progress(self, request_id, message):
+        if self.worker_running and request_id == self.calc_id:
+            self.stage_label.setText(message)
+
+    def _accept_inputs(self):
+        self._calculated_inputs = self._request_inputs
+        self._check_stale()
 
     def _expect_exact(self, path: str, context: dict[str, str]) -> None:
         self._awaiting_exact = self.calc_id
@@ -800,13 +821,14 @@ class IntegralTab(QWidget):
         )
 
     def _deliver_number(self, calc_id: int, path: str, context: dict[str, str], number) -> None:
-        if calc_id != self._awaiting_exact:
+        if self.cancel_event.is_set() or calc_id != self._awaiting_exact:
             return  # The final result is already shown.
         value, error = number
         result = calculation.number_result(context, path, value, error)
         record = calculation.build_record(path, result, context)
         record.update(calc_id=calc_id, exact_pending=True, elapsed=self.elapsed_seconds())
         record["variable"] = context.get("variable", "x")
+        self._accept_inputs()
         self._provisional = record
         self.provisional_record.emit(record)
         request = calculation.plot_request(path, result, context)
@@ -866,60 +888,141 @@ class IntegralTab(QWidget):
             self._show_error("comparison_error", "Error in engine comparison: ", exc)
             return
         self._begin_work()
-        evCancel = self.cancel_event
+        cancel = self.cancel_event
+        request_id = self.calc_id
+        self.stage_label.setText("Comparing engines…")
+        self._comparison = self._comparison_dialog()
+        self._comparison.show()
+
+        def finish(report):
+            self._freeze_end()
+            if cancel.is_set() or self._comparison is None:
+                return
+            dialog = self._comparison
+            for row in report["rows"]:
+                self._add_engine_row(request_id, row)
+            for index, engine in enumerate(SYMBOLIC_ENGINES):
+                if not any(row["engine"] == engine for row in report["rows"]):
+                    dialog.table.setRowHidden(index, True)
+            dialog.summary.setText(report["summary"])
+            if any(row["verdict"].endswith("(analysis)") for row in report["rows"]):
+                dialog.summary.setText("Shared analysis decided divergence. Engines skipped.")
+            self._comparison = None
+
+        def failed(exc):
+            self._freeze_end()
+            if self._comparison is not None:
+                self._comparison.reject()
+            self._show_error("comparison_error", "Error in engine comparison: ", exc)
+
         run_in_background(
             self.thread_pool,
-            lambda: engine_choice.compare_engines(szPath, recRequest, cancel=evCancel),
-            on_result=lambda report: (
-                self._freeze_end(),
-                None if evCancel.is_set() else self._show_engine_dialog(report),
+            lambda: engine_choice.compare_engines(
+                szPath,
+                recRequest,
+                cancel=cancel,
+                on_row=lambda row: self.engine_row.emit(request_id, row),
             ),
-            on_error=lambda exc: (
-                self._freeze_end(),
-                self._show_error("comparison_error", "Error in engine comparison: ", exc),
-            ),
+            on_result=finish,
+            on_error=failed,
             on_finished=self._finish_work,
         )
 
-    def _show_engine_dialog(self, report: dict) -> None:
-        dlgCompare = QDialog(self)
-        dlgCompare.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        dlgCompare.setWindowTitle(self._t("engine_comparison_title", "Engine Comparison"))
-        dlgCompare.resize(820, 300)
-        aColumns = tuple(
-            self.text.get("engine_comparison_columns", ("Engine", "Result", "Time", "Check"))
+    def _add_engine_row(self, request_id, row):
+        dialog = self._comparison
+        if request_id != self.calc_id or dialog is None or self.cancel_event.is_set():
+            return
+        table = dialog.table
+        index = SYMBOLIC_ENGINES.index(row["engine"])
+        verdict = row["verdict"]
+        check = self._t(f"engine_verdict_{verdict}", verdict)
+        if verdict.endswith("(analysis)"):
+            check = "Skipped · shared analysis"
+        elif verdict == "verified" and row.get("result", "").endswith("+ C"):
+            check = "Passed derivative check"
+        values = (
+            row["name"],
+            row["result"],
+            "" if row["time"] is None else f"{row['time']:.3f}s",
+            check,
         )
-        aRows = list(report.get("rows") or [])
-        tblEngines = QTableWidget(len(aRows), len(aColumns), dlgCompare)
-        tblEngines.setHorizontalHeaderLabels(aColumns)
-        for iRow, recRow in enumerate(aRows):
-            szVerdict = str(recRow.get("verdict", ""))
-            aValues = (
-                recRow.get("name", recRow.get("engine", "")),
-                recRow.get("result", ""),
-                "" if recRow.get("time") is None else f"{recRow['time']:.3f}s",
-                self._t(f"engine_verdict_{szVerdict.split(' ')[0]}", szVerdict)
-                + (" (analysis)" if szVerdict.endswith("(analysis)") else ""),
-            )
-            for iCol, szCell in enumerate(aValues):
-                tblEngines.setItem(iRow, iCol, QTableWidgetItem(str(szCell)))
-        tblEngines.resizeColumnsToContents()
-        vboxDialog = QVBoxLayout(dlgCompare)
-        vboxDialog.addWidget(tblEngines)
-        lblSummary = QLabel(str(report.get("summary", "")), dlgCompare)
-        lblSummary.setObjectName("engineComparisonSummary")
-        lblSummary.setWordWrap(True)
-        vboxDialog.addWidget(lblSummary)
-        self.m_setComparisons.add(dlgCompare)
-        refDialog = weakref.ref(dlgCompare)
+        for column, value in enumerate(values):
+            table.setItem(index, column, QTableWidgetItem(value))
+        if row["result"] and table.currentRow() < 0:
+            table.setCurrentCell(index, 1)
+        elif table.currentRow() == index:
+            dialog.refresh()
 
-        def discard_dialog(*_args) -> None:
-            dlgCurrent = refDialog()
-            if dlgCurrent is not None:
-                self.m_setComparisons.discard(dlgCurrent)
+    def _comparison_dialog(self):
+        from qt_result_workspace import FormulaPreview
+        from result_presenter import _parse_expression
 
-        dlgCompare.destroyed.connect(discard_dialog)
-        dlgCompare.show()
+        from solving import latex
+
+        dialog = QDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dialog.setWindowTitle(self._t("engine_comparison_title", "Engine Comparison"))
+        dialog.resize(880, 420)
+        columns = self.text.get("engine_comparison_columns", ("Engine", "Result", "Time", "Check"))
+        table = dialog.table = QTableWidget(len(SYMBOLIC_ENGINES), len(columns), dialog)
+        table.setHorizontalHeaderLabels(columns)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        table.setColumnWidth(0, 130)
+        table.setColumnWidth(1, 315)
+        table.horizontalHeader().setStretchLastSection(True)
+        for index, engine in enumerate(SYMBOLIC_ENGINES):
+            table.setItem(index, 0, QTableWidgetItem(ENGINE_NAMES[engine]))
+            table.setItem(index, 1, QTableWidgetItem(""))
+            table.setItem(index, 2, QTableWidgetItem(""))
+            table.setItem(index, 3, QTableWidgetItem("Pending…"))
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(table)
+        preview = FormulaPreview(dialog)
+        layout.addWidget(preview, 1)
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
+        dialog.summary = QLabel("Checking engines…")
+        dialog.summary.setObjectName("engineComparisonSummary")
+        dialog.summary.setWordWrap(True)
+        actions.addWidget(dialog.summary, 1)
+        plain, math_copy = QPushButton("Copy text"), QPushButton("Copy LaTeX")
+        actions.addWidget(plain)
+        actions.addWidget(math_copy)
+
+        def selected():
+            item = table.item(table.currentRow(), 1)
+            return item.text() if item else ""
+
+        def refresh():
+            text = selected()
+            formula = ""
+            if text:
+                try:
+                    formula = latex(_parse_expression(text.replace("^", "**")))
+                    if text.endswith("+ C"):
+                        formula += " + C"
+                except Exception:
+                    pass
+            preview.display(formula)
+            plain.setEnabled(bool(text))
+            math_copy.setEnabled(bool(formula))
+
+        dialog.refresh = refresh
+        table.currentCellChanged.connect(refresh)
+        plain.clicked.connect(lambda: QApplication.clipboard().setText(selected()))
+        math_copy.clicked.connect(lambda: QApplication.clipboard().setText(preview.formula))
+        refresh()
+        self.m_setComparisons.add(dialog)
+
+        def closed(*_):
+            self.m_setComparisons.discard(dialog)
+            if self._comparison is dialog:
+                self._comparison = None
+                self.cancel_event.set()
+
+        dialog.finished.connect(closed)
+        return dialog
 
     def _start_fricas_check(self, path: str, context: dict[str, str]) -> None:
         """Ask FriCAS for a definite value beside the calculation, never before it."""
@@ -944,7 +1047,7 @@ class IntegralTab(QWidget):
         )
 
     def _deliver_fricas(self, calc_id: int, answer) -> None:
-        if calc_id == self.calc_id and answer is not None:
+        if calc_id == self.calc_id and answer is not None and not self.cancel_event.is_set():
             self.fricas_answer_ready.emit(calc_id, answer)
 
     def _cancel_fricas_check(self) -> None:
@@ -963,7 +1066,8 @@ class IntegralTab(QWidget):
         return False
 
     def _begin_work(self) -> None:
-        self.cancel_event.clear()
+        self.cancel_event = threading.Event()
+        self.stage_label.setText("Calculating…")
         self.worker_running = True
         self.start_time = time.perf_counter()
         self.end_time = None
@@ -984,14 +1088,19 @@ class IntegralTab(QWidget):
         """Stop: cancel the calculation and any restart a drag or slider asked for."""
         self._restart_pending = False
         self.cancel_event.set()
+        self._cancel_fricas_check()
+        self._end_exact_search()
+        if self._comparison is not None:
+            self._comparison.reject()
+            self._comparison = None
 
     def recalculate(self) -> None:
         """Calculate now; if a calculation runs, cancel it and start once it has stopped."""
         if not self.worker_running:
             self.calculate()
             return
+        self._stop()
         self._restart_pending = True
-        self.cancel_event.set()
 
     def apply_dragged_limits(self, lower: float, upper: float, span: float | None = None) -> None:
         """Write limits dragged on the graph into the fields, then recalculate.
@@ -1067,6 +1176,9 @@ class IntegralTab(QWidget):
     # Results. The main window renders them; this screen records and plots them.
 
     def _finish(self, path: str, result, context: dict[str, str], *, delta: str = "") -> None:
+        if self.cancel_event.is_set():
+            self._end_exact_search()
+            return
         self._awaiting_exact = None
         self._number_timer.stop()
         self._provisional = None
@@ -1125,6 +1237,7 @@ class IntegralTab(QWidget):
             template += "  " + history_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"
             )
+        self._accept_inputs()
         self._record(record, template)
         if record["type"] == "numerical":
             self._set_animation_total(record["raw"])

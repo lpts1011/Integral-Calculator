@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from contextlib import suppress
 
@@ -83,7 +84,7 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
 COMPARE_SECONDS = 6.0
 
 
-def compare_engines(path, context, *, timeout=COMPARE_SECONDS, cancel=None) -> dict:
+def compare_engines(path, context, *, timeout=COMPARE_SECONDS, cancel=None, on_row=None) -> dict:
     """Every engine on one integral, each answer checked the same way.
 
     Returns ``{"rows": [...], "summary": text, "analysis": report}``. A row has
@@ -94,7 +95,7 @@ def compare_engines(path, context, *, timeout=COMPARE_SECONDS, cancel=None) -> d
     import integral_dispatcher
 
     analysis, results = integral_dispatcher.run_compare(
-        path, context, timeout=timeout, cancel=cancel
+        path, context, timeout=timeout, cancel=cancel, on_row=on_row
     )
     rows = [_comparison_row(engine, path, result, seconds) for engine, result, seconds in results]
     return {"rows": rows, "summary": _agreement(path, context, rows), "analysis": analysis}
@@ -129,8 +130,25 @@ def _comparison_row(engine, path, result, seconds) -> dict:
 def _agreement(path, context, rows) -> str:
     verified = [row for row in rows if row["verdict"] == "verified"]
     names = [row["name"] for row in verified]
-    if any(row["verdict"].startswith("divergent") for row in rows) and not verified:
+    if all(row["verdict"] in ("divergent (analysis)", "unavailable") for row in rows) and any(
+        row["verdict"] == "divergent (analysis)" for row in rows
+    ):
         return "The integral diverges."
+    if any(row["verdict"] == "divergent" for row in rows):
+        if verified or any(row["verdict"] == "unchecked" for row in rows):
+            return "Conflicting results: finite answers and a divergence report. Check the limits."
+        return "Divergence reported by an engine. No independent confirmation."
+    if not verified and context.get("lower"):
+        candidates = [
+            row for row in rows if row["verdict"] == "unchecked" and row["value"] is not None
+        ]
+        if len(candidates) > 1:
+            if all(
+                math.isclose(row["value"], candidates[0]["value"], rel_tol=1e-10, abs_tol=1e-13)
+                for row in candidates
+            ):
+                return f"{len(candidates)} engines agree numerically. Independent verification inconclusive."
+            return "Conflicting numerical values. Independent verification inconclusive."
     if not verified:
         return "No engine gave an answer that passed the check."
     if len(verified) == 1:
@@ -173,8 +191,10 @@ class _Lesson(str):
 
 
 def _rubi_form(path, context, timeout, cancel):
-    from symbolic_service import run_isolated
+    from symbolic_service import BESIDE, run_isolated
 
+    if "_reference" in context:
+        run_isolated = BESIDE.run
     started = time.monotonic()
     # Before the real-root rewrite: the rules see the integrand as typed, and
     # the difference below reads odd roots on the interval's real branch.
@@ -334,6 +354,9 @@ def _parsed(text):
 
 
 def _check(path, context, result, cancel) -> str:
+    if "_check_lock" in context:
+        with context["_check_lock"]:
+            return verification.verify(path, context, result, cancel)
     return verification.verify(path, context, result, cancel)
 
 

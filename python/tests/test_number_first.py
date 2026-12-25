@@ -71,6 +71,16 @@ class NumberFirstTabTests(unittest.TestCase):
         """The main job: Auto's result, as if the exact search found nothing."""
         self.jobs.finish(0, run=True)
 
+    def test_stopping_before_a_new_number_preserves_stale_warning(self):
+        with patch.object(self.tab, "_start_fricas_check"):
+            self.start("x^2", "0", "1")
+            self.final()
+            self.start("x^3", "0", "1")
+            self.tab._stop()
+            self.jobs.finish(1, error=CalculationCancelled("Cancelled"))
+            self.assertTrue(self.tab._stale)
+            self.assertEqual(self.records[-1]["raw"], "1/3")
+
     def test_the_number_waits_half_a_second(self):
         self.assertEqual(qt_integral_tab.NUMBER_FIRST_DELAY_MS, 500)
         self.start()

@@ -1010,9 +1010,19 @@ def _is_inverse(part):
 
 def _by_parts(expr):
     """x*f - integral of x*f' for an inverse function or a logarithm standing alone."""
-    from solving import Mul, log, simplify
+    from solving import I, Mul, atan, im, log, polylog, simplify
 
     x = _x()
+    if expr.is_Pow and expr.exp == 2 and expr.base.func == atan:
+        # With t = atan(u), the remainder is -2 integral log(cos(t)) dt.
+        # Cl2(pi - 2t) = Im Li2(-exp(-2it)) on -pi/2 < t < pi/2.
+        angle = expr.base
+        u = angle.args[0]
+        slope = u.diff(x)
+        if slope.is_number and slope.is_nonzero and slope.is_real:
+            phase = -(1 - I * u) / (1 + I * u)
+            yield (u * expr + angle * log(4 / (1 + u**2)) - im(polylog(2, phase))) / slope
+        return
     for part in Mul.make_args(expr):
         if not (_is_inverse(part) or isinstance(part, log)):
             continue

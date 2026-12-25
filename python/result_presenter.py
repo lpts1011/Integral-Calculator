@@ -124,6 +124,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             if (
                 record.get("raw_type") != "recognized"
                 and numeric is not None
+                and record.get("rule") != "_reciprocal_wave"
                 and is_complicated(exact_expr)
             ):
                 exact = {"text_key": "exact_too_complex"}
@@ -139,6 +140,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         exact["note_key"] = "symmetry_note"
     elif record.get("raw_type") == "recognized":
         exact["note_key"] = "recognized_note"
+    elif record.get("unchecked") and record.get("raw_type") == "exact" and not record.get("engine"):
+        exact.update(note_key="verification_inconclusive", note_class="warning")
     elif (source := record.get("exact_source")) in ("giac", "fricas", "rules"):
         exact["note_key"] = f"{source}_note"
     elif record.get("engine") and not record.get("engine_failure"):
@@ -147,7 +150,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     if numeric is not None:
         result = {"latex": _number_latex(numeric)}
         estimate = record.get("error")
-        if estimate is not None and math.isfinite(float(estimate)):
+        if estimate is not None and math.isfinite(float(estimate)) and float(estimate) > 0:
             result["latex"] += rf" \quad (\pm {_short_number(float(estimate))})"
         diagnostics = record.get("diagnostics") or {}
         if diagnostics:
@@ -765,7 +768,9 @@ def _numeric_steps(record):
 METHOD_COUNT = 5
 
 
-def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[dict[str, Any]]:
+def build_methods(
+    record: dict[str, Any] | None, *, alternatives=True, primary=None
+) -> list[dict[str, Any]]:
     """Every way shown to reach the result, each ``{"label", "steps"}``, explained.
 
     The first is the derivation ``build_symbolic_steps`` gives. Then come other
@@ -776,15 +781,16 @@ def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[d
 
     if not supports_symbolic_steps(record):
         return []
-    primary = []
-    quick = record is not None and (
-        record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
-    )
-    with time_limit(QUICK_SECONDS if quick else STEP_SECONDS) as limit:
-        primary = build_symbolic_steps(record)
-    if limit.reached and record.get("type") == "indefinite":
-        with contextlib.suppress(Exception):
-            primary = _indefinite_steps(record, lesson=None)
+    if primary is None:
+        primary = []
+        quick = record is not None and (
+            record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
+        )
+        with time_limit(QUICK_SECONDS if quick else STEP_SECONDS) as limit:
+            primary = build_symbolic_steps(record)
+        if limit.reached and record.get("type") == "indefinite":
+            with contextlib.suppress(Exception):
+                primary = _indefinite_steps(record, lesson=None)
     methods, seen = [], set()
     # A detour much longer than the shown derivation teaches little.
     longest = max(12, 2 * len(primary))

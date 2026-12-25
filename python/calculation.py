@@ -405,6 +405,7 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     for key in (
         "engine",
         "engine_check",
+        "unchecked",
         "engine_failure",
         "analysis",
         "by_symmetry",

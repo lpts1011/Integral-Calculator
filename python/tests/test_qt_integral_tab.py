@@ -374,9 +374,12 @@ class IntegralTabTests(unittest.TestCase):
                     patch("calculation.numerical_fallback", return_value=(1.0, 0.0)) as fallback,
                 ):
                     self.tab.calculate()
-                fallback.assert_called_once_with(
-                    "exp(-x)", "0", upper, cancel=self.tab.cancel_event
-                )
+                fallback.assert_called_once()
+                self.assertEqual(fallback.call_args.args, ("exp(-x)", "0", upper))
+                budget = fallback.call_args.kwargs["cancel"]
+                self.assertFalse(budget.is_set())
+                self.tab.cancel_event.set()
+                self.assertTrue(budget.is_set())
 
     def test_chosen_numerical_method_records_diagnostics(self):
         self.fill("sin(x)", "0", "pi")
