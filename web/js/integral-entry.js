@@ -32,6 +32,14 @@ export function completeIntegral(field) {
   insertIntegral(field);
 }
 
+// MathLive turns a typed dy/dx into d·y/dx and leaves the caret under the bar, so that
+// "=" would land there as well. This makes one fraction of it and goes on after it.
+export function completeSlope(field) {
+  if (!/^\\differentialD\s*\\frac\{y\}\{\\differentialD\s*x\}$/.test(field.value)) return;
+  field.value = "\\frac{dy}{dx}";
+  field.position = field.lastOffset;
+}
+
 function select(field, from, to) {
   field.selection = {ranges: [[from, to]]};
 }

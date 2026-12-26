@@ -27,6 +27,8 @@ export function compile(results) {
   const curves = new Map();
   // Equations in x and y: zero where the two sides are equal.
   const equations = new Map();
+  // The right sides of dy/dx = ..., as functions of x and y.
+  const slopes = new Map();
   const values = new Map();
   // The limits of the definite integrals: id -> [from, to].
   const limits = new Map();
@@ -41,6 +43,8 @@ export function compile(results) {
     const code = make(line.js);
     if (line.kind === "equation") {
       equations.set(line.id, (x, y) => code(special, defined, x, y));
+    } else if (line.kind === "slopes") {
+      slopes.set(line.id, (x, y) => code(special, defined, x, y));
     } else if (line.kind === "value") {
       const value = code(special, defined);
       values.set(line.id, value);
@@ -58,7 +62,7 @@ export function compile(results) {
   active.forEach(build);
   // In the order of the lines, not of the definitions.
   const sorted = (map) => new Map(active.filter(({id}) => map.has(id)).map(({id}) => [id, map.get(id)]));
-  return {curves: sorted(curves), values: sorted(values), equations, limits};
+  return {curves: sorted(curves), values: sorted(values), equations, slopes, limits};
 }
 
 const DIGITS = 10;

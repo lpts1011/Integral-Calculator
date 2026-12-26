@@ -34,6 +34,9 @@ const GRIP = {width: 11, height: 18};
 const AREAS = {above: "#008000", below: "#c00000", zero: "#800000"};
 const MARGIN = 0.12;
 const MOST_VIEWS = 50;
+// The slope field: the wanted distance between its marks, and their share of it.
+const SLOPE_GAP = 22;
+const SLOPE_SIZE = .62;
 const INK = {minor: "#ececec", major: "#c8c8c8", axis: "#000", label: "#000"};
 
 // The step near `targetPixels` wide that is 1, 2 or 5 times a power of ten.
@@ -169,7 +172,23 @@ export class GraphView {
   // The integral on line `id` with room around it, or the curve in the width of the
   // view. A pole does not count for the height.
   fit(id) {
-    const curve = this.curves.find((item) => item.id === id && item.fn && !item.dashed);
+    const field = this.curves.find((item) => item.id === id && item.slopes);
+    if (field) {
+      // The range that was typed, and what is in view where nothing was.
+      const seen = {x: [this.toGraph(0, 0).x, this.toGraph(this.width, 0).x],
+        y: [this.toGraph(0, this.height).y, this.toGraph(0, 0).y]};
+      const [[from, to], [low, high]] = ["x", "y"].map((axis) => {
+        const typed = field.domain[axis];
+        const [a, b] = typed.map((end, i) => end ?? seen[axis][i]);
+        const room = (i) => (typed[i] === null ? 0 : MARGIN / 2 * (b - a));
+        return a < b ? [a - room(0), b + room(1)] : seen[axis];
+      });
+      this.showRange(from, to, low, high);
+      return;
+    }
+    // The antiderivative, if only that is shown.
+    const own = this.curves.filter((item) => item.id === id && item.fn);
+    const curve = own.find((item) => !item.dashed) ?? own[0];
     if (!curve) return;
     let [from, to] = [this.toGraph(0, 0).x, this.toGraph(this.width, 0).x];
     if (curve.area?.every(Number.isFinite) && curve.area[0] !== curve.area[1]) {
@@ -256,10 +275,11 @@ export class GraphView {
       y: niceStep(1 / scale / stretch, stretch === 1 ? LABEL_GAP : LABEL_GAP * .6)};
     this.#grid(step);
     for (const curve of this.curves) this.#area(curve);
+    for (const curve of this.curves) if (curve.slopes) this.#slopes(curve);
     this.#trace(quick);
     for (const curve of this.curves) {
       if (curve.equation) this.#equation(curve);
-      else this.#curve(curve);
+      else if (curve.fn) this.#curve(curve);
     }
     this.#labels(step);
     for (const curve of this.curves) this.#grips(curve);
@@ -303,7 +323,7 @@ export class GraphView {
       this.marks = [];
       return;
     }
-    const others = this.curves.filter((other) => other !== curve);
+    const others = this.curves.filter((other) => other !== curve && !other.slopes);
     const found = specialPoints(this.#stretch(curve), others.map((item) => this.#stretch(item)),
       this.#stretched()).map(([gx, tall]) => [gx, tall / view.stretch]);
     const exact = this.exactPoints(curve, others, found, view.scale * Math.max(1, view.stretch));
@@ -428,6 +448,41 @@ export class GraphView {
       c.textBaseline = "top";
       write("0", origin.x - 7, origin.y + 6);
     }
+  }
+
+  // A short line at each point of a grid, as steep as dy/dx says there. The points are
+  // round numbers, so they keep their places while the graph is moved.
+  #slopes({slopes, domain, color}) {
+    const {context: c, view: {scale, stretch}} = this;
+    const view = this.#window();
+    const tall = scale * stretch;
+    const [low, high] = [this.toGraph(0, this.height).y, this.toGraph(0, 0).y];
+    const range = ([from, to], [first, last], step) => {
+      // Rounding must not take away the marks at the ends.
+      const start = Math.ceil(Math.max(first, from ?? first) / step - 1e-9);
+      const end = Math.floor(Math.min(last, to ?? last) / step + 1e-9);
+      return Array.from({length: Math.max(0, end - start + 1)}, (_, i) => (start + i) * step);
+    };
+    const [across, up] = [niceStep(1 / scale, SLOPE_GAP), niceStep(1 / tall, SLOPE_GAP)];
+    const half = SLOPE_SIZE / 2 * Math.min(across * scale, up * tall);
+    const heights = range(domain.y, [low, high], up);
+    c.beginPath();
+    for (const x of range(domain.x, [view.from, view.to], across)) {
+      for (const y of heights) {
+        const slope = slopes(x, y);
+        if (Number.isNaN(slope)) continue;
+        const at = this.toScreen(x, y);
+        // In pixels; an endless slope is upright.
+        const angle = Math.atan(slope * stretch);
+        const [dx, dy] = [half * Math.cos(angle), half * Math.sin(angle)];
+        c.moveTo(at.x - dx, at.y + dy);
+        c.lineTo(at.x + dx, at.y - dy);
+      }
+    }
+    c.strokeStyle = color;
+    c.lineWidth = 1.5;
+    c.lineCap = "butt";
+    c.stroke();
   }
 
   // Between the curve and the x axis, from one limit to the other.

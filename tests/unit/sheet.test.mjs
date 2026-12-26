@@ -40,7 +40,7 @@ test("edit keeps the line's id and colour", () => {
   const sheet = filled("a");
   const {id, color} = sheet.lines[0];
   sheet.edit(id, "b");
-  assert.deepEqual(sheet.lines[0], {id, color, latex: "b", hidden: false});
+  assert.deepEqual(sheet.lines[0], {id, color, latex: "b", hidden: false, hiddenPrimitive: false});
 });
 
 test("remove selects the next line, or the one before at the end", () => {
@@ -253,4 +253,26 @@ test("each change is announced once, and an edit to the same text is not", () =>
   sheet.remove(id);
   sheet.undo();
   assert.deepEqual(seen, ["edit", "toggle", "add", "select", "remove", "undo"]);
+});
+
+test("the antiderivative is hidden by itself, and a slope field keeps its ends", () => {
+  const sheet = filled("\\int x\\,dx", "y'=x");
+  const [first, second] = sheet.lines.map(({id}) => id);
+  sheet.togglePrimitive(first);
+  assert.deepEqual([sheet.lines[0].hidden, sheet.lines[0].hiddenPrimitive], [false, true]);
+  const domain = {x: ["-2", "2pi"], y: ["", ""]};
+  sheet.setDomain(second, domain);
+  sheet.setDomain(second, structuredClone(domain));
+  const again = new Sheet(JSON.parse(JSON.stringify(sheet)));
+  assert.equal(again.lines[0].hiddenPrimitive, true);
+  assert.deepEqual(again.lines[1].domain, domain);
+  // One step back, and what is hidden stays hidden.
+  sheet.undo();
+  assert.equal(sheet.lines[1].domain, undefined);
+  assert.equal(sheet.lines[0].hiddenPrimitive, true);
+  assert.equal(sheet.canUndo, false);
+  // Sheets from before had one switch for both; damaged ends are left out.
+  const old = new Sheet({lines: [{latex: "a", hidden: true, domain: {x: [1, 2], y: ["", ""]}}]});
+  assert.equal(old.lines[0].hiddenPrimitive, true);
+  assert.equal(old.lines[0].domain, undefined);
 });

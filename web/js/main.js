@@ -1,6 +1,7 @@
 import {answerParts, liveParts, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
+import {domainOf} from "./domain.js";
 import {ExactPoints} from "./exact.js";
 import {formula} from "./formula.js";
 import {fromText, nameLatex} from "./from-text.js";
@@ -70,18 +71,22 @@ function primitive(id) {
 
 function drawCurves() {
   const curves = [];
-  for (const {id, color, hidden} of sheet.lines) {
-    if (hidden) continue;
+  for (const {id, color, hidden, hiddenPrimitive, domain} of sheet.lines) {
+    const slopes = compiled.slopes.get(id);
+    if (slopes && !hidden) curves.push({key: `${id}`, id, color, slopes, domain: domainOf(domain).domain});
     const fn = compiled.curves.get(id);
     const equation = compiled.equations.get(id);
     // As text for Python. During a drag it is out of date.
     const sides = moving.has(id) ? null : results.get(id)?.sides;
-    if (equation) curves.push({key: `${id}`, id, color, equation, sides});
+    if (equation && !hidden) curves.push({key: `${id}`, id, color, equation, sides});
     if (!fn) continue;
     const shapes = !moving.has(id) && isSolved(id) && solver.state(id)?.result?.shapes;
-    curves.push({
-      key: `${id}`, id, color, fn, sides, area: compiled.limits.get(id), shapes: shapes || null});
-    const dashed = primitive(id);
+    if (!hidden) {
+      curves.push({
+        key: `${id}`, id, color, fn, sides, area: compiled.limits.get(id), shapes: shapes || null});
+    }
+    // The antiderivative has a switch of its own.
+    const dashed = !hiddenPrimitive && primitive(id);
     if (dashed) {
       const form = results.get(id).request.variable === "x"
         && solver.state(id).result.display.replace(/\+ C$/, "").trim();
@@ -189,6 +194,7 @@ function wantIntegrals() {
 }
 
 function showAnswer(id) {
+  list.setPrimitive(id, Boolean(primitive(id)));
   if (isSolved(id)) {
     if (moving.has(id)) {
       list.setAnswer(id, liveParts(live.get(id) ?? null), true);
@@ -209,6 +215,7 @@ function showAnswer(id) {
 
 function showSlider(id) {
   const line = results.get(id);
+  list.setDomain(id, line?.kind === "slopes");
   if (line?.kind === "integral") {
     list.setConstants(id, Object.fromEntries([...results.keys()]
       .filter((other) => letterOf(other) && ownerOf(other) === id)
@@ -416,6 +423,11 @@ sheet.subscribe(({type, id, changed}) => {
     drawCurves();
     return;
   }
+  if (type === "domain") {
+    showSlider(id);
+    drawCurves();
+    return;
+  }
   if (type === "range") {
     showSlider(id);
     return;
@@ -528,6 +540,7 @@ function addLines(lines, choice = {}) {
     let last = empty;
     for (const latex of lines) last = sheet.insert(last.id, latex);
     if (choice.method || choice.engine) sheet.setMethod(last.id, choice);
+    if (choice.domain) sheet.setDomain(last.id, choice.domain);
     for (const [letter, value] of Object.entries(choice.constants ?? {})) {
       sheet.setConstant(last.id, letter, value);
     }

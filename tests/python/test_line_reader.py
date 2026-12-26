@@ -33,6 +33,45 @@ def run_js(cases):
     return json.loads(done.stdout)
 
 
+class SlopeTests(unittest.TestCase):
+    """dy/dx = ..., drawn as a slope field."""
+
+    def line(self, latex, text, *others):
+        items = [{"id": 1, "latex": latex, "ascii": text}]
+        items += [{"id": i, "latex": other, "ascii": other} for i, other in enumerate(others, 2)]
+        return read_lines(items)[0]
+
+    def test_the_ways_to_write_it(self):
+        for latex, text in (
+            (r"\frac{dy}{dx}=x-y", "(dy)/(dx)=x-y"),
+            (r"\frac{dy}{dx}==x-y", "(dy)/(dx)==x-y"),
+            (r"\frac{\differentialD y}{\differentialD x}=x-y", "(d y)/(d x)=x-y"),
+            (r"\frac{\left(\differentialD y\right)}{\left(\differentialD x\right)}=x-y", "((d y))/((d x))=x-y"),
+            (r"y^{\prime}=x-y", "y^\u2032=x-y"),
+            ("y'=x-y", "y'=x-y"),
+        ):
+            with self.subTest(latex):
+                found = self.line(latex, text)
+                self.assertEqual(found["kind"], "slopes", found)
+                self.assertNotIn("sides", found)
+                self.assertIn("y", found["js"])
+
+    def test_values_and_functions_of_other_lines(self):
+        found = self.line(r"\frac{dy}{dx}=a y+f(x)", "(dy)/(dx)=a y+f(x)", "a=2", "f(x)=x^2")
+        self.assertEqual((found["kind"], found["uses"]), ("slopes", ["a", "f"]))
+        missing = self.line(r"\frac{dy}{dx}=k y", "(dy)/(dx)=k y")
+        self.assertEqual((missing["kind"], missing["missing"]), ("error", ["k"]))
+
+    def test_what_is_not_finished_or_wrong(self):
+        self.assertEqual(self.line(r"\frac{dy}{dx}", "(dy)/(dx)")["kind"], "incomplete")
+        self.assertEqual(self.line(r"\frac{dy}{dx}=", "(dy)/(dx)=")["kind"], "incomplete")
+        self.assertEqual(self.line(r"\frac{dy}{dx}=x+", "(dy)/(dx)=x+")["kind"], "incomplete")
+        twice = self.line(r"\frac{dy}{dx}=x=y", "(dy)/(dx)=x=y")
+        self.assertEqual(twice["message"], "Use only one = in a line.")
+        inside = self.line(r"\frac{dy}{dx}=\frac{dy}{dx}", "(dy)/(dx)=(dy)/(dx)")
+        self.assertEqual(inside["message"], "Derivatives cannot be read yet.")
+
+
 class KindTests(unittest.TestCase):
     def test_kinds(self):
         for text, kind in {
@@ -97,7 +136,7 @@ class KindTests(unittest.TestCase):
             r"\sin\frac{1}{2}x": "Write sin with brackets, such as sin(x).",
             r"\frac{d}{dx}x^2": "Derivatives cannot be read yet.",
             r"\frac{d}{\differentialD x}x^2": "Derivatives cannot be read yet.",
-            r"\frac{dy}{dx}=x": "Derivatives cannot be read yet.",
+            r"\frac{dP}{dx}=x": "Derivatives cannot be read yet.",
             r"x!": "Write gamma(x+1) for x!.",
             r"x\%2": "Write mod(x, 2) for the remainder, or /100 for percent.",
             r"f'\left(x\right)": "Derivatives cannot be read yet.",

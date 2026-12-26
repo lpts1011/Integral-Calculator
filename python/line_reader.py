@@ -52,13 +52,18 @@ _UNREADABLE = (
     (r"\\int(?![a-z])", "An integral needs a line of its own."),
     (r"\\(sum|prod|lim)(?![a-z])", "Sums, products and limits cannot be read yet."),
     (
-        r"'|\\prime|\\frac\{d[a-z]?\}\{(d|\\differentialD)|\\frac\{\\partial",
+        r"'|\\prime|\\frac\{d[A-Za-z]?\}\{(d|\\differentialD)|\\frac\{\\partial",
         "Derivatives cannot be read yet.",
     ),
     (r"!", "Write gamma(x+1) for x!."),
     (r"\\%", "Write mod(x, 2) for the remainder, or /100 for percent."),
     (r"\\to(?![a-z])", "Sums, products and limits cannot be read yet."),
     (r"\\(le|ge|lt|gt|ne)(?![a-z])|[<>]", "Inequalities cannot be drawn yet."),
+)
+# dy/dx or y' at the start of a line, as the editor writes it.
+_D = r"(?:\\left\()?(?:d|\\differentialD)\s*{}\s*(?:\\right\))?"
+_SLOPE = re.compile(
+    rf"(?:\\frac\{{{_D.format('y')}\}}\{{{_D.format('x')}\}}|y(?:\^\{{?\\prime\}}?|'))\s*(=.*|)$", re.S
 )
 # sin 1/2 x loses the bar's reach: is it sin(1/2) x or sin(x/2)?
 _FUNCTION_BEFORE_BAR = re.compile(
@@ -347,6 +352,9 @@ class _Line:
                 return
             if r"\placeholder" in latex:
                 raise _Incomplete
+            if slope := _SLOPE.match(latex):
+                self._divide_slope(slope[1].lstrip("= "), text.partition("=")[2].lstrip("= "))
+                return
             _reject_unreadable(latex)
             self._divide(_tokens(text))
         except (_Incomplete, syntax._IncompleteAbsoluteValue):
@@ -374,6 +382,17 @@ class _Line:
             for token in tokens:
                 if token.text in AXES - {variable} and token.text in self.constants:
                     token.text = self._constant_name(token.text)
+
+    def _divide_slope(self, latex: str, text: str) -> None:
+        """dy/dx = ..., which is drawn as a slope field."""
+        _reject_unreadable(latex)
+        tokens = _tokens(text)
+        if not tokens or not _complete(tokens):
+            raise _Incomplete
+        _reject_loose_commas(tokens)
+        if "=" in (token.text for token in tokens):
+            raise LineError("Use only one = in a line.")
+        self.body, self.kind = tokens, "slopes"
 
     def _constant_name(self, letter: str) -> str:
         return f"{letter}__{self.id}"
@@ -460,6 +479,11 @@ class _Line:
         """Every letter must be the variable or have a value in another line."""
         if self.kind == "equation":
             self._check_equation(lines)
+            return
+        if self.kind == "slopes":
+            letters = {symbol.name for symbol in self.expr.free_symbols}
+            self._use(letters - AXES, _calls(self.expr), lines)
+            self.js = to_js(self.expr, "x", plane=True)
             return
         letters = {symbol.name for symbol in self.expr.free_symbols}
         in_limits = {symbol.name for limit in self.limit_exprs for symbol in limit.free_symbols}
@@ -563,7 +587,7 @@ class _Line:
         found = {"id": self.id, "kind": self.kind, "uses": self.uses}
         if self.kind == "error":
             found |= {"message": self.message, "missing": self.missing}
-        if self.kind == "equation":
+        if self.kind in {"equation", "slopes"}:
             found["js"] = self.js
         if self.kind in {"curve", "function", "value"}:
             found |= {"js": self.js, "name": self.name, "variable": self.variable}
@@ -619,7 +643,7 @@ def read_lines(items: list[dict]) -> list[dict]:
         else:
             defined[line.name] = line
     functions = {name for name, line in defined.items() if line.variable is not None}
-    formulas = {"curve", "function", "value", "equation", "integral"}
+    formulas = {"curve", "function", "value", "equation", "integral", "slopes"}
     active = [line for line in lines if line.kind in formulas]
     for line in active:
         try:

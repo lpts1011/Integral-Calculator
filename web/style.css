@@ -200,7 +200,30 @@ header.titlebar { padding-left: 4px; }
   content: "";
 }
 
-.line.hidden-graph .dot::before { background: #fff; box-shadow: 0 0 0 1px #000; }
+.line.hidden-graph .dot:not(.second)::before,
+.line.hidden-primitive .dot.second::before { background: #fff; box-shadow: 0 0 0 1px #000; }
+
+/* The function and its antiderivative: f with a full square, F with a dashed one. */
+.dot.second { display: none; }
+.line.has-primitive .gutter { gap: 5px; }
+.line.has-primitive .dot { position: relative; margin-left: 5px; }
+.line.has-primitive .dot.second { display: block; }
+.line.has-primitive .dot::after {
+  position: absolute;
+  top: 2px;
+  right: 100%;
+  width: 12px;
+  color: #000;
+  content: "f";
+  font: italic 17px/18px KaTeX_Math, serif;
+  text-align: center;
+}
+.line.has-primitive .dot.second::after { content: "F"; }
+.line.has-primitive.selected .dot::after { color: #fff; }
+.dot.second::before {
+  background: repeating-linear-gradient(90deg, var(--color) 0 3px, #fff 3px 5px);
+  box-shadow: 0 0 0 1px #000;
+}
 .dot:focus-visible { outline: 1px dotted #000; }
 .line.selected .dot:focus-visible { outline-color: #fff; }
 .line.no-graph .dot { display: none; }
@@ -282,6 +305,27 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
 
 .slider input[type="text"]:first-child { text-align: right; }
 .slider input[type="text"]:focus, #method-bar input:focus { outline: 1px dotted #000; outline-offset: 1px; }
+
+/* Where a slope field is drawn. */
+.domain { padding: 1px 0 4px 5px; font-size: 13px; }
+.domain[hidden] { display: none; }
+.domain > div:not(.problem) { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.domain .problem { padding: 1px 0 3px; color: #800000; line-height: 17px; }
+.domain .problem:empty { display: none; }
+.domain .axis { min-width: 12px; font: italic 18px/22px KaTeX_Math, serif; }
+.domain input {
+  width: 58px;
+  height: 22px;
+  padding: 1px 5px 2px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+.domain input::placeholder { color: #808080; }
+.domain input:focus { outline: 1px dotted #000; outline-offset: 1px; }
 
 #add-line { margin: 8px 0 10px 52px; }
 

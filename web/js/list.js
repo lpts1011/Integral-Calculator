@@ -1,8 +1,9 @@
 // The list of lines: one formula field for each line of the sheet.
 import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
 import {drawFormulas, formula} from "./formula.js";
+import {DomainBoxes} from "./domain.js";
 import {Slider} from "./slider.js";
-import {completeIntegral, focusField, handleTab, insertIntegral} from "./integral-entry.js";
+import {completeIntegral, completeSlope, focusField, handleTab, insertIntegral} from "./integral-entry.js";
 
 // MathLive focuses a field a second time, this long after it got the focus.
 const SECOND_FOCUS_MS = 60;
@@ -159,6 +160,16 @@ export class LineList {
     this.#rows.get(id).element.classList.toggle("no-graph", !graphed);
   }
 
+  // An integral without limits also draws its antiderivative, which has its own switch.
+  setPrimitive(id, drawn) {
+    this.#rows.get(id).element.classList.toggle("has-primitive", drawn);
+  }
+
+  // The ends of the slope field, for dy/dx = ... only.
+  setDomain(id, visible) {
+    this.#rows.get(id).domain.show(visible, this.sheet.line(id).domain);
+  }
+
   // The sliders for x and y in an integral over another letter: {x: number}.
   setConstants(id, values) {
     const row = this.#rows.get(id);
@@ -237,6 +248,10 @@ export class LineList {
     row.field.setAttribute("aria-label", `Line ${number}`);
     row.dot.setAttribute("aria-label", `${line.hidden ? "Show" : "Hide"} the graph of line ${number}`);
     row.dot.title = line.hidden ? "Show the graph" : "Hide the graph";
+    const primitive = `${line.hiddenPrimitive ? "Show" : "Hide"} the antiderivative`;
+    row.element.classList.toggle("hidden-primitive", line.hiddenPrimitive);
+    row.second.setAttribute("aria-label", `${primitive} of line ${number}`);
+    row.second.title = `${primitive} (dashed)`;
     row.remove.setAttribute("aria-label", `Remove line ${number}`);
   }
 
@@ -252,7 +267,9 @@ export class LineList {
     const number = document.createElement("span");
     const dot = button("dot");
     dot.addEventListener("click", () => sheet.toggle(id));
-    gutter.append(number, dot);
+    const second = button("dot second");
+    second.addEventListener("click", () => sheet.togglePrimitive(id));
+    gutter.append(number, dot, second);
 
     const content = document.createElement("div");
     content.className = "content";
@@ -268,7 +285,8 @@ export class LineList {
       onDone: () => sheet.drop(),
       onRange: (range) => sheet.setRange(id, range),
     });
-    content.append(field, slider.element, answer, message);
+    const domain = new DomainBoxes((typed) => sheet.setDomain(id, typed));
+    content.append(field, slider.element, domain.element, answer, message);
 
     const remove = button("remove");
     remove.innerHTML = CROSS;
@@ -276,7 +294,7 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, slider, constants: new Map(), answer, shown: "[]", message, remove,
+    const row = {element, number, dot, second, domain, field, slider, constants: new Map(), answer, shown: "[]", message, remove,
       typed: field.value, caret: null};
     this.#rows.set(id, row);
     field.addEventListener("mount", () => {
@@ -309,6 +327,7 @@ export class LineList {
       // MathLive replaces shortcuts such as "int" just after this event.
       setTimeout(() => {
         completeIntegral(field);
+        completeSlope(field);
         this.#tell(id);
       });
     });
@@ -334,6 +353,7 @@ export class LineList {
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
     // MathLive reports a change a little later; act on what is there now.
     completeIntegral(field);
+    completeSlope(field);
     this.#tell(id);
     this.#rows.get(id).caret = field.position;
     let done = false;

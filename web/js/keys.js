@@ -13,6 +13,7 @@ export const EXAMPLES = [
   {lines: ["f\\left(x\\right)=x\\sin\\left(x\\right)", "\\int_0^3f\\left(x\\right)\\,dx"],
     note: "a function of another line"},
   {lines: ["\\int_0^1t\\cdot x\\,dt"], constants: {x: "2"}, note: "over t, with x as a constant"},
+  {lines: ["\\frac{dy}{dx}=x-y"], domain: {x: ["-4", "4"], y: ["-3", "3"]}, note: "a slope field, with its domain and range"},
   {lines: ["x^2+y^2=9", "y=2\\sin\\left(x\\right)"], note: "click a curve for its special points"},
 ];
 
@@ -70,6 +71,7 @@ export const KEYS = {
     ["=", "=", "Insert equals"],
     ["<", "<", "Insert less than, for a condition"],
     [">", ">", "Insert greater than, for a condition"],
+    ["dy/dx", "\\frac{dy}{dx}=", "Insert dy/dx =, for a slope field"],
     ["θ", "\\theta", "Insert theta"],
     ["α", "\\alpha", "Insert alpha"],
   ],

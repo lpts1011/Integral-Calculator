@@ -9,6 +9,10 @@ const PAUSE_MS = 600;
 const BURST_MS = 1500;
 const MOST_STEPS = 200;
 
+// What was typed as the ends of a slope field: {x: [text, text], y: [text, text]}.
+const isDomain = (domain) => ["x", "y"].every((axis) => Array.isArray(domain?.[axis])
+  && domain[axis].length === 2 && domain[axis].every((end) => typeof end === "string" && end.length < 40));
+
 export class Sheet {
   #nextId = 1;
   // The sheet before each change, in the order of the changes: {kind, lines, selected,
@@ -28,6 +32,9 @@ export class Sheet {
       if (typeof line?.latex !== "string") continue;
       const {latex, color, range, method, delta, engine, constants} = line;
       const restored = {...this.#newLine(), latex, hidden: line.hidden === true};
+      // The antiderivative was hidden together with its function before it had a switch.
+      restored.hiddenPrimitive = (line.hiddenPrimitive ?? line.hidden) === true;
+      if (isDomain(line.domain)) restored.domain = line.domain;
       if (COLORS.includes(color)) restored.color = color;
       if (isRange(range)) restored.range = range;
       if (typeof method === "string") restored.method = method;
@@ -47,8 +54,9 @@ export class Sheet {
 
   toJSON() {
     return {
-      lines: this.lines.map(({latex, color, hidden, range, method, delta, engine, constants}) => (
-        {latex, color, hidden, range, method, delta, engine, constants})),
+      lines: this.lines.map(({
+        latex, color, hidden, hiddenPrimitive, range, method, delta, engine, constants, domain}) => (
+        {latex, color, hidden, hiddenPrimitive, range, method, delta, engine, constants, domain})),
       selected: this.#index(this.selected),
     };
   }
@@ -186,6 +194,23 @@ export class Sheet {
     this.#announce("toggle", id);
   }
 
+  // The antiderivative of an integral without limits has a graph of its own.
+  togglePrimitive(id) {
+    const line = this.line(id);
+    if (!line) return;
+    line.hiddenPrimitive = !line.hiddenPrimitive;
+    this.#announce("toggle", id);
+  }
+
+  // Where the slope field of dy/dx = ... is drawn, as typed (domain.js).
+  setDomain(id, domain) {
+    const line = this.line(id);
+    if (!line || JSON.stringify(line.domain) === JSON.stringify(domain)) return;
+    this.#remember("domain", {selected: id});
+    line.domain = domain;
+    this.#announce("domain", id);
+  }
+
   select(id) {
     if (this.selected === id || !this.line(id)) return;
     this.selected = id;
@@ -235,8 +260,8 @@ export class Sheet {
     const now = new Map(this.lines.map((line) => [line.id, line]));
     // What is hidden and how far a slider goes are not changes to the sheet.
     this.lines = goal.lines.map((line) => {
-      const {hidden, range} = now.get(line.id) ?? line;
-      return {...line, hidden, ...(range && {range})};
+      const {hidden, hiddenPrimitive, range} = now.get(line.id) ?? line;
+      return {...line, hidden, hiddenPrimitive, ...(range && {range})};
     });
     this.selected = goal.selected;
     const changed = this.lines.filter((line) => now.get(line.id)?.latex !== line.latex);
@@ -266,7 +291,7 @@ export class Sheet {
   }
 
   #newLine() {
-    return {id: this.#nextId++, latex: "", color: this.#freeColor(), hidden: false};
+    return {id: this.#nextId++, latex: "", color: this.#freeColor(), hidden: false, hiddenPrimitive: false};
   }
 
   // The first colour with the fewest lines.
