@@ -7,6 +7,7 @@ equation it uses y as well.
 
 from __future__ import annotations
 
+from derivatives import is_mark
 from solving import S as Constants
 from solving.core import Add, Mul, Pow
 from solving.core.function import AppliedUndef
@@ -166,16 +167,38 @@ def _wide(expr, to) -> str:
     return wide(expr)
 
 
-def to_js(expr, variable: str | None, *, plane: bool = False) -> str:
+def to_js(expr, variable: str | None, *, plane: bool = False, slope=None) -> str:
     """JavaScript for ``expr``; ``variable`` is the name of the letter drawn along x.
 
-    With ``plane`` the letter y is the height, as in an equation."""
+    With ``plane`` the letter y is the height, as in an equation. ``slope`` turns a
+    derivative in the formula into a derivatives.Slope."""
+    names = {variable: "x"}
+    if plane:
+        names["y"] = "y"
+    return _written(expr, names, slope)
+
+
+def _written(expr, names: dict, slope) -> str:
+    def derivative(node) -> str:
+        """S.slope(where, formula, what must have a value there, where to be careful)."""
+        found = slope(node)
+        # Its own letter, because one derivative can stand inside another.
+        letter = f"v{len(names)}"
+        inside = {**names, found.variable.name: letter}
+
+        def write(part) -> str:
+            return _written(part, inside, slope)
+
+        parts = ", ".join(f"({letter}) => {write(p)}" for p in (found.function, *found.lower))
+        careful = ", ".join(write(part) for part in found.careful)
+        return (
+            f"S.slope({_written(found.at, names, slope)}, ({letter}) => {write(found.value)}, "
+            f"[{parts}], ({letter}) => [{careful}])"
+        )
 
     def to(node) -> str:
         if node.is_Symbol:
-            if plane and node.name == "y":
-                return "y"
-            return "x" if node.name == variable else f"U.{node.name}"
+            return names.get(node.name) or f"U.{node.name}"
         if node is Constants.ImaginaryUnit:
             raise NotDrawable("Complex numbers cannot be drawn.")
         if node.is_number and not node.args:
@@ -186,6 +209,8 @@ def to_js(expr, variable: str | None, *, plane: bool = False) -> str:
             return _product(node, to)
         if isinstance(node, Pow):
             return _power(node.base, node.exp, to)
+        if is_mark(node):
+            return derivative(node)
         if isinstance(node, AppliedUndef):
             return f"U.{node.func.__name__}({to(node.args[0])})"
         name = node.func.__name__

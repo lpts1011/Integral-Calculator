@@ -34,6 +34,7 @@ def _functions(desktop: Path) -> dict:
     # This folder has modules of its own, which the engine must not see first.
     sys.path[:] = [str(desktop), *(p for p in sys.path if Path(p or ".").resolve() != HERE)]
     web_api = _load("web_api", HERE.parent / "engine" / "web_api.py")
+    _load("derivatives", HERE / "derivatives.py")
     _load("js_printer", HERE / "js_printer.py")
     _load("exact_points", HERE / "exact_points.py")
     solve_api = _load("solve_api", HERE / "solve_api.py")

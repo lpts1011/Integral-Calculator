@@ -207,10 +207,17 @@ function showAnswer(id) {
     return;
   }
   const value = compiled.values.get(id);
-  if (value === undefined || results.get(id)?.plain) list.setAnswer(id, []);
+  // A line with a derivative also shows what comes out of it.
+  const derived = results.get(id)?.derived && `=${results.get(id).derived}`;
+  if (value === undefined) list.setAnswer(id, derived ? [{latex: derived}] : []);
+  else if (results.get(id)?.plain) list.setAnswer(id, []);
   else if (moving.has(id) && Number.isFinite(value)) {
     list.setAnswer(id, [{number: `= ${numberText(value, 6)}`}], true);
-  } else list.setAnswer(id, [{latex: valueLatex(value)}]);
+  } else {
+    const number = valueLatex(value);
+    const both = derived && derived !== number && Number.isFinite(value);
+    list.setAnswer(id, [...(both ? [{latex: derived}] : []), {latex: number}]);
+  }
 }
 
 function showSlider(id) {
@@ -357,7 +364,8 @@ function showResults(found) {
     showAnswer(id);
     showSlider(id);
     list.setGraphed(id, kind !== "value");
-    if (id !== sheet.selected) showMessage(id);
+    // The line that is being typed is left in peace until the typing stops.
+    if (id !== sheet.selected || !complainTimer) showMessage(id);
   }
   showSteps();
   drawCurves();
@@ -380,6 +388,7 @@ function readSoon(delay = READ_AFTER_MS) {
   readTimer = setTimeout(() => reader.read(list.texts()), delay);
   clearTimeout(complainTimer);
   complainTimer = setTimeout(() => {
+    complainTimer = 0;
     if (sheet.line(sheet.selected)) showMessage(sheet.selected);
   }, COMPLAIN_AFTER_MS);
 }

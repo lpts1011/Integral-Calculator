@@ -3,7 +3,7 @@ import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
 import {drawFormulas, formula} from "./formula.js";
 import {DomainBoxes} from "./domain.js";
 import {Slider} from "./slider.js";
-import {completeIntegral, completeSlope, focusField, handleTab, insertIntegral} from "./integral-entry.js";
+import {completeIntegral, completeSlope, focusField, handleTab, insertIntegral, leaveDerivative} from "./integral-entry.js";
 
 // MathLive focuses a field a second time, this long after it got the focus.
 const SECOND_FOCUS_MS = 60;
@@ -373,6 +373,7 @@ export class LineList {
       if (next && !this.#movesInside(field, up)) sheet.select(next);
       done = true;
     } else {
+      leaveDerivative(field, event);
       done = handleTyping(field, event);
     }
     if (!done && event.key === "Tab") this.#wanted = null;

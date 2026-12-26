@@ -13,6 +13,23 @@ export function pow(base, exponent) {
   return NaN;
 }
 
+// A derivative at a point: what its formula gives, if the function itself (and each
+// derivative before this one) has a value there. Where one of careful(at) is zero there
+// may be a corner or a jump, so both sides must agree: |x| has no slope at 0, x·|x| has.
+const NEAR = 1e-10;
+const ASIDE = 1e-6;
+export function slope(at, formula, parts, careful) {
+  if (parts.some((part) => Number.isNaN(part(at)))) return NaN;
+  const found = formula(at);
+  const size = Math.max(1, Math.abs(at));
+  if (!careful(at).some((value) => Math.abs(value) <= NEAR * size)) return found;
+  const same = (fn) => {
+    const [a, b] = [fn(at - ASIDE * size), fn(at + ASIDE * size)];
+    return Math.abs(a - b) <= 1e-3 * (1 + Math.abs(a) + Math.abs(b));
+  };
+  return parts.every(same) && same(formula) ? found : NaN;
+}
+
 // ---- numbers beyond the range of ordinary ones ----
 //
 // e^x / (e^x + 1) at 800 is Infinity / Infinity, although its value is 1. When

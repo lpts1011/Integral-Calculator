@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
+from derivatives import DERIVE, MARKS, MOST_ORDERS, PRIME, Definitions, NoDerivative, has_mark, shown
 from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
 from math_editor import syntax
@@ -51,19 +52,19 @@ class _Incomplete(ValueError):
 _UNREADABLE = (
     (r"\\int(?![a-z])", "An integral needs a line of its own."),
     (r"\\(sum|prod|lim)(?![a-z])", "Sums, products and limits cannot be read yet."),
-    (
-        r"'|\\prime|\\frac\{d[A-Za-z]?\}\{(d|\\differentialD)|\\frac\{\\partial",
-        "Derivatives cannot be read yet.",
-    ),
+    (r"\\partial(?![a-z])", "Write d/dx, not ∂/∂x."),
     (r"!", "Write gamma(x+1) for x!."),
     (r"\\%", "Write mod(x, 2) for the remainder, or /100 for percent."),
     (r"\\to(?![a-z])", "Sums, products and limits cannot be read yet."),
     (r"\\(le|ge|lt|gt|ne)(?![a-z])|[<>]", "Inequalities cannot be drawn yet."),
 )
-# dy/dx or y' at the start of a line, as the editor writes it.
+# dy/dx, d/dx y or y' at the start of a line, as the editor writes it.
 _D = r"(?:\\left\()?(?:d|\\differentialD)\s*{}\s*(?:\\right\))?"
 _SLOPE = re.compile(
-    rf"(?:\\frac\{{{_D.format('y')}\}}\{{{_D.format('x')}\}}|y(?:\^\{{?\\prime\}}?|'))\s*(=.*|)$", re.S
+    rf"(?:\\frac\{{{_D.format('y')}\}}\{{{_D.format('x')}\}}"
+    rf"|\\frac\{{{_D.format('')}\}}\{{{_D.format('x')}\}}\s*(?:y|\\left\(y\\right\))"
+    r"|y(?:\^\{?\\prime\}?|'))\s*(=.*|)$",
+    re.S,
 )
 # sin 1/2 x loses the bar's reach: is it sin(1/2) x or sin(x/2)?
 _FUNCTION_BEFORE_BAR = re.compile(
@@ -92,6 +93,142 @@ def _token(kind: str, text: str):
     return syntax._Token(kind, text)
 
 
+# ---- derivatives ----
+
+_PRIMES = {"'": 1, "\u2032": 1, "\u2033": 2, "\u2034": 3}
+_PRIME_SIGNS = re.compile(r"\^?\s*\(\s*([{0}\s]+)\)|\^?\s*([{0}]+)".format("".join(_PRIMES)))
+_SLOPE_FIELD = "For a slope field, write dy/dx = and then the rest."
+
+
+def _with_plain_primes(text: str) -> str:
+    """f^(\u2032\u2032)(x) and f^\u2033(x) as f\u2032\u2032(x)."""
+
+    def plain(match) -> str:
+        return "\u2032" * sum(_PRIMES.get(sign, 0) for sign in match[1] or match[2])
+
+    return _PRIME_SIGNS.sub(plain, text)
+
+
+def _call(name: str, *arguments: list) -> list:
+    """The tokens of name(argument, argument)."""
+    inside = [part for argument in arguments for part in (_token("delimiter", ","), *argument)]
+    opened = [_token("identifier", name), _token("delimiter", "(")]
+    return [*opened, *inside[1:], _token("delimiter", ")")]
+
+
+def _of(name: str, functions: set[str]) -> None:
+    if name == "y":
+        raise LineError(_SLOPE_FIELD)
+    if name in FUNCTIONS - set(GREEK):
+        raise LineError(f"Write a derivative of {name} as d/dx ({name}(x)).")
+    if name not in functions:
+        raise LineError(f"{name} is not a function yet. Add a line such as {name}(x) = x^2.")
+
+
+def _order(tokens: list) -> int | None:
+    """The order in ^2 or ^(2); 1 for nothing, None for anything else."""
+    text = "".join(token.text for token in tokens)
+    if not text:
+        return 1
+    number = re.fullmatch(r"\^(\d+|\(\d+\))", text)
+    return int(number[1].strip("()")) if number else None
+
+
+def _derivative_sign(tokens: list, i: int):
+    """(factor before d, order, letter, what stands after d, next position) for the
+    fraction d/dx that starts at i, or None."""
+    if tokens[i].text != "(" or (middle := syntax._closing_bracket(tokens, i)) is None:
+        return None
+    if [token.text for token in tokens[middle + 1 : middle + 3]] != ["/", "("]:
+        return None
+    end = syntax._closing_bracket(tokens, middle + 2)
+    if end is None:
+        return None
+    above, below = tokens[i + 1 : middle], tokens[middle + 3 : end]
+    names = [token.text for token in above]
+    if len(below) < 2 or below[0].text != "d" or below[1].kind != "identifier" or "d" not in names:
+        return None
+    at = names.index("d")
+    after = at + 1
+    if names[after : after + 1] == ["^"]:
+        after = _after_factor(above, after + 1)
+    order, again = _order(above[at + 1 : after]), _order(below[2:])
+    if again is None:
+        raise LineError(
+            "Move out of the fraction with the right arrow key, then write what to differentiate."
+        )
+    if order != again:
+        raise LineError("Write the same order above and below, as in d^2/dx^2.")
+    if not 1 <= order <= MOST_ORDERS:
+        raise LineError(f"The order of a derivative must be from 1 to {MOST_ORDERS}.")
+    if below[1].text in RESERVED - AXES:
+        raise LineError("Use a single letter after d, such as dx or dt.")
+    return above[:at], order, below[1], above[after:], end + 1
+
+
+def _after_term(tokens: list, i: int) -> int:
+    """The position after what d/dx in front of i applies to: up to the next + or -."""
+    start = i
+    while i < len(tokens):
+        text = tokens[i].text
+        first = i == start or tokens[i - 1].text in {"*", "/", "^", "+", "-"}
+        if (text in {"+", "-"} and not first) or text in {")", ",", "=", "<", ">", "<=", ">="}:
+            break
+        i = syntax._closing_bracket(tokens, i) + 1 if text == "(" else i + 1
+    return i
+
+
+def _with_derivatives(tokens: list, functions: set[str]) -> list:
+    """The tokens with d/dx x^2 as Derive(x^2, x, 1) and f'(x) as Prime(f(x), 1)."""
+    result, i = [], 0
+    while i < len(tokens):
+        token = tokens[i]
+        end = i + 1
+        while end < len(tokens) and tokens[end].text == "\u2032":
+            end += 1
+        if order := end - i - 1:
+            if token.kind != "identifier":
+                raise LineError("Write a prime after the name of a function, such as f'(x).")
+            _of(token.text, functions)
+            if order > MOST_ORDERS:
+                raise LineError(f"The order of a derivative must be from 1 to {MOST_ORDERS}.")
+            if end == len(tokens) or tokens[end].text != "(":
+                raise LineError(f"Write {token.text}{chr(39) * order}(x) with brackets.")
+            close = syntax._closing_bracket(tokens, end)
+            argument = _with_derivatives(tokens[end + 1 : close], functions)
+            call = _call(token.text, argument)
+            result += _call(PRIME, call, [_token("number", str(order))])
+            i = close + 1
+            continue
+        found = _derivative_sign(tokens, i)
+        if found is None:
+            result.append(token)
+            i += 1
+            continue
+        factor, order, letter, body, i = found
+        if len(body) == 1 and body[0].kind == "identifier":
+            _of(body[0].text, functions)
+            body = _call(body[0].text, [letter])
+        elif not body:
+            start, i = i, _after_term(tokens, i)
+            body = tokens[start:i]
+        if not body:
+            raise _Incomplete
+        body = _with_derivatives(body, functions)
+        if factor:
+            result += [*_bracketed(_with_derivatives(factor, functions)), _token("operator", "*")]
+        result += _call(DERIVE, body, [letter], [_token("number", str(order))])
+    return result
+
+
+def _written_out(tokens: list, letter: str, order: int) -> list:
+    """The tokens of a derivative of a formula that uses no other line."""
+    mark = _parsed(_call(DERIVE, tokens, [_token("identifier", letter)],
+                         [_token("number", str(order))]), set(MARKS))
+    text = str(Definitions({}).plain(mark))
+    return _bracketed([t for t in syntax._tokenize(text) if t.kind != "whitespace"])
+
+
 def _with_brackets(tokens: list) -> list:
     """Write sin^2(x), sin^(-1)(x), sin 2x and ln sqrt(x) with a bracket after each name."""
     result, i = [], 0
@@ -103,6 +240,8 @@ def _with_brackets(tokens: list) -> list:
             result.append(tokens[i])
             i += 1
             continue
+        if following == "\u2032":
+            _of(name, set())
         i += 1
         power = []
         if following == "^":
@@ -171,7 +310,7 @@ def _tokens(text: str) -> list:
     """The editor's text as tokens, with run-together letters taken apart."""
     for left, right, name in (("\u230a", "\u230b", "floor"), ("\u2308", "\u2309", "ceil")):
         text = text.replace(left, f" {name}(").replace(right, ")")
-    text = re.sub(r"\bGamma\s*\(", "gamma(", text)
+    text = re.sub(r"\bGamma\s*\(", "gamma(", _with_plain_primes(text))
     raw = [t for t in syntax._tokenize(normalize_input_text(text)) if t.kind != "whitespace"]
     tokens, i = [], 0
     while i < len(raw):
@@ -318,7 +457,7 @@ def _parsed(tokens: list, functions: set[str]):
 
 
 def _calls(expr) -> list:
-    return list(expr.atoms(AppliedUndef))
+    return [call for call in expr.atoms(AppliedUndef) if call.func.__name__ not in MARKS]
 
 
 def _joined(text: str) -> str:
@@ -343,6 +482,8 @@ class _Line:
         self.message = ""
         self.missing: list[str] = []
         self.uses: list[str] = []
+        # The formula with its derivatives worked out, as LaTeX.
+        self.derived = ""
         latex, text = item["latex"].strip(), _joined(item["ascii"]).strip()
         if not latex:
             return
@@ -468,12 +609,17 @@ class _Line:
         self.name, self.body, self.kind = name, body, kind
 
     def parse(self, functions: set[str]) -> None:
-        self.body = _prepared(self.body)
-        self.limits = [_prepared(limit) for limit in self.limits]
-        self.expr = _parsed(self.body, functions)
+        def prepared(tokens: list) -> list:
+            return _with_derivatives(_prepared(tokens), functions)
+
+        known = functions | MARKS
+        self.body = prepared(self.body)
+        self.limits = [prepared(limit) for limit in self.limits]
+        self.expr = _parsed(self.body, known)
         if self.kind == "equation":
-            self.right_expr = _parsed(_prepared(self.right), functions)
-        self.limit_exprs = [_parsed(limit, functions) for limit in self.limits]
+            self.right = prepared(self.right)
+            self.right_expr = _parsed(self.right, known)
+        self.limit_exprs = [_parsed(limit, known) for limit in self.limits]
 
     def check(self, lines: dict[str, _Line]) -> None:
         """Every letter must be the variable or have a value in another line."""
@@ -483,7 +629,6 @@ class _Line:
         if self.kind == "slopes":
             letters = {symbol.name for symbol in self.expr.free_symbols}
             self._use(letters - AXES, _calls(self.expr), lines)
-            self.js = to_js(self.expr, "x", plane=True)
             return
         letters = {symbol.name for symbol in self.expr.free_symbols}
         in_limits = {symbol.name for limit in self.limit_exprs for symbol in limit.free_symbols}
@@ -512,7 +657,27 @@ class _Line:
                 self.variable = "x"
             else:
                 self.kind = "value"
-        self.js = to_js(self.expr, self.variable)
+
+    def write(self, lines: dict[str, _Line]) -> None:
+        """The JavaScript, once every line that this one uses is known to be right."""
+        functions = Definitions(
+            {name: (line.variable, line.expr) for name, line in lines.items() if line.variable},
+            {name: line.expr for name, line in lines.items() if line.kind == "value"},
+        )
+
+        def js(expr, variable, *, plane=False) -> str:
+            return to_js(expr, variable, plane=plane, slope=functions.slope)
+
+        if self.kind == "equation":
+            left, right = (js(side, "x", plane=True) for side in (self.expr, self.right_expr))
+            self.js = f"S.difference({left}, {right})"
+        elif self.kind == "slopes":
+            self.js = js(self.expr, "x", plane=True)
+        else:
+            self.js = js(self.expr, self.variable)
+            self.limits_js = [js(limit, None) for limit in self.limit_exprs]
+            if self.kind != "integral" and has_mark(self.expr):
+                self.derived = shown(functions.plain(self.expr))
 
     def _use(self, letters: set[str], calls: list, lines: dict[str, _Line]) -> None:
         """Note what the line needs from others, which must have a value for it."""
@@ -534,8 +699,6 @@ class _Line:
         if not letters & AXES:
             raise LineError("An equation needs x or y.")
         self._use(letters - AXES, [call for side in sides for call in _calls(side)], lines)
-        left, right = (to_js(side, "x", plane=True) for side in sides)
-        self.js = f"S.difference({left}, {right})"
 
     def expanded(self, tokens: list, lines: dict[str, _Line], own: dict[str, list]) -> list:
         """The tokens with every definition filled in. ``own`` says what the
@@ -545,7 +708,11 @@ class _Line:
             token = tokens[i]
             i += 1
             line = lines.get(token.text) if token.kind == "identifier" else None
-            if token.kind == "identifier" and token.text in own:
+            if token.text in MARKS:
+                end = syntax._closing_bracket(tokens, i)
+                result.extend(self._derivative(tokens[i - 1 : end + 1], lines, own))
+                i = end + 1
+            elif token.kind == "identifier" and token.text in own:
                 result.extend(own[token.text])
             elif line is None:
                 result.append(token)
@@ -558,6 +725,22 @@ class _Line:
                 result.extend(_bracketed(inside))
                 i = end + 1
         return result
+
+    def _derivative(self, tokens: list, lines: dict[str, _Line], own: dict[str, list]) -> list:
+        """Derive(...) or Prime(...) worked out, with every definition filled in."""
+        order = int(tokens[-2].text)
+        if tokens[0].text == DERIVE:
+            letter = tokens[-4].text
+            # The letters are given their values only afterwards.
+            kept = {name: [_token("identifier", name)] for name in (*own, letter)}
+            others = {name: line for name, line in lines.items() if name != letter}
+            body = self.expanded(tokens[2:-5], others, kept)
+            return _bracketed(self.expanded(_written_out(body, letter, order), lines, own))
+        line = lines[tokens[2].text]
+        letter = line.variable
+        body = line.expanded(line.body, lines, {letter: [_token("identifier", letter)]})
+        argument = _bracketed(self.expanded(tokens[4:-4], lines, own))
+        return _bracketed(self.expanded(_written_out(body, letter, order), {}, {letter: argument}))
 
     def request(self, lines: dict[str, _Line]) -> dict:
         """The integral for the engine (engine/web_api.py), without other lines' names."""
@@ -577,7 +760,7 @@ class _Line:
         """The curve as text without other lines' names, for exact_points: [f(x)], or
         the two sides of an equation."""
         own = {self.variable or "x": [_token("identifier", "x")]}
-        parts = [self.body] if self.kind != "equation" else [self.body, _prepared(self.right)]
+        parts = [self.body] if self.kind != "equation" else [self.body, self.right]
         filled = [_with_fractions(self.expanded(part, lines, own)) for part in parts]
         return [_formula(tokens, set()) for tokens in filled]
 
@@ -601,10 +784,11 @@ class _Line:
                 and all(token.text == "-" for token in self.body[:-1])
                 and len(self.body) <= 2
             )
+            if self.derived:
+                found["derived"] = self.derived
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked}
-            limits = [to_js(limit, None) for limit in self.limit_exprs]
-            found["limits"] = limits or None
+            found["limits"] = self.limits_js or None
         return found
 
 
@@ -621,6 +805,18 @@ def _goes_round(name: str, lines: dict[str, _Line]) -> bool:
             seen.add(used)
             waiting.extend(lines[used].uses)
     return False
+
+
+def _spread_errors(active: list[_Line], defined: dict[str, _Line], numbers: dict) -> None:
+    """An error reaches every line that uses the bad one, however far away."""
+    changed = True
+    while changed:
+        changed = False
+        for line in active:
+            bad = next((n for n in line.uses if defined[n].kind in {"error", "incomplete"}), None)
+            if line.kind not in {"error", "incomplete"} and bad:
+                line.fail(f"{bad} has an error in line {numbers[defined[bad].id]}.")
+                changed = True
 
 
 def read_lines(items: list[dict]) -> list[dict]:
@@ -649,10 +845,10 @@ def read_lines(items: list[dict]) -> list[dict]:
         try:
             line.parse(functions)
             line.check(defined)
-        except (LineError, NotDrawable) as error:
+        except LineError as error:
             line.fail(str(error))
-            line.missing = getattr(error, "missing", [])
-        except syntax._IncompleteAbsoluteValue:
+            line.missing = error.missing
+        except (_Incomplete, syntax._IncompleteAbsoluteValue):
             line.kind = "incomplete"
         except Exception:
             line.fail("This formula cannot be read.")
@@ -666,15 +862,16 @@ def read_lines(items: list[dict]) -> list[dict]:
     ]
     for line in circles:
         line.fail(f"{line.name} is defined through itself.")
-    # An error reaches every line that uses the bad one, however far away.
-    changed = True
-    while changed:
-        changed = False
-        for line in active:
-            bad = next((n for n in line.uses if defined[n].kind in {"error", "incomplete"}), None)
-            if line.kind not in {"error", "incomplete"} and bad:
-                line.fail(f"{bad} has an error in line {numbers[defined[bad].id]}.")
-                changed = True
+    _spread_errors(active, defined, numbers)
+    for line in active:
+        if line.kind in formulas:
+            try:
+                line.write(defined)
+            except (NotDrawable, NoDerivative) as error:
+                line.fail(str(error))
+            except Exception:
+                line.fail("This formula cannot be read.")
+    _spread_errors(active, defined, numbers)
     for line in lines:
         if line.kind == "integral":
             line.asked = line.request(defined)

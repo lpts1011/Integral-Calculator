@@ -20,11 +20,14 @@ No internet is needed. After the page has been open once for about half a minute
 | An equation in x and y | `x^2 + y^2 = 9` |
 | Arithmetic | `f(3) + sqrt(2)` shows its value |
 | A function in pieces | `Piecewise((x, x<1), (1, True))` |
+| A derivative | `y = d/dx (x^2)`, or `f'(x)` and `f''(x)` for an `f(x)` in another line |
 | An integral | `int`, then the limits, the function and the variable |
 
-Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Derivatives and inequalities cannot be read yet.
+Drag the graph to move it, and scroll or pinch to zoom. The coloured square hides or shows a curve. Inequalities cannot be read yet.
 
 An integral is solved as soon as you stop typing, and may use functions and values of other lines. Select its line to read the steps. Without limits, the dashed curve is the antiderivative with C = 0. An exact form is sought for at most 20 seconds; the number appears earlier.
+
+A derivative reaches to the next + or −, so `d/dx x^2 + 3x` is 2x + 3x; brackets say it clearly. The formula that comes out of it stands under the line. Where a function has a corner or a jump, its derivative has no value. Derivatives of gamma and zeta cannot be drawn.
 
 ## Integral Calculator's engines
 

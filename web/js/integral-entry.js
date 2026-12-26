@@ -40,6 +40,33 @@ export function completeSlope(field) {
   field.position = field.lastOffset;
 }
 
+const LETTER = "(?:[A-Za-z]|\\\\[a-z]+)\\s*";
+const ORDER = "(?:\\^(?:\\{\\d+\\}|\\d))?\\s*";
+// d/dx with nothing after the x, and also d^2/dx^2 or 3d/dx.
+const DERIVATIVE = new RegExp(
+  `^\\\\frac\\{[^{}]*?d\\s*${ORDER}\\}\\{(?:\\\\differentialD|d)\\s*(${LETTER})(${ORDER})\\}$`);
+
+// After d/dx the caret is still under the bar. What is typed next belongs after the
+// fraction: a bracket always, and a letter or a number behind dx. Behind dt or da a
+// letter may still make theta or alpha.
+export function leaveDerivative(field, event) {
+  if (!field.selectionIsCollapsed || !/^[(A-Za-z0-9\\|]$/.test(event.key)) return;
+  // The fraction comes right after the end of what is under its bar, and one place
+  // later from inside the exponent there. The caret itself must not be moved to find
+  // out: MathLive would forget the letters of "theta" typed so far.
+  const from = field.position;
+  for (const step of [1, 2]) {
+    if (from + step > field.lastOffset) return;
+    const latex = field.getElementInfo(from + step)?.latex || "";
+    const [, letter, order] = DERIVATIVE.exec(latex.trim()) || [];
+    if (!letter || (step === 2 && !order.trim())) continue;
+    const sure = event.key === "(" || order.trim() || (/^[xyz]\s*$/.test(letter) && event.key !== "i");
+    // This command also ends a shortcut that has begun: "xx" would become a times sign.
+    for (let i = 0; sure && i < step; i += 1) field.executeCommand("moveAfterParent");
+    return;
+  }
+}
+
 function select(field, from, to) {
   field.selection = {ranges: [[from, to]]};
 }

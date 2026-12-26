@@ -69,7 +69,7 @@ class SlopeTests(unittest.TestCase):
         twice = self.line(r"\frac{dy}{dx}=x=y", "(dy)/(dx)=x=y")
         self.assertEqual(twice["message"], "Use only one = in a line.")
         inside = self.line(r"\frac{dy}{dx}=\frac{dy}{dx}", "(dy)/(dx)=(dy)/(dx)")
-        self.assertEqual(inside["message"], "Derivatives cannot be read yet.")
+        self.assertEqual(inside["message"], "For a slope field, write dy/dx = and then the rest.")
 
 
 class KindTests(unittest.TestCase):
@@ -134,12 +134,9 @@ class KindTests(unittest.TestCase):
     def test_messages_that_need_the_latex(self):
         for latex, message in {
             r"\sin\frac{1}{2}x": "Write sin with brackets, such as sin(x).",
-            r"\frac{d}{dx}x^2": "Derivatives cannot be read yet.",
-            r"\frac{d}{\differentialD x}x^2": "Derivatives cannot be read yet.",
-            r"\frac{dP}{dx}=x": "Derivatives cannot be read yet.",
+            r"\frac{\partial}{\partial x}x^2": "Write d/dx, not ∂/∂x.",
             r"x!": "Write gamma(x+1) for x!.",
             r"x\%2": "Write mod(x, 2) for the remainder, or /100 for percent.",
-            r"f'\left(x\right)": "Derivatives cannot be read yet.",
             r"\sum_{n=1}^{3}n": "Sums, products and limits cannot be read yet.",
             r"2\int_0^1x\,dx": "An integral needs a line of its own.",
         }.items():
