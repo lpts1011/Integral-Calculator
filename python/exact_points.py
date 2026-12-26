@@ -13,8 +13,10 @@ import time
 import mpmath
 from parser_utils import SAFE_LOCALS
 from solving import (
+    Abs,
     Derivative,
     E,
+    Pow,
     Rational,
     S,
     Symbol,
@@ -30,6 +32,7 @@ from solving import (
     pi,
     radsimp,
     root,
+    sign,
     simplify,
     sqrt,
     sqrtdenest,
@@ -42,6 +45,10 @@ DIGITS = 50
 CLOSE = mpmath.mpf("1e-32")
 # How far the page's number may be from the true one.
 ROOM = 1e-6
+# A corner is found that much closer, and what is nearer is taken for it.
+CORNER = 1e-9
+# For a rough slope.
+STEP = 1e-5
 LONGEST = 24
 # The points that are not reached in this time are asked for again.
 SECONDS = 2.0
@@ -204,19 +211,19 @@ def _algebraic(value, most: int = 10_000):
     if (found := _fraction(value, most)) is not None:
         yield found
         return
-    sign = 1 if value > 0 else -1
+    side = 1 if value > 0 else -1
     for degree in (2, 3, 4, 5):
         if (found := _fraction(abs(value) ** degree, most)) is not None:
-            yield sign * root(found, degree)
+            yield side * root(found, degree)
             return
     for step in (1, 2):
         power = value**step
         if (found := _relation([1, power, power**2], most)) and found[2]:
             c, b, a = map(S, found)
-            for side in (1, -1):
-                square = (-b + side * sqrt(b**2 - 4 * a * c)) / (2 * a)
+            for branch in (1, -1):
+                square = (-b + branch * sqrt(b**2 - 4 * a * c)) / (2 * a)
                 if abs(mpmath.mpmathify(square.evalf(40)) - power) < CLOSE * (1 + abs(power)):
-                    yield square if step == 1 else sign * sqrtdenest(sqrt(square))
+                    yield square if step == 1 else side * sqrtdenest(sqrt(square))
                     return
 
 
@@ -226,25 +233,25 @@ def _forms(value):
         yield S.Zero
         return
     yield from _algebraic(value)
-    sign = 1 if value > 0 else -1
+    side = 1 if value > 0 else -1
     for form, number in ((pi, value / mpmath.pi), (1 / pi, value * mpmath.pi)):
         if (found := _fraction(number, 400)) is not None:
             yield found * form
     if (found := _fraction(value**2 / mpmath.pi, 400)) is not None:
-        yield sign * sqrt(found * pi)
+        yield side * sqrt(found * pi)
     if (found := _relation([value, 1, mpmath.pi], 200)) and found[0]:
         yield -(found[1] + found[2] * pi) / S(found[0])
     # e^r, ln(a)/n and ln(a)/ln(b).
     if (found := _fraction(mpmath.log(abs(value)), 24)) is not None:
-        yield sign * exp(found)
+        yield side * exp(found)
     if abs(value) < 6:
         square = _fraction(mpmath.exp(value**2), 1000)
         if square is not None:
-            yield sign * sqrt(log(square))
+            yield side * sqrt(log(square))
     if abs(value) < 40:
         for times in (1, 2, 3, 4):
             for found in _algebraic(mpmath.exp(times * abs(value)), 1000):
-                yield sign * log(found) / times
+                yield side * log(found) / times
         for base in (2, 3, 5, 6, 7, 10):
             if (found := _fraction(mpmath.mpf(base) ** value, 1000)) is not None:
                 yield log(found) / log(base)
@@ -271,12 +278,24 @@ def _forms(value):
 # ---- proving it ----
 
 
+def _without_empty_roots(expr):
+    """With 0 for each root of something that is 0 without looking like it. Digits get
+    lost under such a root, and it cannot be written shortly."""
+    return expr.replace(
+        lambda part: part.is_Pow and part.exp.is_Rational and part.exp.q > 1 and part.exp > 0,
+        lambda part: S.Zero if _is_zero(part.base) else part,
+    )
+
+
 def _is_zero(expr) -> bool:
     """Whether the expression, which has no letters, is exactly 0."""
     if expr == 0:
         return True
     if expr.free_symbols or expr.has(S.NaN, S.ComplexInfinity, S.Infinity, S.NegativeInfinity):
         return False
+    expr = _without_empty_roots(expr)
+    if expr == 0:
+        return True
     size = expr.evalf(25, maxn=60)
     if not size.is_number or abs(size) > 1e-18:
         return False
@@ -297,6 +316,34 @@ def _numbers(expressions, letters, start):
     return [mpmath.re(value) for value in found]
 
 
+def _inside(equation, start: float) -> list:
+    """What is 0 near ``start`` inside the equation: u of √u, |u| and u³, and u ∓ 1 of
+    arcsin(u) and arccos(u), and the factors of products. There the curve has an end, a corner or is level, so that
+    the equation itself does not lead to its solution. √tan(x) at π is such a point."""
+    parts = [power.base for power in equation.atoms(Pow) if power.exp.is_Rational]
+    parts += [call.args[0] for call in equation.atoms(Abs)]
+    # In a product more than one factor can be 0 there.
+    parts += [factor for product in equation.atoms(Mul) for factor in product.args]
+    parts += [call.args[0] - side for call in equation.atoms(asin, acos) for side in (1, -1)]
+    near = []
+    for part in dict.fromkeys(parts):
+        # |u| is no better than u, and the slopes of such parts are endless.
+        if part == X or not part.has(X) or part.has(Abs, sign, Derivative):
+            continue
+        try:
+            here, beside = (complex(part.subs(X, at).evalf(20)) for at in (start, start + STEP))
+        except (TypeError, ValueError):
+            continue
+        size, steep = abs(here), abs(beside - here) / STEP
+        if size <= 10 * ROOM * (1 + abs(start)) * (1 + steep):
+            near.append(part)
+            # 1 − sin(x) is level itself where it is 0.
+            if steep < 1e-3:
+                near.append(diff(part, X))
+    # The plainest first; more are not worth the time.
+    return sorted(near, key=lambda part: part.count_ops())[:3]
+
+
 def _solved(equation, start: float, shown=None):
     """The exact x near ``start`` that solves the equation, or None.
 
@@ -308,10 +355,11 @@ def _solved(equation, start: float, shown=None):
     plain = Rational(start).limit_denominator(1000)
     if abs(float(plain) - start) < 1e-9 * (1 + abs(start)) and _is_zero(shown.subs(X, plain)):
         return plain
-    found = _numbers(equation, [X], (start, start + 1e-7 * (1 + abs(start))))
-    for form in itertools.islice(_forms(found[0]), 6) if found else ():
-        if _is_zero(shown.subs(X, form)):
-            return form
+    for part in [equation, *_inside(equation, start)]:
+        found = _numbers(part, [X], (start, start + 1e-7 * (1 + abs(start))))
+        for form in itertools.islice(_forms(found[0]), 6) if found else ():
+            if _is_zero(shown.subs(X, form)):
+                return form
     return None
 
 
@@ -327,6 +375,29 @@ def _solved_pair(equations, start, shown):
     return None
 
 
+def _real_roots(expr, x: float, y: float):
+    """The same near (x, y) with the odd roots of negative numbers real, as the graph
+    draws them: ∛u is −∛(−u) where u is negative."""
+
+    def change(base, exponent):
+        try:
+            size = complex(base.subs({X: x, Y: y}).evalf(20))
+        except (TypeError, ValueError):
+            return Pow(base, exponent)
+        if abs(size.imag) > 1e-12 or size.real >= -ROOM:
+            return Pow(base, exponent)
+        return S.NegativeOne**exponent.p * Pow(-base, exponent)
+
+    return expr.replace(
+        lambda part: part.is_Pow
+        and part.exp.is_Rational
+        and part.exp.q % 2 == 1
+        and part.exp.q > 1
+        and bool(part.free_symbols),
+        lambda part: change(part.base, part.exp),
+    )
+
+
 class _Curve:
     """y = f(x), or left = right."""
 
@@ -337,6 +408,13 @@ class _Curve:
         self.apart = Y - read[0] if len(read) == 1 else read[0] - read[1]
         if self.apart.free_symbols - {X, Y}:
             raise ValueError("a letter without a value")
+
+    def near(self, x: float, y: float) -> _Curve:
+        """The curve as it is near a point."""
+        same = object.__new__(_Curve)
+        same.height = None if self.height is None else _real_roots(self.height, x, y)
+        same.apart = _real_roots(self.apart, x, y)
+        return same
 
 
 def _own_and_met(curve: _Curve, others: list[_Curve], x: float, y: float):
@@ -351,6 +429,11 @@ def _own_and_met(curve: _Curve, others: list[_Curve], x: float, y: float):
         for equation, shown in conditions:
             found = _solved(equation, x, shown)
             if found is not None:
+                yield found, height.subs(X, found)
+        # A corner that is higher or lower than what is beside it, as in |x| − |x − 1|.
+        for part in _inside(height, x):
+            found = _solved(part, x)
+            if found is not None and abs(float(found.evalf(20)) - x) < CORNER * (1 + abs(x)):
                 yield found, height.subs(X, found)
         return
     if abs(y) < ROOM and (found := _solved(curve.apart.subs(Y, 0), x)) is not None:
@@ -373,7 +456,9 @@ def _own_and_met(curve: _Curve, others: list[_Curve], x: float, y: float):
 
 
 def _point(curve, others, x: float, y: float):
+    curve, others = curve.near(x, y), [other.near(x, y) for other in others]
     for across, up in _own_and_met(curve, others, x, y):
+        up = S.Zero if abs(y) < ROOM and _is_zero(up) else _without_empty_roots(up)
         if abs(float(up.evalf(20)) - y) > 1e3 * ROOM * (1 + abs(y)):
             continue
         written = [_coordinate(across), _coordinate(up)]

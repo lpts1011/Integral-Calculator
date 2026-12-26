@@ -35,9 +35,52 @@ class ExactPointsTests(unittest.TestCase):
             (["sqrt(x-1)"], [], (1, 0), ("1", "0")),
             (["abs(x-2)+1"], [], (2, 1), ("2", "1")),
             (["16/5*x^2"], [["1"]], (root(5) / 4, 1), ("√5/4", "1")),
+            # A root of a quadratic in x², on the left.
+            (["x^4-4*x^2+2"], [], (-root(2 - root(2)), 0), ("−√(2 − √2)", "0")),
+            (["abs(sin(x))-abs(log(x))"], [], (math.pi, -math.log(math.pi)), ("π", "−ln(π)")),
         ):
             with self.subTest(curve=curve, others=others):
                 self.assertEqual(texts(curve, others, [point]), [expected])
+
+    def test_ends_corners_and_level_places(self):
+        """Where the curve itself does not lead to its zero: √tan(x) at π."""
+        inner = {
+            "tan(x)": (math.pi, "π"),
+            "sin(x)": (-3 * math.pi, "−3π"),
+            "cos(x)": (math.pi / 2, "π/2"),
+            "(x^2-2)": (-math.sqrt(2), "−√2"),
+            "(log(x)-1)": (math.e, "e"),
+        }
+        for form in ("sqrt(u)", "abs(u)", "u^3", "u^2", "x*sqrt(u)", "log(1+sqrt(abs(u)))", "u^(2/3)"):
+            for part, (x, expected) in inner.items():
+                with self.subTest(form=form, part=part):
+                    curve = [form.replace("u", part)]
+                    self.assertEqual(texts(curve, [], [(x, 0)]), [(expected, "0")])
+        for curve, other, point, expected in (
+            ("sqrt(sin(x))+1", "1", (math.pi, 1), ("π", "1")),
+            ("asin(x-sqrt(2))", "pi/2", (1 + math.sqrt(2), math.pi / 2), ("1 + √2", "π/2")),
+            ("sin(2*x)*(1-sin(x))", "3", (math.pi / 2, 0), ("π/2", "0")),
+            ("(x^2-3*x+1)^(3/2)", "-1", (PHI + 1, 0), ("(3 + √5)/2", "0")),
+            # A corner that is neither a zero nor level beside it.
+            ("abs(x^2-3*x+1)-abs(2-x^2)", "9", (math.sqrt(2), 3 * math.sqrt(2) - 3), ("√2", "3√2 − 3")),
+            ("sqrt(1-sin(x))", "-1", (-1.5 * math.pi, 0), ("−3π/2", "0")),
+            ("acos(x/pi)", "0", (math.pi, 0), ("π", "0")),
+            # Near π, but not there.
+            ("sqrt(sin(x)-1/10^12)", "-1", (math.pi - 1e-12, 0), None),
+        ):
+            with self.subTest(curve=curve):
+                self.assertEqual(texts([curve], [[other]], [point]), [expected])
+
+    def test_odd_roots_of_negative_numbers(self):
+        root = 2 * math.sqrt(2)
+        for curve, others, point, expected in (
+            ("sin(x)^(1/3)", [], (-math.pi / 2, -1), ("−π/2", "−1")),
+            ("(x^2-2)^(2/3)", [], (0, 4 ** (1 / 3)), ("0", "∛4")),
+            ("x^(1/3)", [["x/2"]], (-root, -math.sqrt(2)), ("−2√2", "−√2")),
+            ("x^(1/3)", [["-2"]], (-8, -2), ("−8", "−2")),
+        ):
+            with self.subTest(curve=curve):
+                self.assertEqual(texts([curve], others, [point]), [expected])
 
     def test_points_of_equations(self):
         half = math.sqrt(4.5)
