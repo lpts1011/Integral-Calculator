@@ -71,6 +71,15 @@ test("moving a slider moves the derivative at once", async ({page}) => {
   await expect(page.locator(".line .message").first()).toHaveText("");
 });
 
+test("the second derivative, typed and as LaTeX", async ({page}) => {
+  await lines(page, ["f\\left(x\\right)=x^4", "y=f''\\left(x\\right)", "y=f'''\\left(x\\right)"]);
+  await expect.poll(() => heights(page, [2], 1), SOLVED).toEqual([48]);
+  await expect.poll(() => heights(page, [2], 2), SOLVED).toEqual([48]);
+  await page.evaluate(() => window.sheet.add());
+  await page.keyboard.type("y=f''(3)", {delay: 20});
+  await expect.poll(() => heights(page, [0], 3), SOLVED).toEqual([108]);
+});
+
 test("an integral of a derivative is solved", async ({page}) => {
   await lines(page, ["f\\left(x\\right)=x^3", "\\int_0^2f'\\left(x\\right)\\,dx"]);
   await expect.poll(() => page.evaluate(() =>

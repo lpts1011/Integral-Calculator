@@ -112,6 +112,21 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(found["kind"], "integral", found)
         self.assertEqual(eval(found["request"]["function"].replace("^", "**"), {"t": 2}), 12)
 
+    def test_the_editor_loses_a_prime(self):
+        """f''(x) as LaTeX comes with one prime less in the text beside it."""
+        other = {"id": 2, "latex": "f(x)=x^4", "ascii": "f(x)=x^4"}
+        for latex, text, derived in (
+            (r"f''\left(x\right)", f"f^{PRIME}(x)", "12 x^{2}"),
+            (r"f'''\left(x\right)", f"f^({PRIME}{PRIME})(x)", "24 x"),
+            (r"f^{''}(x)", f"f^(^{PRIME})(x)", "12 x^{2}"),
+            (r"f^{\doubleprime}(x)", "f^\u2033(x)", "12 x^{2}"),
+            (r"f^{\prime\prime\prime}(x)", f"f^({PRIME}{PRIME}{PRIME})(x)", "24 x"),
+            (r"f'(x)+f''(x)", f"f^{PRIME}(x)+f^{PRIME}(x)", r"4 x^{2} \left(x + 3\right)"),
+        ):
+            with self.subTest(latex):
+                line = read_lines([{"id": 1, "latex": latex, "ascii": text}, other])[0]
+                self.assertEqual(line.get("derived"), derived, line)
+
     def test_a_letter_that_other_lines_use(self):
         """d/da of what depends on a by way of other lines."""
         others = ("a=3", "b=a^2", "f(x)=a x+b")

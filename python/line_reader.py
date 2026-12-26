@@ -96,15 +96,26 @@ def _token(kind: str, text: str):
 # ---- derivatives ----
 
 _PRIMES = {"'": 1, "\u2032": 1, "\u2033": 2, "\u2034": 3}
-_PRIME_SIGNS = re.compile(r"\^?\s*\(\s*([{0}\s]+)\)|\^?\s*([{0}]+)".format("".join(_PRIMES)))
+_PRIME_SIGNS = re.compile(
+    r"\^?\s*\(\s*\^?\s*([{0}][{0}\s]*)\)|\^?\s*([{0}]+)".format("".join(_PRIMES))
+)
 _SLOPE_FIELD = "For a slope field, write dy/dx = and then the rest."
+_LATEX_PRIMES = re.compile(r"(?:(?:'|\\(?:double)?prime(?![a-z]))\s*)+")
 
 
-def _with_plain_primes(text: str) -> str:
-    """f^(\u2032\u2032)(x) and f^\u2033(x) as f\u2032\u2032(x)."""
+def _with_plain_primes(latex: str, text: str) -> str:
+    """f^(\u2032\u2032)(x) and f^\u2033(x) as f\u2032\u2032(x). The editor's text has one prime too
+    few for f''(x), so they are counted in the LaTeX where the two can be matched."""
+    counts = [
+        len(re.findall(r"'|\\prime", run)) + 2 * run.count("double")
+        for run in _LATEX_PRIMES.findall(latex)
+    ]
+    if len(counts) != len(_PRIME_SIGNS.findall(text)):
+        counts = []
 
     def plain(match) -> str:
-        return "\u2032" * sum(_PRIMES.get(sign, 0) for sign in match[1] or match[2])
+        written = sum(_PRIMES.get(sign, 0) for sign in match[1] or match[2])
+        return "\u2032" * (counts.pop(0) if counts else written)
 
     return _PRIME_SIGNS.sub(plain, text)
 
@@ -310,7 +321,7 @@ def _tokens(text: str) -> list:
     """The editor's text as tokens, with run-together letters taken apart."""
     for left, right, name in (("\u230a", "\u230b", "floor"), ("\u2308", "\u2309", "ceil")):
         text = text.replace(left, f" {name}(").replace(right, ")")
-    text = re.sub(r"\bGamma\s*\(", "gamma(", _with_plain_primes(text))
+    text = re.sub(r"\bGamma\s*\(", "gamma(", text)
     raw = [t for t in syntax._tokenize(normalize_input_text(text)) if t.kind != "whitespace"]
     tokens, i = [], 0
     while i < len(raw):
@@ -484,7 +495,8 @@ class _Line:
         self.uses: list[str] = []
         # The formula with its derivatives worked out, as LaTeX.
         self.derived = ""
-        latex, text = item["latex"].strip(), _joined(item["ascii"]).strip()
+        latex = item["latex"].strip()
+        text = _with_plain_primes(latex, _joined(item["ascii"])).strip()
         if not latex:
             return
         try:
