@@ -287,7 +287,6 @@ test.describe("lines", () => {
     const dot = page.getByRole("button", {name: "Hide the graph of line 1"});
     await dot.click();
     await expect(page.getByRole("button", {name: "Show the graph of line 1"})).toBeVisible();
-    await expect(page.getByRole("button", {name: "Undo"})).toBeDisabled();
     await page.getByRole("button", {name: "Remove line 1"}).click();
     await expect.poll(() => stored(page)).toEqual([""]);
     await page.getByRole("button", {name: "Undo"}).click();

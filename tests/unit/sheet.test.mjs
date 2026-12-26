@@ -5,12 +5,10 @@ import {Sheet} from "../../web/js/sheet.js";
 
 const texts = (sheet) => sheet.lines.map((line) => line.latex);
 
-function filled(...latex) {
-  const sheet = new Sheet();
-  sheet.edit(sheet.lines[0].id, latex[0]);
-  for (const text of latex.slice(1)) sheet.edit(sheet.add().id, text);
-  return sheet;
-}
+// As after a visit before: there is nothing to undo yet. time.now is the clock.
+const time = {now: 0};
+const filled = (...latex) =>
+  new Sheet({lines: latex.map((text) => ({latex: text})), selected: latex.length - 1}, () => time.now);
 
 test("starts with one empty selected line", () => {
   const sheet = new Sheet();
@@ -88,12 +86,89 @@ test("undo after removing the only line replaces the empty line", () => {
   assert.deepEqual(texts(sheet), ["a"]);
 });
 
-test("undo keeps a line typed since the only line was removed", () => {
-  const sheet = filled("a");
-  sheet.remove(sheet.lines[0].id);
-  sheet.edit(sheet.lines[0].id, "b");
+test("changes are undone in their order, the last one first, and made again", () => {
+  const sheet = filled("a", "b");
+  const [first, second] = sheet.lines.map(({id}) => id);
+  sheet.edit(second, "b+1");
+  sheet.remove(first);
+  // The line that is left must not change instead of the removed one coming back.
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a", "b+1"]);
+  assert.equal(sheet.selected, first);
   sheet.undo();
   assert.deepEqual(texts(sheet), ["a", "b"]);
+  assert.equal(sheet.undo(), false);
+  sheet.redo();
+  assert.deepEqual(texts(sheet), ["a", "b+1"]);
+  sheet.redo();
+  assert.deepEqual(texts(sheet), ["b+1"]);
+  assert.equal(sheet.canRedo, false);
+  assert.equal(sheet.redo(), false);
+  sheet.undo();
+  sheet.edit(second, "c");
+  assert.equal(sheet.canRedo, false);
+});
+
+test("typing without a pause is one step, with one it is two, and a long text several", () => {
+  const sheet = filled("");
+  const {id} = sheet.lines[0];
+  const type = (text, wait) => {
+    time.now += wait;
+    sheet.edit(id, text, text.length - 1);
+  };
+  type("x", 0);
+  type("x+", 100);
+  type("x+1", 100);
+  type("x+12", 5000);
+  const seen = [];
+  sheet.subscribe(({type: kind, caret, changed}) => seen.push([kind, caret, changed]));
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["x+1"]);
+  assert.deepEqual(seen, [["undo", 3, [id]]]);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), [""]);
+  for (let i = 1; i <= 40; i += 1) type("1".repeat(i), 100);
+  sheet.undo();
+  assert.ok(texts(sheet)[0].length > 20);
+});
+
+test("an emptied sheet comes back whole", () => {
+  const sheet = filled("a", "b", "c");
+  const before = structuredClone(sheet.lines);
+  sheet.clear();
+  assert.deepEqual(texts(sheet), [""]);
+  sheet.undo();
+  assert.deepEqual(sheet.lines, before);
+  assert.equal(sheet.canUndo, false);
+  const empty = filled("");
+  empty.clear();
+  assert.equal(empty.canUndo, false);
+});
+
+test("several changes made together are one step", () => {
+  const sheet = filled("");
+  sheet.together(() => {
+    const line = sheet.insert(sheet.lines[0].id, "a=2");
+    sheet.insert(line.id, "y=a");
+    sheet.setMethod(line.id, {method: "Simpson"});
+    sheet.remove(sheet.lines[0].id);
+  });
+  assert.deepEqual(texts(sheet), ["a=2", "y=a"]);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), [""]);
+  assert.equal(sheet.canUndo, false);
+});
+
+test("undo leaves alone what is hidden and how far a slider goes", () => {
+  const sheet = filled("a=1", "b");
+  const {id} = sheet.lines[0];
+  sheet.edit(id, "a=2");
+  sheet.toggle(id);
+  sheet.setRange(id, [0, 5]);
+  sheet.undo();
+  assert.equal(sheet.lines[0].latex, "a=1");
+  assert.equal(sheet.lines[0].hidden, true);
+  assert.deepEqual(sheet.lines[0].range, [0, 5]);
 });
 
 test("removing an empty line is not something to undo", () => {
@@ -134,20 +209,26 @@ test("a drag that ends where it began is nothing to undo", () => {
   assert.equal(sheet.canUndo, false);
 });
 
-test("undo never throws away what was typed after a drag", () => {
+test("a drag and what is typed after it are two steps", () => {
   const sheet = filled("a=1", "b");
-  sheet.drag(sheet.lines[0].id, "a=2");
+  const {id} = sheet.lines[0];
+  sheet.drag(id, "a=2");
+  // Not in the middle of a drag.
+  assert.equal(sheet.undo(), false);
   sheet.drop();
-  sheet.edit(sheet.lines[0].id, "a=25");
-  assert.equal(sheet.canUndo, false);
+  sheet.edit(id, "a=25");
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a=2", "b"]);
+  sheet.undo();
+  assert.deepEqual(texts(sheet), ["a=1", "b"]);
   // A line that was dragged and then removed comes back first, then its old text.
-  sheet.drag(sheet.lines[0].id, "a=3");
+  sheet.drag(id, "a=3");
   sheet.drop();
-  sheet.remove(sheet.lines[0].id);
+  sheet.remove(id);
   sheet.undo();
   assert.deepEqual(texts(sheet), ["a=3", "b"]);
   sheet.undo();
-  assert.deepEqual(texts(sheet), ["a=25", "b"]);
+  assert.deepEqual(texts(sheet), ["a=1", "b"]);
 });
 
 test("neighbour finds the line above or below", () => {
@@ -171,5 +252,5 @@ test("each change is announced once, and an edit to the same text is not", () =>
   sheet.select(id);
   sheet.remove(id);
   sheet.undo();
-  assert.deepEqual(seen, ["edit", "toggle", "add", "select", "remove", "restore"]);
+  assert.deepEqual(seen, ["edit", "toggle", "add", "select", "remove", "undo"]);
 });

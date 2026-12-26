@@ -471,6 +471,8 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   font-weight: bold;
 }
 
+.copies { padding: 4px 8px; }
+
 @container steps (max-width: 440px) {
   .step { padding: 5px 6px 6px 32px; }
   .step::before { width: 24px; }

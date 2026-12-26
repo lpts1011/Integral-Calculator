@@ -207,7 +207,9 @@ test("a press on a limit that does not move changes nothing", async ({page}) => 
   await page.mouse.click(...await place(page, Math.PI, -2));
   await page.waitForTimeout(100);
   expect(await latex(page)).toEqual(before);
-  await expect(page.getByRole("button", {name: "Undo"})).toBeDisabled();
+  // The last change is still the typing.
+  await page.getByRole("button", {name: "Undo"}).click();
+  await expect.poll(() => latex(page)).not.toEqual(before);
 });
 
 test("dragging stays smooth while an integral is being solved", async ({page}) => {

@@ -3,6 +3,7 @@ import {compile, compileAlone, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {ExactPoints} from "./exact.js";
 import {formula} from "./formula.js";
+import {fromText, nameLatex} from "./from-text.js";
 import {History} from "./history.js";
 import {isIntegral} from "./integral-entry.js";
 import {EXAMPLES, KEYS} from "./keys.js";
@@ -156,6 +157,7 @@ function showSteps() {
       comparison: solver.comparison(id), about: methodBar.describe(sheet.line(id).method)});
   }
   methodBar.show(isSolved(id) ? sheet.line(id) : null, hasFiniteLimits(id));
+  window.studioChosen?.(isSolved(id));
 }
 
 const hasFiniteLimits = (id) => Boolean(compiled.limits.get(id)?.every(Number.isFinite));
@@ -165,6 +167,16 @@ const methodBar = new MethodBar($("method-bar"), {
   onCompare: (kind) => solver.compare(sheet.selected, kind),
 });
 steps.onClose = () => solver.closeComparison(sheet.selected);
+steps.onCopy = async (text) => {
+  try {
+    // Integral Studio writes to the clipboard itself; its page has no right to.
+    if (window.studioCopy) window.studioCopy(text);
+    else await navigator.clipboard.writeText(text);
+    say(`Copied: ${text}`);
+  } catch {
+    say("The answer could not be copied.");
+  }
+};
 
 // The integrals as they are to be solved now.
 function wantIntegrals() {
@@ -261,17 +273,13 @@ list.onAction = (id, action) => {
   else defineMissing(id);
 };
 
-// alpha and a_12 as LaTeX.
-const nameLatex = (name) => {
-  const [letter, index] = name.split("_");
-  return `${letter.length > 1 ? "\\" : ""}${letter}${index ? `_{${index}}` : ""}`;
-};
-
 function defineMissing(id) {
-  for (const name of [...results.get(id).missing].reverse()) {
-    if (["x", "y"].includes(name)) sheet.setConstant(id, name, "1");
-    else sheet.insert(id, `${nameLatex(name)}=1`);
-  }
+  sheet.together(() => {
+    for (const name of [...results.get(id).missing].reverse()) {
+      if (["x", "y"].includes(name)) sheet.setConstant(id, name, "1");
+      else sheet.insert(id, `${nameLatex(name)}=1`);
+    }
+  });
 }
 
 // ---- dragging a slider or a limit ----
@@ -329,6 +337,7 @@ graph.onLimit = moveLimit;
 graph.onDrop = () => sheet.drop();
 
 function showResults(found) {
+  window.sheetIsRead = true;
   // Read before the drag began. The sheet is read again when it ends.
   if (sheet.dragging) return;
   moving = new Set();
@@ -386,9 +395,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") saver.now();
 });
 
-sheet.subscribe(({type, id}) => {
+sheet.subscribe(({type, id, changed}) => {
   saver.later();
   $("undo").disabled = !sheet.canUndo;
+  $("redo").disabled = !sheet.canRedo;
   if (type === "toggle") {
     drawCurves();
     return;
@@ -417,10 +427,12 @@ sheet.subscribe(({type, id}) => {
     results = new Map();
     drawCurves();
   }
-  if (["edit", "revert"].includes(type)) {
+  if (["edit", "undo"].includes(type)) {
     live.clear();
-    list.setMessage(id, "");
-    list.setStale(id);
+    for (const line of changed ?? [id]) {
+      list.setMessage(line, "");
+      list.setStale(line);
+    }
   }
   if (type === "select") {
     solver.select(id);
@@ -432,14 +444,30 @@ sheet.subscribe(({type, id}) => {
     return;
   }
   // An edited integral keeps its old steps until it has been read again.
-  if (!["edit", "revert"].includes(type) || !isSolved(id) || !isIntegral(sheet.line(id).latex)) showSteps();
+  if (!["edit", "undo"].includes(type) || !isSolved(id) || !isIntegral(sheet.line(id).latex)) showSteps();
   readSoon();
 });
 showSteps();
 
-if (!sheet.isEmpty) readSoon(0);
+if (sheet.isEmpty) window.sheetIsRead = true;
+else readSoon(0);
 
-$("undo").addEventListener("click", () => sheet.undo());
+const undo = (again) => {
+  list.settle();
+  if (again) sheet.redo();
+  else sheet.undo();
+};
+$("undo").addEventListener("click", () => undo(false));
+$("redo").addEventListener("click", () => undo(true));
+// Before MathLive sees the keys: it would undo in one field only, whatever was done last.
+document.addEventListener("keydown", (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "z") return;
+  // A text box, such as the end of a slider, has its own.
+  if (event.target.matches?.('input[type="text"]') || question.open) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  undo(event.shiftKey);
+}, {capture: true});
 const question = $("new-question");
 const startNew = () => {
   sheet.clear();
@@ -494,15 +522,18 @@ const windows = Object.fromEntries(["keyboard", "history", "examples", "help"].m
 
 // Puts lines at the end of the sheet; the last one is selected.
 function addLines(lines, choice = {}) {
-  const empty = sheet.lines.at(-1);
-  let last = empty;
-  for (const latex of lines) last = sheet.insert(last.id, latex);
-  if (choice.method || choice.engine) sheet.setMethod(last.id, choice);
-  for (const [letter, value] of Object.entries(choice.constants ?? {})) {
-    sheet.setConstant(last.id, letter, value);
-  }
-  sheet.select(last.id);
-  if (!empty.latex) sheet.remove(empty.id);
+  list.settle();
+  sheet.together(() => {
+    const empty = sheet.lines.at(-1);
+    let last = empty;
+    for (const latex of lines) last = sheet.insert(last.id, latex);
+    if (choice.method || choice.engine) sheet.setMethod(last.id, choice);
+    for (const [letter, value] of Object.entries(choice.constants ?? {})) {
+      sheet.setConstant(last.id, letter, value);
+    }
+    sheet.select(last.id);
+    if (!empty.latex) sheet.remove(empty.id);
+  });
 }
 
 function row(latex, note, action) {
@@ -536,10 +567,9 @@ function record(id) {
   state.recorded = true;
   const line = results.get(id);
   const {function: body, lower, upper, variable} = line.request;
-  const text = (part) => window.MathLive.convertAsciiMathToLatex(part.replace(/\binf\b/g, "oo"));
   const box = "\\placeholder{}";
   const latex = line.uses.length
-    ? `\\int_{${lower ? text(lower) : box}}^{${upper ? text(upper) : box}}${text(body)}\\,d${variable}`
+    ? `\\int_{${lower ? fromText(lower) : box}}^{${upper ? fromText(upper) : box}}${fromText(body)}\\,d${variable}`
     : sheet.line(id).latex;
   const {method, delta, engine} = sheet.line(id);
   const divergent = state.result.model.result.text_key === "divergent";
@@ -592,6 +622,39 @@ canvas.addEventListener("pointerleave", () => {
   $("pointer").textContent = "";
   sweep.end();
 });
+
+// ---- for a program that shows this page beside another calculator ----
+
+// The selected integral with what other lines define filled in, as the engine reads
+// it: {function, lower, upper, variable}. Null when no integral is selected.
+window.chosenIntegral = () => (isSolved(sheet.selected) ? results.get(sheet.selected).request : null);
+
+// Puts an integral on the sheet, or selects it if it is there. The texts are as the engine
+// writes them.
+// values: numbers for the letters in it; they get sliders. `filled` is the function
+// with these numbers, for letters that have another value here.
+window.openIntegral = ({function: body, filled, lower, upper, variable, values}) => {
+  const box = "\\placeholder{}";
+  const integral = (inside) =>
+    `\\int_{${lower ? fromText(lower) : box}}^{${upper ? fromText(upper) : box}}${fromText(inside)}\\,d${nameLatex(variable)}`;
+  const names = Object.keys(values).filter((name) => !["x", "y"].includes(name));
+  const line = (name) => `${nameLatex(name)}=${fromText(values[name])}`;
+  // x·sin(x) and x sin(x) are the same.
+  const plain = (latex) => latex.replace(/\\(cdot|left|right|,)|[\s{}]/g, "");
+  const find = (latex) => sheet.lines.find((item) => plain(item.latex) === plain(latex));
+  const missing = names.filter((name) => !find(line(name)));
+  const taken = new Set([...results.values()].map(({name}) => name));
+  const constants = Object.fromEntries(Object.entries(values)
+    .filter(([name, value]) => ["x", "y"].includes(name) && Number.isFinite(Number(value))));
+  const clash = missing.some((name) => taken.has(name))
+    || Object.keys(values).length > names.length + Object.keys(constants).length;
+  const wanted = integral(clash ? filled : body);
+  const there = !Object.keys(constants).length && find(wanted);
+  if (there && (clash || !missing.length)) sheet.select(there.id);
+  else if (clash) addLines([wanted]);
+  else addLines([...missing.map(line), wanted], {constants});
+  list.focus(sheet.selected);
+};
 
 // For the tests.
 Object.assign(window, {sheet, graph, solver, saver, sweep});

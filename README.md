@@ -43,7 +43,8 @@ Lines, sliders and the view are saved in the browser as you work, and come back 
 - **Sliders:** drag the slider under `a = 2`; the numbers at its ends can be changed. A letter without a value gets a button that adds one.
 - **Limits:** drag the dashed line of a limit, or the tab at its foot. While you drag, the line shows a number (≈); let go for the exact answer. When the number would not be reliable, it says so instead.
 - **Special points:** click a curve to see its zeros, highest and lowest points and intersections. Click beside it to hide them.
-- **Undo** brings back a removed line, or the line as it was before a drag.
+- **Undo** (⌘Z) takes back the last change, whatever it was: typing, a drag, a removed line, an example or a new sheet. **Redo** (⇧⌘Z) makes it again.
+- **Copy** above the steps copies the answer as plain text, as LaTeX or as a number.
 
 ## Keys
 

@@ -13,12 +13,36 @@ export function coordinate(value, scale) {
   return decimal(value, step).replace("-", "−");
 }
 
+// Courier New has no ∛ and ∜; those of other fonts cover the digits beside them. So
+// the small number is drawn by itself, above the start of √.
+const ROOTS = {"∛": "3", "∜": "4"};
+const SMALL = 'bold 9px "Courier New", Courier, monospace';
+
+// Goes through a line: draw(text, x) for each piece, with its font. Gives the width.
+function pieces(c, line, draw = () => {}) {
+  let x = 0;
+  for (const part of line.split(/([∛∜])/).filter(Boolean)) {
+    const index = ROOTS[part];
+    if (index) {
+      // A gap, or 2∛2 would look like 2³√2.
+      if (x) x += 4;
+      c.font = SMALL;
+      draw(index, x, -4);
+      x += 3;
+      c.font = FONT;
+    }
+    draw(index ? "√" : part, x, 0);
+    x += c.measureText(index ? "√" : part).width;
+  }
+  return x;
+}
+
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
   && a.y < b.y + b.height && b.y < a.y + a.height;
 
 // The places for a box with these lines, the best first.
 function places(c, {x, y}, lines) {
-  const width = Math.ceil(Math.max(...lines.map((line) => c.measureText(line).width))) + 2 * BOX.padding;
+  const width = Math.ceil(Math.max(...lines.map((line) => pieces(c, line)))) + 2 * BOX.padding;
   const height = BOX.height + (lines.length - 1) * BOX.line;
   const [above, below] = [y - BOX.away - height, y + BOX.away];
   const [right, left] = [x + BOX.away, x - BOX.away - width];
@@ -70,6 +94,7 @@ export function drawMarks(c, marks, color, chosen, {width, height}) {
     c.fillRect(x + 1, y + 1, wide - 2, tall - 2);
     c.fillStyle = "#000";
     lines.forEach((line, i) =>
-      c.fillText(line, x + BOX.padding, y + BOX.height / 2 + 1 + i * BOX.line));
+      pieces(c, line, (text, right, down) => c.fillText(
+        text, x + BOX.padding + right, y + BOX.height / 2 + 1 + i * BOX.line + down)));
   }
 }

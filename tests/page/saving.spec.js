@@ -117,7 +117,6 @@ test("New asks first, and starts an empty sheet", async ({page}) => {
   await expect(page.locator(".line")).toHaveCount(1);
   expect(await page.evaluate(() => window.graph.curves.length)).toBe(0);
   expect(await view(page)).toEqual({x: 0, y: 0, scale: 45, stretch: 1});
-  await expect(page.getByRole("button", {name: "Undo"})).toBeDisabled();
   // The caret is in the empty line.
   await page.keyboard.type("x^2");
   await expect.poll(async () => (await sheet(page)).lines[0].latex).toBe("x^2");

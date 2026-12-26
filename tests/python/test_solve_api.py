@@ -28,6 +28,23 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(solve("e^(-x)", "0", "inf")["model"]["exact"]["latex"], "1")
         self.assertGreater(len(solve("x*e^x")["methods"][0]["steps"]), 2)
 
+    def test_the_exact_answer_as_plain_text(self):
+        for function, lower, upper, variable, wanted in (
+            ("x^2", "0", "1", "x", "1/3"),
+            ("sin(x)", "0", "pi/3", "x", "1/2"),
+            ("2*t", "", "", "t", "t**2 + C"),
+            ("1/x", "0", "1", "x", ""),
+            ("sin(x^x)", "0", "1", "x", ""),
+        ):
+            plain = solve(function, lower, upper, variable)["plain"]
+            self.assertEqual(plain.replace("^", "**"), wanted, function)
+
+    def test_a_form_recognised_later_has_its_text(self):
+        request = {"function": "4/(1+t^2)", "lower": "0", "upper": "1", "variable": "t"}
+        context = solve_api.start(request)["context"]
+        number = {"type": "definite", "numeric_value": math.pi, "error": 1e-14, "analysis": None}
+        self.assertEqual(solve_api.recognize(context, number)["plain"], "pi")
+
     def test_an_error_is_one_short_line(self):
         error = solve("x", "0", "1", "d")["error"]
         self.assertNotIn("\n", error)

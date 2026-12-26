@@ -4,16 +4,25 @@ import {COLORS} from "./colors.js";
 const isRange = (range) => Array.isArray(range) && range.length === 2
   && range.every(Number.isFinite) && range[0] < range[1];
 
+// Typing without a pause is undone in one step, but not more of it than this.
+const PAUSE_MS = 600;
+const BURST_MS = 1500;
+const MOST_STEPS = 200;
+
 export class Sheet {
   #nextId = 1;
-  // What Undo brings back: {line, index} for a removed line, and {id, latex}
-  // for the text of a line before it was dragged.
-  #undone = [];
+  // The sheet before each change, in the order of the changes: {kind, lines, selected,
+  // caret, began, last}. Undo goes back through #before, redo through #after.
+  #before = [];
+  #after = [];
   #dragged = null;
+  // Inside together(): the changes count as one.
+  #joined = false;
   #listeners = [];
 
   // `saved` is what toJSON gave earlier. Whatever does not fit is left out.
-  constructor(saved = null) {
+  constructor(saved = null, clock = Date.now) {
+    this.clock = clock;
     this.lines = [];
     for (const line of Array.isArray(saved?.lines) ? saved.lines : []) {
       if (typeof line?.latex !== "string") continue;
@@ -48,9 +57,9 @@ export class Sheet {
     return this.lines.every((line) => !line.latex);
   }
 
-  // An empty sheet. This is asked about first, so it cannot be undone.
+  // An empty sheet.
   clear() {
-    this.#undone = [];
+    if (!this.isEmpty) this.#remember("clear");
     this.#dragged = null;
     this.lines = [];
     this.lines.push(this.#newLine());
@@ -59,10 +68,15 @@ export class Sheet {
   }
 
   get canUndo() {
-    return this.#undone.length > 0;
+    return this.#before.length > 0;
   }
 
-  // Calls fn({type, id}) after each change.
+  get canRedo() {
+    return this.#after.length > 0;
+  }
+
+  // Calls fn({type, id}) after each change; after an undo or redo also with
+  // {caret, changed}: where the caret was, and the lines with another text.
   subscribe(fn) {
     this.#listeners.push(fn);
   }
@@ -86,18 +100,23 @@ export class Sheet {
 
   // Puts a line below another without moving the selection.
   insert(afterId, latex) {
+    this.#remember("insert");
     const line = {...this.#newLine(), latex};
     this.lines.splice(this.#index(afterId) + 1, 0, line);
     this.#announce("insert", line.id);
     return line;
   }
 
-  edit(id, latex) {
+  // caret: where it was before, for Undo.
+  edit(id, latex, caret = null) {
     const line = this.line(id);
     if (!line || line.latex === latex) return;
+    const last = this.#before.at(-1);
+    const now = this.clock();
+    if (last?.kind === `edit ${id}` && !this.#after.length
+      && now - last.last < PAUSE_MS && now - last.began < BURST_MS) last.last = now;
+    else this.#remember(`edit ${id}`, {selected: id, caret});
     line.latex = latex;
-    // Undo must not throw away what has been typed since a drag.
-    this.#undone = this.#undone.filter((item) => item.line || item.id !== id);
     this.#announce("edit", id);
   }
 
@@ -109,7 +128,7 @@ export class Sheet {
   drag(id, latex) {
     const line = this.line(id);
     if (!line) return;
-    this.#dragged ??= {id, latex: line.latex, constants: line.constants};
+    this.#dragged ??= {id, before: this.#picture({selected: id})};
     line.latex = latex;
     this.#announce("drag", id);
   }
@@ -118,36 +137,36 @@ export class Sheet {
   dragConstant(id, letter, value) {
     const line = this.line(id);
     if (!line) return;
-    this.#dragged ??= {id, latex: line.latex, constants: line.constants};
+    this.#dragged ??= {id, before: this.#picture({selected: id})};
     line.constants = {...line.constants, [letter]: {...line.constants?.[letter], value}};
     this.#announce("drag", id);
   }
 
   setConstant(id, letter, value) {
+    this.#remember("constant", {selected: id});
     const line = this.line(id);
     line.constants = {...line.constants, [letter]: {...line.constants?.[letter], value}};
     this.#announce("constant", id);
   }
 
   drop() {
-    const before = this.#dragged;
-    if (!before) return;
+    if (!this.#dragged) return;
+    const {id, before} = this.#dragged;
     this.#dragged = null;
-    const last = this.#undone.at(-1);
     // Several short moves in a row, as with the arrow keys, are one step back.
-    const again = last && !last.line && last.id === before.id;
-    const line = this.line(before.id);
-    const changed = line
-      && (line.latex !== before.latex || line.constants !== before.constants);
-    if (!again && changed) {
-      this.#undone.push(before);
-    }
-    this.#announce("drop", before.id);
+    const kind = `drag ${id}`;
+    const again = this.#before.at(-1)?.kind === kind && !this.#after.length;
+    const [now, then] = [this.line(id), before.lines.find((line) => line.id === id)];
+    const changed = now && then
+      && (now.latex !== then.latex || now.constants !== then.constants);
+    if (!again && changed) this.#keep({...before, kind});
+    this.#announce("drop", id);
   }
 
   // How an integral is solved: {method, delta, engine}. delta is the step size of a
   // fixed rule ("" for the usual one), and engine the only one that Auto may use.
   setMethod(id, {method, delta, engine}) {
+    this.#remember("method", {selected: id});
     Object.assign(this.line(id), {method, delta, engine});
     this.#announce("method", id);
   }
@@ -176,8 +195,8 @@ export class Sheet {
   remove(id) {
     const index = this.#index(id);
     if (index < 0) return;
-    const [line] = this.lines.splice(index, 1);
-    if (line.latex) this.#undone.push({line, index});
+    if (this.lines[index].latex) this.#remember("remove", {selected: id});
+    this.lines.splice(index, 1);
     // There is always somewhere to type.
     if (!this.lines.length) this.lines.push(this.#newLine());
     if (this.selected === id) {
@@ -186,25 +205,60 @@ export class Sheet {
     this.#announce("remove", id);
   }
 
-  // Takes back the last removal or drag. False when there is none.
-  undo() {
-    const last = this.#undone.pop();
-    if (!last) return false;
-    if (!last.line) {
-      const line = this.line(last.id);
-      if (!line) return this.undo();
-      line.latex = last.latex;
-      line.constants = last.constants;
-      this.selected = line.id;
-      this.#announce("revert", line.id);
-      return true;
+  // Makes the changes inside change() one step for Undo.
+  together(change) {
+    this.#remember("together");
+    this.#joined = true;
+    try {
+      change();
+    } finally {
+      this.#joined = false;
     }
-    // The empty line that stood in for it goes away again.
-    if (this.lines.length === 1 && !this.lines[0].latex) this.lines.pop();
-    this.lines.splice(last.index, 0, last.line);
-    this.selected = last.line.id;
-    this.#announce("restore", last.line.id);
+  }
+
+  // Takes back the last change, whatever it was. False when there is none.
+  undo() {
+    return this.#go(this.#before, this.#after);
+  }
+
+  // Makes the change again that was undone last.
+  redo() {
+    return this.#go(this.#after, this.#before);
+  }
+
+  #go(from, to) {
+    if (this.dragging) return false;
+    const goal = from.pop();
+    if (!goal) return false;
+    // Afterwards the line that changes is selected, here as there.
+    to.push({...this.#picture(), kind: "", last: 0, began: 0});
+    const now = new Map(this.lines.map((line) => [line.id, line]));
+    // What is hidden and how far a slider goes are not changes to the sheet.
+    this.lines = goal.lines.map((line) => {
+      const {hidden, range} = now.get(line.id) ?? line;
+      return {...line, hidden, ...(range && {range})};
+    });
+    this.selected = goal.selected;
+    const changed = this.lines.filter((line) => now.get(line.id)?.latex !== line.latex);
+    this.#announce("undo", this.selected, {caret: goal.caret, changed: changed.map(({id}) => id)});
     return true;
+  }
+
+  #picture({selected = this.selected, caret = null} = {}) {
+    return {lines: this.lines.map((line) => ({...line})), selected, caret};
+  }
+
+  // Before a change.
+  #remember(kind, where) {
+    if (this.#joined) return;
+    const now = this.clock();
+    this.#keep({...this.#picture(where), kind, began: now, last: now});
+  }
+
+  #keep(before) {
+    this.#before.push(before);
+    if (this.#before.length > MOST_STEPS) this.#before.shift();
+    this.#after = [];
   }
 
   #index(id) {
@@ -222,7 +276,7 @@ export class Sheet {
     return COLORS[counts.indexOf(Math.min(...counts))];
   }
 
-  #announce(type, id) {
-    for (const fn of this.#listeners) fn({type, id});
+  #announce(type, id, more) {
+    for (const fn of this.#listeners) fn({type, id, ...more});
   }
 }

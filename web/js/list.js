@@ -67,19 +67,22 @@ export class LineList {
 
   // Puts LaTeX at the caret of the selected line; #@ takes what is before it.
   insert(latex) {
-    const {field} = this.#rows.get(this.sheet.selected);
+    const row = this.#rows.get(this.sheet.selected);
+    const {field} = row;
     focusField(field);
+    row.caret = field.position;
     if (latex.startsWith("\\frac")) selectFunctionBefore(field);
     field.insert(latex, {format: "latex", selectionMode: "placeholder"});
-    this.sheet.edit(this.sheet.selected, field.value);
+    this.settle();
   }
 
   // A key of the math keyboard that moves the caret or deletes.
   command(name) {
-    const {field} = this.#rows.get(this.sheet.selected);
-    focusField(field);
-    field.executeCommand(name);
-    this.sheet.edit(this.sheet.selected, field.value);
+    const row = this.#rows.get(this.sheet.selected);
+    focusField(row.field);
+    row.caret = row.field.position;
+    row.field.executeCommand(name);
+    this.settle();
   }
 
   insertIntegral() {
@@ -175,13 +178,36 @@ export class LineList {
     }
   }
 
-  #follow({type, id}) {
+  // A field shows another text than what was typed into it.
+  #write(id) {
+    const row = this.#rows.get(id);
+    row.field.setValue(this.sheet.line(id).latex, {silenceNotifications: true});
+    row.typed = row.field.value;
+  }
+
+  // Tells the sheet what stands in a field. The caret is that from before the key.
+  #tell(id) {
+    const row = this.#rows.get(id);
+    // MathLive may write what it was given in another way; nobody typed that.
+    if (!row || row.field.value === row.typed) return;
+    row.typed = row.field.value;
+    this.sheet.edit(id, row.typed, row.caret);
+  }
+
+  // What was typed just now, which MathLive reports a little later.
+  settle() {
+    this.#tell(this.sheet.selected);
+  }
+
+  #follow({type, id, caret, changed}) {
     this.#arrange();
-    if (["drag", "revert"].includes(type)) {
+    if (type === "drag") this.#write(id);
+    if (type === "undo") {
+      changed.forEach((line) => this.#write(line));
       const {field} = this.#rows.get(id);
-      field.setValue(this.sheet.line(id).latex, {silenceNotifications: true});
+      field.position = Math.min(caret ?? field.lastOffset, field.lastOffset);
     }
-    if (["add", "remove", "restore", "revert", "select", "clear"].includes(type)) {
+    if (["add", "remove", "undo", "select", "clear"].includes(type)) {
       const field = this.#rows.get(this.sheet.selected).field;
       if (document.activeElement !== field) this.focus(this.sheet.selected);
     }
@@ -250,8 +276,12 @@ export class LineList {
     remove.addEventListener("click", () => sheet.remove(id));
 
     element.append(gutter, content, remove);
-    const row = {element, number, dot, field, slider, constants: new Map(), answer, shown: "[]", message, remove};
+    const row = {element, number, dot, field, slider, constants: new Map(), answer, shown: "[]", message, remove,
+      typed: field.value, caret: null};
     this.#rows.set(id, row);
+    field.addEventListener("mount", () => {
+      if (sheet.line(id)?.latex === row.typed) row.typed = field.value;
+    }, {once: true});
     return row;
   }
 
@@ -275,11 +305,11 @@ export class LineList {
       sheet.select(id);
     });
     field.addEventListener("input", () => {
-      sheet.edit(id, field.value);
+      this.#tell(id);
       // MathLive replaces shortcuts such as "int" just after this event.
       setTimeout(() => {
         completeIntegral(field);
-        sheet.edit(id, field.value);
+        this.#tell(id);
       });
     });
     field.addEventListener("pointerdown", () => {
@@ -304,7 +334,8 @@ export class LineList {
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
     // MathLive reports a change a little later; act on what is there now.
     completeIntegral(field);
-    sheet.edit(id, field.value);
+    this.#tell(id);
+    this.#rows.get(id).caret = field.position;
     let done = false;
     if (event.key === "Enter") {
       sheet.add(id);

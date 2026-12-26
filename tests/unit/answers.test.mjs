@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {answerParts} from "../../web/js/answers.js";
+import {answerParts, copyTexts} from "../../web/js/answers.js";
 
 const labels = {recognized_note: "Recognised.", exact_too_complex: "Too complex."};
 const done = (exact, result) =>
@@ -45,4 +45,23 @@ test("other states", () => {
     ["\\approx 2", "Looking for an exact form..."]);
   assert.equal(answerParts({status: "cancelled"}, labels)[0].action, "retry");
   assert.deepEqual(answerParts({status: "failed", error: "No."}, labels), [{text: "No.", bad: true}]);
+});
+
+test("what can be copied: the exact form in two ways, and the number", () => {
+  const texts = (plain, exact, result, more) =>
+    copyTexts({status: "done", result: {plain, model: {exact, result}}, ...more});
+  assert.deepEqual(texts("1/3", {latex: "\\frac{1}{3}"}, {latex: "\\approx 0.333"}),
+    {answer: "1/3", latex: "\\frac{1}{3}", number: "0.333"});
+  assert.deepEqual(texts("2", {latex: "2"}, {latex: "\\approx 2"}), {answer: "2", latex: "2"});
+  assert.deepEqual(texts("x**2 + C", {latex: "x^{2} + C"}, {latex: "F(x) = x^{2} + C"}),
+    {answer: "x**2 + C", latex: "x^{2} + C"});
+  assert.deepEqual(
+    texts("", {text_key: "not_available"}, {latex: "\\approx -1.35e-13 \\quad (\\pm 3e-20)"}),
+    {number: "-1.35e-13"});
+  assert.deepEqual(
+    texts("", {}, {latex: "\\approx 3.14"}, {fricas: {fills: true, text: "pi", latex: "\\pi"}}),
+    {answer: "pi", latex: "\\pi", number: "3.14"});
+  assert.deepEqual(texts("", {}, {text_key: "divergent"}), {});
+  assert.deepEqual(copyTexts({status: "solving"}), {});
+  assert.deepEqual(copyTexts(null), {});
 });

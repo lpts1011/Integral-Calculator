@@ -32,7 +32,8 @@
   <button type="button" class="button key sign" data-math="\pi" aria-label="Pi">π</button>
   <button type="button" class="button key sign" data-math="\infty" aria-label="Infinity">∞</button>
   <span class="groove"></span>
-  <button type="button" class="button" id="undo" title="Undo the last removal or drag" disabled>Undo</button>
+  <button type="button" class="button" id="undo" title="Undo the last change" disabled>Undo</button>
+  <button type="button" class="button" id="redo" title="Make the change again" disabled>Redo</button>
   <button type="button" class="button" id="new" title="Start an empty sheet">New</button>
   <span class="groove"></span>
   <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
@@ -110,6 +111,7 @@
       <li><b>y = x^2</b>, <b>f(x) = sin(x)</b> – curves. <b>x^2 + y^2 = 9</b> – an equation.</li>
       <li><b>a = 2</b> – a value with a slider, for use in other lines.</li>
       <li>sqrt, ln, log10, exp, sin … atanh, abs or |x|, floor, gamma, erf; pi, e and inf.</li>
+      <li><b>⌘Z</b> or <b>Undo</b> takes back the last change, whatever it was; <b>⇧⌘Z</b> or <b>Redo</b> makes it again.</li>
       <li>After a fraction, a power or a root, the right arrow key leads out of it.</li>
     </ul>
     <h3>Integrals</h3>
@@ -118,6 +120,7 @@
       <li><b>Engine</b> lets one engine answer alone: SymPy, the Rubi rules, FriCAS or Giac. Answers that fail the numerical check are not shown.</li>
       <li><b>Compare</b> beside Method or Engine runs them all.</li>
       <li>The arrow above the steps folds them away and leaves the room to the graph. Drag the lines between the columns to change their widths.</li>
+      <li><b>Copy</b> above the steps takes the answer along: as plain text, as LaTeX or as a number.</li>
       <li>FriCAS checks each definite integral on its own and says whether it agrees.</li>
     </ul>
     <h3>Graph</h3>
@@ -134,7 +137,7 @@
 <dialog id="new-question" aria-labelledby="new-title">
   <form method="dialog">
     <h2 class="titlebar" id="new-title">New Sheet</h2>
-    <p>Remove all lines and start an empty sheet?<br>This cannot be undone.</p>
+    <p>Remove all lines and start an empty sheet?<br>Undo brings them back, until this window is closed.</p>
     <div class="choices">
       <button class="button" value="new">New sheet</button>
       <button class="button" value="cancel" autofocus>Cancel</button>

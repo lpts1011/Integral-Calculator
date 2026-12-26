@@ -87,6 +87,24 @@ function fricasParts(check, labels) {
   return parts;
 }
 
+// What can be copied from a solved integral: {answer, latex, number}, each only if
+// there is one. `answer` is plain text, as other programs read it: exp(x)*sin(x)/2.
+export function copyTexts(state) {
+  if (state?.status !== "done") return {};
+  const {plain, model: {exact, result}} = state.result;
+  const found = {};
+  if (state.fricas?.fills) {
+    Object.assign(found, {answer: state.fricas.text, latex: state.fricas.latex});
+  } else if (exact.latex) Object.assign(found, {answer: plain, latex: exact.latex});
+  if (result.latex?.startsWith("\\approx")) {
+    const [{latex}] = numberParts(result.latex);
+    // -1.35 \cdot 10^{-13} as -1.35e-13.
+    found.number = latex.replace("\\approx", "").replace(/\s*\\cdot 10\^\{(-?\d+)\}/, "e$1").trim();
+  }
+  if (found.number === found.latex) delete found.number;
+  return Object.fromEntries(Object.entries(found).filter(([, text]) => text));
+}
+
 // The heading of the steps: the integral with its value.
 export function titleLatex(line, state) {
   if (state?.status !== "done") return line;

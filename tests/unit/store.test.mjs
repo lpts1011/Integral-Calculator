@@ -67,7 +67,7 @@ test("nothing is written without a change, and a failure is reported", () => {
   assert.deepEqual(results, [true, false]);
 });
 
-test("clear leaves one empty line and nothing to undo", () => {
+test("clear leaves one empty line, and can be undone", () => {
   const sheet = new Sheet();
   sheet.edit(sheet.lines[0].id, "a");
   sheet.edit(sheet.add().id, "b");
@@ -75,6 +75,7 @@ test("clear leaves one empty line and nothing to undo", () => {
   sheet.clear();
   assert.equal(sheet.isEmpty, true);
   assert.equal(sheet.lines.length, 1);
-  assert.equal(sheet.canUndo, false);
   assert.equal(sheet.lines[0].color, COLORS[0]);
+  sheet.undo();
+  assert.equal(sheet.lines[0].latex, "b");
 });

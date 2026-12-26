@@ -1,5 +1,5 @@
 // The steps panel: a message, or the worked steps of one integral.
-import {titleLatex} from "./answers.js";
+import {copyTexts, titleLatex} from "./answers.js";
 import {drawFormulas, formula, formulas} from "./formula.js";
 
 function element(tag, className, text) {
@@ -44,6 +44,8 @@ export class StepsPanel {
 
   // Called when the comparison on show is closed.
   onClose = () => {};
+  // Called with the text to copy.
+  onCopy = () => {};
 
   // latex: the line; state and comparison: from the solver; labels: the engine's
   // texts; about: what is worth knowing about the chosen method.
@@ -55,7 +57,7 @@ export class StepsPanel {
     const parts = [];
     const heading = element("h3", "steps-title");
     heading.append(formula(titleLatex(latex, state)));
-    parts.push(heading);
+    parts.push(heading, ...this.#copies(copyTexts(state)));
     if (comparison) parts.push(this.#comparison(comparison));
     if (state?.status === "done") {
       parts.push(...this.#analysis(state.result.model.analysis || []));
@@ -75,6 +77,29 @@ export class StepsPanel {
     this.panel.replaceChildren(...parts);
     drawFormulas(this.panel);
     this.panel.scrollTop = top;
+  }
+
+  // A button for each form of the answer.
+  #copies(texts) {
+    const names = {answer: "Answer", latex: "LaTeX", number: "Number"};
+    const about = {
+      answer: "Copy the answer as plain text",
+      latex: "Copy the answer as LaTeX",
+      number: "Copy the answer as a number"};
+    const buttons = Object.entries(texts).map(([kind, text]) => {
+      const button = element("button", "button", names[kind]);
+      button.type = "button";
+      button.title = about[kind];
+      button.setAttribute("aria-label", about[kind]);
+      button.addEventListener("click", () => this.onCopy(text));
+      return button;
+    });
+    if (!buttons.length) return [];
+    const row = element("div", "methods copies");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Copy");
+    row.append(element("span", "", "Copy:"), ...buttons);
+    return [row];
   }
 
   #analysis(lines) {
@@ -140,7 +165,7 @@ export class StepsPanel {
     const list = element("ol", "steps-list");
     list.append(...methods[chosen].steps.map((step) => this.#step(step, labels)));
     if (methods.length < 2) return [list];
-    const picker = element("div", "methods");
+    const picker = element("div", "methods picker");
     picker.setAttribute("role", "group");
     picker.setAttribute("aria-label", "Methods");
     picker.append(element("span", "", "Methods:"));
@@ -151,7 +176,7 @@ export class StepsPanel {
       button.addEventListener("click", () => {
         this.#chosen.set(latex, method.label);
         this.#again();
-        this.panel.querySelectorAll(".methods button")[index].focus();
+        this.panel.querySelectorAll(".picker button")[index].focus();
       });
       picker.append(button);
     });
