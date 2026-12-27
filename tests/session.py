@@ -46,7 +46,10 @@ if __name__ == "__main__":
         return got[0] if got else None
 
     if step == "write":
+        window.calculator.calculator.set_function_text("sin(x)")
         window.set_mode(studio_window.CANVAS)
+    else:
+        assert window.calculator.calculator.function.get_text() == "sin(x)"
     end = time.monotonic() + 20
     while script("document.body?.dataset.ready") != "true" and time.monotonic() < end:
         pump(0.1)

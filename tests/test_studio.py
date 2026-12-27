@@ -28,6 +28,18 @@ def run(*arguments, seconds=90):
 
 
 class StorageTests(unittest.TestCase):
+    def test_failed_save_can_be_retried(self):
+        with tempfile.TemporaryDirectory() as folder:
+            blocked = Path(folder) / "blocked"
+            blocked.touch()
+            storage = CanvasStorage(blocked / "sheet.json")
+            storage.note('studio-storage:["first", "value"]')
+            self.assertTrue(storage.failed)
+            storage.path = Path(folder) / "sheet.json"
+            storage.note('studio-storage:["next", "new"]')
+            self.assertFalse(storage.failed)
+            self.assertEqual(CanvasStorage(storage.path).data["first"], "value")
+
     def test_a_damaged_file_and_other_messages_do_no_harm(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "new" / "canvas.json"
@@ -54,8 +66,10 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["canvas_critical"], "100")
         self.assertIn("Si", found["canvas_oscillatory"])
         self.assertIn("0.333333333333", found["canvas_fallback"])
+        self.assertEqual(found["parameter_limit"], "125/2")
+        self.assertTrue(found["draft_restored"])
         self.assertEqual(found["exchange"], "5/3")
-        self.assertEqual(found["canvas_menus"], 7)
+        self.assertEqual(found["canvas_menus"], 8)
         self.assertEqual(found["canvas_engines"], "SymPy, Rubi rules, FriCAS, Giac (KhiCAS)")
 
     def test_the_mode_and_the_sheet_come_back_after_a_quick_quit(self):

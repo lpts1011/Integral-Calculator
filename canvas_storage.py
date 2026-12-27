@@ -36,6 +36,7 @@ window.studioCopy = (text) => console.info(`studio-copy:${text}`);
 class CanvasStorage:
     def __init__(self, path: Path | None):
         """Without a path nothing is read or written."""
+        self.failed = False
         self.path = path
         self.data: dict[str, str] = {}
         if path is not None:
@@ -61,9 +62,12 @@ class CanvasStorage:
     def _write(self) -> None:
         if self.path is None:
             return
-        with contextlib.suppress(OSError):
+        try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             # Never half a file, whatever happens meanwhile.
             partial = self.path.with_suffix(".part")
             partial.write_text(json.dumps(self.data), encoding="utf-8")
             os.replace(partial, self.path)
+            self.failed = False
+        except OSError:
+            self.failed = True

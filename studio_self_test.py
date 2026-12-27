@@ -255,7 +255,8 @@ class Check:
         self.wait(lambda: not window.open_button.isEnabled(), 5, "nothing to open")
         self.script(
             r"sheet.insert(sheet.lines[0].id, 'f\\left(x\\right)=x^2+1');"
-            r"sheet.select(sheet.insert(sheet.lines.at(-1).id, '\\int_0^{a}f\\left(x\\right)\\,dx').id); 1"
+            r"sheet.select(sheet.insert(sheet.lines.at(-1).id, "
+            r"'\\int_0^{a}f\\left(x\\right)\\,dx').id); 1"
         )
         self.wait(window.open_button.isEnabled, 10, "an integral to open")
         lines = self.script("sheet.lines.length")
@@ -334,6 +335,71 @@ class Check:
         self.script_until(f"sheet.lines.length === {lines}", 5, "Undo")
         self.found["canvas_menus"] = len(actions)
 
+    def usability(self, folder: Path) -> None:
+        """Check conflicts, draft recovery and the graph layout in the actual app."""
+        from studio_window import CANVAS, INTEGRAL
+
+        window = self.window
+        calculator = window.calculator
+        tab = calculator.calculator
+        window.set_mode(INTEGRAL)
+        calculator.graph_action.trigger()
+        if not calculator.steps_view.isHidden() or not calculator.left_scroll.isHidden():
+            raise AssertionError("Integral graph did not expand")
+        calculator.graph_action.trigger()
+        tab.set_function_text("a*x")
+        tab.set_parameter_text("a=5")
+        tab.lower.set_text("0")
+        tab.upper.set_text("a")
+        before = calculator.last_record
+        tab.calculate()
+        if self.solved_in_integral(before) != "125/2":
+            raise AssertionError("Integral did not use its own parameter in the limit")
+        if calculator.copies().get("Exact answer") != "125/2" or not calculator.copies().get(
+            "LaTeX"
+        ):
+            raise AssertionError(calculator.copies())
+        window.open_button.click()
+        self.script_until(
+            "chosenIntegral()?.upper === '5' && chosenIntegral()?.function === '5*x'",
+            8,
+            "the resolved integral",
+        )
+        state = "solver.state(sheet.selected)"
+        self.script_until(f"{state}?.status === 'done'", 30, "the new answer")
+        self.found["parameter_limit"] = self.script(f"{state}.result.plain")
+        if self.found["parameter_limit"] != "125/2" or self.script("sheet.lines[0].latex") != "a=2":
+            raise AssertionError("Canvas changed the bounds or the existing slider")
+        focus = next(a for a in window.canvas_actions if a.text() == "Toggle Graph Only")
+        width = "document.getElementById('graph').offsetWidth"
+        original = self.script(width)
+        focus.trigger()
+        self.script_until(f"{width} > {original}", 5, "graph focus")
+        self.picture(folder / "graph-only.png")
+        focus.trigger()
+        self.script_until(f"{width} === {original}", 5, "columns restored")
+        window.set_mode(INTEGRAL)
+        tab.set_function_text("sin(x)")
+        tab.set_parameter_text("")
+        tab.upper.set_text("")
+        window.open_button.click()
+        if window.mode != INTEGRAL or "upper" not in calculator.status_label.text():
+            raise AssertionError("Missing limit was not identified")
+        window.set_mode(CANVAS)
+        before = calculator.last_record
+        window.open_button.click()
+        self.wait(lambda: window.mode == INTEGRAL, 5, "opening in Integral")
+        self.solved_in_integral(before)
+        self.picture(folder / "restore.png")
+        window.restore_button.click()
+        if (
+            tab.function.get_text() != "sin(x)"
+            or tab.upper.get_text()
+            or tab.lower.get_text() != "0"
+        ):
+            raise AssertionError("The unfinished draft was lost")
+        self.found["draft_restored"] = True
+
 
 def run(output: str) -> int:
     path = Path(output).resolve()
@@ -346,6 +412,7 @@ def run(output: str) -> int:
         check.switching()
         check.exchange()
         check.canvas_menus(path.parent)
+        check.usability(path.parent)
         report = {"passed": True}
     except Exception:
         report["error"] = traceback.format_exc()

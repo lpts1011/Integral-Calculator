@@ -19,7 +19,7 @@ if __name__ == "__main__":
 
     integral_studio._prepare()
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication, QMessageBox
 
     from qt_style import configure_application
     from studio_window import StudioWindow
@@ -72,8 +72,27 @@ if __name__ == "__main__":
             size = len(count)
             wait(lambda size=size: len(count) > size)
         found["steps"] = count[-1]
-        clear = calculator.history_dialog.findChild(QPushButton)
-        clear.click()
+        window._copy_options()
+        window.copy_menu.actions()[0].trigger()
+        assert app.clipboard().text() == "1/3"
+        calculator.history_list.setCurrentRow(0)
+        calculator._star()
+        calculator.favorites.setChecked(True)
+        assert not calculator.history_list.item(0).isHidden()
+        assert calculator.history_list.item(1).isHidden()
+        calculator.favorites.setChecked(False)
+        calculator.search.setText("sin")
+        assert calculator.history_list.item(0).isHidden()
+        assert not calculator.history_list.item(1).isHidden()
+        calculator.search.clear()
+        QMessageBox.question = lambda *args, **kwargs: QMessageBox.No
+        calculator.clear_history()
+        assert len(calculator.history) == 2
+        QMessageBox.question = lambda *args, **kwargs: QMessageBox.Yes
+        calculator.history_list.setCurrentRow(1)
+        calculator._delete()
+        assert len(calculator.history) == 1
+        calculator.clear_history()
         found["cleared"] = len(calculator.history)
     print(json.dumps(found), flush=True)
     window.server.stop()

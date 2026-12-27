@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 
@@ -45,7 +46,7 @@ from studio_calculator import StudioCalculator
 from theme_utils import CLASSIC, THEMES
 
 NAME = "Integral Studio"
-VERSION = "1.3"
+VERSION = "1.4"
 INTEGRAL, CANVAS = 0, 1
 MODES = ("Integral", "Canvas")
 # Warm gray, as on old workstations. Both programs have a silver gray of their own.
@@ -100,6 +101,7 @@ body[data-part="summary"], html:has(body[data-part="summary"]) {{ background: {D
 CANVAS_ACTIONS = (
     ("file", "New Sheet", "Ctrl+N", "new"),
     ("file", "Save Graph…", "Ctrl+S", "save-graph"),
+    ("view", "Toggle Graph Only", "Ctrl+Shift+G", "focus-graph"),
     ("view", "Show or Hide Steps", "", "fold-steps"),
     ("view", "History", "Ctrl+Shift+H", "open-history"),
     ("view", "Math Keyboard", "Ctrl+K", "open-keyboard"),
@@ -140,6 +142,7 @@ class CanvasPage(QWebEnginePage):
 
     # Whether an integral is selected on the sheet.
     chosen = Signal(bool)
+    saved = Signal(bool)
 
     def __init__(
         self, profile: QWebEngineProfile, address: str, storage: CanvasStorage, parent: QWidget
@@ -150,6 +153,7 @@ class CanvasPage(QWebEnginePage):
         script = QWebEngineScript()
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setName("studio-storage")
         script.setSourceCode(storage.script())
         self.scripts().insert(script)
         self.scripts().insert(_appearance(CANVAS_STYLE))
@@ -159,7 +163,9 @@ class CanvasPage(QWebEnginePage):
             self.chosen.emit(message == f"{CHOSEN}true")
         elif message.startswith(COPY):
             QGuiApplication.clipboard().setText(message[len(COPY) :])
-        elif not self.storage.note(message):
+        elif self.storage.note(message):
+            self.saved.emit(not self.storage.failed)
+        else:
             super().javaScriptConsoleMessage(level, message, line, source)
 
     def acceptNavigationRequest(self, url: QUrl, _kind, main_frame: bool) -> bool:
@@ -204,6 +210,14 @@ class StudioWindow(QMainWindow):
         self.calculator.setWindowFlags(Qt.WindowType.Widget)
         self.canvas = self._build_canvas()
         self.canvas_loaded = False
+        self.closing = False
+        self.ready = False
+        self.pending = []
+        self.loading = QTimer(self)
+        self.loading.setSingleShot(True)
+        self.loading.timeout.connect(self._check_canvas)
+        self.canvas.page().saved.connect(self._saved)
+        self.canvas.loadFinished.connect(self._loaded)
         self.canvas_chosen = False
         self.stack = QStackedWidget()
         self.stack.addWidget(self.calculator)
@@ -216,6 +230,7 @@ class StudioWindow(QMainWindow):
         column.addWidget(self._build_mode_bar())
         column.addWidget(self.stack, 1)
         self.setCentralWidget(client)
+        self.calculator.storage_changed.connect(self._notice)
         self._build_menus()
         self._restore()
 
@@ -257,7 +272,23 @@ QPushButton:checked {{
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             self.mode_buttons.addButton(button, index)
             row.addWidget(button)
+        self.notice = QLabel()
+        self.notice.setStyleSheet("background: transparent; color: #000066; border: none;")
+        row.addWidget(self.notice)
         row.addStretch(1)
+        self.retry = QPushButton("Retry")
+        self.retry.clicked.connect(self._start_canvas)
+        self.retry.hide()
+        row.addWidget(self.retry)
+        self.restore_button = QPushButton("Restore draft")
+        self.restore_button.clicked.connect(self._restore_draft)
+        self.restore_button.setToolTip("Restore the last unfinished input replaced by Canvas")
+        row.addWidget(self.restore_button)
+        self.copy_button = QPushButton("Copy result")
+        self.copy_menu = QMenu(self.copy_button)
+        self.copy_menu.aboutToShow.connect(self._copy_options)
+        self.copy_button.setMenu(self.copy_menu)
+        row.addWidget(self.copy_button)
         self.open_button = QPushButton()
         self.open_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.open_button.clicked.connect(self.open_in_other_mode)
@@ -284,7 +315,100 @@ QPushButton:checked {{
         """Only once Canvas is wanted: its engines take time and memory."""
         if not self.canvas_loaded:
             self.canvas_loaded = True
-            self.canvas.load(QUrl(self.server.address))
+            self._start_canvas()
+
+    def _start_canvas(self):
+        if getattr(self, "failed", False):
+            scripts = self.canvas.page().scripts()
+            for script in scripts.find("studio-storage"):
+                scripts.remove(script)
+                script.setSourceCode(self.storage.script())
+                scripts.insert(script)
+        self.failed = False
+        self.load_text = "Loading Canvas…"
+        self.retry.hide()
+        self.deadline = QDeadlineTimer(60000)
+        self._notice()
+        self.canvas.load(QUrl(self.server.address))
+        self.loading.start(150)
+
+    def _loaded(self, ok):
+        if not ok:
+            self._load_failed()
+
+    def _saved(self, ok):
+        self._notice()
+
+    def _notice(self):
+        if self.mode == CANVAS:
+            message = (
+                "Sheet not saved. Check disk space."
+                if self.storage.failed
+                else getattr(self, "load_text", "")
+            )
+        else:
+            message = self.calculator.save_error
+        self.notice.setText(message)
+        self.notice.setVisible(bool(message))
+        self.retry.setVisible(self.mode == CANVAS and getattr(self, "failed", False))
+
+    def _load_failed(self):
+        self.loading.stop()
+        self.failed = True
+        self.load_text = "Canvas could not start."
+        self._notice()
+
+    def _check_canvas(self):
+        self.canvas.page().runJavaScript(
+            "window.sheetIsRead && document.body?.dataset.engine === 'ready' "
+            "? 'done' : document.body?.dataset.engine",
+            self._canvas_state,
+        )
+
+    def _canvas_state(self, state):
+        if self.closing:
+            return
+        if state == "done":
+            self.ready = True
+            self.load_text = ""
+            for code in self.pending:
+                self.canvas.page().runJavaScript(code)
+            self.pending.clear()
+        elif state == "failed" or self.deadline.hasExpired():
+            self._load_failed()
+            return
+        else:
+            if state:
+                self.load_text = "Preparing math engine…" if state != "ready" else "Reading sheet…"
+            self.loading.start(150)
+        self._notice()
+
+    def keyPressEvent(self, event):
+        if (
+            event.key() == Qt.Key.Key_Escape
+            and self.mode == INTEGRAL
+            and self.calculator.graph_action.isChecked()
+        ):
+            self.calculator.graph_action.setChecked(False)
+            return
+        super().keyPressEvent(event)
+
+    def _restore_draft(self):
+        self.calculator.restore_draft()
+        self.restore_button.setVisible(self.calculator.draft is not None)
+
+    def _copy_options(self):
+        self.copy_menu.clear()
+        values = self.calculator.copies()
+        if not values:
+            self.copy_menu.addAction("Calculate an integral first").setEnabled(False)
+        for label, value in values.items():
+            action = self.copy_menu.addAction(label)
+            action.triggered.connect(lambda checked=False, text=value: self._copy(text))
+
+    def _copy(self, text):
+        QGuiApplication.clipboard().setText(text)
+        self.calculator.status_label.setText("Copied to clipboard.")
 
     def _build_menus(self) -> None:
         calculator = self.calculator
@@ -361,6 +485,9 @@ QPushButton:checked {{
         for action in self.canvas_actions:
             action.setVisible(mode == CANVAS)
             action.setEnabled(mode == CANVAS)
+        self._notice()
+        self.restore_button.setVisible(mode == INTEGRAL and self.calculator.draft is not None)
+        self.copy_button.setVisible(mode == INTEGRAL)
         self.open_button.setText(OPEN_IN[mode])
         self.open_action.setText(OPEN_IN[mode])
         self._show_open()
@@ -400,7 +527,7 @@ QPushButton:checked {{
             return
         request = self.calculator.chosen_integral()
         if request is None:
-            self.calculator.status_label.setText("Enter an integral that can be read first.")
+            self.calculator.status_label.setText(self.calculator.input_error)
             return
         self.set_mode(CANVAS)
         code = f"openIntegral({json.dumps(request)}); 1"
@@ -408,30 +535,22 @@ QPushButton:checked {{
             # Going back with the same integral adds no second line, however it is written.
             same = json.dumps(json.dumps(before, separators=(",", ":"), ensure_ascii=False))
             code = f"if (JSON.stringify(chosenIntegral()) !== {same}) {code}"
-        self._when_canvas_is_ready(code)
+        if self.ready:
+            self.canvas.page().runJavaScript(code)
+        else:
+            self.pending.append(code)
 
     def _open_in_integral(self, text: str | None) -> None:
         request = json.loads(text or "null")
         if request and self.mode == CANVAS:
             self.set_mode(INTEGRAL)
+            if self.calculator.calculator.worker_running:
+                self.calculator.status_label.setText(
+                    "Finish or cancel this calculation before importing."
+                )
+                return
             self.calculator.open_integral(request)
-
-    def _when_canvas_is_ready(self, code: str) -> None:
-        """Runs code in the page once its lines have been read: the first time it is
-        still loading."""
-
-        def answer(ready) -> None:
-            if ready:
-                self.canvas.page().runJavaScript(code)
-            else:
-                QTimer.singleShot(100, ask)
-
-        def ask() -> None:
-            self.canvas.page().runJavaScript(
-                "document.body?.dataset.engine === 'ready' && window.sheetIsRead === true", answer
-            )
-
-        ask()
+            self.restore_button.setVisible(self.calculator.draft is not None)
 
     # ---- files and settings ----
 
@@ -454,10 +573,28 @@ QPushButton:checked {{
             if geometry := self.settings.value("geometry"):
                 self.restoreGeometry(geometry)
             mode = CANVAS if self.settings.value("studio_mode") == MODES[CANVAS] else INTEGRAL
+            with contextlib.suppress(ValueError, TypeError):
+                saved = json.loads(self.settings.value("studio_drafts", "{}"))
+                for key in ("current", "previous"):
+                    data = saved.get(key) if isinstance(saved, dict) else None
+                    if isinstance(data, dict) and all(isinstance(v, str) for v in data.values()):
+                        if key == "current":
+                            self.calculator.load_inputs(data)
+                        else:
+                            self.calculator.draft = data
         self.set_mode(mode)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.closing = True
+        self.loading.stop()
         if self.settings is not None:
+            self.calculator.graph_action.setChecked(False)
+            self.settings.setValue("columns", self.calculator.workspace.saveState())
+            self.settings.setValue("rows", self.calculator.panels.saveState())
+            drafts = {"previous": self.calculator.draft}
+            if self.calculator.unfinished():
+                drafts["current"] = self.calculator.inputs()
+            self.settings.setValue("studio_drafts", json.dumps(drafts))
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.setValue("studio_mode", MODES[self.mode])
         # The page saves 0.4 s after a change; this does not wait for that.

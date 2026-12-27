@@ -13,13 +13,21 @@ Both use the same engines: SymPy, the Rubi rules, FriCAS and Giac. What stands i
 
 ![Integral mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 
+## Working in Studio
+
+- **⇧⌘O** opens the current integral in the other mode. When a parameter name is already in use with a different value, Studio substitutes the original values in both the function and its limits. The existing slider stays unchanged.
+- **Restore draft** brings back the last unfinished Integral input replaced by a transfer. Studio saves unfinished inputs locally in its preferences on normal quit.
+- **⇧⌘G** expands the graph in either mode and restores the panels. Drag the dividers to resize them. In Canvas you can also use the arrow keys on a focused divider.
+- **⇧⌘H** opens searchable history. In Integral, select a row to mark it as a favorite or delete it. In Canvas, clearing can be undone for 15 seconds.
+- **Copy result** offers the available exact answer, decimal and LaTeX in Integral.
+
 ## Download for Apple silicon · macOS 13 or later
 
-[Download Integral Studio v1.3](https://github.com/lpts1011/IntegralStudio/releases/download/v1.3/IntegralStudio-v1.3-macOS-arm64.zip), or see [Releases](https://github.com/lpts1011/IntegralStudio/releases/latest).
+[Download Integral Studio v1.4](https://github.com/lpts1011/IntegralStudio/releases/download/v1.4/IntegralStudio-v1.4-macOS-arm64.zip), or see [Releases](https://github.com/lpts1011/IntegralStudio/releases/latest).
 
 Unzip the archive and open `Integral Studio.app`. The build is ad hoc signed and has not been notarized by Apple.
 
-Canvas saves its sheet as you work, in `~/Library/Application Support/Peichi Li/Integral Studio/canvas.json`. What was saved by IntegralCanvas in a browser is not taken over. The last 200 calculations of Integral are kept in `integral-history.json` beside it, until you press **Clear history** in the History window.
+Canvas saves its sheet as you work, in `~/Library/Application Support/Peichi Li/Integral Studio/canvas.json`. What was saved by IntegralCanvas in a browser is not taken over. The last 200 calculations of Integral are kept in `integral-history.json` beside it, unless you delete them. Favorites count toward the same limit.
 
 ## How it is put together
 
@@ -42,7 +50,7 @@ export STUDIO_CANVAS="$PWD/build/sources/canvas"
 
 ## Build and test
 
-The [complete v1.3 source bundle](https://github.com/lpts1011/IntegralStudio/releases/download/v1.3/IntegralStudio-v1.3-sources.zip) includes the Studio code and the exact Calculator and Canvas build inputs, including the updated integration engine and offline browser assets. Run these commands from the extracted Studio folder with Python 3.14 and the macOS command-line tools installed.
+The [complete v1.4 source bundle](https://github.com/lpts1011/IntegralStudio/releases/download/v1.4/IntegralStudio-v1.4-sources.zip) includes the Studio code and the exact Calculator and Canvas build inputs, including the updated integration engine and offline browser assets. Run these commands from the extracted Studio folder with Python 3.14 and the macOS command-line tools installed.
 
 ```sh
 python3.14 -m venv ~/.venvs/integral-calculator
