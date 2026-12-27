@@ -1,6 +1,6 @@
 // Retire the worker at the previous address. Existing tabs can finish a calculation
 // and save their inputs before their controllerchange handler reloads the page.
-const destination = "https://lpts1011.github.io/Integral-Calculator-Web/";
+const destination = "https://lpts1011.github.io/Integral-Studio-Web/";
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {

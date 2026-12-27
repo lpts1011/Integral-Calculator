@@ -1,6 +1,6 @@
 # Integral Calculator Desktop
 
-[Open the web calculator](https://lpts1011.github.io/Integral-Calculator-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Calculator-Web)
+[Open the web calculator](https://lpts1011.github.io/Integral-Studio-Web/) · [Web repository and support](https://github.com/lpts1011/Integral-Studio-Web)
 
 [![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
 [![Windows build](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/windows.yml)
@@ -16,7 +16,7 @@ indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. History and
 area animations are included. The desktop app works offline.
 
-The [browser calculator](https://github.com/lpts1011/Integral-Calculator-Web)
+The [browser calculator](https://github.com/lpts1011/Integral-Studio-Web)
 has its own source, tests, issues and releases. Each project can be built
 without checking out the other.
 
@@ -58,7 +58,7 @@ before they are shown, and answers are labelled by source.
   The Windows build has no Giac or FriCAS, because neither has a Windows
   package; it uses SymPy and the Rubi teaching rules, and those two engines
   appear greyed out in complex mode.
-- **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Calculator-Web/)
+- **Web**: [the browser calculator](https://lpts1011.github.io/Integral-Studio-Web/)
   runs on any device.
 
 See [CHANGELOG.md](CHANGELOG.md) for details of each release.

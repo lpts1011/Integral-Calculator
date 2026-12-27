@@ -294,8 +294,8 @@ check, and the steps explain themselves.
 
 - Desktop development, testing and downloads now live in this project.
   The desktop app runs independently on macOS and Windows.
-- [Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator-Web/)
-  has its own [source, issue tracker and releases](https://github.com/lpts1011/Integral-Calculator-Web).
+- [Integral Calculator Web](https://lpts1011.github.io/Integral-Studio-Web/)
+  has its own [source, issue tracker and releases](https://github.com/lpts1011/Integral-Studio-Web).
   Bookmarks for the previous address continue to open the calculator.
 
 ## [8.0] - 2026-12-14
