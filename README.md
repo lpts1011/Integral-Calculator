@@ -4,9 +4,9 @@
 
 [![Web checks and deployment](https://github.com/lpts1011/Integral-Studio-Web/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Studio-Web/actions/workflows/pages.yml)
 
-[Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Calculator Web v9.4](https://github.com/lpts1011/Integral-Studio-Web/releases/tag/v9.4) · [Contributing](CONTRIBUTING.md)
+[Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.0** brings two workspaces to the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. The original Integral Calculator Web lives on as Integral mode. Its Git history and releases are preserved.
+**Version 10.0** brings two workspaces to the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 

@@ -14,10 +14,10 @@
 // so this script, which makes returning visitors install the new version.
 const VERSION = "__VERSION__";
 const SHELL_HASH = "__SHELL_HASH__";
-const CACHE = `icweb-${VERSION}-${SHELL_HASH}`;
+const CACHE = `studioweb-${VERSION}-${SHELL_HASH}`;
 const SHELL = __SHELL__;
 const PYODIDE_VERSION = "__PYODIDE_VERSION__";
-const PYODIDE_PREFIX = "icweb-pyodide-";
+const PYODIDE_PREFIX = "studioweb-pyodide-";
 const PYODIDE_CACHE = `${PYODIDE_PREFIX}${PYODIDE_VERSION}`;
 
 // Pyodide's own files, and the packages the worker loads before "ready".
@@ -87,7 +87,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (!name.startsWith("icweb-") || name === CACHE || name === PYODIDE_CACHE) continue;
+        if (!name.startsWith("studioweb-") || name === CACHE || name === PYODIDE_CACHE) continue;
         await caches.delete(name);
       }
       await self.clients.claim();

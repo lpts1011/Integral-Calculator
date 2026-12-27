@@ -6,12 +6,14 @@
 
 ### Integral Studio Web
 
-- Integral Calculator Web becomes Integral Studio Web. Integral and Canvas share one offline build and keep their state when switching modes.
+- Integral Studio Web is a new site beside [Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator-Web/), whose engine and history it builds on. Each keeps its own offline copy. Integral and Canvas share one offline build and keep their state when switching modes.
 - Move an integral between workspaces with its variable, parameters and bounds. Conflicting slider names keep their original values.
 - Correct false divergence for near-critical powers and sine and cosine integrals with a reciprocal phase at zero.
 - Explore functions, derivatives, implicit curves, slope fields, draggable bounds and animated signed area in Canvas.
 - Search and favorite Integral history, recover a draft, copy results, resize panes, save an SVG and expand either graph.
 - All computations run locally with SymPy, Rubi and numerical methods. A future computation service can provide a Worker-compatible port. No server is configured.
+
+The versions below are those of Integral Calculator Web.
 
 ## [9.4] - 2026-12-24
 

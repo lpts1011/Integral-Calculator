@@ -27,7 +27,7 @@
     window.matchMedia("(pointer: coarse)").matches || (navigator.deviceMemory || 8) <= 4;
   const FIELD_IDS = ["upper", "lower", "function", "variable", "parameters"];
   // The inputs kept across the reload that brings in a new version.
-  const UPDATE_KEY = "ic-update-inputs";
+  const UPDATE_KEY = "studio-update-inputs";
 
   class StoppedError extends Error {
     constructor() {

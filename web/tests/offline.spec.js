@@ -29,7 +29,7 @@ function swConstant(name, text = fs.readFileSync(SCRIPT, "utf8")) {
 
 // The shell cache's name: the version and the hash of the site's files.
 function shellCache(text) {
-  return `icweb-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
+  return `studioweb-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
 }
 
 // The paths a cache holds, relative to the site.
@@ -43,7 +43,7 @@ function cacheKeys(page, name) {
 
 // The Pyodide cache's name: the pinned Pyodide version.
 function pyodideCache(text) {
-  return `icweb-pyodide-${swConstant("PYODIDE_VERSION", text)}`;
+  return `studioweb-pyodide-${swConstant("PYODIDE_VERSION", text)}`;
 }
 
 // What the page's caches hold, as paths relative to the site.
@@ -176,9 +176,9 @@ test("the cache is named after the version and the files, and nothing is left fr
   await firstVisit(page);
   const {version} = await (await page.request.get("/version.json")).json();
   const names = await page.evaluate(() => caches.keys());
-  expect(shellCache()).toMatch(new RegExp(`^icweb-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
+  expect(shellCache()).toMatch(new RegExp(`^studioweb-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
   expect(names.sort()).toEqual([shellCache(), pyodideCache()].sort());
-  expect(pyodideCache()).toBe(`icweb-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
+  expect(pyodideCache()).toBe(`studioweb-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
 });
 
 test("the cache holds the shell, Pyodide's start-up files and the lazy wheels", async ({page}) => {
@@ -222,8 +222,10 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   const before = await cacheKeys(page, pyodideCache());
   await page.evaluate(async (current) => {
     await (await caches.open("ic-8.0-12345678")).put("/desktop.txt", new Response("unrelated"));
-    await (await caches.open("icweb-old")).put("/old.txt", new Response("old"));
-    await (await caches.open("icweb-pyodide-0.0.1")).put("/old.txt", new Response("old"));
+    // Integral Calculator Web on the same origin keeps its own copy.
+    await (await caches.open("icweb-9.4-12345678")).put("/calculator.txt", new Response("other site"));
+    await (await caches.open("studioweb-old")).put("/old.txt", new Response("old"));
+    await (await caches.open("studioweb-pyodide-0.0.1")).put("/old.txt", new Response("old"));
     // Shows that the same pin keeps its cache whole, not refilled.
     await (await caches.open(current)).put(
       new URL("pyodide/marker.txt", location.href),
@@ -241,8 +243,10 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   const updated = await nextRelease(page, (text) => text.replace(`"${version}"`, '"9.9.9-test"'));
 
   const names = await page.evaluate(() => caches.keys());
-  expect(names.sort()).toEqual(["ic-8.0-12345678", shellCache(updated), pyodideCache()].sort());
-  expect(shellCache(updated)).toMatch(/^icweb-9\.9\.9-test-[0-9a-f]{8}$/);
+  expect(names.sort()).toEqual([
+    "ic-8.0-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(),
+  ].sort());
+  expect(shellCache(updated)).toMatch(/^studioweb-9\.9\.9-test-[0-9a-f]{8}$/);
   const after = await cacheKeys(page, pyodideCache());
   expect(after).toContain("pyodide/marker.txt");
   for (const key of before) expect(after).toContain(key);
@@ -252,7 +256,7 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   expect(await fieldValues(page)).toEqual(typed);
   await expect(page.locator("#method")).toHaveValue("Simpson");
   await expect(page.locator("#options")).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem("ic-update-inputs"))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem("studio-update-inputs"))).toBeNull();
   await expect(page.locator("#status-detail")).toHaveText("");
 });
 
@@ -291,7 +295,7 @@ test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculat
     text.replace(`const PYODIDE_VERSION = "${swConstant("PYODIDE_VERSION", text)}"`, 'const PYODIDE_VERSION = "0.0.0-test"')
   );
   const fresh = pyodideCache(updated);
-  expect(fresh).toBe("icweb-pyodide-0.0.0-test");
+  expect(fresh).toBe("studioweb-pyodide-0.0.0-test");
 
   // The update arrived during the calculation, and the reload waited for its result.
   const stored = await page.evaluate(() => ({
@@ -308,7 +312,7 @@ test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculat
   const names = await page.evaluate(() => caches.keys());
   expect(names).toContain(fresh);
   expect(names).not.toContain(oldPyodide);
-  expect(names.filter((name) => name.startsWith("icweb-pyodide-"))).toEqual([fresh]);
+  expect(names.filter((name) => name.startsWith("studioweb-pyodide-"))).toEqual([fresh]);
   const keys = await cacheKeys(page, fresh);
   expect(keys).not.toContain("pyodide/marker.txt");
   expect(keys).toContain("pyodide/pyodide.mjs");

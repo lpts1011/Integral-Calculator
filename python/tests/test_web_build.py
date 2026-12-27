@@ -118,8 +118,8 @@ class WebBuildTests(unittest.TestCase):
         version = re.search(r'const VERSION = "([^"]+)";', text).group(1)
         digest = re.search(r'const SHELL_HASH = "([^"]+)";', text).group(1)
         self.assertRegex(digest, r"^[0-9a-f]{8}$")
-        self.assertIn("const CACHE = `icweb-${VERSION}-${SHELL_HASH}`;", text)
-        return f"icweb-{version}-{digest}"
+        self.assertIn("const CACHE = `studioweb-${VERSION}-${SHELL_HASH}`;", text)
+        return f"studioweb-{version}-{digest}"
 
     def test_shell_cache_name_follows_the_content(self):
         import importlib.util
@@ -130,7 +130,7 @@ class WebBuildTests(unittest.TestCase):
         spec.loader.exec_module(build)
         version = build.read_version()
         name = self.shell_cache(self.out)
-        self.assertTrue(name.startswith(f"icweb-{version}-"))
+        self.assertTrue(name.startswith(f"studioweb-{version}-"))
         with tempfile.TemporaryDirectory() as tmp:
             again = Path(tmp) / "again"
             build.build(again, Path(tmp) / "cache", with_pyodide=False)
