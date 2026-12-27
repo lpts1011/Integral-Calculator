@@ -19,6 +19,18 @@ def one(text, *others):
     return read(text, *others)[0]
 
 
+def run_module(script):
+    # A full derivative batch can exceed Linux's limit for a single argv entry.
+    done = subprocess.run(
+        ["node", "--input-type=module", "-"],
+        input=script,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(done.stdout)
+
+
 def run_js(cases):
     """[(js, x, {name: value})] -> values, with the page's own special functions."""
     script = f"""
@@ -27,10 +39,7 @@ def run_js(cases):
       const out = cases.map(([js, x, U]) => new Function("S", "U", "x", "return " + js)(S, U, x));
       console.log(JSON.stringify(out.map((v) => Number.isFinite(v) ? v : String(v))));
     """
-    done = subprocess.run(
-        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
-    )
-    return json.loads(done.stdout)
+    return run_module(script)
 
 
 class SlopeTests(unittest.TestCase):
@@ -317,13 +326,7 @@ class ValueTests(unittest.TestCase):
           const [circle, other] = {json.dumps([lines[0]["js"], lines[3]["js"]])};
           console.log(JSON.stringify([at(circle, 3, 4), at(circle, 6, 0), at(other, 2, 1)]));
         """
-        done = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        for value, expected in zip(json.loads(done.stdout), [0, 11, 1 + math.e], strict=True):
+        for value, expected in zip(run_module(script), [0, 11, 1 + math.e], strict=True):
             self.assertAlmostEqual(value, expected)
 
     def test_nothing_is_simplified_away(self):
