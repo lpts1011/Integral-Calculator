@@ -334,7 +334,7 @@ class IntegralTab(QWidget):
                 edtField.changed.connect(self._update_step_preview)
         if hasattr(self.parameters, "changed"):
             self.parameters.changed.connect(self.parameters_text_changed.emit)
-            for edtField in (self.function, self.variable):
+            for edtField in (self.function, self.variable, self.lower, self.upper):
                 edtField.changed.connect(lambda *_args: self._letters_timer.start())
         for szName, *_rest in FIELDS:
             edtField = getattr(self, szName)
@@ -444,7 +444,7 @@ class IntegralTab(QWidget):
         values = numeric_parameters(self._inner(text))
         return {self._inner(name): value for name, value in values.items()}
 
-    # Parameters: one for each other letter in the function.
+    # A parameter can occur in the function, either limit, or both.
 
     def follow_letters(self) -> None:
         """Give every new letter the value 1, or the one it had; drop those that are gone."""
@@ -452,6 +452,11 @@ class IntegralTab(QWidget):
         names = parameter_names(self._inner(self.function.get_text()))
         if names is None:
             return  # Half-typed: keep the rows as they are.
+        for field in (self.lower, self.upper):
+            extra = parameter_names(self._inner(field.get_text()))
+            if extra is None:
+                return  # Keep the existing rows while a limit is incomplete.
+            names.extend(name for name in extra if name not in names)
         names = [self._inner(name) for name in names]
         current = assignment_texts(self.parameters.get_text())
         self._remembered_values.update(current)
@@ -671,7 +676,9 @@ class IntegralTab(QWidget):
         }
         return context
 
-    def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):
+    def _numerical_inputs(
+        self, method: str, context: dict[str, str], delta_text: str = "", *, cancel=None
+    ):
         if self._mode == "complex" and calculation.choose_path(AUTO_METHOD, context) == "improper":
             raise ValueError("Use the Symbolic tab for infinite limits.")
         return prepare_tab2_inputs(
@@ -683,7 +690,7 @@ class IntegralTab(QWidget):
             shown_func=context["shown_func"],
             input_func=context["input_func"],
             params_text=context["params_text"],
-            options={"cancel": self.cancel_event},
+            options={"cancel": self.cancel_event if cancel is None else cancel},
         )
 
     # Area animation.
@@ -867,18 +874,24 @@ class IntegralTab(QWidget):
     def compare_methods(self) -> None:
         if not self._can_start():
             return
+        self.follow_letters()
         self._start_fricas_check("numerical", {})
         try:
             szDelta = self._chosen_method()[1] if self._mode == "complex" else ""
-            recInput = self._numerical_inputs(AUTO_METHOD, self._read_inputs(), szDelta)
+            context = self._read_inputs()
+            cancel = threading.Event()
+            recInput = self._numerical_inputs(AUTO_METHOD, context, szDelta, cancel=cancel)
         except Exception as exc:
             self._show_error("comparison_error", "Error in method comparison: ", exc)
             return
-        self._begin_work()
+        self._begin_work(cancel)
         run_in_background(
             self.thread_pool,
             lambda: compare_numerical_methods(recInput),
-            on_result=lambda rows: (self._freeze_end(), self._finish_comparison(rows, recInput)),
+            on_result=lambda rows: (
+                self._freeze_end(),
+                self._finish_comparison(rows, recInput, context),
+            ),
             on_error=lambda exc: (
                 self._freeze_end(),
                 self._show_error("comparison_error", "Error in method comparison: ", exc),
@@ -890,6 +903,7 @@ class IntegralTab(QWidget):
         """Run every symbolic engine on the integral and show the answers side by side."""
         if not self._can_start():
             return
+        self.follow_letters()
         self._start_fricas_check("numerical", {})
         try:
             recRequest = self._read_inputs()
@@ -1075,8 +1089,8 @@ class IntegralTab(QWidget):
         )
         return False
 
-    def _begin_work(self) -> None:
-        self.cancel_event = threading.Event()
+    def _begin_work(self, cancel=None) -> None:
+        self.cancel_event = cancel if cancel is not None else threading.Event()
         self.stage_label.setText("Calculating…")
         self.worker_running = True
         self.start_time = time.perf_counter()
@@ -1125,7 +1139,13 @@ class IntegralTab(QWidget):
         fields = {"lower": (self.lower, lower), "upper": (self.upper, upper)}
         texts = {}
         for role, (field, value) in fields.items():
-            if _same_value(field.get_text(), value):
+            try:
+                resolved = calculation.resolve_limit(
+                    self._inner(field.get_text()), self._inner(self.parameters.get_text())
+                )
+            except ValueError:
+                continue
+            if _same_value(resolved, value):
                 texts[role] = field.get_text()
         for role, (_field, value) in fields.items():
             if role in texts:
@@ -1267,19 +1287,23 @@ class IntegralTab(QWidget):
                 if shapes is not None:
                     self.rule_shapes_requested.emit(shapes)
 
-    def _finish_comparison(self, rows: list[dict], inputs) -> None:
+    def _finish_comparison(self, rows: list[dict], inputs, context) -> None:
         if self.cancel_event.is_set():
             return
         aPassed = [row for row in rows if row["status"] == "ok"]
         if aPassed:
+            variable = context["variable"]
+            shown = swap_math(inputs.shown_func, variable)
             recBest = min(aPassed, key=lambda row: row["time"])
             szTemplate = (
                 f"{history_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
-                f"{inputs.shown_func} dx; {history_word('fastest', 'fastest')}={recBest['method']}"
+                f"{shown} d{variable}; {history_word('fastest', 'fastest')}={recBest['method']}"
             )
             self._record(
                 {
                     "type": "comparison",
+                    "typed": context["typed"],
+                    "variable": variable,
                     "func": inputs.input_func,
                     "params": inputs.params_text,
                     "shown_func": inputs.shown_func,

@@ -484,6 +484,22 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         self.assertFalse(self.tab.worker_running)
 
+    def test_comparison_uses_a_fresh_cancellation_event(self):
+        self.fill("x", "0", "1")
+        observed = []
+
+        def compare(inputs):
+            observed.append(inputs.options.cancel.is_set())
+            self.tab.cancel_button.click()
+            observed.append(inputs.options.cancel.is_set())
+            return []
+
+        with patch("qt_integral_tab.compare_numerical_methods", side_effect=compare):
+            self.tab.compare_methods()
+            self.tab.compare_methods()
+        self.assertEqual(observed, [False, True, False, True])
+        self.assertFalse(self.errors)
+
     def test_cancel_before_comparison_delivery_does_not_show_a_dialog(self):
         self.fill("x^2", "0", "1")
 
@@ -531,6 +547,64 @@ class IntegralTabTests(unittest.TestCase):
         self.assertIn("Divergent", record["display"])
         self.assertIn("(principal value 0)", record["display"])
         self.assertEqual(record["principal_value"], pv)
+
+    def test_limit_parameters_use_the_same_defaults_as_the_function(self):
+        self.fill("a*x", "-b", "a+b")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "a=1, b=1")
+        self.fill("x", "-inf", "pi/2")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "")
+
+    def test_parameter_only_in_limit_survives_calculation_and_history(self):
+        self.fill("x", "0", "a", "a=5")
+        with self.exact("compute_tab1_result"):
+            self.tab.calculate()
+        self.assertEqual(self.errors, [])
+        record = self.records[-1]
+        self.assertEqual((record["raw"], record["upper"]), ("25/2", "5"))
+        self.tab.reset()
+        self.tab.refill(record)
+        self.assertEqual(self.tab.upper.get_text(), "a")
+        self.assertEqual(self.tab.parameters.get_text(), "a=5")
+        self.assertEqual(self.tab.preview_request("a=3")[1:], (0.0, 3.0))
+
+    def test_limit_letters_follow_variable_and_keep_exact_values(self):
+        self.fill("t", "-x", "x/2", "x=pi")
+        self.tab.set_variable_text("t")
+        self.tab.follow_letters()
+        self.assertEqual(self.tab.parameters.get_text(), "x=pi")
+        context = self.tab._read_inputs()
+        self.assertEqual((context["lower"], context["upper"]), ("-pi", "pi/2"))
+        self.tab.upper.set_text("t")
+        with self.assertRaises(ValueError):
+            self.tab._read_inputs()
+
+    def test_dragging_one_end_keeps_the_other_linked_to_its_parameter(self):
+        self.fill("a*x", "0", "a+1", "a=2")
+        with patch.object(self.tab, "recalculate"):
+            self.tab.apply_dragged_limits(1.0, 3.0, span=4.0)
+        self.assertEqual(self.tab.upper.get_text(), "a+1")
+        self.assertEqual(self.tab.preview_request("a=4")[1:], (1.0, 5.0))
+
+    def test_method_comparison_keeps_typed_limits_and_differential(self):
+        self.fill("x*t", "x", "0", "x=2")
+        self.tab.set_variable_text("t")
+        rows = [{"method": "Simpson", "result": -4.0, "time": 0.001, "status": "ok"}]
+        with (
+            patch("qt_integral_tab.compare_numerical_methods", return_value=rows),
+            patch.object(IntegralTab, "_show_comparison_dialog"),
+        ):
+            self.tab.compare_methods()
+        self.assertEqual(self.errors, [])
+        record = self.records[-1]
+        self.assertIn(" dt", record["display"])
+        self.tab.reset()
+        self.tab.refill(record)
+        self.assertEqual(self.tab.variable.get_text(), "t")
+        self.assertEqual(self.tab.function.get_text(), "x*t")
+        self.assertEqual(self.tab.lower.get_text(), "x")
+        self.assertEqual(self.tab.parameters.get_text(), "x=2")
 
     def test_dragged_limits_fill_fields_and_calculate(self):
         self.fill("cos(x)", "0", "1")
