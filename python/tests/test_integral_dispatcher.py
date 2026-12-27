@@ -70,6 +70,24 @@ class PlanTests(unittest.TestCase):
 
 
 class RunTests(unittest.TestCase):
+    def test_reciprocal_phase_both_directions(self):
+        for wave, expected in (
+            ("sin(1/x)/x", 0.624713256427714),
+            ("sin(1/x)/x^(3/2)", 0.632777533868738),
+        ):
+            for a, b, sign in (("0", "1", 1), ("1", "0", -1)):
+                result = dispatcher.run_auto("exact", context(wave, a, b), timeout=8)
+                self.assertEqual(result["route"], ["rules:answer"])
+                self.assertAlmostEqual(result["numeric_value"], sign * expected, places=10)
+
+    def test_arctangent_square(self):
+        from verification import verify
+
+        ctx = context("atan(x)^2")
+        result = dispatcher.run_auto("exact", ctx, timeout=8)
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertEqual(verify("exact", ctx, result), "passed")
+
     def test_the_route_is_recorded(self):
         result = calculation.auto_result("exact", context("x^2", "0", "1"), timeout=8)
         self.assertEqual(result["route"], ["sympy:answer"])

@@ -11,7 +11,7 @@
 
 ![Integral Calculator with the integral of x sin(x) from 0 to 2π: the exact result −2π, confirmed by FriCAS, the graph with positive and negative area, and the worked steps with three methods to choose from](docs/images/integral-calculator-main.png)
 
-**v10.5 · Milestone Edition** for macOS calculates definite,
+**v10.6 · Milestone Edition** for macOS calculates definite,
 indefinite and improper integrals. It shows exact results when possible,
 numerical estimates, steps and interactive graphs. History and
 area animations are included. The desktop app works offline.
@@ -47,10 +47,10 @@ before they are shown, and answers are labelled by source.
 ## Download
 
 - **macOS** (Apple silicon, macOS 13 or later):
-  [Integral-Calculator-Python-macOS-arm64-v10.5.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.5/Integral-Calculator-Python-macOS-arm64-v10.5.zip).
+  [Integral-Calculator-Python-macOS-arm64-v10.6.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.6/Integral-Calculator-Python-macOS-arm64-v10.6.zip).
   Unzip it and open the app with right-click → **Open** the first time.
   The app is ad-hoc signed and has no Apple notarization.
-- **Windows** (x64): v10.5 has no Windows build; the latest one is v10.0,
+- **Windows** (x64): v10.6 has no Windows build; the latest one is v10.0,
   [Integral-Calculator-Python-Windows-x64-v10.0.zip](https://github.com/lpts1011/Integral-Calculator/releases/download/v10.0/Integral-Calculator-Python-Windows-x64-v10.0.zip),
   without the draggable limits, parameter sliders and principal values.
   Unzip it and run `Integral_Calculator_Python.exe`. You can also build it with
@@ -85,7 +85,9 @@ See [CHANGELOG.md](CHANGELOG.md) for details of each release.
 - **Drag the limits** on the graph: the shaded area and an approximate value
   follow the a and b lines, and letting go calculates the new integral.
   **Parameter rows** under the integral, each with a box and a slider, do the
-  same for values such as `a = 2`.
+  same for values such as `a = 2`. A parameter can appear in the function,
+  either limit, or both. Each new letter starts at 1. Set its value in the row.
+  For example, `a*x` from `0` to `a` with `a=5` gives `125/2`.
 - **Any variable**: change the letter after d to integrate over t or θ, with x
   as a constant.
 - **Integration Steps** explain why each step is allowed and offer several methods

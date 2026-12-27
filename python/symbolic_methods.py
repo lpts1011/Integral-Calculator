@@ -668,6 +668,70 @@ NOT_CONVERGED_MESSAGE = (
 )
 
 
+def transformed_number(expr, lower, upper):
+    """Independent quadrature in a variable that resolves the tail."""
+    from parser_utils import x_sym
+    from rule_answers import reciprocal_wave
+
+    from solving import cos, exp, sin, sympify
+
+    lo, hi = sorted((lower, upper))
+    if lo != 0 or not hi > 0:
+        return None
+    sign = 1 if lower < upper else -1
+    if math.isfinite(hi):
+        wave = reciprocal_wave(expr, sympify(0), sympify(hi))
+        if wave is None:
+            return None
+        trig, power, start, _ = wave
+        start = float(start)
+        if not 1e-5 <= start <= 1e5:
+            return None
+        weight = "sin" if trig == sin else "cos"
+        exponent = float(power) - 2
+        from scipy.integrate import quad
+
+        output = quad(
+            lambda t: t**exponent,
+            start,
+            math.inf,
+            weight=weight,
+            wvar=1.0,
+            epsabs=1e-11,
+            full_output=True,
+        )
+        if len(output) == 3 and output[1] < 1e-9:
+            return sign * output[0], output[1]
+    elif expr.func == exp:
+        slope = expr.args[0].coeff(x_sym)
+        if slope.is_negative and expr.args[0] == slope * x_sym:
+            from scipy.integrate import quad
+
+            rate = -float(slope)
+            if 0 < rate < math.inf:
+                value, error = quad(lambda t: math.exp(-t), 0, math.inf, epsrel=1e-12, epsabs=1e-12)
+                return sign * value / rate, error / rate
+    elif expr in (sin(x_sym**2), cos(x_sym**2)):
+        from scipy.integrate import quad
+
+        # t=x² away from zero, where the Jacobian is bounded.
+        sine = expr.func == sin
+        trig = math.sin if sine else math.cos
+        head, error = quad(lambda x: trig(x * x), 0, 1)
+        tail = quad(
+            lambda t: 0.5 / math.sqrt(t),
+            1,
+            math.inf,
+            weight="sin" if sine else "cos",
+            wvar=1.0,
+            epsabs=1e-11,
+            full_output=True,
+        )
+        if len(tail) == 3 and tail[1] < 1e-9:
+            return sign * (head + tail[0]), error + tail[1]
+    return None
+
+
 def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     """Value and error estimate when no exact form is found, or not found in time.
 
@@ -677,6 +741,16 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     from integration_engine import CalculationCancelled
 
     try:
+        if cancel is not None and cancel.is_set():
+            raise CalculationCancelled("Calculation cancelled.")
+        if any(name in func_str for name in ("sin(", "cos(", "exp(")):
+            transformed = transformed_number(
+                evaluate_symbolic_function(func_str),
+                parse_input_to_float(lower_text),
+                parse_input_to_float(upper_text),
+            )
+            if transformed is not None:
+                return transformed
         return _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
     except CalculationCancelled:
         raise

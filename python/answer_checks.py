@@ -44,13 +44,20 @@ def derivative_check(expr, form):
     from parser_utils import x_sym
     from real_roots import real_odd_roots
 
-    from solving import lambdify, unpolarify
+    from solving import exp_polar, lambdify, unpolarify
 
     try:
         real = real_odd_roots(expr, *CHECK_RANGE)
         function = lambdify(x_sym, real, "mpmath")
         # SymPy answers can hold exp_polar, which mpmath does not define.
-        primitive = lambdify(x_sym, unpolarify(form), "mpmath")
+        plain = unpolarify(form)
+        if plain.has(exp_polar):
+            # Hypergeometric arguments can retain a polar factor. Preserve its
+            # branch and evaluate the derivative before substituting the point.
+            derivative = form.diff(x_sym)
+            primitive = None
+        else:
+            primitive = lambdify(x_sym, plain, "mpmath")
     except Exception:
         return "unchecked"
     checked = 0
@@ -59,7 +66,10 @@ def derivative_check(expr, form):
             try:
                 with mp.workdps(30):
                     wanted = complex(function(mp.mpf(point)))
-                    got = complex(mp.diff(primitive, mp.mpf(point)))
+                    if primitive is None:
+                        got = complex(derivative.evalf(30, subs={x_sym: point}, maxn=50))
+                    else:
+                        got = complex(mp.diff(primitive, mp.mpf(point)))
             except Exception:
                 continue
             if not all(math.isfinite(v.real) and math.isfinite(v.imag) for v in (wanted, got)):

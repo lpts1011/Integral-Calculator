@@ -49,6 +49,20 @@ class CompareEnginesTests(unittest.TestCase):
         report = compare("x^2", "0", "1")
         self.assertEqual(report["summary"], "2 engines agree (SymPy, Rubi rules).")
 
+    def test_shared_reference_and_incremental_rows(self):
+        rows = []
+        with patch("verification.reference_number", return_value=1 / 3) as reference:
+            result = engine_choice.compare_engines(
+                "exact", context("x^2", "0", "1"), on_row=rows.append
+            )
+        reference.assert_called_once()
+        self.assertCountEqual(rows, result["rows"])
+
+    def test_power_below_one_reaches_the_engines(self):
+        rows = by_engine(compare("x^(-99/100)", "0", "1"))
+        self.assertEqual(rows["sympy"]["verdict"], "verified")
+        self.assertEqual(rows["sympy"]["result"], "100")
+
     def test_a_failed_check_shows_the_withheld_answer(self):
         with patch.object(engine_choice, "_rubi_form", return_value="0"):
             report = compare("1/(2+cos(x))", "0", "2*pi")
@@ -90,6 +104,18 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(
             verification.verify("exact", ctx, {"kind": "indefinite", "raw_result": "cos(x)"}),
             "failed",
+        )
+
+    def test_hypergeometric_branch_can_be_checked(self):
+        candidate = {
+            "kind": "indefinite",
+            "raw_result": "x*hyper((1/4,1/2),(5/4,),x**4*exp_polar(I*pi))",
+        }
+        self.assertEqual(
+            verification.verify("exact", context("1/sqrt(1+x^4)"), candidate), "passed"
+        )
+        self.assertEqual(
+            verification.verify("exact", context("1/sqrt(1+x^2)"), candidate), "failed"
         )
 
     def test_auto_uses_the_same_number_check(self):

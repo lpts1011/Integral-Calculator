@@ -54,6 +54,16 @@ class SingularityTests(unittest.TestCase):
         report = analyze_bounds("sqrt(x)", "-1", "1")
         self.assertEqual(report["gaps"], ["[-1, 0)"])
 
+    def test_near_critical_and_oscillatory_endpoints(self):
+        for func in ("x^(-99/100)", "sin(1/x)/x", "sin(1/x)/x^(3/2)"):
+            with self.subTest(func=func):
+                self.assertFalse(analyze_bounds(func, "0", "1")["pole_inside"])
+        self.assertTrue(analyze_bounds("x^(-101/100)", "0", "1")["pole_inside"])
+
+    def test_scale_independent_tail(self):
+        report = analyze_bounds("exp(-x/10000000000)", "0", "oo")
+        self.assertEqual(report["convergence"], "convergent")
+
 
 class TailTests(unittest.TestCase):
     def test_fast_decay_converges(self):

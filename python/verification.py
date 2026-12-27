@@ -81,6 +81,20 @@ def verify(path, context, result, cancel=None) -> str:
 
     exact = result["expr"] if path == "improper" else parsed(result["raw_result"])
     value = None if exact is None else real_number(exact)
+    reference = context.get("_reference")
+    number = reference() if reference else reference_number(context, cancel)
+    if number is None:
+        return "unchecked"
+    if not math.isfinite(number):
+        return "failed"
+    if value is None:
+        return "failed"
+    return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
+
+
+def reference_number(context, cancel):
+    import symbolic_methods
+
     try:
         number, _error = symbolic_methods.numerical_fallback(
             context["resolved_func"], context["lower"], context["upper"], cancel=cancel
@@ -95,13 +109,11 @@ def verify(path, context, result, cancel=None) -> str:
         # integrate up to each singular point from both sides instead.
         across = value_across_singularities(context)
         if across is None:
-            return "unchecked"
+            return None
         number, error = across
         if not math.isfinite(number) or error > 1e-6 * max(1.0, abs(number)):
-            return "failed"  # The integral does not converge there.
-    if value is None:
-        return "failed"
-    return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
+            return math.nan  # The integral does not converge there.
+    return float(number)
 
 
 def value_across_singularities(context):

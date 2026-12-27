@@ -7,10 +7,8 @@ and any symmetry or period that applies. Auto and Complex Mode use the report
 to decide a divergent integral at once and to give an odd integrand on a
 symmetric interval the value 0; the result view shows it as plain sentences.
 
-Growth near a point is measured from the integrand's size at three distances
-(10⁻⁴, 10⁻⁶, 10⁻⁸). A pole grows at least like 1/|x − c| and makes the
-integral diverge; growth clearly slower than that is integrable. Growth close
-to 1/|x − c| (such as 1/(x log x)) is left undecided.
+Only a nonzero real leading power can establish a pole. Sampling is
+advisory near singularities and cannot prove divergence.
 """
 
 from __future__ import annotations
@@ -23,7 +21,6 @@ POLE = 0.98
 INTEGRABLE = 0.9
 # Decay at an infinite limit: faster than this converges, slower diverges.
 TAIL_CONVERGES = 1.05
-TAIL_DIVERGES = 0.95
 MAX_POINTS = 12
 DIGITS = 30
 
@@ -136,7 +133,7 @@ def _points_and_gaps(expr, function, lo, hi, report):
         report["undetermined"] = True
         if lo.is_finite and hi.is_finite:
             for point in candidate_points(expr, float(lo), float(hi))[:MAX_POINTS]:
-                report["points"].append(_classify(function, point, lo, hi, report["gaps"]))
+                report["points"].append(_classify(expr, function, point, lo, hi))
         return
     missing = Interval(lo, hi) - domain
     parts = missing.args if isinstance(missing, Union) else (missing,)
@@ -148,13 +145,45 @@ def _points_and_gaps(expr, function, lo, hi, report):
             report["gaps"].append(_interval_text(part))
             # The integrand is undefined beyond the gap's ends; judge the ends.
             points.extend(end for end in part.boundary if end.is_finite and lo < end < hi)
+    if len(points) > MAX_POINTS:
+        report["undetermined"] = True
     for point in sorted(set(points), key=_sort_key)[:MAX_POINTS]:
-        report["points"].append(_classify(function, point, lo, hi, report["gaps"]))
+        report["points"].append(_classify(expr, function, point, lo, hi))
 
 
-def _classify(function, point, lo, hi, gaps) -> dict:
+def _power_order(expr, point, side, *, infinity=False):
+    """Order in positive distance h, or in 1/|x| at infinity."""
+    from parser_utils import x_sym
+
+    from solving import Dummy
+
+    h = Dummy("h", positive=True)
+    try:
+        local = expr.subs(x_sym, side / h if infinity else point + side * h)
+        term = local.as_leading_term(h)
+        coefficient, power = term.as_coeff_exponent(h)
+        if (
+            coefficient.is_real
+            and coefficient.is_finite
+            and coefficient.is_nonzero
+            and not coefficient.has(h)
+            and power.is_number
+            and power.is_real
+        ):
+            return power
+    except Exception:
+        pass
+    return None
+
+
+def _classify(expr, function, point, lo, hi) -> dict:
     from solving import sstr
 
+    if point == 0 and lo == 0 and hi.is_finite:
+        from rule_answers import reciprocal_wave
+
+        if reciprocal_wave(expr, lo, hi) is not None:
+            return {"text": "0", "x": 0.0, "kind": "conditional"}
     c = float(point)
     sides = []
     if c > _sort_key(lo):
@@ -163,7 +192,14 @@ def _classify(function, point, lo, hi, gaps) -> dict:
         sides.append(1)
     worst = None
     for side in sides:
-        kind, order = growth(function, c, side)
+        power = _power_order(expr, point, side)
+        if power is None:
+            kind, order = growth(function, c, side)
+            if kind == "pole":
+                kind = "unclear"
+        else:
+            order = -float(power)
+            kind = "pole" if power <= -1 else "integrable" if power < 0 else "bounded"
         if kind == "outside":
             continue
         rank = ("bounded", "integrable", "unclear", "pole").index(kind)
@@ -172,7 +208,7 @@ def _classify(function, point, lo, hi, gaps) -> dict:
     kind, order = ("bounded", None) if worst is None else worst[1:]
     entry = {"text": sstr(point), "x": c, "kind": kind}
     if order is not None:
-        entry["order"] = round(order, 2)
+        entry["order"] = round(order, 10)
     return entry
 
 
@@ -211,17 +247,41 @@ def _tails(expr, function, lo, hi, report):
     from solving import oo
 
     for end, sign in ((hi, 1), (lo, -1)):
-        if end in (oo, -oo):
-            # One value of cos(3^x) at x = 10^4 takes thousands of digits, at 10^8 forever.
-            endless = _waves_run_away(expr, 0.0, sign * math.inf)
-            kind = "unclear" if endless else _tail(function, sign)
-            report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
+        if end not in (oo, -oo):
+            continue
+        kind = "unclear"
+        if not _waves_run_away(expr, 0.0, sign * math.inf):
+            kind = _tail_kind(expr, function, sign)
+        report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
 
 
-def _tail(function, sign):
-    scales = (1e4, 1e6, 1e8)
+def _tail_kind(expr, function, sign):
+    from parser_utils import x_sym
+
+    from solving import Poly, exp
+
+    if expr.func == exp and expr.args[0].is_polynomial(x_sym):
+        polynomial = Poly(expr.args[0], x_sym)
+        leading = polynomial.LC() * sign ** polynomial.degree()
+        if polynomial.degree() > 0 and leading.is_negative:
+            return "convergent"
+        if leading.is_positive:
+            return "divergent"
+    power = _power_order(expr, 0, sign, infinity=True)
+    if power is not None:
+        return "convergent" if power > 1 else "divergent"
+    # Resolve slow exponentials before estimating a decay rate from the envelope.
+    scale = 1.0
+    for wave in expr.atoms(exp):
+        rate = wave.args[0].diff(x_sym)
+        if rate.is_number and rate.is_real and rate.is_nonzero:
+            scale = max(scale, min(1e12, 1 / abs(float(rate))))
+    return _tail(function, sign, scale)
+
+
+def _tail(function, sign, scale=1.0):
+    scales = (scale * 1e4, scale * 1e6, scale * 1e8)
     envelopes = []
-    oscillates = False
     for scale in scales:
         samples = []
         for k in range(24):
@@ -229,8 +289,6 @@ def _tail(function, sign):
             if size is None:
                 return "unclear"
             samples.append(size)
-        if any(s > 0 for s in samples) and any(s < 0 for s in samples):
-            oscillates = True
         envelopes.append(max(abs(s) for s in samples))
     if envelopes[-1] == 0:
         return "convergent"
@@ -242,8 +300,7 @@ def _tail(function, sign):
     ]
     if min(orders) >= TAIL_CONVERGES:
         return "convergent"
-    if not oscillates and max(orders) <= TAIL_DIVERGES:
-        return "divergent"
+
     return "unclear"
 
 
@@ -433,9 +490,16 @@ def analysis_lines(report) -> list[dict[str, str]]:
                     "warning",
                 )
             )
+        elif kind == "conditional":
+            lines.append(
+                _line(
+                    "At x = 0, t = 1/x gives an oscillating tail with decreasing "
+                    "amplitude tending to zero. It converges conditionally by Dirichlet’s test."
+                )
+            )
         elif kind == "integrable":
             order = point.get("order")
-            growth = f" (it grows like |x − c|^−{order:g})" if order else ""
+            growth = f" (it grows like |x − c|^−{order:.10g})" if order and order < 1 else ""
             lines.append(
                 _line(f"Integrable singularity at {where}{growth}: the area near it is finite.")
             )
@@ -449,8 +513,7 @@ def analysis_lines(report) -> list[dict[str, str]]:
         else:
             lines.append(
                 _line(
-                    f"The integrand grows without bound near {where}; its growth is too "
-                    "close to 1/|x − c| to decide convergence there."
+                    f"Local growth near {where} alone does not establish convergence or divergence."
                 )
             )
     for gap in report.get("gaps", []):

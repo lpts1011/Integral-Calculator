@@ -125,6 +125,12 @@ def auto_plan(path: str, context: dict[str, str], kinds: frozenset[str] | None =
             Stage(RECOGNITION),
             Stage("sympy", REST, after_timeout=True),
         ]
+    # Give real-root substitution and special functions an early chance.
+    if not early and context["lower"] and "odd_root" in kinds:
+        plan = [plan[0], own, *(stage for stage in plan[1:] if stage is not own)]
+    if "special" in kinds and not context["lower"] and not early:
+        plan = [stage for stage in plan if stage.engine != TEACHING]
+        plan.insert(1, Stage(TEACHING, calculation.TEACHING_SECONDS))
     if early:
         plan = [own, *(stage for stage in plan if stage is not own)]
     return [stage for stage in plan if _available(stage.engine)]
@@ -206,10 +212,36 @@ class _RulesBeside:
 # Auto.
 
 
-def run_auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
+class _Budget:
+    """Share one wall-clock deadline across workers and their queue waits."""
+
+    def __init__(self, cancel, seconds):
+        self.cancel = cancel
+        self.end = time.monotonic() + seconds
+
+    def is_set(self):
+        return (self.cancel is not None and self.cancel.is_set()) or time.monotonic() >= self.end
+
+
+def run_auto(path, context, *, timeout, cancel=None):
+    if timeout is None:
+        return _auto(path, context, timeout=None, cancel=cancel)
+    budget = _Budget(cancel, 2 * timeout + 4)
+    try:
+        return _auto(path, context, timeout=timeout, cancel=budget)
+    except CalculationCancelled:
+        if time.monotonic() < budget.end or (cancel is not None and cancel.is_set()):
+            raise
+        raise SymbolicTimeoutError("The combined integration time limit was reached.") from None
+
+
+def _auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """Auto's answer: the analysis, then the plan's first verified answer, else the number."""
     import integral_analysis
 
+    progress = context.get("_progress")
+    if progress:
+        progress("Analyzing convergence…")
     analysis = integral_analysis.analyze(context, cancel=cancel)
     result = calculation.analysis_decision(path, context, analysis)
     route = ["analysis"] if result is not None else []
@@ -251,6 +283,8 @@ def _antiderivative(plan, context, timeout, cancel, route, rules):
     for stage in plan:
         if stage.after_timeout and timeout_error is None:
             continue
+        if context.get("_progress"):
+            context["_progress"](f"Finding an antiderivative · {stage.engine}…")
         if stage.engine == TEACHING:
             answer = _teaching(context, timeout, stage, cancel)
         elif stage.engine == RULES:
@@ -268,20 +302,26 @@ def _antiderivative(plan, context, timeout, cancel, route, rules):
             sympy_spent += seconds or 0.0
             answer = None
             if out and out.get("raw_type") == "exact":
-                answer = out if _trusted(context, out["raw_result"]) else None
+                answer = _checked_answer(context, out)
             elif out and out.get("raw_type") == "unevaluated":
                 sympy_unevaluated = out
         else:
             form = _external_form(stage.engine, context, cancel)
             answer = None
-            if form and _trusted(context, form):
-                answer = calculation._with_external_answer("exact", unevaluated, form, stage.engine)
+            if form:
+                candidate = calculation._with_external_answer(
+                    "exact", unevaluated, form, stage.engine
+                )
+                answer = _checked_answer(context, candidate)
         if answer is not None and special is None and _hypergeometric(answer["raw_result"]):
-            special, answer = answer, None
+            route.append(f"{stage.engine}:special")
+            special = answer
+            continue
         route.append(f"{stage.engine}:{'answer' if answer else 'none'}")
         if answer is not None:
             return answer
     if special is not None:
+        route.append("special:answer")
         return special
     if timeout_error is not None:
         raise timeout_error
@@ -363,17 +403,19 @@ def _external_form(engine, context, cancel):
     return None
 
 
-def _trusted(context, form_text: str) -> bool:
+def _checked_answer(context, candidate):
     """An antiderivative passes the shared check; one that cannot be checked
     passes only when no odd root makes its real branch doubtful."""
     import verification
 
-    verdict = verification.verify(
-        "exact", context, {"kind": "indefinite", "raw_result": str(form_text)}
-    )
-    if verdict == "unchecked":
-        return calculation._real_branch_ok(context["resolved_func"], str(form_text))
-    return verdict == "passed"
+    if context.get("_progress"):
+        context["_progress"]("Checking the derivative…")
+    verdict = verification.verify("exact", context, candidate)
+    if verdict == "unchecked" and calculation._real_branch_ok(
+        context["resolved_func"], str(candidate["raw_result"])
+    ):
+        return {**candidate, "unchecked": True}
+    return candidate if verdict == "passed" else None
 
 
 def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None):
@@ -397,6 +439,16 @@ def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None)
     for stage in plan:
         if stage.after_timeout and timeout_error is None:
             continue
+        if cancel is not None and cancel.is_set():
+            if (
+                result is not None
+                and isinstance(cancel, _Budget)
+                and time.monotonic() >= cancel.end
+            ):
+                return with_i or result
+            raise CalculationCancelled("Calculation cancelled.")
+        if context.get("_progress"):
+            context["_progress"](f"Searching for an exact value · {stage.engine}…")
         if stage.engine == RULES:
             found = own_value()
             if found is not None and (not _unevaluated(found) or result is None):
@@ -553,29 +605,50 @@ def _divergent(result) -> bool:
     return result.get("raw_type", result.get("type")) == "divergent"
 
 
-def run_compare(
-    path, context, *, timeout, cancel=None
-) -> tuple[dict, list[tuple[str, dict, float]]]:
-    """Every engine after one shared analysis: (analysis, [(engine, result, seconds)])."""
+def run_compare(path, context, *, timeout, cancel=None, on_row=None):
+    """Stream finished rows, then return them in the stable engine order."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from functools import lru_cache
+
     import engine_choice
     import integral_analysis
+    import verification
 
+    budget = _Budget(cancel, 2 * timeout + integral_analysis.ANALYSIS_SECONDS)
     analysis = integral_analysis.analyze(context, cancel=cancel)
-    results = []
-    for engine in engine_choice.SYMBOLIC_ENGINES:
+    reference = lru_cache(maxsize=1)(lambda: verification.reference_number(context, budget))
+    # mpmath precision is process-wide. Serialize checks, not the isolated engines.
+    shared = dict(context, _reference=reference, _check_lock=threading.Lock())
+
+    def run(engine):
         started = time.monotonic()
-        # The comparison lists verdicts; the principal value is not one of them.
-        result = run_single(
-            engine,
-            path,
-            context,
-            timeout=timeout,
-            cancel=cancel,
-            analysis=analysis,
-            principal=False,
-        )
-        results.append((engine, result, time.monotonic() - started))
-    return analysis, results
+        try:
+            result = run_single(
+                engine,
+                path,
+                shared,
+                timeout=timeout,
+                cancel=budget,
+                analysis=analysis,
+                principal=False,
+            )
+        except CalculationCancelled:
+            if cancel is not None and cancel.is_set():
+                raise
+            result = engine_choice._failure(engine, path, context, "timeout")
+        except (ValueError, ArithmeticError, RuntimeError):
+            result = engine_choice._failure(engine, path, context, "no_form")
+        return engine, result, time.monotonic() - started
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [pool.submit(run, engine) for engine in engine_choice.SYMBOLIC_ENGINES]
+        for future in as_completed(futures):
+            engine, result, seconds = future.result()
+            results[engine] = (engine, result, seconds)
+            if on_row:
+                on_row(engine_choice._comparison_row(engine, path, result, seconds))
+    return analysis, [results[engine] for engine in engine_choice.SYMBOLIC_ENGINES]
 
 
 __all__ = [
