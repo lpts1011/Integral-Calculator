@@ -51,7 +51,7 @@
         this.rejectReady = reject;
       });
       this.ready.catch(() => {});
-      this.worker = new Worker("worker.js", {type: "module"});
+      this.worker = compute.open("integral", "worker.js");
       this.worker.onmessage = (event) => this.receive(event.data || {});
       this.worker.onerror = (event) => {
         event.preventDefault();
@@ -136,12 +136,20 @@
       worker.ready
         .then(() => worker.call("preload").catch(() => {}))
         .then(() => {
-          if (LEAN || worker !== this.active || this.spare) return;
+          if (LEAN || this.shared || worker !== this.active || this.spare) return;
           const spare = this.spawn();
           this.spare = spare;
           return spare.ready.then(() => spare.call("preload"));
         })
         .catch(() => {});
+    }
+
+    // After Canvas opens, reserve the spare worker's memory for the sheet.
+    shareMemory() {
+      this.shared = true;
+      if (!this.spare || this.spare.estimating) return;
+      this.spare.terminate();
+      this.spare = null;
     }
 
     promote() {
@@ -294,6 +302,7 @@
   }
 
   function OnFailed(error) {
+    $("retry-integral").hidden = false;
     ShowError(`The calculator could not load: ${error.message}`);
   }
 
@@ -357,6 +366,7 @@
 
   function CheckStale() {
     const stale = g_app.szCalculated !== null && g_app.szCalculated !== InputsText();
+    studio.stale(stale);
     for (const frame of [g_ctl.frmSummary, g_ctl.frmSteps]) {
       const workspace = frame.contentWindow && frame.contentWindow.resultWorkspace;
       if (workspace) workspace.setStale(stale);
@@ -364,6 +374,7 @@
   }
 
   function ClearOutput() {
+    studio.clear();
     g_app.szCalculated = null;
     if (!g_app.pInfo) return Promise.resolve();
     return RenderOutput({model: g_app.pInfo.empty, labels: g_app.pInfo.labels, theme: THEME});
@@ -383,6 +394,7 @@
   }
 
   function HideGraph() {
+    plotView.set(null);
     g_ctl.imgGraph.hidden = true;
     g_ctl.imgGraph.removeAttribute("src");
   }
@@ -394,6 +406,7 @@
     }
     g_ctl.imgGraph.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     g_ctl.imgGraph.hidden = false;
+    plotView.set(svg);
   }
 
   function ShowResult(payload, seconds) {
@@ -467,6 +480,7 @@
   }
 
   async function RunCalculation(token, request, compare) {
+    const snapshot = studio.snapshot();
     const live = () => token === g_app.nToken;
     const clock = new Clock();
     g_app.tmrCalc = clock;
@@ -479,7 +493,11 @@
 
     const started = await worker.call("start", {request});
     if (!live()) return;
-    if (started.parameters) SetParameters(started.parameters);
+    if (started.parameters) {
+      SetParameters(started.parameters);
+      snapshot.fields.parameters = g_mapFields.parameters.getValue();
+      snapshot.label = studio.label(request, ReadRequest().parameters);
+    }
     const calculated = InputsText();
     if (started.error) {
       FinishCalculation(token, () => ShowError(started.error));
@@ -606,6 +624,8 @@
     // The previous graph belongs to the previous result.
     HideGraph();
     await ShowResult(result, seconds);
+    if (!live()) return;
+    studio.result(snapshot, result);
     g_app.szCalculated = calculated;
     CheckStale();
     const name = request.method === AUTO && request.engine !== "auto"
@@ -701,6 +721,7 @@
   }
 
   function OnReset() {
+    studio.backup();
     if (g_app.bBusy) OnCancel();
     for (const [id, field] of Object.entries(g_mapFields)) {
       SetFieldText(field, id === "variable" ? "x" : "");
@@ -968,14 +989,6 @@
     }
     const dlgHelp = $("help-dialog");
     $("help").addEventListener("click", () => dlgHelp.showModal());
-    const btnSize = $("expand");
-    const szExpand = btnSize.title;
-    btnSize.addEventListener("click", () => {
-      const bFull = document.body.classList.toggle("maximized");
-      btnSize.title = bFull ? btnSize.dataset.restore : szExpand;
-      btnSize.setAttribute("aria-label", btnSize.title);
-      btnSize.setAttribute("aria-pressed", String(bFull));
-    });
   }
 
   function InitFields() {
@@ -1073,6 +1086,7 @@
   }
 
   function LoadExample(row) {
+    studio.backup();
     for (const id of FIELD_IDS) {
       SetFieldText(g_mapFields[id], row[id] || (id === "variable" ? "x" : ""), "ascii-math");
     }
@@ -1085,6 +1099,7 @@
   }
 
   function OnReady(info) {
+    $("retry-integral").hidden = true;
     g_app.pInfo = info;
     FillCombo(
       g_ctl.cboMethod,
@@ -1145,6 +1160,12 @@
     if ($("engine").value !== "auto") ShowOptions(true);
   }
 
+  $("retry-integral").onclick = () => {
+    $("retry-integral").hidden = true;
+    ClearError();
+    SetStatus(STATUS.python);
+    pool.whenReady().then((worker) => OnReady(worker.info), OnFailed);
+  };
   g_ctl.cmdCalculate.addEventListener("click", OnCalculate);
   g_ctl.cmdCancel.addEventListener("click", OnCancel);
   g_ctl.cmdReset.addEventListener("click", OnReset);
@@ -1163,12 +1184,41 @@
     g_mapFields[id].addEventListener("input", () => {
       UpdateOptions();
       CheckStale();
-      if (!["upper", "lower"].includes(id)) FollowLetters();
+      FollowLetters();
     });
   }
   InitToolbar();
-  RestoreInputs();
   const pool = new WorkerPool(OnProgress);
+  studio.connect({
+    fields: g_mapFields,
+    read: ReadRequest,
+    signature: InputsText,
+    busy: () => g_app.bBusy,
+    shareMemory: () => pool.shareMemory(),
+    idle: () => g_app.fnOnIdle(),
+    calculate: OnCalculate,
+    async prepare() {
+      const worker = await pool.whenReady();
+      return worker.call("start", {request: {...ReadRequest(), method: AUTO}});
+    },
+    apply({fields, method, engine, delta}) {
+      if (g_app.bBusy) OnCancel();
+      for (const id of FIELD_IDS) SetFieldText(g_mapFields[id], fields[id] || (id === "variable" ? "x" : ""));
+      if (g_app.pInfo) g_ctl.cboMethod.value = method || AUTO;
+      else g_app.szSavedMethod = method || AUTO;
+      $("engine").value = engine || "auto";
+      $("delta").value = delta || "";
+      if (method && method !== AUTO || engine && engine !== "auto") ShowOptions(true);
+      ClearError();
+      HideGraph();
+      ClearOutput();
+      $("comparison").hidden = true;
+      g_ctl.lblDetail.textContent = "";
+      UpdateOptions();
+      FollowLetters();
+    },
+  });
+  RestoreInputs();
   SetBusy(false);
   SetStatus(STATUS.python);
 
@@ -1186,7 +1236,7 @@
     let updated = false;
     let reloaded = false;
     g_app.fnOnIdle = () => {
-      if (!updated || reloaded || g_app.bBusy) return;
+      if (!updated || reloaded || g_app.bBusy || studio.canvasBusy()) return;
       reloaded = true;
       SaveInputs();
       location.reload();
@@ -1202,7 +1252,7 @@
   fetch("version.json")
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
-      if (data && data.version) g_ctl.lblVersion.textContent = `Integral Calculator v${data.version}`;
+      if (data && data.version) g_ctl.lblVersion.textContent = `Integral Studio Web v${data.version}`;
     })
     .catch(() => {});
 })();

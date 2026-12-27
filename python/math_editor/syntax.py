@@ -315,7 +315,13 @@ def normalize_mathlive_text(value: str, role: FieldRole) -> MathInputState:
         if role is FieldRole.EXPRESSION:
             evaluate_symbolic_function(calculator)
         elif role is FieldRole.BOUND:
-            parse_input_to_solving(calculator)
+            try:
+                parse_input_to_solving(calculator)
+            except ValueError:
+                from parameter_utils import parameter_names
+
+                if not parameter_names(calculator):
+                    raise
         elif role is FieldRole.PARAMETERS:
             parse_parameter_assignments(calculator)
         elif role is FieldRole.SPLIT_POINTS:

@@ -1,26 +1,36 @@
-# Integral Calculator Web
+# Integral Studio Web
 
-**[Open the calculator](https://lpts1011.github.io/Integral-Calculator-Web/)** · [Releases](https://github.com/lpts1011/Integral-Calculator-Web/releases) · [Desktop app](https://github.com/lpts1011/Integral-Calculator)
+[Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Calculator Web v9.4](https://github.com/lpts1011/Integral-Studio-Web/releases/tag/v9.4) · [Contributing](CONTRIBUTING.md)
 
-[![Web checks and deployment](https://github.com/lpts1011/Integral-Calculator-Web/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator-Web/actions/workflows/pages.yml)
+**Version 10.0** brings two workspaces to the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. The original Integral Calculator Web lives on as Integral mode. Its Git history and releases are preserved.
 
-**v9.4 · Expert Edition** calculates definite, indefinite and improper integrals in your browser. Pyodide runs the Python engine on your device. The site serves its own computation libraries and fonts.
+## Integral
 
-![The calculator in a browser with the integral of a·x·e^(−x) from 0 to 4: a slider for a, the exact result, the graph and the worked steps](docs/images/web-calculator.png)
+Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy and Rubi, choose from ten numerical methods, or set a step size for fixed rules.
 
-It works on a phone as well, with nothing to install:
+![Integral mode with an exact result, signed areas and integration by parts](docs/images/web-calculator.png)
 
-<img src="docs/images/web-phone.png" alt="The calculator on a phone with the integral of sin²(x) from 0 to π, its exact result π/2 and the analysis" width="300">
+## Canvas
 
-## Try it
+Choose **Open in Canvas**, then **Fit**. Drag the bounds or play the area animation. Enter functions, derivatives, implicit equations and slope fields on separate lines. Click a curve for zeros, turning points and intersections. Select an integral and choose **Open in Integral** to calculate it with the current values filled in.
 
-1. Wait for **Ready**, or enter a calculation while Python loads.
-2. Type `x^2` with limits `0` and `1`, then choose **Calculate**. The result is 1/3, with steps and a graph.
-3. Leave both limits blank for an antiderivative. Use `inf` for infinity, or enter `a*x` and set the value of `a` in the row that appears. Change the letter after **d** to integrate over it.
+![The same integral in Canvas with an interactive plot and worked steps](docs/images/web-canvas.png)
 
-**More options** lets you select SymPy or Rubi rules, compare their checked answers, or compare numerical methods. Set Δx for fixed-step methods and inspect the panels on the graph. The steps pane shows analysis, explanations and alternative methods when available. For offline use, run a calculation with a graph while connected and let the initial downloads finish. You can add the page to your phone's Home Screen.
+Parameters can appear in the integrand or either bound. Try `a*x` from `0` to `a` with `a=5`. If Canvas already defines `a=2`, the transfer uses `5*x` from `0` to `5`, preserving both the slider and the answer 125/2.
 
-The [desktop app](https://github.com/lpts1011/Integral-Calculator) includes History and area animations. It has its own releases and issue tracker.
+Use **Alt+1** or **Alt+2** to switch without transferring. **Ctrl/⌘+Shift+O** transfers, **Ctrl/⌘+Shift+G** toggles Graph only and **Ctrl/⌘+Shift+H** opens history where the browser allows those shortcuts. All actions are also available through buttons. The Canvas view has a direct link at `?mode=canvas`.
+
+## Local and offline use
+
+The site serves its own Python runtime, computation libraries, fonts and interface. Pyodide runs calculations in Web Workers on your device. There are no accounts or remote calculation requests. Drafts, favorites, history and the Canvas sheet use browser storage. Clearing site data removes them.
+
+Open the site over HTTPS or localhost, calculate an integral with a graph and let the first downloads finish before going offline. The same offline cache serves both modes. A first visit, a browser that blocks storage or an evicted cache may require a connection.
+
+<img src="docs/images/web-phone.png" alt="Integral mode on a narrow screen" width="300">
+
+## Desktop parity
+
+The goal is the same functionality and behavior as desktop Integral Studio. The current browser build runs SymPy and the Rubi rules. Native Giac, FriCAS and independent FriCAS verification are unavailable. Integral mode zooms a generated SVG and animates its shading. Canvas provides the interactive coordinate view and running area. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build locally
 

@@ -148,13 +148,13 @@ test("manifest and icons", async ({page, request}) => {
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
   expect(manifest).toMatchObject({
-    name: "Integral Calculator",
-    short_name: "Integrals",
+    name: "Integral Studio Web",
+    short_name: "Studio",
     start_url: "./",
     scope: "./",
     display: "standalone",
-    background_color: "#c0c0c0",
-    theme_color: "#c0c0c0",
+    background_color: "#b8b6ad",
+    theme_color: "#b8b6ad",
   });
   const sizes = manifest.icons.map((icon) => icon.sizes).sort();
   expect(sizes).toEqual(["192x192", "512x512"]);
@@ -167,7 +167,7 @@ test("manifest and icons", async ({page, request}) => {
     "content",
     "yes"
   );
-  await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#c0c0c0");
+  await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#b8b6ad");
 });
 
 test("the cache is named after the version and the files, and nothing is left from others", async ({

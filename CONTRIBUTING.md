@@ -1,4 +1,4 @@
-# Working on Integral Calculator Web
+# Working on Integral Studio Web
 
 ## Development
 
@@ -11,12 +11,23 @@ python3 -m pip install -r python/requirements-ci.txt -c web/tests/parity-constra
 ruff check .
 ruff format --check .
 (cd python && python3 -m unittest discover -s tests)
+node --test web/tests/unit/*.mjs
 (cd web/tests && npm ci && npx playwright install chromium && npm test)
 ```
 
 The Playwright setup builds the site and calculates reference answers with this repository's Python engine. It uses `python3` by default. Set `PYTHON` or `PARITY_PYTHON` to override the interpreter. Browser tests cover offline updates, recovery, numerical results and mobile layouts. The test server uses port 8765.
 
-Use the [web issue tracker](https://github.com/lpts1011/Integral-Calculator-Web/issues) for browser problems. Include the version from the status bar, browser and operating system, expression, limits, selected method and expected result. For calculation fixes, add a regression case in `python/tests/` or `python/web_parity_cases.py`.
+Use the [web issue tracker](https://github.com/lpts1011/Integral-Studio-Web/issues) for browser problems. Include the version from the status bar, browser and operating system, expression, limits, selected method and expected result. For calculation fixes, add a regression case in `python/tests/` or `python/web_parity_cases.py`.
+
+## Desktop parity and computation ports
+
+Check behavior against Integral Studio in both modes. Include a round trip, an existing conflicting parameter, a bound using only a parameter and a non-x integration variable. Keep the previous calculator directly usable in Integral mode. The build packages one copy of MathLive, Pyodide and the Python engine for both workspaces.
+
+The production build has no remote adapter, discovery request or endpoint. A future trusted deployment can install `window.integralStudioPort(mode)` before `compute.js` runs. It must synchronously return a fresh Worker-compatible object with `postMessage`, `onmessage`, `onerror` and `terminate`. A replacement worker starts a fresh session. Termination must cancel the outstanding computation and discard late replies.
+
+- `integral` follows [worker.js](web/worker.js). After `{type:"init"}` it returns `{type:"ready",info}`. Each operation receives `{type,id,...fields}`.
+- `canvas` follows [solver-worker.js](web/canvas/js/solver-worker.js). It sends `{type:"ready",labels,methods,engines}` at startup, then accepts `{id,name,args}`. Its extra engine and verification requests are in [solver.js](web/canvas/js/solver.js). The sheet reader stays local.
+- Both return `{type:"reply",id,value}` or `{type:"failed",id,message}`. Keep calculations local until a user explicitly opts into a service. A future server must validate allowed operations, inputs and resource limits independently. Never expose Python module dispatch directly to clients.
 
 ## Publish a web release
 

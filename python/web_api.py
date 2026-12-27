@@ -16,7 +16,13 @@ import examples as example_data
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
 from i18n import ui_text
-from parameter_utils import assignment_texts, parameter_names, parse_parameter_assignments
+from parameter_utils import (
+    assignment_texts,
+    parameter_names,
+    parse_parameter_assignments,
+    resolve_function_text,
+)
+from parser_utils import parse_input_to_solving
 from result_presenter import (
     build_methods,
     build_result_summary,
@@ -169,6 +175,12 @@ def letters(request: dict) -> list[dict] | None:
     names = parameter_names(swap_math(function, variable))
     if names is None:
         return None
+    for key in ("lower", "upper"):
+        bound = _field_text(request.get(key, ""), FieldRole.BOUND)
+        extra = parameter_names(swap_math(bound, variable))
+        if extra is None:
+            return None
+        names.extend(name for name in extra if name not in names)
     known = {**(request.get("remembered") or {}), **assignment_texts(given)}
     names = [swap_math(name, variable) for name in names]
     return _parameters({name: str(known.get(name, "1")) for name in names}, variable)
@@ -179,15 +191,13 @@ def preview(request):
     if method not in FIXED:
         return ""
     try:
+        context = start({**request, "method": AUTO_METHOD})["context"]
         return info.step_preview(
             method,
-            _field_text(request["lower"], FieldRole.BOUND),
-            _field_text(request["upper"], FieldRole.BOUND),
+            context["lower"],
+            context["upper"],
             request.get("delta", ""),
-            swap_math(
-                _field_text(request["function"], FieldRole.EXPRESSION),
-                variable_from(request.get("variable", "")),
-            ),
+            context["resolved_func"],
         )
     except Exception:
         return ""
@@ -208,11 +218,21 @@ def start(request: dict) -> dict:
             parameters = ", ".join(f"{row['name']}={row['text']}" for row in rows)
         # Everything below works in x: see variable_names.
         names = [name for name in assignment_texts(parameters) if len(name) > 1]
+        inner_parameters = swap_math(parameters, variable, names)
+        limits = []
+        for bound in (lower, upper):
+            text = swap_math(bound, variable, names)
+            if text and parameters:
+                try:
+                    parse_input_to_solving(text)
+                except ValueError:
+                    text = resolve_function_text(text, inner_parameters)
+                    parse_input_to_solving(text)
+            limits.append(text)
         context = calculation.read_context(
             swap_math(function, variable, names),
-            swap_math(parameters, variable, names),
-            lower,
-            upper,
+            inner_parameters,
+            *limits,
         )
         context["variable"] = variable
         context["typed_func"] = function
@@ -235,6 +255,15 @@ def start(request: dict) -> dict:
         return {"error": _error_text(exc, function, lower, upper, variable), "parameters": rows}
     return {
         "parameters": rows,
+        "transfer": {
+            "function": function,
+            "filled": swap_math(context["resolved_func"], variable, names),
+            "lower": lower,
+            "upper": upper,
+            "resolvedLimits": limits,
+            "variable": variable,
+            "values": {row["name"]: row["text"] for row in rows or []},
+        },
         "path": path,
         "needs_exact": path != "numerical",
         "context": context,
@@ -290,6 +319,7 @@ def payload(path: str, result, context: dict) -> dict:
         "steps": lessons[0]["steps"] if lessons else [],
         "plot": list(plot) if plot is not None else None,
         "variable": variable,
+        "decimal": str(record["numeric_value"]) if record.get("numeric_value") is not None else "",
         "display": swap_math(str(record["display_value"]), variable),
     }
 
@@ -322,6 +352,7 @@ def recognize(context: dict, candidate: dict):
             record = dict(candidate, **integral, raw_type="recognized", raw=form)
             variable = context.get("variable", "x")
             found = {
+                "display": str(form),
                 "model": build_result_summary(record),
                 "steps": build_symbolic_steps(record),
             }
@@ -486,10 +517,16 @@ def graph_svg(plot: list, variable: str = "x") -> str | None:
         axes.plot(*samples, "o", color="navy", markersize=3)
         if note:
             axes.text(0.02, 0.02, note, transform=axes.transAxes, fontsize=8)
+    for i, area in enumerate(axes.collections):
+        if "PolyCollection" in type(area).__name__:
+            area.set_gid(f"integral-area-{i}")
     with matplotlib.rc_context({"svg.fonttype": "none"}):
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg", facecolor=figure.get_facecolor())
-    return buffer.getvalue()
+    svg = buffer.getvalue()
+    if float(lower) > float(upper):
+        svg = svg.replace("<svg ", '<svg data-reverse="true" ', 1)
+    return svg
 
 
 def methods() -> list[str]:

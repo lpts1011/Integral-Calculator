@@ -1,7 +1,7 @@
 {
-  "name": "integral-calculator-web-tests",
+  "name": "integral-studio-web-tests",
   "private": true,
-  "description": "Browser tests for the Integral Calculator web page",
+  "description": "Browser tests for the Integral Studio Web",
   "scripts": {
     "test": "playwright test"
   },

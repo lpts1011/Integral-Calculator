@@ -70,6 +70,8 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: Check Canvas modules
+        run: node --test web/tests/unit/*.mjs
       - name: Run the browser tests
         working-directory: web/tests
         env:

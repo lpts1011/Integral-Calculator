@@ -1,11 +1,11 @@
-name: Web calculator bug
+name: Integral Studio Web bug
 description: Report an incorrect result, display issue or offline problem
 body:
   - type: input
     id: version
     attributes:
       label: Version shown in the status bar
-      placeholder: "8.3"
+      placeholder: "10.0"
   - type: input
     id: environment
     attributes:

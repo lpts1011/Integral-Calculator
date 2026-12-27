@@ -57,7 +57,7 @@ class WebBuildTests(unittest.TestCase):
 
     def test_page_labels(self):
         page = (self.out / "index.html").read_text(encoding="utf-8")
-        self.assertIn("<title>Integral Calculator</title>", page)
+        self.assertIn("<title>Integral Studio Web</title>", page)
         self.assertNotRegex(page, r"\$[a-zA-Z_]+")
 
     def test_engine_zip_contents(self):

@@ -27,6 +27,10 @@ RESOURCES = PYTHON / "math_editor" / "resources"
 
 STATIC_FILES = (
     "app.js",
+    "studio.js",
+    "studio.css",
+    "compute.js",
+    "plot.js",
     "worker.js",
     "style.css",
     "sw.js",
@@ -193,6 +197,7 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
         ),
         encoding="utf-8",
     )
+    shutil.copytree(WEB / "canvas", out / "canvas")
     shutil.copytree(WEB / "icons", out / "icons")
     shutil.copytree(ROOT / "LICENSES", out / "licenses")
     shutil.copy2(ROOT / "LICENSE", out / "licenses" / "MIT.txt")

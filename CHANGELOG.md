@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [10.0] - 2026-12-28
+
+### Integral Studio Web
+
+- Integral Calculator Web becomes Integral Studio Web. Integral and Canvas share one offline build and keep their state when switching modes.
+- Move an integral between workspaces with its variable, parameters and bounds. Conflicting slider names keep their original values.
+- Explore functions, derivatives, implicit curves, slope fields, draggable bounds and animated signed area in Canvas.
+- Search and favorite Integral history, recover a draft, copy results, resize panes, save an SVG and expand either graph.
+- All computations run locally with SymPy, Rubi and numerical methods. A future computation service can provide a Worker-compatible port. No server is configured.
+
 ## [9.4] - 2026-12-24
 
 ### Added
