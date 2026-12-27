@@ -513,9 +513,12 @@ class IntegralTab(QWidget):
             return None
         try:
             context = calculation.read_context(
-                self._inner(self.function.get_text()), self._inner(params_text), lower, upper
+                self._inner(self.function.get_text()),
+                self._inner(params_text),
+                self._inner(lower),
+                self._inner(upper),
             )
-            low, high = (float(parse_input_to_solving(text)) for text in (lower, upper))
+            low, high = (float(parse_input_to_solving(context[key])) for key in ("lower", "upper"))
         except Exception:
             return None
         if not (np.isfinite(low) and np.isfinite(high)):
@@ -580,13 +583,15 @@ class IntegralTab(QWidget):
             return  # Hidden in simple mode; set_mode refreshes it on the way in.
         try:
             # The function decides where the engine splits the interval.
-            szFunction = self._read_inputs()["resolved_func"]
+            context = self._read_inputs()
+            szFunction = context["resolved_func"]
         except Exception:
+            context = {}
             szFunction = ""
         szPreview = step_preview(
             self.numerical_combo.currentText(),
-            self.lower.get_text(),
-            self.upper.get_text(),
+            context.get("lower", self.lower.get_text()),
+            context.get("upper", self.upper.get_text()),
             self.step_edit.text(),
             szFunction,
         )
@@ -616,8 +621,8 @@ class IntegralTab(QWidget):
         self.variable.set_text(record.get("variable") or "x")
         self.function.set_text(typed.get("func", ""))
         self.parameters.set_text(typed.get("params", ""))
-        self.lower.set_text(record.get("lower", ""))
-        self.upper.set_text(record.get("upper", ""))
+        self.lower.set_text(typed.get("lower", record.get("lower", "")))
+        self.upper.set_text(typed.get("upper", record.get("upper", "")))
         self._letters_timer.stop()
         self._remembered_values.update(assignment_texts(self.parameters.get_text()))
         self.parameters_text_changed.emit(self.parameters.get_text())
@@ -654,11 +659,16 @@ class IntegralTab(QWidget):
         context = calculation.read_context(
             self._inner(function),
             self._inner(parameters),
-            self.lower.get_text(),
-            self.upper.get_text(),
+            self._inner(self.lower.get_text()),
+            self._inner(self.upper.get_text()),
         )
         context["variable"] = variable
-        context["typed"] = {"func": function, "params": parameters}
+        context["typed"] = {
+            "func": function,
+            "params": parameters,
+            "lower": self.lower.get_text(),
+            "upper": self.upper.get_text(),
+        }
         return context
 
     def _numerical_inputs(self, method: str, context: dict[str, str], delta_text: str = ""):

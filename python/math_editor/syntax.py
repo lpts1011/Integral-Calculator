@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from interval_utils import parse_split_points
-from parameter_utils import parse_parameter_assignments
+from parameter_utils import parameter_names, parse_parameter_assignments
 from parser_utils import (
     SAFE_LOCALS,
     evaluate_symbolic_function,
@@ -315,7 +315,9 @@ def normalize_mathlive_text(value: str, role: FieldRole) -> MathInputState:
         if role is FieldRole.EXPRESSION:
             evaluate_symbolic_function(calculator)
         elif role is FieldRole.BOUND:
-            parse_input_to_solving(calculator)
+            # Values for named parameters are checked with the complete integral.
+            if not parameter_names(calculator):
+                parse_input_to_solving(calculator)
         elif role is FieldRole.PARAMETERS:
             parse_parameter_assignments(calculator)
         elif role is FieldRole.SPLIT_POINTS:

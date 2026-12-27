@@ -45,9 +45,23 @@ NO_CLOSED_FORM = "(no closed-form)"
 DIVERGENT = "Divergent"
 
 
+def resolve_limit(text: str, params: str) -> str:
+    """Keep literal limits as typed. Resolve named parameters before choosing an engine."""
+    text = text.strip()
+    if not text or not params:
+        return text
+    try:
+        parse_input_to_solving(text)
+    except ValueError:
+        text = resolve_function_text(text, params)
+        parse_input_to_solving(text)  # A limit must still be independent of x.
+    return text
+
+
 def read_context(func_text: str, params_text: str, lower: str, upper: str) -> dict[str, str]:
     """Strip the four inputs and resolve the parameters into the function."""
     func_text, params_text = func_text.strip(), params_text.strip()
+    lower, upper = resolve_limit(lower, params_text), resolve_limit(upper, params_text)
     bounds = None
     if lower.strip() and upper.strip():
         with suppress(ValueError):
