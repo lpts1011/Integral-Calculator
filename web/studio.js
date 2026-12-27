@@ -214,7 +214,7 @@ window.studio = (() => {
     if (canvas) {
       const request = child().chosenIntegral?.();
       if (!request) return notice("Select a valid integral on the Canvas sheet first.");
-      const fields = child().integralFields(request);
+      const fields = child().integralFields(child().adjustableIntegral());
       mode(false);
       replace({fields}, true);
       roundTrip = {signature: editor.signature(), line: child().sheet.selected, request: JSON.stringify(request)};

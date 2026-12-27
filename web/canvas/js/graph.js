@@ -31,6 +31,8 @@ const NEAR_MARK = 9;
 const SLOW = 11;
 const REST = 150;
 const GRIP = {width: 11, height: 18};
+// Below this width the legend would cover the curve (see onLegend).
+const LEGEND_ROOM = 480;
 const AREAS = {above: "#008000", below: "#c00000", zero: "#800000"};
 const MARGIN = 0.12;
 const MOST_VIEWS = 50;
@@ -91,6 +93,8 @@ export class GraphView {
     this.resize();
   }
 
+  // The lines of the legend that belong below the graph, {ink, text}; [] for none.
+  onLegend = () => {};
   // The limit `index` (0 or 1) of the integral on line `id` was dragged to a
   // number, written as `text`; then it was let go.
   onLimit = () => {};
@@ -588,7 +592,10 @@ export class GraphView {
   // What the two colours of the selected integral mean.
   #legend() {
     const curve = this.curves.find(({key}) => key === this.signed);
-    if (!curve?.area || this.sweep || curve.shapes?.polygons.length) return;
+    if (!curve?.area || this.sweep || curve.shapes?.polygons.length) {
+      this.onLegend([]);
+      return;
+    }
     // Its zeros, as Integral Calculator shows them.
     const {context: c} = this;
     const zeros = this.#zerosOf(curve);
@@ -601,7 +608,10 @@ export class GraphView {
     }
     const lines = [[AREAS.above, "Positive area"], [AREAS.below, "Negative area"]];
     if (zeros.length) lines.push([AREAS.zero, "Zeros"]);
-    this.#note(lines.map(([ink, text]) => ({ink, text})), this.width - 8, this.height - 26, 1, 1);
+    const parts = lines.map(([ink, text]) => ({ink, text}));
+    const below = this.width < LEGEND_ROOM;
+    this.onLegend(below ? parts : []);
+    if (!below) this.#note(parts, this.width - 8, this.height - 26, 1, 1);
   }
 
   // More than a few dozen zeros would only be a band.

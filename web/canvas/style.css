@@ -380,6 +380,16 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 
 .view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .view canvas { position: absolute; display: block; cursor: grab; inset: 0; touch-action: none; }
+#legend { display: flex; flex: none; flex-wrap: wrap; gap: 2px 14px; padding: 4px 6px; background: var(--bg); font-size: 12px; }
+#legend[hidden] { display: none; }
+#legend span::before {
+  content: "";
+  display: inline-block;
+  width: 15px;
+  height: 11px;
+  margin-right: 6px;
+  background: linear-gradient(color-mix(in srgb, var(--ink) 40%, #fff) 0 0);
+}
 .view canvas.moving { cursor: grabbing; }
 .view canvas.box { cursor: crosshair; }
 .view canvas.on-curve { cursor: pointer; }

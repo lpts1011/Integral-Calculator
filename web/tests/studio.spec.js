@@ -86,3 +86,62 @@ test("Canvas opens from the shared offline cache and restores its sheet", async 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   } finally { await context.close(); }
 });
+
+test("an integral keeps its slider on the way from Canvas and back", async ({page}) => {
+  await page.goto("./?mode=canvas");
+  const c = sheet(page);
+  await expect(c.locator("body")).toHaveAttribute("data-engine", "ready");
+  await page.locator("#canvas-view").evaluate(({contentWindow: {sheet}}) => {
+    const empty = sheet.lines[0];
+    const a = sheet.insert(empty.id, "a=1");
+    const line = sheet.insert(a.id, "\\int_0^{\\pi}x^2\\sin\\left(ax\\right)\\,dx");
+    sheet.remove(empty.id);
+    sheet.select(line.id);
+  });
+  await expect.poll(() => selected(page)).toBe("-4 + \\pi^{2}");
+  await page.locator("#transfer").click();
+  await waitReady(page);
+  await expect.poll(() => exactLatex(page)).toBe("-4 + \\pi^{2}");
+  expect((await fieldValue(page, "function")).replace(/[*\u22c5]/g, "")).toBe("x^2sin(ax)");
+  await expect(page.locator("#parameter-a")).toHaveValue("1");
+  // Unchanged, it is the same line again.
+  await page.locator("#transfer").click();
+  await expect(c.locator(".line")).toHaveCount(2);
+  // A value of 2 set on the sheet arrives as well.
+  await c.locator(".line input[type=range]:visible").first().fill("2");
+  await expect.poll(() => selected(page)).toBe("- \\frac{\\pi^{2}}{2}");
+  await page.locator("#transfer").click();
+  await expect(page.locator("#parameter-a")).toHaveValue("2");
+  await expect.poll(() => exactLatex(page)).toBe("- \\frac{\\pi^{2}}{2}");
+});
+
+test("a factor 1 from another line is not written out", async ({page}) => {
+  await page.goto("./?mode=canvas");
+  await expect(sheet(page).locator("body")).toHaveAttribute("data-engine", "ready");
+  const written = (body) => page.locator("#canvas-view").evaluate(({contentWindow: w}, text) =>
+    w.integralFields({function: text, lower: "", upper: "", variable: "x"}).function, body);
+  expect(await written("sin(1*x)")).toBe(await written("sin(x)"));
+  expect(await written("1*x^2+1*cos(x)")).toBe(await written("x^2+cos(x)"));
+  for (const kept of ["x^1*2", "2/1*x", "x^-1*x", "11*x"]) {
+    expect(await written(kept)).toContain("1");
+  }
+});
+
+test("on a phone the legend stands below the graph", async ({page}) => {
+  await page.setViewportSize({width: 375, height: 812});
+  await page.goto("./?mode=canvas");
+  const c = sheet(page);
+  await expect(c.locator("body")).toHaveAttribute("data-engine", "ready");
+  await expect(c.locator("#legend")).toBeHidden();
+  await page.locator("#canvas-view").evaluate(({contentWindow: {sheet}}) => {
+    sheet.select(sheet.insert(sheet.lines[0].id, "\\int_0^{\\pi}\\sin\\left(x\\right)\\,dx").id);
+  });
+  await expect(c.locator("#legend")).toHaveText(/Positive area\s*Negative area\s*Zeros/);
+  const [graph, legend] = [await c.locator(".view canvas").boundingBox(), await c.locator("#legend").boundingBox()];
+  expect(legend.y).toBeGreaterThanOrEqual(graph.y + graph.height - 1);
+  expect(legend.x + legend.width).toBeLessThanOrEqual(375);
+  expect(graph.height).toBeGreaterThan(200);
+  // On a wide screen it stays in the corner of the graph.
+  await page.setViewportSize({width: 1440, height: 900});
+  await expect(c.locator("#legend")).toBeHidden();
+});

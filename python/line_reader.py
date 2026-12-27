@@ -801,11 +801,55 @@ class _Line:
         argument = _bracketed(self.expanded(tokens[4:-4], lines, own))
         return _bracketed(self.expanded(_written_out(body, letter, order), {}, {letter: argument}))
 
+    @property
+    def is_plain(self) -> bool:
+        return self.kind == "value" and all(
+            token.kind == "number" or token.text == "-" for token in self.body
+        )
+
+    @property
+    def has_slider(self) -> bool:
+        """A named number can be moved with a slider; 3 - 2 cannot."""
+        return bool(self.is_plain and self.name) and (
+            [token.kind for token in self.body[-1:]] == ["number"]
+            and all(token.text == "-" for token in self.body[:-1])
+            and len(self.body) <= 2
+        )
+
+    def adjustable(self, lines: dict[str, _Line]) -> dict | None:
+        """The integral for a calculator with sliders of its own: as in request, but
+        the letters that have a slider stay, and ``values`` says what they are. None if
+        there are none."""
+        # x__3 is the letter x of line 3 (see constant_lines).
+        letters = {name: name.partition("__")[0] for name, line in lines.items() if line.has_slider}
+        letters = {
+            name: letter
+            for name, letter in letters.items()
+            if letter != self.variable and letter not in RESERVED - AXES and "_" not in letter
+        }
+        others = {name: line for name, line in lines.items() if name not in letters}
+        own = {self.variable: [_token("identifier", self.variable)]}
+        parts = [self.expanded(self.body, others, own)]
+        parts += [self.expanded(limit, others, {}) for limit in self.limits]
+        used = [n for n in letters if any(n == token.text for part in parts for token in part)]
+        if not used:
+            return None
+        named = [
+            [_token(token.kind, letters.get(token.text, token.text)) for token in part]
+            for part in parts
+        ]
+        return self._as_request(named) | {
+            "values": {letters[n]: "".join(t.text for t in lines[n].body) for n in used}
+        }
+
     def request(self, lines: dict[str, _Line]) -> dict:
         """The integral for the engine (engine/web_api.py), without other lines' names."""
         own = {self.variable: [_token("identifier", self.variable)]}
         filled = [self.expanded(self.body, lines, own)]
         filled += [self.expanded(limit, lines, {}) for limit in self.limits]
+        return self._as_request(filled)
+
+    def _as_request(self, filled: list[list]) -> dict:
         text = [_formula(_with_fractions(tokens), set()) for tokens in filled]
         lower, upper = text[1:] or ("", "")
         return {
@@ -834,19 +878,12 @@ class _Line:
         if self.kind in {"curve", "function", "value"}:
             found |= {"js": self.js, "name": self.name, "variable": self.variable}
             # A bare number needs no answer under it.
-            found["plain"] = self.kind == "value" and all(
-                token.kind == "number" or token.text == "-" for token in self.body
-            )
-            # A named number can be moved with a slider; 3 - 2 cannot.
-            found["slider"] = bool(found["plain"] and self.name) and (
-                [token.kind for token in self.body[-1:]] == ["number"]
-                and all(token.text == "-" for token in self.body[:-1])
-                and len(self.body) <= 2
-            )
+            found["plain"] = self.is_plain
+            found["slider"] = self.has_slider
             if self.derived:
                 found["derived"] = self.derived
         if self.kind == "integral":
-            found |= {"js": self.js, "request": self.asked}
+            found |= {"js": self.js, "request": self.asked, "adjustable": self.open}
             found["limits"] = self.limits_js or None
         return found
 
@@ -934,6 +971,7 @@ def read_lines(items: list[dict]) -> list[dict]:
     for line in lines:
         if line.kind == "integral":
             line.asked = line.request(defined)
+            line.open = line.adjustable(defined)
     return [
         line.result() | ({"sides": line.sides(defined)} if line.kind in _DRAWN else {})
         for line in lines

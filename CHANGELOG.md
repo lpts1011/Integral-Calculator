@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- An integral opened in Integral from Canvas keeps its sliders. It used to arrive with the values filled in, such as sin(1x).
+- In narrow windows the legend of the Canvas graph stands below the graph and no longer covers it.
+
 ## [10.0] - 2026-12-28
 
 ### Integral Studio Web

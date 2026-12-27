@@ -682,13 +682,20 @@ canvas.addEventListener("pointerleave", () => {
 
 // ---- for a program that shows this page beside another calculator ----
 
+// An integral as the fields of the calculator want it. The engine's text of a slider at
+// 1 is sin(1*x); the 1 is left out where nothing before it belongs to it.
+const FACTOR_ONE = /(^|[+(*,]|(?<!\^)-)\s*1\*(?=[A-Za-z(])/g;
+const written = (text) => fromText(text.replace(FACTOR_ONE, "$1"));
+window.integralFields = ({function: body, variable, lower, upper, values = {}}) => ({
+  function: written(body), variable: nameLatex(variable),
+  lower: lower ? written(lower) : "",
+  upper: upper ? written(upper) : "",
+  parameters: Object.entries(values).map(([name, value]) => `${nameLatex(name)}=${value}`).join(","),
+});
+// The selected integral with its sliders as letters and their values, or without any.
+window.adjustableIntegral = () => results.get(sheet.selected).adjustable ?? window.chosenIntegral();
 // The selected integral with what other lines define filled in, as the engine reads
 // it: {function, lower, upper, variable}. Null when no integral is selected.
-window.integralFields = (request) => ({
-  function: fromText(request.function), variable: nameLatex(request.variable),
-  lower: request.lower ? fromText(request.lower) : "",
-  upper: request.upper ? fromText(request.upper) : "",
-});
 window.chosenIntegral = () => (!reading && isSolved(sheet.selected) ? results.get(sheet.selected).request : null);
 
 // Puts an integral on the sheet, or selects it if it is there. The texts are as the engine
@@ -734,6 +741,21 @@ window.openIntegral = (request) => {
   else addLines([...missing.map(line), wanted], {constants});
   list.focus(sheet.selected);
 };
+
+// Where the graph has no room for its legend, it stands below.
+const legend = $("legend");
+graph.onLegend = (lines) => {
+  const shown = JSON.stringify(lines);
+  if (legend.dataset.shown === shown) return;
+  legend.dataset.shown = shown;
+  legend.hidden = !lines.length;
+  legend.replaceChildren(...lines.map(({ink, text}) => {
+    const part = Object.assign(document.createElement("span"), {textContent: text});
+    part.style.setProperty("--ink", ink);
+    return part;
+  }));
+};
+graph.redraw();
 
 // For the tests.
 Object.assign(window, {sheet, graph, solver, saver, sweep});
