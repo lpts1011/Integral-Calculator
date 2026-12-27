@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [10.1] - 2026-12-28
+
+### Added
+
+- Giac 2.1.0 runs in the browser beside SymPy and the Rubi rules, offline as well. It finds antiderivatives such as those of 1/(x⁸ + 1) and x³/(x¹⁰ + 1), and values such as 2ζ(3) for x²/(eˣ − 1) from 0 to ∞. Each answer is checked numerically first. Giac can be chosen under Engine and takes part in Compare Engines.
+
+### Changed
+
+- The site is under the GNU GPL v3, because Giac is.
+
 ### Fixed
 
 - An integral opened in Integral from Canvas keeps its sliders. It used to arrive with the values filled in, such as sin(1x).

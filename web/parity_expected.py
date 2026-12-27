@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 
 import calculation  # noqa: E402
 from result_presenter import build_result_summary  # noqa: E402
+from tests import giac_host  # noqa: E402
 from web_parity_cases import CASES  # noqa: E402
 
 
@@ -43,6 +44,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    # The site has Giac too, so the answers are compared with it.
+    if not giac_host.connect():
+        raise SystemExit("Node.js is needed for Giac")
     expected = {case["label"]: run_case(case) for case in CASES}
     data = {"cases": CASES, "expected": expected}
     Path(args.out).write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")

@@ -7,7 +7,7 @@ import math
 from typing import Any
 
 from definite_lessons import divergence, evaluated, split_at_signs
-from formatting import display_number, is_complicated
+from formatting import KNOWN_VALUES, display_number, is_complicated
 from integral_analysis import analysis_lines
 from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -121,11 +121,12 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     else:
         try:
             exact_expr = _parse_expression(record.get("raw"))
+            by_giac = "giac" in (record.get("exact_source"), record.get("engine"))
             if (
                 record.get("raw_type") != "recognized"
                 and numeric is not None
                 and record.get("rule") != "_reciprocal"
-                and is_complicated(exact_expr)
+                and is_complicated(exact_expr, KNOWN_VALUES if by_giac else frozenset())
             ):
                 exact = {"text_key": "exact_too_complex"}
             else:

@@ -2,7 +2,7 @@
 //
 // Messages from the page:
 //   {type: "init"}
-//   {type: "preload", id?}                  scipy, then matplotlib; replies when done
+//   {type: "preload", id?}                  scipy, matplotlib and Giac; replies when done
 //   {type: "start", id, request}
 //   {type: "exact", id, context, path}
 //   {type: "fallback", id, context, path}
@@ -20,6 +20,7 @@
 //
 // A module worker: Pyodide 314 no longer starts in a classic worker.
 import {loadPyodide} from "./pyodide/pyodide.mjs";
+import {needGiac} from "./giac.js";
 
 const BASE = new URL("./", self.location.href).href;
 const PYODIDE = `${BASE}pyodide/`;
@@ -170,25 +171,33 @@ async function needScipy(status) {
   progress(status);
 }
 
+// What an exact answer needs: scipy for the checks, and Giac.
+async function needEngines() {
+  const giac = needGiac(pyodide);
+  await needScipy(STATUS.calculating);
+  await giac;
+}
+
 async function handle(message) {
   switch (message.type) {
     case "preload":
       await loadScipy();
       await loadMatplotlib();
+      await needGiac(pyodide);
       return true;
     case "alternatives":
       return callPython("alternatives", []);
     case "preview":
       return callPython("preview", [message.request]);
     case "compare":
-      await needScipy(STATUS.calculating);
+      await needEngines();
       return callPython("compare", [message.context, message.path]);
     case "letters":
       return callPython("letters", [message.request]);
     case "start":
       return callPython("start", [message.request]);
     case "exact":
-      await needScipy(STATUS.calculating);
+      await needEngines();
       return callPython("exact", [message.context, message.path]);
     case "fallback":
       await needScipy(STATUS.calculating);

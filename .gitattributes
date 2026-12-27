@@ -4,3 +4,4 @@ python/math_editor/resources/mathlive.min.js -text
 *.so binary
 *.dylib binary
 *.sh text eol=lf
+*.wasm binary

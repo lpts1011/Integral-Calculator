@@ -629,7 +629,7 @@
     g_app.szCalculated = calculated;
     CheckStale();
     const name = request.method === AUTO && request.engine !== "auto"
-      ? (request.engine === "rubi" ? "Rubi rules" : "SymPy") : request.method;
+      ? $("engine").selectedOptions[0].text : request.method;
     g_ctl.lblDetail.textContent = `${name}  ${seconds.toFixed(3)} s`;
     if (!live()) return;
     if (result.plot) {
@@ -1155,7 +1155,7 @@
       SetFieldText(g_mapFields[id], String(saved.fields[id] || (id === "variable" ? "x" : "")));
     }
     g_app.szSavedMethod = saved.method || AUTO;
-    if (["auto", "sympy", "rubi"].includes(saved.engine)) $("engine").value = saved.engine;
+    if (["auto", "sympy", "rubi", "giac"].includes(saved.engine)) $("engine").value = saved.engine;
     $("delta").value = saved.delta || "";
     if ($("engine").value !== "auto") ShowOptions(true);
   }

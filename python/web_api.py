@@ -445,7 +445,7 @@ def compare(context, path):
                         if r["verdict"] == "failed"
                         else swap_math(str(r["result"]), context.get("variable", "x")),
                         r["verdict"].replace("_", " "),
-                        f"{r['time']:.3f} s",
+                        "—" if r["time"] is None else f"{r['time']:.3f} s",
                     ]
                     for r in comparison["rows"]
                 ],

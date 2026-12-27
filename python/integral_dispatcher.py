@@ -4,6 +4,7 @@ import contextlib
 import time
 
 import calculation
+import giac_engine
 import integral_analysis
 from integration_engine import CalculationCancelled
 from time_limits import time_limit
@@ -75,13 +76,42 @@ def _antiderivative(path, context, timeout, cancel, asked):
         result = _teaching(context)
     if result is not None:
         return result
+    slow = limit.reached
+    # Giac needs a moment: ask it at once when the time is already running out.
+    if slow and (result := _giac_primitive(context)) is not None:
+        return result
     if not asked and (result := own_answer(path, context)) is not None:
         return result  # SymPy could use up the page's limit before they are asked.
-    if limit.reached and (result := _teaching(context)) is not None:
+    # Before SymPy: Giac writes real logarithms where SymPy can leave an i.
+    if not slow and (result := _giac_primitive(context)) is not None:
+        return result
+    if slow and (result := _teaching(context)) is not None:
         return result  # The rules know no answer, so the steps may take their time.
     out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
     good = out.get("raw_type") == "exact" and _trusted(context, out["raw_result"])
     return out if good else calculation.no_closed_form(context)
+
+
+def _giac_primitive(context):
+    form = giac_engine.giac_answer(context)
+    if not form:
+        return None
+    return calculation._with_external_answer(
+        "exact", calculation.no_closed_form(context), form, "giac"
+    )
+
+
+def _giac_value(path, context, result):
+    """The numerical result completed with Giac's exact value, or None."""
+    import verification
+    from formatting import KNOWN_VALUES, is_complicated
+
+    form = giac_engine.giac_answer(context)
+    if not form or is_complicated(calculation._parse_answer(form), KNOWN_VALUES):
+        return None  # The page may still recognise the number as something shorter.
+    if verification.agrees_with_number(path, result, form):
+        return calculation._with_external_answer(path, result, form, "giac")
+    return None
 
 
 def _definite(path, context, timeout, cancel, asked, analysis):
@@ -109,6 +139,8 @@ def _definite(path, context, timeout, cancel, asked, analysis):
         result = calculation.numerical_fallback_result(context, path, cancel=cancel)
     if result is None:
         raise failure
+    if result.get("raw_type", result.get("type")) == "unevaluated":
+        return _giac_value(path, context, result) or result
     if calculation.hard_to_read(path, result):
         return _real_form(path, context, result, cancel)
     return result
@@ -122,6 +154,8 @@ def _real_form(path, context, result, cancel):
         number = calculation.numerical_fallback_result(context, path, cancel=cancel)
     except ValueError:
         return result
+    if found := _giac_value(path, context, number):
+        return found
     value = number["numeric"][0] if path == "improper" else number["numeric_value"]
     try:
         form = _identify(context["resolved_func"], context["lower"], context["upper"], value)
@@ -176,7 +210,7 @@ def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE
     """A plan of one stage, the engine the user chose: its verified answer or why it has none."""
     import engine_choice
 
-    if engine not in engine_choice.SYMBOLIC_ENGINES:
+    if not engine_choice.engine_available(engine):
         return engine_choice._failure(engine, path, context, "unavailable")
     if analysis is _ANALYZE:
         analysis = integral_analysis.analyze(context)

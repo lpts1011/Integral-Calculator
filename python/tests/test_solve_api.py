@@ -102,6 +102,8 @@ class NumericalTests(unittest.TestCase):
         table = solve_api.compare(started["context"], started["path"])
         self.assertEqual(table["columns"][0], "Engine")
         self.assertGreaterEqual(len(table["rows"]), 2)
+        # Giac is not connected here, as when it could not be loaded.
+        self.assertEqual(table["rows"][-1][:3], ["Giac", "", "unavailable"])
 
 
 class AntiderivativeTests(unittest.TestCase):

@@ -8,7 +8,7 @@ export const EXAMPLES = [
   {lines: ["\\int_0^{\\pi}\\sin\\left(20x\\right)\\,dx"], method: "Adaptive Simpson"},
   {lines: ["a=2", "\\int_0^1a\\cdot x\\,dx"], note: "with a slider for a"},
   {lines: ["\\int_1^{\\infty}\\frac{1}{x^2}\\,dx"]},
-  {lines: [`${BLANK}\\sqrt{\\tan\\left(x\\right)}\\,dx`], note: "found by FriCAS or Giac"},
+  {lines: [`${BLANK}\\frac{1}{x^8+1}\\,dx`], note: "found by Giac"},
   {lines: ["\\int_{-1}^1\\frac{1}{x}\\,dx"], note: "divergent, with a principal value"},
   {lines: ["f\\left(x\\right)=x\\sin\\left(x\\right)", "\\int_0^3f\\left(x\\right)\\,dx"],
     note: "a function of another line"},

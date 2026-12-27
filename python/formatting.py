@@ -39,6 +39,8 @@ ELEMENTARY_FUNCTIONS = frozenset(
         "Min",
     }
 )
+# Constants such as 2ζ(3) and Γ(1/4) read well when they are all there is.
+KNOWN_VALUES = frozenset({"zeta", "gamma", "erf"})
 # A value with more operations than this reads better as a number.
 COMPLICATED_OPS = 20
 # Larger results are left as they are so simplification stays quick.
@@ -57,10 +59,12 @@ def tidy_result(expr):
     return expr
 
 
-def is_complicated(expr):
-    """True when a value needs special functions or is too long to read."""
+def is_complicated(expr, allowed=frozenset()):
+    """True when a value needs special functions, other than those allowed, or is too
+    long to read."""
+    known = ELEMENTARY_FUNCTIONS | allowed
     try:
-        if any(type(func).__name__ not in ELEMENTARY_FUNCTIONS for func in expr.atoms(Function)):
+        if any(type(func).__name__ not in known for func in expr.atoms(Function)):
             return True
         return count_ops(expr) > COMPLICATED_OPS
     except Exception:

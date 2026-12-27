@@ -19,7 +19,8 @@ const SETTLE_MS = 350;
 // How long an integral that nobody wants any more may still run.
 const GRACE_MS = 600;
 const MOST_KEPT = 200;
-const BROWSER_ENGINES = [{id: "sympy", name: "SymPy"}, {id: "rubi", name: "Rubi rules"}];
+const BROWSER_ENGINES = [
+  {id: "sympy", name: "SymPy"}, {id: "rubi", name: "Rubi rules"}, {id: "giac", name: "Giac"}];
 const TIMED_OUT = Symbol("timed out");
 
 const keyOf = (request) => JSON.stringify(request);

@@ -255,7 +255,7 @@ const solver = new Solver({
     methodBar.offerEngines(engines);
     $("engine").textContent = desktop ? "Engine: Integral Calculator" : "Engine: browser";
     $("engine").title = desktop ? engines.map(({name}) => name).join(", ")
-      : `${reason} SymPy and the Rubi rules in the browser are used instead.`;
+      : `${reason} SymPy, the Rubi rules and Giac run in the browser.`;
   },
   onLabels(found, methods) {
 

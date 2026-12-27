@@ -9,13 +9,23 @@ import verification
 from integration_engine import CalculationCancelled
 from verification import real_number
 
-SYMBOLIC_ENGINES = ("sympy", "rubi")
+SYMBOLIC_ENGINES = ("sympy", "rubi", "giac")
 # What antiderivative_difference returns when F tends to infinity at an end.
 DIVERGES = "divergent"
 ENGINE_NAMES = {
     "sympy": "SymPy",
     "rubi": "Rubi rules",
+    "giac": "Giac",
 }
+
+
+def engine_available(engine: str) -> bool:
+    """SymPy and the Rubi rules are part of the engine; Giac may have failed to load."""
+    if engine == "giac":
+        import giac_engine
+
+        return giac_engine.giac_available()
+    return engine in SYMBOLIC_ENGINES
 
 
 def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, cancel=None, **kw):
@@ -32,7 +42,7 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)
         else:
-            form = _rubi_form(context)
+            form = _rubi_form(context) if engine == "rubi" else _giac_form(context)
             result = None if form is None else _from_form(path, context, form)
             if result is not None and engine == "rubi" and not context["lower"]:
                 result["teaching_steps"] = form.steps
@@ -172,6 +182,15 @@ def _rubi_form(context):
     return value
 
 
+def _giac_form(context):
+    from giac_engine import giac_integral
+
+    # Unchecked, because the shared check follows and says what it found.
+    return giac_integral(
+        context["original_func"], context["lower"], context["upper"], checked=False
+    )
+
+
 def antiderivative_difference(form_text: str, lower_text: str, upper_text: str) -> str | None:
     """F(b) - F(a) on the real branch, with one-sided limits at infinite or singular ends.
 
@@ -295,5 +314,6 @@ __all__ = [
     "SYMBOLIC_ENGINES",
     "antiderivative_difference",
     "compare_engines",
+    "engine_available",
     "engine_result",
 ]

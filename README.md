@@ -6,17 +6,17 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.0** brings two workspaces to the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.1** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 
-Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy and Rubi, choose from ten numerical methods, or set a step size for fixed rules.
+Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy, the Rubi rules and Giac, choose from ten numerical methods, or set a step size for fixed rules.
 
 ![Integral mode with an exact result, signed areas and integration by parts](docs/images/web-calculator.png)
 
 ## Canvas
 
-Choose **Open in Canvas**, then **Fit**. Drag the bounds or play the area animation. Enter functions, derivatives, implicit equations and slope fields on separate lines. Click a curve for zeros, turning points and intersections. Select an integral and choose **Open in Integral** to calculate it with the current values filled in.
+Choose **Open in Canvas**, then **Fit**. Drag the bounds or play the area animation. Enter functions, derivatives, implicit equations and slope fields on separate lines. Click a curve for zeros, turning points and intersections. Select an integral and choose **Open in Integral** to take it there with its sliders.
 
 ![The same integral in Canvas with an interactive plot and worked steps](docs/images/web-canvas.png)
 
@@ -34,7 +34,7 @@ Open the site over HTTPS or localhost, calculate an integral with a graph and le
 
 ## Desktop parity
 
-The goal is the same functionality and behavior as desktop Integral Studio. The current browser build runs SymPy and the Rubi rules. Native Giac, FriCAS and independent FriCAS verification are unavailable. Integral mode zooms a generated SVG and animates its shading. Canvas provides the interactive coordinate view and running area. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+The goal is the same functionality and behavior as desktop Integral Studio. The browser build runs SymPy, the Rubi rules and Giac. FriCAS and its independent check of definite integrals are unavailable. Every answer from Giac is checked numerically before it is shown. Integral mode zooms a generated SVG and animates its shading. Canvas provides the interactive coordinate view and running area. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build locally
 
@@ -53,4 +53,4 @@ Open http://127.0.0.1:8765/. The first build fetches Pyodide and checks the file
 
 ## License
 
-[MIT](LICENSE). See [LICENSES](LICENSES) for third-party notices.
+[GNU GPL v3](LICENSE), because Giac is part of the site. Giac's files and where its source is: [web/giac/SOURCE.md](web/giac/SOURCE.md). The code that came from Integral Calculator Web and IntegralCanvas was published under the MIT License and stays available under it there. See [LICENSES](LICENSES) for third-party notices.

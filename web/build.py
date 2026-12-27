@@ -30,6 +30,7 @@ STATIC_FILES = (
     "studio.js",
     "studio.css",
     "compute.js",
+    "giac.js",
     "plot.js",
     "worker.js",
     "style.css",
@@ -199,8 +200,9 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
     )
     shutil.copytree(WEB / "canvas", out / "canvas")
     shutil.copytree(WEB / "icons", out / "icons")
+    shutil.copytree(WEB / "giac", out / "giac")
     shutil.copytree(ROOT / "LICENSES", out / "licenses")
-    shutil.copy2(ROOT / "LICENSE", out / "licenses" / "MIT.txt")
+    shutil.copy2(ROOT / "LICENSE", out / "licenses" / "GPL-3.0.txt")
 
     (out / "theme.css").write_text(theme_css(), encoding="utf-8")
     shutil.copy2(RESOURCES / "results.html", out / "results.html")
