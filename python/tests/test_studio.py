@@ -35,3 +35,30 @@ class StudioTests(unittest.TestCase):
     def test_limit_cannot_depend_on_the_integration_variable(self):
         request = dict(function="t", variable="t", lower="a", upper="a+t", parameters="a=1")
         self.assertIn("error", web_api.start(request))
+
+    def test_integrable_power_close_to_a_pole(self):
+        for function in ("x^(-99/100)", "(1-x)^(-99/100)"):
+            for a, b, expected in (("0", "1", "100"), ("1", "0", "-100")):
+                started = web_api.start(dict(function=function, lower=a, upper=b))
+                result = web_api.exact(started["context"], started["path"])
+                self.assertEqual(result["model"]["exact"]["latex"], expected)
+
+    def test_oscillatory_tails_keep_their_exact_forms(self):
+        for body, expected, name in (
+            ("sin(1/x)/x", 0.624713256427714, "Si"),
+            ("cos(1/x)/x", -0.337403922900968, "Ci"),
+            ("sin(1/x)/x^(3/2)", 0.632777533868738, "fresnels"),
+            ("cos(1/x)/x^(3/2)", -0.555734338485044, "fresnelc"),
+        ):
+            for a, b, sign in (("0", "1", 1), ("1", "0", -1)):
+                started = web_api.start(dict(function=body, lower=a, upper=b))
+                result = web_api.exact(started["context"], started["path"])
+                self.assertAlmostEqual(float(result["decimal"]), sign * expected, places=11)
+                self.assertIn(name, result["display"])
+                self.assertIn("latex", result["model"]["exact"])
+
+    def test_genuine_poles_are_not_removed(self):
+        for body in ("1/x", "x^(-101/100)", "sin(1/x)/x^2"):
+            started = web_api.start(dict(function=body, lower="0", upper="1"))
+            result = web_api.exact(started["context"], started["path"])
+            self.assertEqual(result["model"]["result"]["text_key"], "divergent")

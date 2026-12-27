@@ -65,6 +65,8 @@ def analyze_bounds(func: str, lower: str, upper: str) -> dict:
         return report
     function = _numeric(expr)
     _points_and_gaps(expr, function, lo, hi, report)
+    if report["points"]:
+        _check_singularities(expr, lo, hi, report)
     _tails(expr, function, lo, hi, report)
     _decide(report)
     _symmetry(expr, function, a, b, report)
@@ -146,6 +148,30 @@ def _points_and_gaps(expr, function, lo, hi, report):
             points.extend(end for end in part.boundary if end.is_finite and lo < end < hi)
     for point in sorted(set(points), key=_sort_key)[:MAX_POINTS]:
         report["points"].append(_classify(function, point, lo, hi, report["gaps"]))
+
+
+def _check_singularities(expr, lo, hi, report):
+    """Prefer the exact exponent to a slope sampled at three distances."""
+    from parser_utils import x_sym
+    from rule_answers import reciprocal_integral
+
+    if report["gaps"]:
+        return
+    scale, term = expr.as_independent(x_sym, as_Add=False)
+    if scale.is_finite is not True or scale.is_real is not True or scale.is_zero:
+        return
+    base, exponent = term.as_base_exp()
+    if exponent.is_number and exponent.is_negative and base.is_polynomial(x_sym):
+        # An affine base has only one zero, and it is simple.
+        if base.as_poly(x_sym).degree() == 1:
+            for point in report["points"]:
+                point["kind"] = "integrable" if exponent > -1 else "pole"
+                point["order"] = float(-exponent)
+    elif lo.is_zero and hi.is_finite and reciprocal_integral(expr, hi) is not None:
+        for point in report["points"]:
+            if point["x"] == 0:
+                point.update(kind="integrable", oscillatory=True)
+                point.pop("order", None)
 
 
 def _classify(function, point, lo, hi, gaps) -> dict:
@@ -427,6 +453,12 @@ def analysis_lines(report) -> list[dict[str, str]]:
                     f"Pole at {where}: the integrand grows at least like 1/|x − c|, "
                     "so the integral diverges there.",
                     "warning",
+                )
+            )
+        elif point.get("oscillatory"):
+            lines.append(
+                _line(
+                    f"Conditional convergence at {where}: substituting u = 1/x gives a decaying oscillatory tail."
                 )
             )
         elif kind == "integrable":

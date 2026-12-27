@@ -124,6 +124,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             if (
                 record.get("raw_type") != "recognized"
                 and numeric is not None
+                and record.get("rule") != "_reciprocal"
                 and is_complicated(exact_expr)
             ):
                 exact = {"text_key": "exact_too_complex"}

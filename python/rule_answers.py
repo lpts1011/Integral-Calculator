@@ -12,6 +12,7 @@ import math
 SECONDS = 5.0
 
 METHODS = {
+    "_reciprocal": "Set u = 1/x. The new integral runs to infinity, with a decreasing amplitude.",
     "_absolute_logarithms": "log|u| is integrated like log(u), on either side of the zeros of u.",
     "_huge_powers": "Substitute the base of the large power, so that nothing has to be expanded.",
     "_fast_waves": "Product-to-sum identities combine the fast waves into one.",
@@ -65,6 +66,34 @@ METHODS = {
 }
 
 
+def reciprocal_integral(expr, end):
+    """Integral from zero to a positive endpoint by the substitution u = 1/x.
+
+    For power 3/2 the transformed amplitude is 1/sqrt(u). Putting
+    u = pi*t**2/2 leaves a Fresnel tail whose full integral is 1/2.
+    """
+    from parser_utils import x_sym
+
+    from solving import Ci, Rational, Si, cos, fresnelc, fresnels, pi, sin, sqrt
+
+    if end.is_positive is not True or not end.is_finite:
+        return None
+    scale, body = expr.as_independent(x_sym, as_Add=False)
+    if scale.is_real is not True or scale.is_finite is not True:
+        return None
+    start = 1 / end
+    for wave, fresnel in ((sin, fresnels), (cos, fresnelc)):
+        if not body.has(wave):
+            continue
+        oscillation = wave(1 / x_sym)
+        if body == oscillation / x_sym:
+            tail = pi / 2 - Si(start) if wave == sin else -Ci(start)
+            return scale * tail
+        if body == oscillation / x_sym ** Rational(3, 2):
+            return scale * sqrt(2 * pi) * (Rational(1, 2) - fresnel(sqrt(2 * start / pi)))
+    return None
+
+
 def find(func: str, lower: str = "", upper: str = "") -> dict | None:
     """{"form", "number", "rule"} from the rules, with texts, or None."""
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving
@@ -81,7 +110,13 @@ def find(func: str, lower: str = "", upper: str = "") -> dict | None:
         return None if found is None else {"form": sstr(found[0]), "number": None, "rule": found[1]}
     import definite_rules
 
-    a, b = (nsimplify(parse_input_to_solving(text), rational=None) for text in (lower, upper))
+    a, b = (parse_input_to_solving(text) for text in (lower, upper))
+    if a.is_zero or b.is_zero:
+        tail = reciprocal_integral(expr, b if a.is_zero else a)
+        if tail is not None:
+            form = tail if a.is_zero else -tail
+            return {"form": sstr(form), "number": float(form.evalf(30)), "rule": "_reciprocal"}
+    a, b = nsimplify(a, rational=None), nsimplify(b, rational=None)
     if a.has(Float) or b.has(Float):
         a, b = nsimplify(a, rational=True), nsimplify(b, rational=True)
     form, number, rule = definite_rules.search(expr, a, b)
@@ -163,6 +198,10 @@ def wanted_first(context: dict) -> bool:
         if expr.has(floor, ceiling):
             return True
         a, b = (parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+        if (a.is_zero or b.is_zero) and reciprocal_integral(
+            expr, b if a.is_zero else a
+        ) is not None:
+            return True
         if (b - a).is_finite:
             from integral_analysis import common_period
 

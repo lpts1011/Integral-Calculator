@@ -60,9 +60,12 @@ def own_answer(path, context):
     if not context["lower"]:
         result = calculation.no_closed_form(context)
     else:
-        result = calculation.number_result(context, path, found["number"], 0.0)
+        error = None if found["rule"] == "_reciprocal" else 0.0
+        result = calculation.number_result(context, path, found["number"], error)
     if found["form"]:
         result = calculation._with_external_answer(path, result, found["form"], "rules")
+    if found["rule"] == "_reciprocal":
+        result["display_str"] = found["form"]
     return {**result, "rule": found["rule"]}
 
 

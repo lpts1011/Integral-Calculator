@@ -10,6 +10,14 @@ from examples import EXAMPLES
 
 EXTRA_CASES = (
     {
+        "label": "integrable power near a pole",
+        "function": "x^(-99/100)",
+        "lower": "0",
+        "upper": "1",
+    },
+    {"label": "sine integral at zero", "function": "sin(1/x)/x", "lower": "0", "upper": "1"},
+    {"label": "reversed Fresnel tail", "function": "sin(1/x)/x^(3/2)", "lower": "1", "upper": "0"},
+    {
         "label": "logarithm whose symbolic form has a spurious imaginary part",
         "function": "ln(x)/(1+x)",
         "lower": "0",
