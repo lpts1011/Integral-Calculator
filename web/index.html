@@ -39,6 +39,7 @@
   <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
   <button type="button" class="button" id="open-history">History</button>
   <button type="button" class="button" id="open-examples">Examples</button>
+  <button type="button" class="button" id="focus-graph" aria-pressed="false" title="Expand the graph. Escape restores the columns.">Graph only</button>
   <button type="button" class="button" id="open-help">Help</button>
 </div>
 <main id="app">
@@ -46,7 +47,7 @@
     <h2 class="titlebar" id="bar-title">Functions and Integrals</h2>
     <div id="lines"></div>
   </section>
-  <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag to resize, double-click to restore"></div>
+  <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag or use arrow keys to resize, double-click to restore"></div>
   <section id="graph" aria-labelledby="graph-title">
     <div class="titlebar">
       <h2 id="graph-title">Function Graph</h2>
@@ -64,7 +65,7 @@
     </div>
     <div class="view"><canvas></canvas></div>
   </section>
-  <div id="split-steps" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the steps" title="Drag to resize, double-click to restore"></div>
+  <div id="split-steps" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the steps" title="Drag or use arrow keys to resize, double-click to restore"></div>
   <section id="steps-panel" aria-labelledby="steps-title">
     <div class="titlebar">
       <h2 id="steps-title">Integration Steps</h2>
@@ -93,9 +94,9 @@
 </dialog>
 <dialog class="window" id="history" aria-label="History">
   <div class="titlebar"><h2>History</h2></div>
-  <p>Click a row to put the integral on the sheet again.</p>
+  <input id="search-history" type="text" aria-label="Search history" placeholder="Search history" autocomplete="off">
   <div class="rows"></div>
-  <div class="choices"><button type="button" class="button" id="clear-history">Clear history</button></div>
+  <div class="choices"><button type="button" class="button" id="clear-history">Clear history</button><button class="button" id="undo-clear" hidden>Undo clear</button></div>
 </dialog>
 <dialog class="window" id="examples" aria-label="Examples">
   <div class="titlebar"><h2>Examples</h2></div>

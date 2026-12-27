@@ -28,6 +28,14 @@ export class History {
     this.#save();
   }
 
+  restore(entries) {
+    for (const entry of this.entries.slice().reverse()) entries = entries.filter(
+      (old) => old.latex !== entry.latex || old.method !== entry.method
+        || old.delta !== entry.delta || old.engine !== entry.engine);
+    this.entries = this.entries.concat(entries).slice(0, MOST);
+    this.#save();
+  }
+
   clear() {
     this.entries = [];
     this.#save();

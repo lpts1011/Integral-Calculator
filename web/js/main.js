@@ -45,6 +45,8 @@ let results = new Map();
 let compiled = compile([]);
 let labels = {};
 let readTimer = 0;
+let reading = false;
+const imports = [];
 let complainTimer = 0;
 // Antiderivatives as functions, by their JavaScript.
 const primitives = new Map();
@@ -162,7 +164,7 @@ function showSteps() {
       comparison: solver.comparison(id), about: methodBar.describe(sheet.line(id).method)});
   }
   methodBar.show(isSolved(id) ? sheet.line(id) : null, hasFiniteLimits(id));
-  window.studioChosen?.(isSolved(id));
+  window.studioChosen?.(!reading && isSolved(id));
 }
 
 const hasFiniteLimits = (id) => Boolean(compiled.limits.get(id)?.every(Number.isFinite));
@@ -351,9 +353,10 @@ graph.onLimit = moveLimit;
 graph.onDrop = () => sheet.drop();
 
 function showResults(found) {
-  window.sheetIsRead = true;
   // Read before the drag began. The sheet is read again when it ends.
-  if (sheet.dragging) return;
+  if (sheet.dragging || readTimer) return;
+  reading = false;
+  window.sheetIsRead = true;
   moving = new Set();
   // Lines removed meanwhile are gone from the list as well.
   results = new Map(found.filter(({id}) => sheet.line(ownerOf(id))).map((line) => [line.id, line]));
@@ -369,6 +372,7 @@ function showResults(found) {
   }
   showSteps();
   drawCurves();
+  while (!reading && imports.length) window.openIntegral(imports.shift());
 }
 
 let readerIsReady;
@@ -385,7 +389,12 @@ const reader = new Reader({
 
 function readSoon(delay = READ_AFTER_MS) {
   clearTimeout(readTimer);
-  readTimer = setTimeout(() => reader.read(list.texts()), delay);
+  reading = true;
+  window.studioChosen?.(false);
+  readTimer = setTimeout(() => {
+    readTimer = 0;
+    reader.read(list.texts());
+  }, delay);
   clearTimeout(complainTimer);
   complainTimer = setTimeout(() => {
     complainTimer = 0;
@@ -543,6 +552,7 @@ const windows = Object.fromEntries(["keyboard", "history", "examples", "help"].m
 
 // Puts lines at the end of the sheet; the last one is selected.
 function addLines(lines, choice = {}) {
+  if (document.body.classList.contains("graph-only")) focusView(false);
   list.settle();
   sheet.together(() => {
     const empty = sheet.lines.at(-1);
@@ -570,14 +580,52 @@ function row(latex, note, action) {
 $("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, note, ...choice}) =>
   row(lines.join(",\\quad "), note ?? choice.method, () => addLines(lines, choice))));
 
-const history = new History();
-function showHistory() {
-  $("history").querySelector(".rows").replaceChildren(...history.entries.map((entry) =>
-    row(entry.shown, entry.note, () => addLines([entry.latex], entry))));
+const focusGraph = $("focus-graph");
+function focusView(on) {
+  document.body.classList.toggle("graph-only", on);
+  focusGraph.setAttribute("aria-pressed", String(on));
+  focusGraph.textContent = on ? "Restore columns" : "Graph only";
+  if (!on) list.focus(sheet.selected);
 }
-$("open-history").addEventListener("click", showHistory);
+focusGraph.addEventListener("click", () => focusView(!document.body.classList.contains("graph-only")));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.body.classList.contains("graph-only")
+      && !event.target.closest("dialog") && !question.open) focusView(false);
+});
+
+const history = new History();
+let cleared = [];
+let forget;
+$("search-history").addEventListener("input", showHistory);
+function showHistory() {
+  const query = $("search-history").value.trim().toLowerCase();
+  const rows = history.entries.filter(({shown, latex, note}) =>
+    [shown, latex, note].join(" ").toLowerCase().includes(query));
+  $("history").querySelector(".rows").replaceChildren(...rows.map((entry) =>
+    row(entry.shown, [entry.time && new Date(entry.time).toLocaleString(), entry.note].filter(Boolean).join(" · "),
+      () => addLines([entry.latex], entry))));
+  $("clear-history").disabled = !history.entries.length || !!query;
+}
+$("open-history").addEventListener("click", () => {
+  showHistory();
+  if (windows.history.isOpen) $("search-history").focus();
+});
+function forgetCleared() {
+  cleared = [];
+  $("undo-clear").hidden = true;
+  clearTimeout(forget);
+}
 $("clear-history").addEventListener("click", () => {
+  cleared = history.entries.concat(cleared);
   history.clear();
+  $("undo-clear").hidden = false;
+  clearTimeout(forget);
+  forget = setTimeout(forgetCleared, 15000);
+  showHistory();
+});
+$("undo-clear").addEventListener("click", () => {
+  history.restore(cleared);
+  forgetCleared();
   showHistory();
 });
 
@@ -596,7 +644,7 @@ function record(id) {
   const {method, delta, engine} = sheet.line(id);
   const divergent = state.result.model.result.text_key === "divergent";
   const numerical = method && method !== AUTO ? {method, delta} : {engine};
-  history.add({
+  history.add({time: Date.now(),
     latex, shown: titleLatex(latex, state), ...numerical,
     note: [divergent && "Divergent", numerical.method, numerical.engine].filter(Boolean).join(" · ")});
   if (windows.history.isOpen) showHistory();
@@ -649,13 +697,21 @@ canvas.addEventListener("pointerleave", () => {
 
 // The selected integral with what other lines define filled in, as the engine reads
 // it: {function, lower, upper, variable}. Null when no integral is selected.
-window.chosenIntegral = () => (isSolved(sheet.selected) ? results.get(sheet.selected).request : null);
+window.chosenIntegral = () => (!reading && isSolved(sheet.selected) ? results.get(sheet.selected).request : null);
 
 // Puts an integral on the sheet, or selects it if it is there. The texts are as the engine
 // writes them.
 // values: numbers for the letters in it; they get sliders. `filled` is the function
 // with these numbers, for letters that have another value here.
-window.openIntegral = ({function: body, filled, lower, upper, variable, values}) => {
+window.openIntegral = (request) => {
+  // Undo and edits change the lines before the reader has updated their names.
+  list.settle();
+  if (reading) {
+    imports.push(request);
+    return;
+  }
+  let {function: body, filled, lower, upper, resolvedLimits, variable, values} = request;
+  if (document.body.classList.contains("graph-only")) focusView(false);
   const box = "\\placeholder{}";
   const integral = (inside) =>
     `\\int_{${lower ? fromText(lower) : box}}^{${upper ? fromText(upper) : box}}${fromText(inside)}\\,d${nameLatex(variable)}`;
@@ -668,8 +724,13 @@ window.openIntegral = ({function: body, filled, lower, upper, variable, values})
   const taken = new Set([...results.values()].map(({name}) => name));
   const constants = Object.fromEntries(Object.entries(values)
     .filter(([name, value]) => ["x", "y"].includes(name) && Number.isFinite(Number(value))));
-  const clash = missing.some((name) => taken.has(name))
+  const clash = missing.some((name) => taken.has(name) || sheet.lines.some(
+    (item) => plain(item.latex).startsWith(plain(nameLatex(name)) + "=")))
     || Object.keys(values).length > names.length + Object.keys(constants).length;
+  if (clash && resolvedLimits) {
+    [lower, upper] = resolvedLimits;
+    say("Parameter already used. Inserted the integral with its original values.");
+  }
   const wanted = integral(clash ? filled : body);
   const there = !Object.keys(constants).length && find(wanted);
   if (there && (clash || !missing.length)) sheet.select(there.id);

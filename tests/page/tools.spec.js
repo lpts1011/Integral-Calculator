@@ -109,8 +109,13 @@ test("examples and history put integrals on the sheet", async ({page}) => {
   // The value of a is written out, for the line with a is gone.
   await expect(page.locator(".answer").first()).toContainText("FriCAS agrees", SOLVED);
   expect((await lines(page)).join()).not.toContain("a");
+  await page.locator("#search-history").fill("impossible");
+  await expect(page.locator("#history .rows button")).toHaveCount(0);
+  await page.locator("#search-history").fill("");
   await page.locator("#clear-history").click();
   await expect(page.locator("#history .rows button")).toHaveCount(0);
+  await page.locator("#undo-clear").click();
+  await expect(page.locator("#history .rows button")).toHaveCount(1);
 });
 
 test("the math keyboard types at the caret", async ({page}) => {
@@ -130,4 +135,27 @@ test("the math keyboard types at the caret", async ({page}) => {
   await page.mouse.up();
   const after = await page.locator("#keyboard").boundingBox();
   expect([after.x - before.x, after.y - before.y]).toEqual([60, 40]);
+});
+
+test("graph focus keeps the column widths and Escape brings them back", async ({page}) => {
+  const graph = page.locator("#graph");
+  const before = await graph.boundingBox();
+  await page.locator("#focus-graph").click();
+  expect((await graph.boundingBox()).width).toBeGreaterThan(before.width);
+  await page.keyboard.press("Escape");
+  expect((await graph.boundingBox()).width).toEqual(before.width);
+});
+
+test("a transfer immediately after Undo uses the restored parameter names", async ({page}) => {
+  await page.evaluate(() => {
+    const last = sheet.insert(sheet.lines[0].id, "a=2");
+    sheet.select(last.id);
+    sheet.clear();
+    sheet.undo();
+    window.openIntegral({function: "a*x", filled: "5*x", lower: "0", upper: "a",
+      resolvedLimits: ["0", "5"], variable: "x", values: {a: "5"}});
+  });
+  await expect.poll(() => page.evaluate(() => window.chosenIntegral())).toMatchObject({
+    function: "5*x", lower: "0", upper: "5"});
+  expect((await lines(page)).filter((line) => line.startsWith("a="))).toEqual(["a=2"]);
 });
