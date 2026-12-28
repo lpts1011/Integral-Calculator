@@ -7,7 +7,9 @@ they are imported only inside the functions that draw or integrate.
 
 from __future__ import annotations
 
+import contextlib
 import io
+import math
 
 import calculation
 import complex_mode_info as info
@@ -496,17 +498,36 @@ def compare(context, path):
     return _guarded(context, work)
 
 
-def graph_data(plot: list, variable: str = "x") -> dict:
-    """The image and its coordinates travel together, without embedding data in saved SVGs."""
+def graph_preview(request: dict):
+    """Resolve parameterised functions and bounds exactly as Calculate does."""
+    from plot_sampling import preview_curve
+
+    context = start({**request, "method": AUTO_METHOD}).get("context")
+    if context and context["lower"] and context["upper"]:
+        with contextlib.suppress(Exception):
+            return preview_curve(context)
+    return None
+
+
+def graph_data(plot: list, variable: str = "x", total=None, viewport=None) -> dict:
+    """A zoomed view resamples only the visible x interval and keeps the requested y scale."""
     data = {}
-    data["svg"] = graph_svg(plot, variable, coordinates=data)
+    if viewport is not None:
+        left, right, bottom, top = viewport
+        if not all(map(math.isfinite, viewport)) or left >= right or bottom >= top:
+            raise ValueError("Invalid graph window")
+    data["svg"] = graph_svg(plot, variable, coordinates=data, viewport=viewport)
+    if data["svg"] and viewport is None and total is not None:
+        from plot_sampling import running_area
+
+        # An unreliable sweep must never hide the graph or change the answer.
+        with contextlib.suppress(Exception):
+            data["sweep"] = running_area(str(plot[0]), float(plot[1]), float(plot[2]), float(total))
     return data
 
 
-def graph_svg(plot: list, variable: str = "x", *, coordinates=None) -> str | None:
+def graph_svg(plot: list, variable: str = "x", *, coordinates=None, viewport=None) -> str | None:
     """The graph as SVG text, or None when nothing could be drawn."""
-    import math
-
     import matplotlib
 
     matplotlib.use("Agg")
@@ -521,8 +542,12 @@ def graph_svg(plot: list, variable: str = "x", *, coordinates=None) -> str | Non
     canvas = FigureCanvasAgg(figure)
     axes = figure.add_subplot(111)
     apply_plot_theme(figure, axes, theme)
-    window = None
-    if coordinates is not None and all(math.isfinite(float(n)) for n in (lower, upper)):
+    window = viewport[:2] if viewport else None
+    if (
+        window is None
+        and coordinates is not None
+        and all(math.isfinite(float(n)) for n in (lower, upper))
+    ):
         lo, hi = sorted((float(lower), float(upper)))
         margin = (hi - lo) * 0.1
         window = (lo - margin, hi + margin)
@@ -539,6 +564,8 @@ def graph_svg(plot: list, variable: str = "x", *, coordinates=None) -> str | Non
     )
     if not drawn:
         return None
+    if viewport is not None:
+        axes.set_ylim(*viewport[2:])
     if overlay:
         polygons, samples, note = overlay[0]
         for i, (xs, ys) in enumerate(polygons):

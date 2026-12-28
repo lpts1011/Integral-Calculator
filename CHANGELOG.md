@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [10.3] - 2026-12-28
+
+### Changed
+
+- Integral snaps dragged limits to nearby integers, round numbers, multiples of π/4 and the reflection of the other limit. An untouched bound keeps its original expression.
+- Parameter sliders preview the curve and signed area while moving, including when the parameter occurs in a bound. Releasing the slider runs the full calculation.
+- Zoom and pan resample the function in the visible window. The SVG export follows the view.
+- Area playback now handles integrable singularities on finite intervals in both directions. A separate numerical calculation checks the running total against the final answer before playback.
+
 ## [10.2] - 2026-12-28
 
 ### Added

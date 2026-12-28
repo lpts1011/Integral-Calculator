@@ -29,7 +29,8 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 .panel { padding: 6px 9px; }
 .graph { display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--bg); box-shadow: none; }
 #plot-area { flex: 1; min-height: 0; background: white; position: relative; overflow: hidden; }
-#plot-area.zoom { touch-action: none; cursor: grab; }
+#plot-area[aria-busy="true"] { cursor: progress; }
+#plot-area.zoom:not([aria-busy]) { touch-action: none; cursor: grab; }
 #plot-area img { position: absolute; inset: 0; object-fit: contain; height: 100%; user-select: none; pointer-events: none; }
 .graph-empty { width: 100%; height: 100%; aspect-ratio: auto; }
 #graph-tools { flex-wrap: wrap; padding: 4px 0 0; }

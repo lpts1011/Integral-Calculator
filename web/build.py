@@ -31,6 +31,7 @@ STATIC_FILES = (
     "studio.css",
     "compute.js",
     "giac.js",
+    "plot-tools.js",
     "plot.js",
     "worker.js",
     "style.css",

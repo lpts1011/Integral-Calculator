@@ -406,16 +406,18 @@
       HideGraph();
       return;
     }
-    g_ctl.imgGraph.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     g_ctl.imgGraph.hidden = false;
     const total = result.decimal ? Number(result.decimal) : NaN;
-    plotView.set(data, total, result.variable || "x", (id, value) => {
+    plotView.set(data, total, result.variable || "x", (id, choice) => {
       if (g_app.bBusy || InputsText() !== g_app.szCalculated) return;
-      SetFieldText(g_mapFields[id], value, "ascii-math");
+      if (choice.mirror) {
+        const other = g_mapFields[id === "lower" ? "upper" : "lower"].getValue("latex");
+        SetFieldText(g_mapFields[id], "-\\left(" + other + "\\right)", "latex");
+      } else SetFieldText(g_mapFields[id], choice.text, "ascii-math");
       CheckStale();
       FollowLetters();
       OnCalculate();
-    });
+    }, viewport => pool.active.call("graph", {plot:result.plot, variable:result.variable, viewport}));
   }
 
   function ShowResult(payload, seconds) {
@@ -644,7 +646,9 @@
     if (result.plot) {
       SetStatus(STATUS.graph);
       try {
-        const data = await worker.call("graph", {plot: result.plot, variable: result.variable});
+        const data = await worker.call("graph", {
+          plot: result.plot, variable: result.variable, total: result.decimal || undefined,
+        });
         if (live()) ShowGraph(data, result);
       } catch (error) {
         if (!live()) return;
@@ -789,6 +793,31 @@
     CheckStale();
   }
 
+  // Keep only the newest slider position while the worker samples the previous
+  // one. A late preview must not replace a finished answer, edit or reset.
+  let nextPreview = null, sampling = false;
+  async function PreviewParameter(label) {
+    if (g_app.bBusy || g_ctl.imgGraph.hidden || !pool.active.isReady) return;
+    nextPreview = {label, token:g_app.nToken, signature:InputsText(), request:ReadRequest()};
+    if (sampling) return;
+    sampling = true;
+    try {
+      while (nextPreview) {
+        const item = nextPreview;
+        nextPreview = null;
+        if (g_app.bBusy || item.token !== g_app.nToken) continue;
+        const curve = await pool.active.call("graph-preview", {request:item.request});
+        if (!nextPreview && item.token === g_app.nToken && item.signature === InputsText() && !g_app.bBusy) {
+          plotView.showParameter(curve, item.label);
+        }
+      }
+    } catch {
+      // Cancelling a calculation may retire this worker.
+    } finally {
+      sampling = false;
+    }
+  }
+
   function NewRow(name) {
     const row = document.createElement("div");
     row.className = "parameter-row";
@@ -868,13 +897,19 @@
     slider.addEventListener("input", () => {
       number = Number(slider.value);
       const range = g_mapRanges[name];
-      // Two or three useful digits: a step of about 1 % of the range.
-      const digits = Math.max(0, 2 - Math.floor(Math.log10(range.high - range.low)));
-      shown = value.value = String(Number(number.toFixed(digits)));
+      // Do not rebuild the slider row under a held pointer.
+      clearTimeout(lettersTimer);
+      lettersId++;
+      const choice = plotTools.snap(number, range.high - range.low);
+      shown = value.value = choice.text;
       Remember(name, shown);
       CheckStale();
+      PreviewParameter(name + " = " + shown);
     });
-    slider.addEventListener("change", Recalculate);
+    slider.addEventListener("change", () => {
+      nextPreview = null;
+      Recalculate();
+    });
     for (const box of [low, high]) {
       box.addEventListener("change", () => {
         const [from, to] = [Number(low.value), Number(high.value)];
@@ -1191,6 +1226,7 @@
   $("delta").addEventListener("input", UpdateOptions);
   for (const id of FIELD_IDS) {
     g_mapFields[id].addEventListener("input", () => {
+      plotView.endPreview();
       UpdateOptions();
       CheckStale();
       FollowLetters();

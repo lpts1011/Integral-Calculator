@@ -23,18 +23,19 @@ window.plotView = (() => {
       event.preventDefault();
       const [a, b] = data.limits;
       const step = Math.abs(b - a) / (event.shiftKey ? 10 : 100);
-      changeLimit(id, decimal(data.limits[i] + (event.key === "ArrowLeft" ? -step : step)));
+      const next = data.limits[i] + (event.key === "ArrowLeft" ? -step : step);
+      changeLimit(id, snapped(i, next));
     };
     area.append(button);
     return button;
   });
-  let scale = 1, x = 0, y = 0, pan, drag, tick, elapsed = 0, last = 0;
+  let original, resample, zoom = 1, view, zoomTimer, revision = 0, previewing = false;
+  let pan, drag, tick, elapsed = 0, last = 0;
   let data, total, variable, changeLimit, box, at, stale = false;
   const finite = () => data?.limits?.every(Number.isFinite) && data.limits[0] !== data.limits[1];
-  const locked = () => !box || !finite() || stale || document.body.dataset.busy === "true" || tick;
+  const locked = () => !box || !data || stale || document.body.dataset.busy === "true" || tick;
   const format = n => Number(n.toPrecision(7)).toString();
-  const decimal = n => Number(n.toPrecision(12)).toLocaleString("en-US",
-    {useGrouping: false, maximumSignificantDigits: 12});
+  const snapped = (i, n) => plotTools.snap(n, data.domain[1] - data.domain[0], data.limits[1 - i]);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
   const px = value => box.left + (value - data.domain[0]) * box.dx;
   const py = value => box.bottom - (value - data.range[0]) * box.dy;
@@ -46,33 +47,89 @@ window.plotView = (() => {
   }
   function layout() {
     const w = area.clientWidth, h = area.clientHeight;
-    if (!data || !w || !h) return;
+    if (!data || !w || !h || previewing) return;
     // The graph is a 6.4 × 4 inch figure fitted into the pane with object-fit: contain.
-    const width = Math.min(w, h * 1.6) * scale, height = width / 1.6;
+    const width = Math.min(w, h * 1.6), height = width / 1.6;
     const [left, bottom, rw, rh] = data.rect;
     box = {
-      left: (w - width) / 2 + x + left * width,
-      top: (h - height) / 2 + y + (1 - bottom - rh) * height,
-      bottom: (h - height) / 2 + y + (1 - bottom) * height,
+      left: (w - width) / 2 + left * width,
+      top: (h - height) / 2 + (1 - bottom - rh) * height,
+      bottom: (h - height) / 2 + (1 - bottom) * height,
       dx: width * rw / (data.domain[1] - data.domain[0]),
       dy: height * rh / (data.range[1] - data.range[0]),
     };
-    if (finite()) handles.forEach((el, i) => position(el, data.limits[i]));
+    if (finite()) handles.forEach((el, i) => {
+      const bound = data.limits[i];
+      el.hidden = bound < data.domain[0] || bound > data.domain[1];
+      position(el, bound);
+    });
     if (drag) drawPreview();
     else if (at != null) reveal(at);
   }
   new ResizeObserver(layout).observe(area);
-  function transform() {
-    const limit = (size, offset) => Math.sign(offset) * Math.min(Math.abs(offset), size * (scale - 1) / 2);
-    x = limit(area.clientWidth, x);
-    y = limit(area.clientHeight, y);
-    base.style.transform = graph.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
-    area.classList.toggle("zoom", scale > 1);
+  const image = svg => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  function display(next) {
+    data = next;
+    if (finite()) {
+      const clean = data.svg.replace(/<g id="(integral-area-|rule-|bound-)/g, '<g visibility="hidden" id="$1');
+      base.src = image(clean);
+    }
+    graph.style.transform = "";
+    graph.src = image(data.svg);
+    area.classList.toggle("zoom", zoom > 1);
+    if (!stale && zoom > 1) readout.textContent = "Drag to pan. Choose Home to restore the full graph.";
     layout();
   }
-  $("plus").onclick = () => { scale = Math.min(8, scale * 1.3); transform(); };
-  $("minus").onclick = () => { scale = Math.max(1, scale / 1.3); transform(); };
-  $("home").onclick = () => { stop(); x = y = 0; scale = 1; transform(); };
+  function invalidate() {
+    revision++;
+    clearTimeout(zoomTimer);
+    graph.style.transform = "";
+    area.removeAttribute("aria-busy");
+  }
+  function home() {
+    invalidate();
+    stop();
+    zoom = 1;
+    if (!original) return;
+    view = [...original.domain, ...original.range];
+    display(original);
+  }
+  function redraw() {
+    invalidate();
+    const id = revision;
+    area.setAttribute("aria-busy", "true");
+    zoomTimer = setTimeout(async () => {
+      try {
+        const next = await resample(view);
+        if (id !== revision) return;
+        if (!next?.svg) throw new Error("Empty plot");
+        display(next);
+      } catch {
+        if (id === revision) {
+          home();
+          studio.notice("Could not redraw this view. The original graph is shown.");
+        }
+      } finally {
+        if (id === revision) area.removeAttribute("aria-busy");
+      }
+    }, 120);
+  }
+  function resizeView(factor) {
+    if (stale || !original || document.body.dataset.busy === "true") return;
+    stop();
+    zoom = clamp(zoom * factor, 1, 64);
+    if (zoom <= 1.000001) return home();
+    for (const [i, bounds] of [[0,original.domain],[2,original.range]]) {
+      const half = (bounds[1] - bounds[0]) / (2 * zoom);
+      const mid = clamp((view[i] + view[i+1])/2, bounds[0] + half, bounds[1] - half);
+      view[i] = mid - half;
+      view[i+1] = mid + half;
+    }
+    redraw();
+  }
+  $("plus").onclick = () => resizeView(1.3);
+  $("minus").onclick = () => resizeView(1 / 1.3);
+  $("home").onclick = home;
   $("save").onclick = () => {
     const link = document.createElement("a");
     link.href = graph.src;
@@ -88,7 +145,7 @@ window.plotView = (() => {
   // Integrate the piecewise linear curve in the SVG. Never bridge a gap or
   // substitute a sampled estimate for the engine's final answer.
   function signedArea(a, b, ctx) {
-    const {xs, ys} = data;
+    const {xs, ys} = ctx ? data : original;
     const lo = Math.min(a, b), hi = Math.max(a, b);
     let sum = 0, gap = false;
     // Fill the positive and negative regions in two passes, avoiding seams
@@ -118,10 +175,7 @@ window.plotView = (() => {
     }
     return gap ? NaN : (a > b ? -sum : sum);
   }
-  function drawPreview() {
-    const limits = data.limits.slice();
-    limits[drag.index] = drag.value;
-    position(handles[drag.index], drag.value);
+  function drawingContext() {
     const ratio = window.devicePixelRatio || 1;
     const width = Math.round(area.clientWidth * ratio), height = Math.round(area.clientHeight * ratio);
     if (preview.width !== width) preview.width = width;
@@ -129,10 +183,47 @@ window.plotView = (() => {
     const ctx = preview.getContext("2d");
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, area.clientWidth, area.clientHeight);
-    const value = signedArea(...limits, ctx);
+    return ctx;
+  }
+  function showParameter(curve, label) {
+    if (!original || !box || !stale) return;
+    if (!curve) {
+      stop();
+      layout();
+      readout.textContent = label + "    Preview unavailable";
+      return;
+    }
+    invalidate();
+    stop();
+    previewing = true;
+    const ctx = drawingContext();
+    const rect = [box.left, box.top, box.dx * (data.domain[1] - data.domain[0]), box.bottom - box.top];
+    plotTools.drawCurve(ctx, rect, curve, variable);
+    graph.style.visibility = "hidden";
+    preview.hidden = false;
+    for (const handle of handles) handle.hidden = true;
+    readout.hidden = false;
+    readout.textContent = label + "    Area ≈ " + (Number.isFinite(curve.area) ? format(curve.area) : "—");
+  }
+  function drawPreview() {
+    const limits = data.limits.slice();
+    limits[drag.index] = drag.value;
+    position(handles[drag.index], drag.value);
+    const ctx = drawingContext();
+    ctx.beginPath();
+    ctx.rect(box.left, box.top, box.dx * (data.domain[1] - data.domain[0]), box.bottom - box.top);
+    ctx.save();
+    ctx.clip();
+    let value = signedArea(...limits, ctx);
+    if (data !== original) value = signedArea(...limits);
+    if (original.sweep && limits.every(n => n >= Math.min(...original.limits) && n <= Math.max(...original.limits))) {
+      value = plotTools.areaAt(original.sweep, limits[1]) - plotTools.areaAt(original.sweep, limits[0]);
+    }
+    ctx.restore();
     preview.hidden = base.hidden = false;
     graph.style.visibility = "hidden";
-    readout.textContent = "a = " + format(limits[0]) + "    b = " + format(limits[1]) +
+    const label = i => drag.index === i && drag.choice ? drag.choice.text : format(limits[i]);
+    readout.textContent = "a = " + label(0) + "    b = " + label(1) +
       "    Area ≈ " + (Number.isFinite(value) ? format(value) : "—");
   }
   function cancelDrag() {
@@ -142,39 +233,49 @@ window.plotView = (() => {
     layout();
   }
   area.onpointerdown = e => {
-    if (e.button !== 0 || drag || pan) return;
+    if (e.button !== 0 || drag || pan || locked() || area.hasAttribute("aria-busy")) return;
     const index = handles.indexOf(e.target);
-    if (index !== -1 && !locked()) {
+    if (index !== -1 && finite()) {
       stop();
       drag = {index, value: data.limits[index], start: e.clientX};
-    } else if (scale > 1) pan = [e.clientX - x, e.clientY - y];
-    else return;
+    } else if (zoom > 1) {
+      stop();
+      pan = {x:e.clientX, y:e.clientY};
+    } else return;
     e.preventDefault();
     area.setPointerCapture(e.pointerId);
   };
   area.onpointermove = e => {
     if (drag && area.hasPointerCapture(e.pointerId)) {
-      const step = 10 ** Math.floor(Math.log10(1 / box.dx));
       const raw = data.limits[drag.index] + (e.clientX - drag.start) / box.dx;
-      drag.value = clamp(Math.round(raw / step) * step, ...data.domain);
+      drag.choice = snapped(drag.index, clamp(raw, ...data.domain));
+      drag.value = drag.choice.value;
       drawPreview();
     } else if (pan && area.hasPointerCapture(e.pointerId)) {
-      x = e.clientX - pan[0];
-      y = e.clientY - pan[1];
-      transform();
+      const dx = -(e.clientX - pan.x) / box.dx, dy = (e.clientY - pan.y) / box.dy;
+      pan.dx = clamp(dx, original.domain[0] - view[0], original.domain[1] - view[1]);
+      pan.dy = clamp(dy, original.range[0] - view[2], original.range[1] - view[3]);
+      graph.style.transform = "translate(" + (-pan.dx * box.dx) + "px," + (pan.dy * box.dy) + "px)";
     } else if (!tick && elapsed === 5000 && !drag) {
       reveal(clamp(world(e), Math.min(...data.limits), Math.max(...data.limits)));
     }
   };
   area.onpointerup = e => {
-    if (!drag || !area.hasPointerCapture(e.pointerId)) return;
-    const {index, value, start} = drag;
+    if (!area.hasPointerCapture(e.pointerId)) return;
+    if (pan && (pan.dx || pan.dy)) {
+      view = view.map((n, i) => n + (i < 2 ? pan.dx : pan.dy));
+      pan = null;
+      redraw();
+      return;
+    }
+    if (!drag) return;
+    const {index, value, start, choice} = drag;
     cancelDrag();
     if (Math.abs(e.clientX - start) >= 2 && !locked() && value !== data.limits[index] && Number.isFinite(value)) {
-      changeLimit(index ? "upper" : "lower", decimal(value));
+      changeLimit(index ? "upper" : "lower", choice);
     }
   };
-  area.onlostpointercapture = () => { pan = null; cancelDrag(); };
+  area.onlostpointercapture = () => { graph.style.transform = ""; pan = null; cancelDrag(); };
   area.onpointerleave = () => { if (elapsed === 5000) reveal(data.limits[1]); };
   addEventListener("keydown", e => {
     if (e.key === "Escape" && drag) { e.stopImmediatePropagation(); cancelDrag(); }
@@ -183,13 +284,12 @@ window.plotView = (() => {
   function reveal(value) {
     at = value;
     const [a, b] = data.limits;
-    const cut = clamp((px(value) - x - area.clientWidth / 2) / scale + area.clientWidth / 2,
-      0, area.clientWidth);
+    const cut = clamp(px(value), 0, area.clientWidth);
     graph.style.clipPath = b < a ? "inset(0 0 0 " + cut + "px)" :
       "inset(0 " + (area.clientWidth - cut) + "px 0 0)";
     base.hidden = cursor.hidden = false;
     position(cursor, value);
-    const sum = value === b ? total : signedArea(a, value);
+    const sum = value === b ? total : data.sweep ? plotTools.areaAt(data.sweep, value) : signedArea(a, value);
     const hint = value === b ? "    Move along the graph to inspect." : "";
     readout.textContent = variable + " = " + format(value) + "    " +
       (value === b ? "Total: " : "Area so far ≈ ") + format(sum) + hint;
@@ -200,11 +300,13 @@ window.plotView = (() => {
     $("play").textContent = elapsed && elapsed < 5000 ? "▶ Resume" : "▶ Animate";
   }
   function stop() {
+    previewing = false;
     elapsed = 0;
     at = drag = pan = null;
     pause();
     graph.style.clipPath = graph.style.visibility = "";
     base.hidden = preview.hidden = cursor.hidden = true;
+    readout.hidden = !finite();
     readout.textContent = stale ? "Recalculate to move the limits." : "Drag a or b to change a limit.";
   }
   function animate(now) {
@@ -218,28 +320,36 @@ window.plotView = (() => {
   $("play").onclick = () => {
     if (tick) return pause();
     if (!box) return;
+    if (zoom > 1 || area.hasAttribute("aria-busy")) home();
     if (elapsed === 5000) stop();
     $("play").textContent = "Ⅱ Pause";
     tick = requestAnimationFrame(animate);
   };
-  function set(next, answer, letter, commit) {
+  function controls() {
+    for (const id of ["home", "save", "plus", "minus"]) $(id).disabled = !original || stale;
+    for (const handle of handles) handle.disabled = stale;
+    $("play").disabled = $("speed").disabled = !original?.playable || stale;
+  }
+  function set(next, answer, letter, commit, render) {
+    invalidate();
+    stop();
     box = null;
-    data = next;
+    data = original = next;
     total = answer;
     variable = letter;
     changeLimit = commit;
-    $("home").onclick();
-    for (const id of ["home", "save", "plus", "minus"]) $(id).disabled = !data;
+    resample = render;
     for (const handle of handles) handle.hidden = !finite();
     readout.hidden = !finite();
     base.removeAttribute("src");
-    const estimate = finite() ? signedArea(...data.limits) : NaN;
-    const reliable = Number.isFinite(total) && Number.isFinite(estimate)
-      && Math.abs(estimate - total) <= 0.001 * Math.max(1, Math.abs(total));
-    $("play").disabled = $("speed").disabled = !reliable;
-    if (!finite()) return;
-    const clean = data.svg.replace(/<g id="(integral-area-|rule-|bound-)/g, '<g visibility="hidden" id="$1');
-    base.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(clean);
+    area.classList.remove("zoom");
+    if (data) {
+      const estimate = finite() && !data.sweep ? signedArea(...data.limits) : NaN;
+      data.playable = finite() && Number.isFinite(total) && (Boolean(data.sweep) ||
+        (Number.isFinite(estimate) && Math.abs(estimate - total) <= 0.001 * Math.max(1, Math.abs(total))));
+      home();
+    }
+    controls();
   }
   set(null);
   function divider(id, prop, vertical, initial, min, max) {
@@ -273,12 +383,14 @@ window.plotView = (() => {
     divider("column-grip", "--left", true, 37, 32, 62);
     divider("row-grip", "--top", false, 58, 23, 83);
   });
-  return {set, pause, stale(value) {
+  return {set, pause, showParameter, endPreview() {
+    if (previewing) home();
+  }, stale(value) {
     if (value !== stale) {
       stale = value;
-      for (const button of handles) button.disabled = stale;
-      stop();
-      layout();
+      controls();
+      if (original) home();
+      else stop();
     }
   }};
 })();

@@ -157,7 +157,8 @@
   <p>Use Alt+1 and Alt+2 to switch modes. Open in Canvas sends the current integral and its parameters to the graph. Select an integral on the sheet to bring it back.</p>
   <p>Ctrl/⌘ + Shift + O transfers the integral, G toggles Graph only and H opens history. Drag the dividers to resize each pane. Double-click to reset.</p>
   <p>Ctrl/⌘ + Enter calculates. Ctrl/⌘ + Shift + M toggles More options. F1 opens Help.</p>
-  <p>Drag a or b to preview a new limit. Release to replace that limit and calculate, or press Esc to cancel. Use the arrow keys for fine adjustments. After Animate, move along the curve to inspect the signed area.</p>
+  <p>Drag a or b to preview a new limit. Release to replace that limit and calculate, or press Esc to cancel. Limits snap to nearby integers, multiples of π/4 and the opposite limit reflected across zero. Use the arrow keys for fine adjustments.</p>
+  <p>Drag a parameter slider to preview the curve and area. Release to calculate. Zoom with + and −, drag to pan and choose Home for the full view. After Animate, move along the curve to inspect the signed area.</p>
   <p>$web_help</p>
   <p>$web_parameters</p>
   <form method="dialog"><button class="button primary">$close</button></form>
@@ -181,6 +182,7 @@
 </dialog>
 <div id="notice" role="status" hidden></div>
 <script src="compute.js"></script>
+<script src="plot-tools.js"></script>
 <script src="plot.js"></script>
 <script src="studio.js"></script>
 <script src="app.js"></script>

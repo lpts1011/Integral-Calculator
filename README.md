@@ -6,13 +6,17 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.2** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.3** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 
 Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy, the Rubi rules and Giac, choose from ten numerical methods, or set a step size for fixed rules.
 
-Drag **a** or **b** on the graph to preview a new limit. Release to replace that limit with a number and recalculate. Press **Esc** to keep the original expression. The arrow keys adjust a focused limit. Choose **Animate** to follow the signed area, then move the pointer to inspect it. The preview uses the plotted samples. The final total comes from the calculator.
+Drag **a** or **b** to preview a limit. Release to recalculate or press **Esc** to cancel. Move the upper limit of `sin(x)` halfway from `pi` to `0` and it snaps to `pi/2`, giving exactly `1`. The arrow keys adjust a focused limit.
+
+Drag a parameter slider to preview the curve and signed area. Only the final calculation goes into history. Use **+** and **−** to resample the visible portion of the graph. Drag to pan and choose **Home** to restore the full view.
+
+Choose **Animate** to follow the signed area, then move the pointer to inspect it. Try `1/sqrt(x)` from `0` to `1`. At `x = 0.25` the area is `1`, half the total. Playback needs finite limits and a reliable numerical area. Divergent integrals remain ineligible even when a Cauchy principal value exists.
 
 Try `1/x` from `-1` to `2`. The improper integral diverges. Its **Cauchy principal value** is `log(2)`. Open **Principal value** in the steps to see how the symmetric gap around zero shrinks. Studio checks interior poles on finite intervals and leaves the value out when it cannot verify it.
 

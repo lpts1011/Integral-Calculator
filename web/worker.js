@@ -207,10 +207,12 @@ async function handle(message) {
     case "numerical":
       await needScipy(STATUS.calculating);
       return callPython("numerical", [message.context, message.method]);
+    case "graph-preview":
+      return callPython("graph_preview", [message.request]);
     case "graph":
       await needScipy(STATUS.graph);
       await loadMatplotlib();
-      return callPython("graph_data", [message.plot, message.variable || "x"]);
+      return callPython("graph_data", [message.plot, message.variable || "x", message.total, message.viewport]);
     default:
       throw new Error(`unknown message type: ${message.type}`);
   }
