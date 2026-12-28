@@ -281,6 +281,7 @@
     g_app.bBusy = busy;
     $("compare").disabled = busy || !g_app.pInfo;
     document.body.dataset.busy = String(busy);
+    studio.updateSteps();
     g_ctl.cmdCalculate.disabled = busy;
     g_ctl.cmdCancel.hidden = !busy;
     if (busy) return;
@@ -352,6 +353,7 @@
         // No height check here: the maths renders a moment later, and the
         // page's ResizeObserver reports the final size.
         workspace.setData({...data, part});
+        if (part === "steps") studio.updateSteps();
       })
     );
   }
@@ -372,6 +374,7 @@
       const workspace = frame.contentWindow && frame.contentWindow.resultWorkspace;
       if (workspace) workspace.setStale(stale);
     }
+    studio.updateSteps();
   }
 
   function ClearOutput() {

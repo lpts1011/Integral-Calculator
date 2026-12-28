@@ -113,5 +113,28 @@ globalThis.plotTools = (() => {
     ctx.strokeStyle = "navy";
     ctx.stroke(curve);
   }
-  return {snap, areaAt, drawCurve};
+  // Fractions within the axes, measured from the lower left. Keep each
+  // anchor stationary until an edge of the original plot is reached.
+  function zoomRange([lo, hi], [left, right], factor, anchor = 0.5) {
+    const width = Math.min(hi - lo, Math.max((hi - lo) / 64, (right - left) / factor));
+    if (width >= hi - lo) return [lo, hi];
+    const start = Math.max(lo, Math.min(hi - width, left + anchor * (right - left - width)));
+    return [start, start + width];
+  }
+
+  function sampleAt({xs, ys}, x) {
+    let i = 0, j = xs.length - 1;
+    if (j < 1 || x < xs[i] || x > xs[j]) return NaN;
+    while (j - i > 1) {
+      const mid = (i + j) >> 1;
+      if (xs[mid] <= x) i = mid;
+      else j = mid;
+    }
+    if (x === xs[i]) return ys[i] ?? NaN;
+    if (x === xs[j]) return ys[j] ?? NaN;
+    if (!Number.isFinite(ys[i]) || !Number.isFinite(ys[j])) return NaN;
+    return ys[i] + (x - xs[i]) / (xs[j] - xs[i]) * (ys[j] - ys[i]);
+  }
+
+  return {snap, areaAt, drawCurve, zoomRange, sampleAt};
 })();

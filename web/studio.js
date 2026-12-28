@@ -16,7 +16,7 @@ window.studio = (() => {
     try { return JSON.parse(localStorage.getItem(prefix + key)); } catch { return null; }
   }
   function put(key, value) {
-    try { localStorage.setItem(prefix + key, JSON.stringify(value)); }
+    try { localStorage.setItem(prefix + key, JSON.stringify(value)); return true; }
     catch { notice("Storage unavailable. Changes may be lost when you close Studio."); }
   }
   function label({function: body, variable, lower, upper}, parameters) {
@@ -30,15 +30,34 @@ window.studio = (() => {
     for (const [name, field] of Object.entries(editor.fields)) fields[name] = field.getValue();
     return {fields, method, engine, delta, label: label(request, request.parameters)};
   }
+  // A reload belongs to this tab. A newly opened tab inherits the latest
+  // edited draft. Merely hiding an old page must never publish its inputs.
+  let lastDraft;
+  function readDraft(key) {
+    try {
+      const saved = sessionStorage.getItem(prefix + key);
+      if (saved !== null) return JSON.parse(saved);
+    } catch { /* Fall back to the shared draft. */ }
+    return get(key);
+  }
+  function saveDraft(key, value) {
+    try { sessionStorage.setItem(prefix + key, JSON.stringify(value)); } catch { /* Optional. */ }
+    put(key, value);
+  }
   function persist() {
     clearTimeout(draftTimer);
-    put("draft", snapshot());
+    draftTimer = null;
+    const draft = snapshot();
+    const key = JSON.stringify(draft);
+    if (lastDraft === key) return;
+    lastDraft = key;
+    saveDraft("draft", draft);
   }
   function backup() {
     const current = snapshot();
     if (current.fields.function || current.fields.lower || current.fields.upper) {
       previous = current;
-      put("previous", current);
+      saveDraft("previous", current);
       $("restore").hidden = canvas;
     }
     soon();
@@ -57,20 +76,44 @@ window.studio = (() => {
   $("restore").onclick = () => {
     const saved = previous;
     previous = null;
-    put("previous", null);
+    saveDraft("previous", null);
     $("restore").hidden = true;
     replace(saved, false);
     $("function").focus();
   };
 
-  let records = get("history");
-  if (!Array.isArray(records)) records = [];
-  function saveRecords() {
-    put("history", records);
+  let records = [];
+  let memoryOnly = false;
+  function refreshRecords() {
+    if (memoryOnly) return;
+    const saved = get("history");
+    records = Array.isArray(saved) ? saved.filter(r => r?.fields && Number.isFinite(r.time)) : [];
+  }
+  function sameRecord(a, b) {
+    return a.label === b.label && a.method === b.method && a.engine === b.engine && a.delta === b.delta;
+  }
+  // Serialize read-modify-write across tabs. Apply just the requested change
+  // to the latest list, including when a confirmation prompt was left open.
+  function editHistory(change) {
+    function commit() {
+      refreshRecords();
+      change();
+      if (!put("history", records)) memoryOnly = true;
+      if ($("records").open) showHistory();
+    }
+    withHistoryLock("history", commit);
+  }
+  function refreshOpenHistory() {
+    refreshRecords();
     if ($("records").open) showHistory();
   }
-  let formats = [];
+  addEventListener("storage", event => {
+    if (!event.key || event.key === prefix + "history") refreshOpenHistory();
+  });
+  addEventListener("pageshow", refreshOpenHistory);
+  let formats = [], executed = "";
   function result(input, data) {
+    executed = input.label;
     answer = data.display || data.decimal || "";
     formats = [
       ["Exact answer", data.plain],
@@ -82,15 +125,13 @@ window.studio = (() => {
     if (!formats.length && answer) formats.push(["Result", answer]);
     $("copy").disabled = !formats.length;
     if (!answer) return;
-    const at = records.findIndex((r) => r.label === input.label && r.method === input.method
-      && r.engine === input.engine && r.delta === input.delta);
-    const favorite = at >= 0 && records.splice(at, 1)[0].favorite;
-    records.unshift({...input, time: Date.now(), answer, favorite});
-    if (records.length > 200) {
-      let index = records.findLastIndex((r) => !r.favorite);
-      records.splice(index, 1);
-    }
-    saveRecords();
+    const entry = {...input, time: Date.now(), answer};
+    editHistory(() => {
+      const at = records.findIndex(r => sameRecord(r, entry));
+      const favorite = at >= 0 && records.splice(at, 1)[0].favorite;
+      records.unshift({...entry, favorite});
+      if (records.length > 200) records.splice(records.findLastIndex(r => !r.favorite), 1);
+    });
     persist();
   }
   function showHistory() {
@@ -116,8 +157,11 @@ window.studio = (() => {
         return b;
       }
       button(item.favorite ? "★" : "☆", "Toggle favorite", () => {
-        item.favorite = !item.favorite;
-        saveRecords();
+        const favorite = !item.favorite;
+        editHistory(() => {
+          const current = records.find(r => sameRecord(r, item));
+          if (current) current.favorite = favorite;
+        });
       }).setAttribute("aria-pressed", String(item.favorite));
       const load = button(title, "Open and calculate", () => {
         $("records").close();
@@ -128,14 +172,16 @@ window.studio = (() => {
       load.append(small);
       button("×", "Delete", () => {
         if (!confirm("Delete this calculation from history?")) return;
-        records.splice(records.indexOf(item), 1);
-        saveRecords();
+        editHistory(() => {
+          records = records.filter(r => !sameRecord(r, item) || r.time !== item.time);
+        });
       });
     }
     if (!list.children.length) list.textContent = records.length ? "No matches." : "No calculations yet.";
     $("clear-records").disabled = !records.length || !!query || $("favorites").checked;
   }
   $("history").onclick = () => {
+    refreshRecords();
     showHistory();
     $("records").showModal();
     $("search").focus();
@@ -143,8 +189,7 @@ window.studio = (() => {
   $("search").oninput = $("favorites").onchange = showHistory;
   $("clear-records").onclick = () => {
     if (!confirm("Clear the entire Integral history, including favorites?")) return;
-    records = [];
-    saveRecords();
+    editHistory(() => { records = []; });
   };
   $("copy").onclick = () => {
     const dialog = $("copy-dialog");
@@ -173,6 +218,71 @@ window.studio = (() => {
       return button;
     }));
     dialog.showModal();
+  };
+
+  // Keep the split view mounted, including its scroll position and chosen method.
+  const reader = $("steps-reader"), dialog = $("steps-dialog");
+  const workspace = frame => frame.contentWindow.resultWorkspace;
+  function updateSteps() {
+    const data = workspace($("steps"))?.snapshot();
+    const model = data?.model;
+    const available = model?.methods?.some(m => m.steps?.length) || model?.steps?.length;
+    $("show-steps").disabled = document.body.dataset.busy === "true" ||
+      !available ||
+      $("steps").contentDocument.body.classList.contains("stale");
+  }
+  function showReader() {
+    if (!dialog.open || !workspace(reader)) return;
+    workspace(reader).setData(structuredClone(workspace($("steps")).snapshot()));
+    reader.contentDocument.getElementById("steps-label").hidden = true;
+    reader.contentWindow.scrollTo(0, 0);
+    $("copy-steps").disabled = false;
+  }
+  reader.onload = () => {
+    reader.contentWindow.addEventListener("keydown", e => {
+      if (e.key === "Escape") dialog.close();
+    });
+    reader.contentDocument.addEventListener("click", () => {
+      $("copy-steps").textContent = "Copy steps";
+      $("steps-manual").hidden = true;
+    });
+    showReader();
+  };
+  $("show-steps").onclick = () => {
+    dialog.showModal();
+    if (!reader.src) reader.src = "results.html";
+    else showReader();
+  };
+  dialog.onclose = () => {
+    $("steps-manual").hidden = true;
+    $("copy-steps").disabled = true;
+    $("copy-steps").textContent = "Copy steps";
+  };
+  $("maximize-steps").onclick = e => {
+    const full = dialog.classList.toggle("maximized");
+    e.currentTarget.textContent = full ? "Restore" : "Maximize";
+    e.currentTarget.setAttribute("aria-pressed", String(full));
+  };
+  $("copy-steps").onclick = async () => {
+    const {model, labels} = workspace(reader).snapshot();
+    const method = model.methods?.[model.method_index || 0];
+    const steps = method?.steps || model.steps;
+    const text = [executed, method?.label, ...steps.map((step, i) => [
+      (i + 1) + ". " + (labels[step.key] || step.key),
+      step.latex || labels[step.text_key] || step.text,
+      step.why, step.detail, labels[step.note_key], labels[step.detail_key],
+    ].filter(Boolean).join("\n"))].filter(Boolean).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      $("copy-steps").textContent = "Copied";
+      setTimeout(() => $("copy-steps").textContent = "Copy steps", 1600);
+    } catch {
+      $("steps-manual").hidden = false;
+      const field = $("steps-manual").querySelector("textarea");
+      field.value = text;
+      field.focus();
+      field.select();
+    }
   };
 
   function loading(text, failed = false) {
@@ -216,7 +326,7 @@ window.studio = (() => {
     $("integral-mode").setAttribute("aria-pressed", String(!next));
     $("canvas-mode").setAttribute("aria-pressed", String(next));
     $("transfer").textContent = next ? "Open in Integral" : "Open in Canvas";
-    $("copy").hidden = next;
+    $("copy").hidden = $("show-steps").hidden = next;
     $("restore").hidden = next || !previous;
     if (next) {
       window.mathVirtualKeyboard?.hide();
@@ -305,9 +415,10 @@ window.studio = (() => {
   }
   function connect(api) {
     editor = api;
-    previous = get("previous");
-    const saved = get("draft");
+    previous = readDraft("previous");
+    const saved = readDraft("draft");
     if (saved?.fields) editor.apply(saved);
+    lastDraft = JSON.stringify(snapshot());
     for (const field of Object.values(api.fields)) field.addEventListener("focusin", () => target = field);
     addEventListener("keydown", shortcuts, true);
     for (const id of ["summary", "steps"]) {
@@ -315,16 +426,17 @@ window.studio = (() => {
       $(id).addEventListener("load", bind);
       bind();
     }
-    addEventListener("pagehide", persist);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) persist(); });
+    const flush = () => { if (draftTimer) persist(); };
+    addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
     $("integral-view").addEventListener("input", soon);
     $("integral-view").addEventListener("change", soon);
     if (new URLSearchParams(location.search).get("mode") === "canvas") mode(true);
     else $("restore").hidden = !previous;
   }
-  return {connect, snapshot, backup, result, label, notice, get, put,
+  return {connect, snapshot, backup, result, label, notice, get, put, updateSteps,
     canvasBusy() { return frame.contentDocument?.body?.dataset.busy === "true"; },
     stale(value) { $("copy").disabled = !answer || value; },
-    clear() { answer = ""; $("copy").disabled = true; },
+    clear() { $("show-steps").disabled = true; answer = ""; $("copy").disabled = true; },
   };
 })();

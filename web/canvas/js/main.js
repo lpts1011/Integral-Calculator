@@ -581,6 +581,19 @@ document.addEventListener("keydown", (event) => {
 });
 
 const history = new History();
+function updateHistory(change) {
+  withHistoryLock("canvas-history", () => {
+    history.refresh();
+    change();
+    if (windows.history.isOpen) showHistory();
+  });
+}
+addEventListener("storage", event => {
+  if (!event.key || event.key === "integral-studio:canvas-history") {
+    history.refresh();
+    if (windows.history.isOpen) showHistory();
+  }
+});
 let cleared = [];
 let forget;
 $("search-history").addEventListener("input", showHistory);
@@ -594,6 +607,7 @@ function showHistory() {
   $("clear-history").disabled = !history.entries.length || !!query;
 }
 $("open-history").addEventListener("click", () => {
+  history.refresh();
   showHistory();
   if (windows.history.isOpen) $("search-history").focus();
 });
@@ -602,19 +616,17 @@ function forgetCleared() {
   $("undo-clear").hidden = true;
   clearTimeout(forget);
 }
-$("clear-history").addEventListener("click", () => {
+$("clear-history").addEventListener("click", () => updateHistory(() => {
   cleared = history.entries.concat(cleared);
   history.clear();
   $("undo-clear").hidden = false;
   clearTimeout(forget);
   forget = setTimeout(forgetCleared, 15000);
-  showHistory();
-});
-$("undo-clear").addEventListener("click", () => {
+}));
+$("undo-clear").addEventListener("click", () => updateHistory(() => {
   history.restore(cleared);
   forgetCleared();
-  showHistory();
-});
+}));
 
 // Notes a solved integral. What other lines define is written out, so that it can be
 // solved again without them.
@@ -631,10 +643,10 @@ function record(id) {
   const {method, delta, engine} = sheet.line(id);
   const divergent = state.result.model.result.text_key === "divergent";
   const numerical = method && method !== AUTO ? {method, delta} : {engine};
-  history.add({time: Date.now(),
+  const entry = {time: Date.now(),
     latex, shown: titleLatex(latex, state), ...numerical,
-    note: [divergent && "Divergent", numerical.method, numerical.engine].filter(Boolean).join(" · ")});
-  if (windows.history.isOpen) showHistory();
+    note: [divergent && "Divergent", numerical.method, numerical.engine].filter(Boolean).join(" · ")};
+  updateHistory(() => history.add(entry));
 }
 
 // The math keyboard, one page of keys at a time.

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [10.4] - 2026-12-29
+
+### Fixed
+
+- Keep Integral drafts separate on reload. Leaving an unchanged tab no longer overwrites an unfinished calculation in another tab.
+- Apply history edits to the latest records in both workspaces and refresh open history windows across tabs.
+
+### Added
+
+- Show Steps opens a separate, maximizable window with method selection, wrapping and a copy action for the full derivation.
+- Integral supports pointer-centred wheel and trackpad zoom, rectangle selection, previous and next views, double-click to reset and a live curve readout. Edge labels bring off-screen limits back into view.
+
 ## [10.3] - 2026-12-28
 
 ### Changed

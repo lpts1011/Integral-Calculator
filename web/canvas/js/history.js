@@ -8,8 +8,14 @@ export class History {
   constructor(storage = browserStorage) {
     this.storage = storage;
     this.entries = [];
+    this.refresh();
+  }
+
+  refresh() {
+    if (this.memoryOnly) return;
     try {
-      const saved = JSON.parse(storage().getItem(KEY));
+      const saved = JSON.parse(this.storage().getItem(KEY));
+      this.entries = [];
       if (Array.isArray(saved)) {
         this.entries = saved.filter((entry) =>
           typeof entry?.latex === "string" && typeof entry.shown === "string").slice(0, MOST);
@@ -45,7 +51,7 @@ export class History {
     try {
       this.storage().setItem(KEY, JSON.stringify(this.entries));
     } catch {
-      // Then the history lasts as long as the page.
+      this.memoryOnly = true;
     }
   }
 }

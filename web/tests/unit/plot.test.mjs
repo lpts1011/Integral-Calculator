@@ -21,3 +21,19 @@ test("nonuniform running totals work in both directions and stop at the endpoint
   assert.equal(areaAt(reverse,0.125), -1.5);
   assert.equal(areaAt(reverse,-2), -2);
 });
+
+test("zoom preserves the pointed value and clamps to the original range", () => {
+  const {zoomRange} = globalThis.plotTools;
+  assert.deepEqual(zoomRange([0,8],[0,8],2,0.25),[1,5]);
+  assert.deepEqual(zoomRange([0,8],[1,5],0.5,0.25),[0,8]);
+  assert.deepEqual(zoomRange([0,8],[-2,2],1),[0,4]);
+  assert.deepEqual(zoomRange([0,8],[0,8],1000,0),[0,0.125]);
+});
+
+test("cursor follows the adaptive samples without interpolating across a pole", () => {
+  const {sampleAt} = globalThis.plotTools;
+  const curve = {xs:[-1,0,0.25,1],ys:[-1,null,4,1]};
+  assert.equal(sampleAt(curve,0.5),3);
+  assert.equal(sampleAt(curve,-1),-1);
+  for (const x of [-2,-0.1,0,0.1,2]) assert.ok(Number.isNaN(sampleAt(curve,x)));
+});

@@ -6,7 +6,7 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.3** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.4** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 
@@ -14,11 +14,15 @@ Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both l
 
 Drag **a** or **b** to preview a limit. Release to recalculate or press **Esc** to cancel. Move the upper limit of `sin(x)` halfway from `pi` to `0` and it snaps to `pi/2`, giving exactly `1`. The arrow keys adjust a focused limit.
 
-Drag a parameter slider to preview the curve and signed area. Only the final calculation goes into history. Use **+** and **−** to resample the visible portion of the graph. Drag to pan and choose **Home** to restore the full view.
+Drag a parameter slider to preview the curve and signed area. Only the final calculation goes into history. Move over the curve to read its approximate value. Zoom with **+** and **−**, scroll over a point or pinch on a trackpad. Choose **Box zoom** and drag a rectangle, or hold Shift while dragging. Press Esc to cancel. Drag a zoomed view to pan. If a limit is off screen, click its edge label to bring it back into view.
+
+Use the **←** and **→** buttons to revisit views. Double-click the graph or choose **Home** for the original view. Each new calculation starts its own view history.
 
 Choose **Animate** to follow the signed area, then move the pointer to inspect it. Try `1/sqrt(x)` from `0` to `1`. At `x = 0.25` the area is `1`, half the total. Playback needs finite limits and a reliable numerical area. Divergent integrals remain ineligible even when a Cauchy principal value exists.
 
 Try `1/x` from `-1` to `2`. The improper integral diverges. Its **Cauchy principal value** is `log(2)`. Open **Principal value** in the steps to see how the symmetric gap around zero shrinks. Studio checks interior poles on finite intervals and leaves the value out when it cannot verify it.
+
+**Show Steps** opens the selected derivation in a separate dialog. Switch methods there without moving the original panel. Choose **Maximize** for more room and **Copy steps** to copy the problem, numbered explanations and formulas in LaTeX. If clipboard access is blocked, Studio selects the text for manual copying. Long formulas wrap between terms where possible.
 
 **Copy result** offers the exact answer, decimal and LaTeX when available. **Ctrl/⌘+Enter** calculates and **Ctrl/⌘+Shift+M** toggles **More options**.
 
@@ -36,7 +40,7 @@ Use **Alt+1** or **Alt+2** to switch without transferring. **Ctrl/⌘+Shift+O** 
 
 ## Local and offline use
 
-The site serves its own Python runtime, computation libraries, fonts and interface. Pyodide runs calculations in Web Workers on your device. There are no accounts or remote calculation requests. Drafts, favorites, history and the Canvas sheet use browser storage. Clearing site data removes them.
+The site serves its own Python runtime, computation libraries, fonts and interface. Pyodide runs calculations in Web Workers on your device. There are no accounts or remote calculation requests. Drafts, favorites, history and the Canvas sheet use browser storage. Clearing site data removes them. Reloading a tab restores its own edited Integral draft. Opening a fresh tab starts with the latest shared draft. Integral and Canvas each share their calculation history across tabs. On browsers with Web Locks, simultaneous updates are serialized. The Canvas sheet remains a single document, so edit it in one tab at a time.
 
 Open the site over HTTPS or localhost, calculate an integral with a graph and let the first downloads finish before going offline. The same offline cache serves both modes. A first visit, a browser that blocks storage or an evicted cache may require a connection.
 
