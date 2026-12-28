@@ -6,11 +6,17 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.1** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.2** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 
 Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy, the Rubi rules and Giac, choose from ten numerical methods, or set a step size for fixed rules.
+
+Drag **a** or **b** on the graph to preview a new limit. Release to replace that limit with a number and recalculate. Press **Esc** to keep the original expression. The arrow keys adjust a focused limit. Choose **Animate** to follow the signed area, then move the pointer to inspect it. The preview uses the plotted samples. The final total comes from the calculator.
+
+Try `1/x` from `-1` to `2`. The improper integral diverges. Its **Cauchy principal value** is `log(2)`. Open **Principal value** in the steps to see how the symmetric gap around zero shrinks. Studio checks interior poles on finite intervals and leaves the value out when it cannot verify it.
+
+**Copy result** offers the exact answer, decimal and LaTeX when available. **Ctrl/⌘+Enter** calculates and **Ctrl/⌘+Shift+M** toggles **More options**.
 
 ![Integral mode with an exact result, signed areas and integration by parts](docs/images/web-calculator.png)
 
@@ -34,7 +40,7 @@ Open the site over HTTPS or localhost, calculate an integral with a graph and le
 
 ## Desktop parity
 
-The goal is the same functionality and behavior as desktop Integral Studio. The browser build runs SymPy, the Rubi rules and Giac. FriCAS and its independent check of definite integrals are unavailable. Every answer from Giac is checked numerically before it is shown. Integral mode zooms a generated SVG and animates its shading. Canvas provides the interactive coordinate view and running area. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+The goal is the same functionality and behavior as desktop Integral Studio. The browser build runs SymPy, the Rubi rules and Giac. FriCAS and its independent check of definite integrals are unavailable. Every answer from Giac is checked numerically before it is shown. Both workspaces support dragging finite limits and following the running area. Integral keeps its SVG export. Canvas also supports interactive curves and intersections. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build locally
 

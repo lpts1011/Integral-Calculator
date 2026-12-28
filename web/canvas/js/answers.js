@@ -43,7 +43,8 @@ export function answerParts(state, labels, before = null) {
     parts.push({text: "Divergent", bad: true});
     const principal = result.model.principal_value;
     if (principal) {
-      parts.push({latex: `\\mathrm{p.v.}=${principal.latex}`},
+      const relation = principal.latex.startsWith("\\approx") ? "" : "=";
+      parts.push({latex: `\\mathrm{p.v.}${relation}${principal.latex}`},
         {text: say(labels, principal.note_key) || "Cauchy principal value"});
     }
   } else if (exact.latex) {

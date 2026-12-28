@@ -6,6 +6,26 @@ import web_api
 
 
 class StudioTests(unittest.TestCase):
+    def test_principal_value_is_separate_and_reverses(self):
+        for a, b, expected in [("-1", "2", "log(2)"), ("2", "-1", "-log(2)")]:
+            started = web_api.start(dict(function="1/t", variable="t", lower=a, upper=b))
+            value = web_api.exact(started["context"], started["path"])
+            self.assertEqual(value["model"]["result"]["text_key"], "divergent")
+            self.assertEqual(value["principal"], expected)
+            self.assertFalse(value["decimal"])
+            self.assertNotIn("plain", value)
+            lesson = value["methods"][-1]
+            self.assertEqual(lesson["label"], "Principal value")
+            self.assertIn(r"\varepsilon", lesson["steps"][1]["latex"])
+            self.assertIn("dt", lesson["steps"][1]["latex"])
+
+    def test_graph_coordinates(self):
+        data = web_api.graph_data(["x**2", 2, -1, None])
+        self.assertEqual(data["limits"], [2, -1])
+        self.assertAlmostEqual(data["ys"][0], 1.3**2)
+        self.assertAlmostEqual(data["ys"][-1], 2.3**2)
+        self.assertLess(data["domain"][0], -1)
+
     def test_slider_clash(self):
         result = web_api.start(dict(function="a*x", lower="0", upper="a", parameters="a=5"))
         transfer = result["transfer"]

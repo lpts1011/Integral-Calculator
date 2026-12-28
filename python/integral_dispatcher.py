@@ -70,26 +70,80 @@ def own_answer(path, context):
     return {**result, "rule": found["rule"]}
 
 
+def features(context: dict[str, str]) -> frozenset[str]:
+    """What kind of integrand this is: rational, odd_root, radical, special."""
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    from solving import Function, Pow
+
+    found = set()
+    try:
+        expr = evaluate_symbolic_function(context["resolved_func"])
+    except Exception:
+        return frozenset()
+    if expr.is_rational_function(x_sym):
+        found.add("rational")
+        denominator = expr.as_numer_denom()[1].as_poly(x_sym)
+        if denominator is not None and denominator.degree() >= 6:
+            found.add("large_denominator")
+    for power in expr.atoms(Pow):
+        if power.base.has(x_sym) and not power.exp.is_Integer:
+            found.add("radical")
+            if power.exp.is_Rational and power.exp.q % 2:
+                found.add("odd_root")
+    elementary = {"exp", "log", "sin", "cos", "tan", "cot", "sec", "csc", "asin", "acos"}
+    elementary |= {"atan", "acot", "sinh", "cosh", "tanh", "coth", "asinh", "acosh"}
+    elementary |= {"atanh", "Abs", "sign", "Piecewise", "Heaviside"}
+    if any(type(f).__name__ not in elementary for f in expr.atoms(Function)):
+        found.add("special")
+    return frozenset(found)
+
+
 def _antiderivative(path, context, timeout, cancel, asked):
-    result = None
+    kinds = features(context)
+    # Like desktop Auto, give SymPy a short first pass, before the lesson for
+    # special functions and after it otherwise. Keep Giac's real logarithms
+    # for high-degree denominators, which cost more than a browser time slice.
+    special = "special" in kinds and not asked
+    quick = "large_denominator" not in kinds
+
+    def symbolic():
+        out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
+        if out.get("raw_type") == "exact" and _trusted(context, out["raw_result"]):
+            return out
+        return None
+
+    first = None
+    completed = False
+
+    def first_pass():
+        nonlocal first, completed
+        with time_limit(1.0):
+            first = symbolic()
+            completed = True
+            # Keep a verified special-function form as a fallback while looking
+            # for an elementary real answer from the rule engine or Giac.
+            if first:
+                from solving import I, hyper, meijerg
+
+                if not calculation._parse_answer(first["raw_result"]).has(I, hyper, meijerg):
+                    return first
+        return None
+
+    if special and (result := first_pass()):
+        return result
     with time_limit(STEP_SECONDS) as limit:
-        result = _teaching(context)
-    if result is not None:
+        if result := _teaching(context):
+            return result
+    if not special and quick and not limit.reached and (result := first_pass()):
         return result
-    slow = limit.reached
-    # Giac needs a moment: ask it at once when the time is already running out.
-    if slow and (result := _giac_primitive(context)) is not None:
+    if not asked and (result := own_answer(path, context)):
         return result
-    if not asked and (result := own_answer(path, context)) is not None:
-        return result  # SymPy could use up the page's limit before they are asked.
-    # Before SymPy: Giac writes real logarithms where SymPy can leave an i.
-    if not slow and (result := _giac_primitive(context)) is not None:
+    if result := _giac_primitive(context):
         return result
-    if slow and (result := _teaching(context)) is not None:
-        return result  # The rules know no answer, so the steps may take their time.
-    out = calculation.exact_attempt(context, timeout=timeout, cancel=cancel)
-    good = out.get("raw_type") == "exact" and _trusted(context, out["raw_result"])
-    return out if good else calculation.no_closed_form(context)
+    if limit.reached and (result := _teaching(context)):
+        return result
+    return (first if completed else symbolic()) or calculation.no_closed_form(context)
 
 
 def _giac_primitive(context):
@@ -130,6 +184,10 @@ def _definite(path, context, timeout, cancel, asked, analysis):
         except ValueError as error:
             failure = error
     unevaluated = result is None or result.get("raw_type", result.get("type")) == "unevaluated"
+    # A verified Giac form precedes the fallback rules except on real odd roots.
+    tried_giac = result is not None and unevaluated and "odd_root" not in features(context)
+    if tried_giac and (found := _giac_value(path, context, result)):
+        return found
     if (unevaluated or unchecked) and not asked:
         found = own_answer(path, context)
         if found is not None and (result is None or found.get("exact_source")):
@@ -140,7 +198,7 @@ def _definite(path, context, timeout, cancel, asked, analysis):
     if result is None:
         raise failure
     if result.get("raw_type", result.get("type")) == "unevaluated":
-        return _giac_value(path, context, result) or result
+        return result if tried_giac else _giac_value(path, context, result) or result
     if calculation.hard_to_read(path, result):
         return _real_form(path, context, result, cancel)
     return result

@@ -210,7 +210,7 @@ async function handle(message) {
     case "graph":
       await needScipy(STATUS.graph);
       await loadMatplotlib();
-      return callPython("graph_svg", [message.plot, message.variable || "x"]);
+      return callPython("graph_data", [message.plot, message.variable || "x"]);
     default:
       throw new Error(`unknown message type: ${message.type}`);
   }

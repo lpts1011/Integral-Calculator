@@ -367,6 +367,7 @@
   function CheckStale() {
     const stale = g_app.szCalculated !== null && g_app.szCalculated !== InputsText();
     studio.stale(stale);
+    plotView.stale(stale);
     for (const frame of [g_ctl.frmSummary, g_ctl.frmSteps]) {
       const workspace = frame.contentWindow && frame.contentWindow.resultWorkspace;
       if (workspace) workspace.setStale(stale);
@@ -399,14 +400,22 @@
     g_ctl.imgGraph.removeAttribute("src");
   }
 
-  function ShowGraph(svg) {
+  function ShowGraph(data, result) {
+    const svg = data?.svg;
     if (!svg) {
       HideGraph();
       return;
     }
     g_ctl.imgGraph.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     g_ctl.imgGraph.hidden = false;
-    plotView.set(svg);
+    const total = result.decimal ? Number(result.decimal) : NaN;
+    plotView.set(data, total, result.variable || "x", (id, value) => {
+      if (g_app.bBusy || InputsText() !== g_app.szCalculated) return;
+      SetFieldText(g_mapFields[id], value, "ascii-math");
+      CheckStale();
+      FollowLetters();
+      OnCalculate();
+    });
   }
 
   function ShowResult(payload, seconds) {
@@ -635,8 +644,8 @@
     if (result.plot) {
       SetStatus(STATUS.graph);
       try {
-        const svg = await worker.call("graph", {plot: result.plot, variable: result.variable});
-        if (live()) ShowGraph(svg);
+        const data = await worker.call("graph", {plot: result.plot, variable: result.variable});
+        if (live()) ShowGraph(data, result);
       } catch (error) {
         if (!live()) return;
         console.error("graph:", error);

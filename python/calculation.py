@@ -397,6 +397,10 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     ):
         if key in result:
             record[key] = result[key]
+    if record.get("raw_type") == "divergent":
+        from principal_value import principal_value
+
+        record["principal_value"] = principal_value(context, record.get("analysis"))
     return record
 
 

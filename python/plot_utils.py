@@ -80,7 +80,7 @@ def plot_embedded(
         )
         factor = oscillatory_factor(expr)
         cycles = abs(factor[2] * (plot_upper - plot_lower)) / (2 * np.pi) if factor else 0
-        count = min(20001, max(257, int(np.ceil(cycles * 12)) + 1))
+        count = min(20001, max(1201 if visible_limits else 257, int(np.ceil(cycles * 12)) + 1))
         breaks = sorted(
             set(
                 find_symbolic_singularities(expr, plot_lower, plot_upper)
@@ -169,7 +169,14 @@ def plot_embedded(
         ax.axvline(0, linewidth=0.8, linestyle="--", color=guide_color)
         for bound in (bound_lower, bound_upper):
             if np.isfinite(bound):
-                ax.axvline(bound, linewidth=0.9, linestyle="-.", color=guide_color, alpha=0.75)
+                ax.axvline(
+                    bound,
+                    gid=f"bound-{bound}",
+                    linewidth=0.9,
+                    linestyle="-.",
+                    color=guide_color,
+                    alpha=0.75,
+                )
         # Say that the area goes on past the edge of an infinite limit. The
         # marks sit under the axis, beside the "x" label, clear of the curve.
         if not np.isfinite(bound_lower):

@@ -80,3 +80,28 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 .graph-only #integral-view { min-height: 0; }
 .graph-only .layout, .graph-only .column-output { display: flex; flex: 1; }
 .graph-only .graph { flex: 1; height: auto; margin: 0; }
+
+#plot-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#plot-area .limit {
+  position: absolute; transform: translateX(-50%); width: 20px; padding: 0; border: 0;
+  background: transparent; cursor: ew-resize; touch-action: none; z-index: 1;
+}
+.limit::after {
+  content: attr(data-label); position: absolute; bottom: 1px; left: 1px;
+  width: 18px; line-height: 19px; font: bold italic 16px Georgia, serif;
+  color: white; background: var(--accent); box-shadow: var(--raised);
+}
+.limit::before, #area-cursor {
+  content: ""; position: absolute; left: 50%; top: 0; height: 100%;
+  border-left: 1px dashed var(--accent); pointer-events: none;
+}
+.limit:hover::before, .limit:focus-visible::before, #area-cursor { border-left: 2px solid var(--accent); }
+#plot-area .limit:disabled { opacity: .45; cursor: default; }
+#plot-readout {
+  font: 13px/18px var(--font); background: var(--bg); color: var(--accent); text-align: center;
+  box-shadow: var(--sunken); padding: 3px; white-space: pre-wrap; font-variant-numeric: tabular-nums;
+}
+#copy-dialog { width: min(440px, 94vw); }
+#copy-options { display: grid; gap: 4px; margin: 10px 0; }
+#copy-options button { min-width: 0; text-align: left; padding: 7px 10px; }
+#copy-options span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }

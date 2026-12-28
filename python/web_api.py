@@ -70,6 +70,10 @@ LABEL_KEYS = (
     "step_bounds",
     "step_substitute",
     "step_simplify",
+    "principal_value_label",
+    "principal_value_note",
+    "step_pv_definition",
+    "step_pv_result",
     "recognized_note",
     "step_recognized",
     "rules_note",
@@ -323,6 +327,15 @@ def payload(path: str, result, context: dict) -> dict:
         "display": swap_math(str(record["display_value"]), variable),
     }
 
+    if (
+        record.get("raw_type") in ("exact", "recognized")
+        and result_payload["model"]["exact"].get("latex")
+        and record.get("raw") is not None
+    ):
+        raw = swap_math(str(record["raw"]), variable)
+        result_payload["plain"] = raw + (" + C" if record["type"] == "indefinite" else "")
+    if pv := record.get("principal_value"):
+        result_payload["principal"] = pv.get("raw") or f"≈ {pv['value']:.10g}"
     if path == "numerical" and plot is not None:
         shapes = info.rule_shapes(record["resolved_func"], record["method"], record["segments"])
         if shapes:
@@ -353,6 +366,7 @@ def recognize(context: dict, candidate: dict):
             variable = context.get("variable", "x")
             found = {
                 "display": str(form),
+                "plain": str(form),
                 "model": build_result_summary(record),
                 "steps": build_symbolic_steps(record),
             }
@@ -482,8 +496,17 @@ def compare(context, path):
     return _guarded(context, work)
 
 
-def graph_svg(plot: list, variable: str = "x") -> str | None:
+def graph_data(plot: list, variable: str = "x") -> dict:
+    """The image and its coordinates travel together, without embedding data in saved SVGs."""
+    data = {}
+    data["svg"] = graph_svg(plot, variable, coordinates=data)
+    return data
+
+
+def graph_svg(plot: list, variable: str = "x", *, coordinates=None) -> str | None:
     """The graph as SVG text, or None when nothing could be drawn."""
+    import math
+
     import matplotlib
 
     matplotlib.use("Agg")
@@ -498,6 +521,11 @@ def graph_svg(plot: list, variable: str = "x") -> str | None:
     canvas = FigureCanvasAgg(figure)
     axes = figure.add_subplot(111)
     apply_plot_theme(figure, axes, theme)
+    window = None
+    if coordinates is not None and all(math.isfinite(float(n)) for n in (lower, upper)):
+        lo, hi = sorted((float(lower), float(upper)))
+        margin = (hi - lo) * 0.1
+        window = (lo - margin, hi + margin)
     drawn = plot_embedded(
         str(function),
         float(lower),
@@ -506,23 +534,35 @@ def graph_svg(plot: list, variable: str = "x") -> str | None:
         canvas,
         theme,
         split_points=points,
+        visible_limits=window,
         labels={**ui_text("English"), "variable": variable},
     )
     if not drawn:
         return None
     if overlay:
         polygons, samples, note = overlay[0]
-        for xs, ys in polygons:
-            axes.fill(xs, ys, facecolor="#8080ff", edgecolor="navy", alpha=0.35)
-        axes.plot(*samples, "o", color="navy", markersize=3)
+        for i, (xs, ys) in enumerate(polygons):
+            axes.fill(xs, ys, gid=f"rule-{i}", facecolor="#8080ff", edgecolor="navy", alpha=0.35)
+        axes.plot(*samples, "o", gid="rule-samples", color="navy", markersize=3)
         if note:
-            axes.text(0.02, 0.02, note, transform=axes.transAxes, fontsize=8)
+            axes.text(0.02, 0.02, note, gid="rule-note", transform=axes.transAxes, fontsize=8)
     for i, area in enumerate(axes.collections):
         if "PolyCollection" in type(area).__name__:
             area.set_gid(f"integral-area-{i}")
     with matplotlib.rc_context({"svg.fonttype": "none"}):
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg", facecolor=figure.get_facecolor())
+    if coordinates is not None:
+        # Use the very samples used to draw the curve, including holes and adaptive refinements.
+        xs, ys = axes.lines[0].get_data()
+        coordinates.update(
+            rect=list(map(float, axes.get_position().bounds)),
+            domain=list(map(float, axes.get_xlim())),
+            range=list(map(float, axes.get_ylim())),
+            xs=list(map(float, xs)),
+            ys=[float(y) if math.isfinite(y) else None for y in ys],
+            limits=[float(n) if math.isfinite(float(n)) else None for n in (lower, upper)],
+        )
     svg = buffer.getvalue()
     if float(lower) > float(upper):
         svg = svg.replace("<svg ", '<svg data-reverse="true" ', 1)

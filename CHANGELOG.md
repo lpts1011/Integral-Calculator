@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [10.2] - 2026-12-28
+
+### Added
+
+- Drag finite limits in Integral, preview the signed area and release to recalculate. Use the arrow keys for smaller changes, or Esc to cancel a drag. The animation supports 18 speeds and follows the pointer after playback.
+- Integral and Canvas show a verified Cauchy principal value alongside the divergent result. Integral includes separate worked steps, history and a copy option.
+- Choose the exact answer, decimal or LaTeX in Copy result. Ctrl/⌘+Enter calculates, Ctrl/⌘+Shift+M toggles More options and F1 opens help where supported.
+
+### Changed
+
+- Auto gives SymPy an early chance on special functions and keeps verified Giac answers for high-degree rational integrals. It continues to prefer elementary real expressions when available.
+
 ## [10.1] - 2026-12-28
 
 ### Added

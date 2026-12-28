@@ -69,9 +69,18 @@ window.studio = (() => {
     put("history", records);
     if ($("records").open) showHistory();
   }
+  let formats = [];
   function result(input, data) {
     answer = data.display || data.decimal || "";
-    $("copy").disabled = !answer;
+    formats = [
+      ["Exact answer", data.plain],
+      ["Decimal", data.decimal],
+      ["LaTeX", data.model.exact?.latex],
+      ["Cauchy principal value", data.principal],
+    ].filter(([, value]) => value);
+    if (data.principal) answer += " · Cauchy principal value: " + data.principal;
+    if (!formats.length && answer) formats.push(["Result", answer]);
+    $("copy").disabled = !formats.length;
     if (!answer) return;
     const at = records.findIndex((r) => r.label === input.label && r.method === input.method
       && r.engine === input.engine && r.delta === input.delta);
@@ -137,14 +146,33 @@ window.studio = (() => {
     records = [];
     saveRecords();
   };
-  $("copy").onclick = async () => {
-    const text = answer;
-    try { await navigator.clipboard.writeText(text); notice("Result copied."); }
-    catch {
-      $("copy-value").value = text;
-      $("copy-dialog").showModal();
-      $("copy-value").select();
-    }
+  $("copy").onclick = () => {
+    const dialog = $("copy-dialog");
+    $("copy-tip").hidden = $("copy-value").hidden = true;
+    $("copy-options").replaceChildren(...formats.map(([label, value]) => {
+      const button = document.createElement("button");
+      button.className = "button";
+      const title = document.createElement("strong");
+      title.textContent = label;
+      const preview = document.createElement("span");
+      preview.textContent = value;
+      button.append(title, preview);
+      button.setAttribute("aria-label", label);
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          dialog.close();
+          notice(label + " copied.");
+        } catch {
+          $("copy-tip").hidden = $("copy-value").hidden = false;
+          $("copy-value").value = value;
+          $("copy-value").focus();
+          $("copy-value").select();
+        }
+      };
+      return button;
+    }));
+    dialog.showModal();
   };
 
   function loading(text, failed = false) {
@@ -257,10 +285,14 @@ window.studio = (() => {
     }
   };
   function shortcuts(e) {
-    if (e.target.ownerDocument?.querySelector("dialog[open]")) return;
+    if (document.querySelector("dialog[open]") || e.target.ownerDocument?.querySelector("dialog[open]")) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.code;
-    if ((mod || e.altKey) && (key === "Digit1" || key === "Digit2")) mode(key === "Digit2");
+    if (key === "F1") (canvas ? frame.contentDocument.getElementById("open-help") : $("help"))?.click();
+    else if (!canvas && mod && ["Enter", "NumpadEnter"].includes(key)) $("calculate").click();
+    else if (!canvas && mod && e.shiftKey && key === "KeyM") $("more-options").click();
+    else if (canvas && mod && key === "KeyN") frame.contentDocument.getElementById("new")?.click();
+    else if ((mod || e.altKey) && (key === "Digit1" || key === "Digit2")) mode(key === "Digit2");
     else if (mod && e.shiftKey && key === "KeyO") $("transfer").click();
     else if (mod && (key === "KeyK" || key === "KeyS" || e.shiftKey && ["KeyG", "KeyH"].includes(key))) {
       const ids = canvas ? {KeyG:"focus-graph", KeyH:"open-history", KeyK:"open-keyboard", KeyS:"save-graph"}
@@ -278,6 +310,11 @@ window.studio = (() => {
     if (saved?.fields) editor.apply(saved);
     for (const field of Object.values(api.fields)) field.addEventListener("focusin", () => target = field);
     addEventListener("keydown", shortcuts, true);
+    for (const id of ["summary", "steps"]) {
+      const bind = () => $(id).contentWindow?.addEventListener("keydown", shortcuts, true);
+      $(id).addEventListener("load", bind);
+      bind();
+    }
     addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", () => { if (document.hidden) persist(); });
     $("integral-view").addEventListener("input", soon);

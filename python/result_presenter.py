@@ -188,7 +188,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     except (TypeError, ValueError):
         elapsed = None
 
-    return {
+    summary = {
         "has_result": True,
         "exact": exact,
         "result": result,
@@ -201,6 +201,14 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             else "hidden"
         ),
     }
+
+    if _has_principal_value(record):
+        # Beside Divergent, never in place of it.
+        summary["principal_value"] = {
+            "latex": principal_value_latex(record["principal_value"]),
+            "note_key": "principal_value_note",
+        }
+    return summary
 
 
 def _engine_name(record: dict[str, Any]) -> str:
@@ -249,6 +257,18 @@ def supports_symbolic_steps(record: dict[str, Any] | None) -> bool:
     if record.get("raw_type") == "divergent":
         return bool(record.get("lower") and record.get("upper"))
     return record.get("engine_check") != "failed" and not _is_unavailable(record)
+
+
+def _has_principal_value(record: dict[str, Any]) -> bool:
+    return record.get("raw_type") == "divergent" and bool(record.get("principal_value"))
+
+
+def principal_value_latex(pv: dict[str, Any]) -> str:
+    """0, log(2) or ≈ 0.04506123812: the recognised form, else the number to 10 figures."""
+    if pv.get("raw"):
+        with contextlib.suppress(Exception):
+            return latex(_parse_expression(pv["raw"]))
+    return rf"\approx {float(pv['value']):.10g}"
 
 
 def _step(key: str, formula: str, detail_key: str | None = None) -> dict[str, str]:
@@ -629,6 +649,39 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
     return []
 
 
+def _pv_steps(record):
+    """PV ∫ f dx: a symmetric gap around each pole, then the gap shrinks to 0."""
+    func = record.get("resolved_func") or record.get("func", "")
+    f = latex(power_form(evaluate_symbolic_function(str(func))))
+    lower = parse_input_to_solving(str(record.get("lower", "")))
+    upper = parse_input_to_solving(str(record.get("upper", "")))
+    a, b = latex(lower), latex(upper)
+    points = (record.get("analysis") or {}).get("points") or []
+    poles = [parse_input_to_solving(p["text"]) for p in points if p.get("kind") == "pole"]
+    ascending = bool(lower < upper)
+    poles = sorted(poles, key=float, reverse=not ascending)
+    near, far = ("-", "+") if ascending else ("+", "-")
+    ends = [a]
+    for pole in poles:
+        c = latex(pole)
+        ends.extend([rf"{c}{near}\varepsilon", rf"{c}{far}\varepsilon"])
+    ends.append(b)
+    pieces = "+".join(
+        rf"\int_{{{ends[i]}}}^{{{ends[i + 1]}}} {f}\,dx" for i in range(0, len(ends), 2)
+    )
+    pv = rf"\operatorname{{PV}}\int_{{{a}}}^{{{b}}} {f}\,dx"
+    return [
+        _step("step_setup", rf"\int_{{{a}}}^{{{b}}} {f}\,dx"),
+        _step("step_pv_definition", rf"{pv}=\lim_{{\varepsilon \to 0^{{+}}}}\left({pieces}\right)"),
+        _step(
+            "step_pv_result",
+            pv
+            + ("=" if record["principal_value"].get("raw") else "")
+            + principal_value_latex(record["principal_value"]),
+        ),
+    ]
+
+
 def _symmetry_steps(record, kind):
     """∫ from −a to a of an odd (0) or even (twice the right half) integrand."""
     func = record.get("resolved_func") or record.get("func", "")
@@ -755,6 +808,9 @@ def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[d
 
     if record.get("raw_type") == "divergent":
         add(primary, "Why it diverges")
+        if _has_principal_value(record):
+            with contextlib.suppress(Exception):
+                add(_pv_steps(record), "Principal value")
         return methods
     add(primary)
     if not primary or record.get("substitution") or record.get("raw_type") == "recognized":

@@ -111,31 +111,6 @@ def _shapes(plot) -> dict | None:
     }
 
 
-_shown: dict = {}
-_build_summary = web_api.build_result_summary
-
-
-def _noted_summary(record):
-    """The summary as ever; the record is kept for _plain_answer."""
-    _shown.clear()
-    _shown.update(record or {})
-    return _build_summary(record)
-
-
-web_api.build_result_summary = _noted_summary
-
-
-def _plain_answer(variable: str) -> str:
-    """The exact answer of the last summary as plain text, for copying. What is
-    displayed can be a rounded number, although an exact form was recognised."""
-    text = str(_shown.get("raw") or "") if _shown.get("raw_type") in ("exact", "recognized") else ""
-    if _shown.get("type") == "indefinite":
-        text = str(_shown["display_value"])
-        if not text.endswith("+ C"):
-            return ""
-    return web_api.swap_math(text, variable)
-
-
 def _finished(result: dict, context: dict) -> dict:
     # The page draws the graph itself. This one can hold infinite limits, which
     # JSON does not know.
@@ -143,7 +118,7 @@ def _finished(result: dict, context: dict) -> dict:
     if result.get("error"):
         result["error"] = _short(result["error"])
     elif "model" in result:
-        result["plain"] = _plain_answer(context.get("variable", "x"))
+        result.setdefault("plain", "")
         indefinite = not context.get("lower") and not context.get("upper")
         variable = context.get("variable", "x")
         result["antiderivative"] = (
@@ -198,10 +173,7 @@ def methods() -> dict:
 
 
 def recognize(context: dict, candidate: dict):
-    found = web_api.recognize(context, candidate)
-    if found:
-        found["plain"] = _plain_answer(context.get("variable", "x"))
-    return found
+    return web_api.recognize(context, candidate)
 
 
 def alternatives() -> list:
