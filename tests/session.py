@@ -55,6 +55,15 @@ if __name__ == "__main__":
         pump(0.1)
     if step == "write":
         script("sheet.insert(sheet.lines[0].id, 'y=x^3'); 1")
+        script("document.getElementById('add-sheet').click(); 1")
+        script("sheet.insert(sheet.selected, 'y=x^2'); sheet.move(sheet.lines[1].id, 0); 1")
+    else:
+        assert script("document.getElementById('sheet-list').length") == 2
+        assert script("sheet.lines[0].latex") == "y=x^2"
+        script(
+            "const picker = document.getElementById('sheet-list');"
+            "picker.selectedIndex = 0; picker.dispatchEvent(new Event('change')); 1"
+        )
     print(window.mode, script("JSON.stringify(sheet.lines.map((l) => l.latex))"))
     window.close()
     window.server.stop()

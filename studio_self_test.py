@@ -327,12 +327,32 @@ class Check:
         self.wait(lambda: clipboard.text() == "5/3", 5, "the copied answer")
         # Undo gives back what New took away.
         lines = self.script("sheet.lines.length")
-        actions["New Sheet"].trigger()
+        actions["Clear Current Sheet…"].trigger()
         self.script_until("document.getElementById('new-question').open", 5, "New")
         self.script("document.querySelector('#new-question [value=new]').click(); 1")
         self.script_until("sheet.isEmpty", 5, "the empty sheet")
         self.script("document.getElementById('undo').click(); 1")
         self.script_until(f"sheet.lines.length === {lines}", 5, "Undo")
+        actions["New Sheet"].trigger()
+        self.script_until("sheet.isEmpty && !sheet.canUndo", 5, "independent sheet")
+        self.script("sheet.insert(sheet.selected, 'x^2+y^2=9'); 1")
+        self.script_until(
+            "[...graph.traces.values()].some(t => t.segments instanceof Float64Array)",
+            15,
+            "Rust contour in QtWebEngine",
+        )
+        actions["Rename Sheet…"].trigger()
+        self.script_until("document.getElementById('sheet-dialog').open", 5, "Rename")
+        self.script(
+            "document.getElementById('sheet-name').value='Circles';"
+            "document.getElementById('sheet-ok').click(); 1"
+        )
+        self.script_until("document.getElementById('sheet-list').title === 'Circles'", 5, "name")
+        actions["Delete Sheet…"].trigger()
+        self.script_until("document.getElementById('sheet-dialog').open", 5, "Delete")
+        self.script("document.getElementById('sheet-ok').click(); 1")
+        self.script_until(f"sheet.lines.length === {lines}", 5, "original sheet")
+        self.found["rust_graph"] = True
         self.found["canvas_menus"] = len(actions)
 
     def usability(self, folder: Path) -> None:

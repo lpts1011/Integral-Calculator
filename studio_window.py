@@ -46,7 +46,7 @@ from studio_calculator import StudioCalculator
 from theme_utils import CLASSIC, THEMES
 
 NAME = "Integral Studio"
-VERSION = "1.4"
+VERSION = "1.5"
 INTEGRAL, CANVAS = 0, 1
 MODES = ("Integral", "Canvas")
 # Warm gray, as on old workstations. Both programs have a silver gray of their own.
@@ -99,7 +99,10 @@ body[data-part="summary"], html:has(body[data-part="summary"]) {{ background: {D
 
 # What the menus offer in Canvas: (menu, text, shortcut, the button of its page).
 CANVAS_ACTIONS = (
-    ("file", "New Sheet", "Ctrl+N", "new"),
+    ("file", "New Sheet", "Ctrl+N", "add-sheet"),
+    ("file", "Rename Sheet…", "", "rename-sheet"),
+    ("file", "Delete Sheet…", "", "delete-sheet"),
+    ("file", "Clear Current Sheet…", "", "new"),
     ("file", "Save Graph…", "Ctrl+S", "save-graph"),
     ("view", "Toggle Graph Only", "Ctrl+Shift+G", "focus-graph"),
     ("view", "Show or Hide Steps", "", "fold-steps"),
@@ -115,7 +118,7 @@ Version {VERSION}
 
 Two programs in one window:
 Integral – Integral Calculator, one integral at a time.
-Canvas – IntegralCanvas, a graphing sheet of functions, sliders and integrals.
+Canvas – IntegralCanvas 2.0, with multiple sheets and Rust-accelerated graphs.
 
 Both use the same engines: SymPy, the Rubi rules, FriCAS and Giac.
 Everything stays on this computer.

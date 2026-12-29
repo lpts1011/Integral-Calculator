@@ -69,7 +69,8 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["parameter_limit"], "125/2")
         self.assertTrue(found["draft_restored"])
         self.assertEqual(found["exchange"], "5/3")
-        self.assertEqual(found["canvas_menus"], 8)
+        self.assertEqual(found["canvas_menus"], 11)
+        self.assertTrue(found["rust_graph"])
         self.assertEqual(found["canvas_engines"], "SymPy, Rubi rules, FriCAS, Giac (KhiCAS)")
 
     def test_the_mode_and_the_sheet_come_back_after_a_quick_quit(self):
@@ -78,8 +79,8 @@ class StudioTests(unittest.TestCase):
             first = run("tests/session.py", settings, "write").stdout.split()
             self.assertIn("geometry", settings.read_text())
             second = run("tests/session.py", settings, "read").stdout.split()
-        self.assertEqual(first, ["1", '["","y=x^3"]'])
-        self.assertEqual(second, first)
+        self.assertEqual(first, ["1", '["y=x^2",""]'])
+        self.assertEqual(second, ["1", '["","y=x^3"]'])
 
     def test_the_history_of_integral_outlasts_reset_and_quitting(self):
         with tempfile.TemporaryDirectory() as folder:
