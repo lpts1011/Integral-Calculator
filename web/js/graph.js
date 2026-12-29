@@ -1,3 +1,4 @@
+import {curvePath, stretchEquation} from "./numerics.js";
 import {trace} from "./implicit.js";
 import {exactText} from "./exact.js";
 import {coordinate, drawMarks} from "./marks.js";
@@ -148,7 +149,7 @@ export class GraphView {
   }
 
   // Goes to a saved view, if it is one.
-  show(view) {
+  show(view = START) {
     const {x, y, scale, stretch = 1} = view ?? {};
     const good = [x, y, scale, stretch].every(Number.isFinite)
       && scale >= SCALE_LIMITS[0] && scale <= SCALE_LIMITS[1] && stretch > 0;
@@ -304,15 +305,51 @@ export class GraphView {
     return {
       ...curve,
       fn: fn && ((x) => fn(x) * stretch),
-      equation: equation && ((x, y) => equation(x, y / stretch)),
+      equation: equation && stretchEquation(equation, stretch),
       segments: this.traces.get(curve.key)?.segments,
     };
   }
 
+  // One result per live function and purpose. Never retain earlier views.
+  #paths = new WeakMap();
+  #fills = new WeakMap();
+  #contours = new WeakMap();
+  #roots = new WeakMap();
+
+  resetSamples() {
+    this.#paths = new WeakMap();
+    this.#fills = new WeakMap();
+    this.#contours = new WeakMap();
+    this.#roots = new WeakMap();
+    this.redraw();
+  }
+
+  #samples(cache, fn, view, compute) {
+    const old = cache.get(fn);
+    if (old && Object.keys(view).every(k => old.view[k] === view[k])) return old.result;
+    const result = compute();
+    cache.set(fn, {view, result});
+    return result;
+  }
+
+  #path(cache, fn, view) {
+    return this.#samples(cache, fn, view, () => {
+      const path = curvePath(fn, view);
+      if (path) return path;
+      const flat = [];
+      for (const piece of sample(fn, view)) {
+        for (const [x, y] of piece) flat.push(x, y);
+        flat.push(NaN, NaN);
+      }
+      return flat;
+    });
+  }
+
   #trace(quick) {
-    const window = this.#stretched();
+    const window = {...this.#stretched(), stretch:this.view.stretch, quick};
     this.traces = new Map(this.curves.filter(({equation}) => equation).map(
-      (curve) => [curve.key, trace(this.#stretch(curve).equation, window, quick)]));
+      curve => [curve.key, this.#samples(this.#contours, curve.equation, window,
+        () => trace(this.#stretch(curve).equation, window, quick))]));
   }
 
   // The special points of the curve that was clicked.
@@ -342,37 +379,54 @@ export class GraphView {
     return near.sort((a, b) => away(a) - away(b))[0] ?? null;
   }
 
-  // The key of the curve nearest to a pixel, or null when none is near.
+  // Index only geometry actually drawn. A path is immutable and replaced
+  // whenever its samples change. Each strip includes the click tolerance.
+  #strips = new WeakMap();
+
+  #near(path, stride, x) {
+    const width = 32;
+    let strips = this.#strips.get(path);
+    if (!strips) {
+      strips = new Map();
+      const screen = value => this.width / 2 + (value - this.view.x) * this.view.scale;
+      for (let i = 0; i + 3 < path.length; i += stride) {
+        const a = screen(path[i]), b = screen(path[i+2]);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+        const left = Math.max(0, Math.min(a,b) - NEAR_CURVE);
+        const right = Math.min(this.width, Math.max(a,b) + NEAR_CURVE);
+        for (let j = Math.floor(left / width); j <= Math.floor(right / width); j++) {
+          if (!strips.has(j)) strips.set(j, []);
+          strips.get(j).push(i);
+        }
+      }
+      this.#strips.set(path, strips);
+    }
+    return strips.get(Math.floor(x / width)) ?? [];
+  }
+
   #curveAt({x, y}) {
     let best = null;
-    const {scale, stretch} = this.view;
-    const from = this.toGraph(x - 2 * NEAR_CURVE, 0).x;
-    const to = this.toGraph(x + 2 * NEAR_CURVE, 0).x;
+    const {stretch} = this.view;
     const consider = (key, a, b) => {
-      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      if (y < Math.min(a.y,b.y) - NEAR_CURVE || y > Math.max(a.y,b.y) + NEAR_CURVE) return;
+      const dx = b.x - a.x, dy = b.y - a.y;
       const along = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1);
       const t = Math.max(0, Math.min(1, along));
-      const away = Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
-      if (away <= NEAR_CURVE && (!best || away <= best.away)) best = {key, away};
+      const away = (x - a.x - t * dx) ** 2 + (y - a.y - t * dy) ** 2;
+      if (away <= NEAR_CURVE ** 2 && (!best || away <= best.away)) best = {key, away};
     };
     for (const {key, fn} of this.curves) {
-      if (!fn) {
-        const {segments, dots} = this.traces.get(key) ?? {segments: [], dots: []};
-        const reach = 4 * NEAR_CURVE / scale;
-        for (let i = 0; i < segments.length; i += 4) {
-          if (segments[i] < from - reach || segments[i] > to + reach) continue;
-          consider(key, this.toScreen(segments[i], segments[i + 1] / stretch),
-            this.toScreen(segments[i + 2], segments[i + 3] / stretch));
-        }
-        for (let i = 0; i < dots.length; i += 2) {
-          const dot = this.toScreen(dots[i], dots[i + 1] / stretch);
-          consider(key, dot, dot);
-        }
-        continue;
+      const trace = this.traces.get(key);
+      const path = fn ? this.#path(this.#paths, fn, this.#window()) : trace?.segments;
+      if (!path) continue;
+      for (const i of this.#near(path, fn ? 2 : 4, x)) {
+        const factor = fn ? 1 : stretch;
+        consider(key, this.toScreen(path[i], path[i+1] / factor),
+          this.toScreen(path[i+2], path[i+3] / factor));
       }
-      for (const piece of sample(fn, {...this.#window(), from, to})) {
-        const points = piece.map(([px, py]) => ({x: this.toScreen(px, 0).x, y: this.#height(py)}));
-        for (let i = 1; i < points.length; i += 1) consider(key, points[i - 1], points[i]);
+      if (!fn) for (let i = 0; i < trace.dots.length; i += 2) {
+        const dot = this.toScreen(trace.dots[i], trace.dots[i+1] / stretch);
+        consider(key, dot, dot);
       }
     }
     return best?.key ?? null;
@@ -510,24 +564,40 @@ export class GraphView {
   #fill(fn, left, right, view, signed, color) {
     const {context: c} = this;
     const zero = this.#height(0);
-    const pieces = sample(fn, {...view, from: left, to: right});
+    const path = this.#path(this.#fills, fn, {...view, from:left, to:right});
     const inks = [AREAS.above, AREAS.below];
     if (signed < 0) inks.reverse();
     const parts = signed ? [[inks[0], (y) => Math.max(0, y)], [inks[1], (y) => Math.min(0, y)]]
       : [[color, (y) => y]];
     for (const [ink, part] of parts) {
       c.beginPath();
-      for (const piece of pieces) {
-        const inside = piece.filter(([x]) => x > left && x < right);
-        // The samples do not fall on the limits.
-        if (piece[0][0] <= left) inside.unshift([left, fn(left)]);
-        if (piece.at(-1)[0] >= right) inside.push([right, fn(right)]);
-        const points = inside.filter(([, y]) => Number.isFinite(y)).map(([x, y]) => [x, part(y)]);
-        if (points.length < 2) continue;
-        c.moveTo(this.toScreen(points[0][0], 0).x, zero);
-        for (const [x, y] of points) c.lineTo(this.toScreen(x, 0).x, this.#height(y));
-        c.lineTo(this.toScreen(points.at(-1)[0], 0).x, zero);
-        c.closePath();
+      // Each NaN pair ends a branch. Replace the outer grid samples
+      // with exact limits, including when a limit is a singularity.
+      let first = 0;
+      for (let end = 0; end < path.length; end += 2) {
+        if (!Number.isNaN(path[end])) continue;
+        let count = 0, lastX;
+        for (let i = first; i < end; i += 2) {
+          let x = path[i], y = path[i + 1];
+          if (x <= left) {
+            if (i !== first) continue;
+            x = left;
+            y = fn(x);
+          } else if (x >= right) {
+            if (i !== end - 2) continue;
+            x = right;
+            y = fn(x);
+          }
+          if (!Number.isFinite(y)) continue;
+          lastX = this.toScreen(x, 0).x;
+          if (!count++) c.moveTo(lastX, zero);
+          c.lineTo(lastX, this.#height(part(y)));
+        }
+        if (count) {
+          c.lineTo(lastX, zero);
+          c.closePath();
+        }
+        first = end + 2;
       }
       c.fillStyle = ink;
       c.globalAlpha = signed ? .25 : .18;
@@ -606,7 +676,8 @@ export class GraphView {
 
   // More than a few dozen zeros would only be a band.
   #zerosOf(curve) {
-    const found = zeros(curve.fn, this.#window());
+    const view = this.#window();
+    const found = this.#samples(this.#roots, curve.fn, view, () => zeros(curve.fn, view));
     return found.length <= 60 ? found : [];
   }
 
@@ -754,14 +825,17 @@ export class GraphView {
 
   #curve({key, color, fn, dashed}) {
     const {context: c} = this;
-    const pieces = sample(fn, this.#window());
+    const view = this.#window();
+    const path = this.#path(this.#paths, fn, view);
     c.beginPath();
-    for (const piece of pieces) {
-      piece.forEach(([x, y], i) => {
-        const across = this.toScreen(x, 0).x;
-        if (i) c.lineTo(across, this.#height(y));
-        else c.moveTo(across, this.#height(y));
-      });
+    let start = true;
+    for (let i = 0; i < path.length; i += 2) {
+      if (Number.isNaN(path[i])) { start = true; continue; }
+      const across = this.toScreen(path[i], 0).x;
+      const height = this.#height(path[i + 1]);
+      if (start) c.moveTo(across, height);
+      else c.lineTo(across, height);
+      start = false;
     }
     c.strokeStyle = color;
     c.lineWidth = key === this.marked ? 3 : 2;

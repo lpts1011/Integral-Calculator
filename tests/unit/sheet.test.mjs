@@ -276,3 +276,41 @@ test("the antiderivative is hidden by itself, and a slope field keeps its ends",
   assert.equal(old.lines[0].hiddenPrimitive, true);
   assert.equal(old.lines[0].domain, undefined);
 });
+
+test("reordering retains line identity, settings and selection in both directions", () => {
+  const sheet = filled("a=2","y=ax","x");
+  const first = sheet.lines[0].id;
+  const selected = sheet.selected;
+  sheet.setRange(first,[-5,5]);
+  sheet.toggle(first);
+  sheet.move(first,-1);
+  sheet.move(first,0);
+  assert.equal(sheet.canUndo,false);
+  sheet.move(first,2);
+  assert.equal(sheet.selected,selected);
+  assert.deepEqual(texts(sheet),["y=ax","x","a=2"]);
+  sheet.undo();
+  assert.equal(sheet.lines[0].id,first);
+  sheet.redo();
+  assert.equal(sheet.lines[2].hidden,true);
+  assert.deepEqual(sheet.lines[2].range,[-5,5]);
+});
+
+test("parked sheets retain separate undo and redo histories and distinct IDs", () => {
+  const sheet = filled("x");
+  const first = sheet.selected;
+  sheet.edit(first,"x^2");
+  sheet.undo();
+  const a = sheet.park();
+  sheet.switchTo({});
+  assert.equal(sheet.canRedo,false);
+  assert.notEqual(sheet.selected,first);
+  sheet.edit(sheet.selected,"y=3");
+  const b = sheet.park();
+  sheet.switchTo({session:a});
+  sheet.redo();
+  assert.deepEqual(texts(sheet),["x^2"]);
+  sheet.switchTo({session:b});
+  sheet.undo();
+  assert.deepEqual(texts(sheet),[""]);
+});

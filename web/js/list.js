@@ -245,6 +245,7 @@ export class LineList {
     row.element.classList.toggle("selected", line.id === this.sheet.selected);
     row.element.classList.toggle("hidden-graph", line.hidden);
     row.number.textContent = number;
+    row.number.setAttribute("aria-label", "Move line " + number);
     row.field.setAttribute("aria-label", `Line ${number}`);
     row.dot.setAttribute("aria-label", `${line.hidden ? "Show" : "Hide"} the graph of line ${number}`);
     row.dot.title = line.hidden ? "Show the graph" : "Hide the graph";
@@ -265,6 +266,7 @@ export class LineList {
     const gutter = document.createElement("div");
     gutter.className = "gutter";
     const number = document.createElement("span");
+    this.#handle(number, element, id);
     const dot = button("dot");
     dot.addEventListener("click", () => sheet.toggle(id));
     const second = button("dot second");
@@ -301,6 +303,57 @@ export class LineList {
       if (sheet.line(id)?.latex === row.typed) row.typed = field.value;
     }, {once: true});
     return row;
+  }
+
+  #handle(handle, row, id) {
+    const {sheet, element} = this;
+    handle.className = "line-number";
+    handle.title = "Drag to reorder, or use the up and down arrows";
+    handle.tabIndex = 0;
+    const index = () => sheet.lines.findIndex(line => line.id === id);
+    handle.onkeydown = event => {
+      if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      sheet.move(id, index() + (event.key === "ArrowUp" ? -1 : 1));
+      handle.focus();
+    };
+    handle.onpointerdown = start => {
+      if (start.button !== 0 || sheet.dragging) return;
+      start.preventDefault();
+      this.settle();
+      handle.setPointerCapture(start.pointerId);
+      const rows = sheet.lines.map(line => this.#rows.get(line.id).element);
+      let marker, target = index(), frame, y = start.clientY;
+      const clear = () => marker?.classList.remove("drop-before", "drop-after");
+      const position = () => {
+        clear();
+        const box = element.getBoundingClientRect();
+        const speed = y < box.top + 20 ? -9 : y > box.bottom - 20 ? 9 : 0;
+        if (speed) element.scrollTop += speed;
+        const next = rows.findIndex(item => y < item.getBoundingClientRect().bottom);
+        target = next < 0 ? rows.length - 1 : next;
+        marker = rows[target];
+        if (target !== index()) marker.classList.add(target < index() ? "drop-before" : "drop-after");
+        if (speed) frame = requestAnimationFrame(position);
+      };
+      handle.onpointermove = event => {
+        y = event.clientY;
+        row.classList.add("moving");
+        cancelAnimationFrame(frame);
+        position();
+      };
+      handle.onlostpointercapture = () => {
+        cancelAnimationFrame(frame);
+        clear();
+        row.classList.remove("moving");
+        handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = null;
+      };
+      handle.onpointerup = event => {
+        const box = element.getBoundingClientRect();
+        handle.onlostpointercapture();
+        if (event.clientX >= box.left && event.clientX <= box.right) sheet.move(id, target);
+      };
+    };
   }
 
   #newField(line) {

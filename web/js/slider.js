@@ -97,10 +97,14 @@ export class Slider {
     thumb.setAttribute("aria-label", `Value of ${name}`);
     ends[0].setAttribute("aria-label", `Lowest value of ${name}`);
     ends[1].setAttribute("aria-label", `Highest value of ${name}`);
-    this.#write();
+    this.#write(true);
   }
 
-  #write() {
-    this.ends.forEach((end, index) => { end.value = String(this.#range[index]); });
+  #write(preserveFocus = false) {
+    this.ends.forEach((end, index) => {
+      // A delayed solver refresh can arrive between typing and Enter.
+      if (preserveFocus && end === document.activeElement) return;
+      end.value = String(this.#range[index]);
+    });
   }
 }

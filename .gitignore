@@ -5,3 +5,7 @@ __pycache__/
 web/pyodide/
 web/engine.zip
 web/engine.*.part
+
+rust/target/
+
+/dist/

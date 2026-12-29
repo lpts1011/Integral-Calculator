@@ -23,6 +23,24 @@ def running(pid: int) -> bool:
     return subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
 
 
+class ProcessTests(unittest.TestCase):
+    def test_stop_closes_both_pipes(self):
+        worker = desktop_engine._Process(
+            [sys.executable, "-c", "import time; time.sleep(30)"], os.environ.copy()
+        )
+        worker.stop()
+        self.assertTrue(worker.process.stdin.closed)
+        self.assertTrue(worker.process.stdout.closed)
+        self.assertTrue(worker.ended)
+
+    def test_worker_exit_closes_output_before_cleanup(self):
+        worker = desktop_engine._Process([sys.executable, "-c", "pass"], os.environ.copy())
+        self.addCleanup(worker.stop)
+        with worker.changed:
+            self.assertTrue(worker.changed.wait_for(lambda: worker.ended, timeout=5))
+        self.assertTrue(worker.process.stdout.closed)
+
+
 @unittest.skipUnless(desktop_engine._home(), "Integral Calculator is not on this computer")
 class EngineTests(unittest.TestCase):
     @classmethod

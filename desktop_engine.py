@@ -79,18 +79,22 @@ class _Process:
             # Its helpers (FriCAS, Giac) can then be ended together with it.
             start_new_session=True,
         )
-        threading.Thread(target=self._listen, daemon=True).start()
+        self.listener = threading.Thread(target=self._listen, daemon=True)
+        self.listener.start()
 
     def _listen(self) -> None:
-        for line in self.process.stdout:
-            with contextlib.suppress(ValueError):
-                reply = json.loads(line)
-                with self.changed:
-                    self.waiting[reply["id"]] = reply
-                    self.changed.notify_all()
-        with self.changed:
-            self.ended = True
-            self.changed.notify_all()
+        try:
+            with self.process.stdout as output:
+                for line in output:
+                    with contextlib.suppress(ValueError):
+                        reply = json.loads(line)
+                        with self.changed:
+                            self.waiting[reply["id"]] = reply
+                            self.changed.notify_all()
+        finally:
+            with self.changed:
+                self.ended = True
+                self.changed.notify_all()
 
     def call(self, name: str, args: list):
         number = next(self.numbers)
@@ -113,6 +117,7 @@ class _Process:
         with contextlib.suppress(OSError):
             self.process.stdin.close()
         self.process.wait()
+        self.listener.join()
 
 
 class DesktopEngine:

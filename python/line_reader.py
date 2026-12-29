@@ -9,7 +9,17 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 
-from derivatives import DERIVE, MARKS, MOST_ORDERS, PRIME, Definitions, NoDerivative, has_mark, shown
+from derivatives import (
+    DERIVE,
+    MARKS,
+    MOST_ORDERS,
+    PRIME,
+    Definitions,
+    NoDerivative,
+    has_mark,
+    shown,
+)
+from grid_program import grid_program
 from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
 from math_editor import syntax
@@ -234,8 +244,10 @@ def _with_derivatives(tokens: list, functions: set[str]) -> list:
 
 def _written_out(tokens: list, letter: str, order: int) -> list:
     """The tokens of a derivative of a formula that uses no other line."""
-    mark = _parsed(_call(DERIVE, tokens, [_token("identifier", letter)],
-                         [_token("number", str(order))]), set(MARKS))
+    mark = _parsed(
+        _call(DERIVE, tokens, [_token("identifier", letter)], [_token("number", str(order))]),
+        set(MARKS),
+    )
     text = str(Definitions({}).plain(mark))
     return _bracketed([t for t in syntax._tokenize(text) if t.kind != "whitespace"])
 
@@ -801,6 +813,8 @@ class _Line:
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked}
             found["limits"] = self.limits_js or None
+        if self.kind in _DRAWN and (program := grid_program(self.js)):
+            found["grid"] = list(program)
         return found
 
 
@@ -888,7 +902,6 @@ def read_lines(items: list[dict]) -> list[dict]:
         if line.kind == "integral":
             line.asked = line.request(defined)
     return [
-        line.result()
-        | ({"sides": line.sides(defined)} if line.kind in _DRAWN else {})
+        line.result() | ({"sides": line.sides(defined)} if line.kind in _DRAWN else {})
         for line in lines
     ]

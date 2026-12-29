@@ -241,3 +241,21 @@ test("dragging stays smooth while an integral is being solved", async ({page}) =
   expect(measured.busy).toBeGreaterThan(60);
   expect(measured.most).toBeLessThan(25);
 });
+
+test("a refresh between typing a slider bound and Enter preserves the edit", async ({page}) => {
+  await page.evaluate(async () => {
+    const {Slider} = await import("/js/slider.js");
+    const slider = new Slider({
+      onMove: value => { window.moved = value; }, onDone: () => {}, onRange: () => {},
+    });
+    document.body.append(slider.element);
+    window.refreshSlider = () => slider.show("a",2.3);
+    window.refreshSlider();
+  });
+  const end = page.getByLabel("Highest value of a");
+  await end.fill("1");
+  await page.evaluate(() => window.refreshSlider());
+  await expect(end).toHaveValue("1");
+  await end.press("Enter");
+  expect(await page.evaluate(() => window.moved)).toBe("1");
+});

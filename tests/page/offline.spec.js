@@ -90,6 +90,11 @@ test("the page opens and solves without its server, even in place of another one
   const answer = () => page.evaluate(() =>
     window.solver.state(window.sheet.lines[0].id)?.result?.model.exact.latex);
   await expect.poll(answer, {timeout: 20_000}).toBe("\\frac{1}{3}");
+  // The same offline copy includes the Rust graph module.
+  await expect.poll(() => page.evaluate(async () => {
+    const {curvePath} = await import("/js/numerics.js");
+    return !!curvePath(Math.sin, {from:-1, to:1, step:0.01, low:-1, high:1, yScale:60});
+  })).toBe(true);
   // Something else now answers on the same port.
   const other = http.createServer((request, reply) => reply.end("something else"));
   await new Promise((done) => other.listen(PORT, "127.0.0.1", done));

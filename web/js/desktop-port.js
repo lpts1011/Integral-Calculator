@@ -51,7 +51,6 @@ export class DesktopPort {
   onerror = () => {};
 
   constructor() {
-    keep(this);
     this.started = this.#start();
   }
 
@@ -62,11 +61,13 @@ export class DesktopPort {
         farewell(this.id);
         return;
       }
+      keep(this);
       const [labels, methods, engines] = await Promise.all(
         ["labels", "methods", "engines"].map((name) => this.#call(name, [])));
       this.#tell({type: "ready", labels, methods, engines});
     } catch (error) {
       this.#tell({type: "failed", id: "start", message: error.message});
+      this.terminate();
     }
   }
 
@@ -82,6 +83,7 @@ export class DesktopPort {
 
   async postMessage({id, name, args = []}) {
     await this.started;
+    if (this.#ended) return;
     try {
       this.#tell({type: "reply", id, value: await this.#call(name, args)});
     } catch (error) {
@@ -90,8 +92,13 @@ export class DesktopPort {
   }
 
   terminate() {
+    if (this.#ended) return;
     this.#ended = true;
     open.delete(this);
+    if (!open.size && keeper) {
+      clearInterval(keeper);
+      keeper = 0;
+    }
     if (this.id) farewell(this.id);
   }
 }
