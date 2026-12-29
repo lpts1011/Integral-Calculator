@@ -29,3 +29,5 @@ web/tests/blob-report/
 .env
 # Giac for the site is part of the repository.
 !web/giac/dist/
+
+rust/target/

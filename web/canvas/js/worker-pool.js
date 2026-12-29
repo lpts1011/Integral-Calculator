@@ -60,6 +60,12 @@ class SolverWorker {
   }
 
   #fail(error) {
+    // A failed startup can be the last retry. Release its Python runtime
+    // even when no replacement will be requested.
+    if (!this.isReady && !this.stopped) {
+      this.stopped = true;
+      this.worker.terminate();
+    }
     this.rejectReady(error);
     for (const waiting of this.pending.values()) waiting.reject(error);
     this.pending.clear();

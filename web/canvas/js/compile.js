@@ -1,4 +1,5 @@
 // Turns what the line reader wrote (see python/js_printer.py) into functions.
+import {bindGrid} from "./numerics.js";
 import * as special from "./special.js";
 
 // The same formulas come back with every key and every step of a slider.
@@ -42,7 +43,7 @@ export function compile(results) {
     line.uses.forEach((name) => build(named.get(name)));
     const code = make(line.js);
     if (line.kind === "equation") {
-      equations.set(line.id, (x, y) => code(special, defined, x, y));
+      equations.set(line.id, bindGrid((x, y) => code(special, defined, x, y), line.grid, defined));
     } else if (line.kind === "slopes") {
       slopes.set(line.id, (x, y) => code(special, defined, x, y));
     } else if (line.kind === "value") {
@@ -51,7 +52,7 @@ export function compile(results) {
       if (line.name) defined[line.name] = value;
     } else {
       const curve = (x) => code(special, defined, x);
-      curves.set(line.id, curve);
+      curves.set(line.id, bindGrid(curve, line.grid, defined));
       if (line.name) defined[line.name] = curve;
       if (line.limits) {
         limits.set(line.id, line.limits.map((js) => make(js)(special, defined)));

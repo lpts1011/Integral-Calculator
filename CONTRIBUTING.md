@@ -37,3 +37,7 @@ The production build has no remote adapter, discovery request or endpoint. A fut
 4. Create a GitHub release on the tested commit with a matching tag such as `v8.3` and the dated changelog entry. Attach the static site archive from the Pages build. Preserve the directory structure when serving it over HTTPS or localhost.
 
 Keep the Pyodide lock file and parity constraints in sync when updating scientific libraries. The service worker uses the application version and file hashes to refresh the page and a separate Pyodide cache for the pinned runtime.
+
+## Canvas graph engine
+
+The Rust sources and prebuilt `web/canvas/numerics.wasm` come from [IntegralCanvas 2.0](https://github.com/lpts1011/IntegralCanvas/tree/v2.0). With Rust and the wasm32-unknown-unknown target installed, run `tools/build_numerics.sh` from the repository root to rebuild offline. Commit the binary alongside any source changes. Run `node --test web/tests/unit/numerics.test.mjs` to compare the geometry against the JavaScript fallback. The browser tests cover local storage migration, cached graph selection, blocked Wasm and offline drawing.

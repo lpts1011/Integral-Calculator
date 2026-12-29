@@ -1,3 +1,5 @@
+import {contourPass} from "./numerics.js";
+
 // The points where F(x, y) = 0, for an equation in x and y.
 //
 // F is worked out on a grid of CELL pixels. Cells that the curve may cross are
@@ -16,7 +18,7 @@ const known = Number.isFinite;
 // {segments: [x1, y1, x2, y2, ...], dots: [x, y, ...], areas: [x, y, width, height, ...]}
 // With `quick` cells are not divided, for frames that must not take long.
 export function trace(F, view, quick = false) {
-  const found = pass(F, view, quick);
+  const found = contourPass(F, view, quick) ?? pass(F, view, quick);
   if (!found.areas.length) return found;
   // F is zero on an area. Beside it, rounding leaves tiny numbers of either sign,
   // which are no curve, so this time anything as small as that counts as zero.
@@ -28,7 +30,7 @@ export function trace(F, view, quick = false) {
     if (size > 0 && known(size)) sizes.push(size);
   }
   const usual = sizes.sort((a, b) => a - b)[sizes.length >> 1] ?? 0;
-  return pass((x, y) => {
+  return contourPass(F, view, quick, 1e-13 * usual) ?? pass((x, y) => {
     const f = F(x, y);
     return Math.abs(f) <= 1e-13 * usual ? 0 : f;
   }, view, quick);

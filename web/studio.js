@@ -401,7 +401,7 @@ window.studio = (() => {
     if (key === "F1") (canvas ? frame.contentDocument.getElementById("open-help") : $("help"))?.click();
     else if (!canvas && mod && ["Enter", "NumpadEnter"].includes(key)) $("calculate").click();
     else if (!canvas && mod && e.shiftKey && key === "KeyM") $("more-options").click();
-    else if (canvas && mod && key === "KeyN") frame.contentDocument.getElementById("new")?.click();
+    else if (canvas && mod && key === "KeyN") frame.contentDocument.getElementById("add-sheet")?.click();
     else if ((mod || e.altKey) && (key === "Digit1" || key === "Digit2")) mode(key === "Digit2");
     else if (mod && e.shiftKey && key === "KeyO") $("transfer").click();
     else if (mod && (key === "KeyK" || key === "KeyS" || e.shiftKey && ["KeyG", "KeyH"].includes(key))) {

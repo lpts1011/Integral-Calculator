@@ -47,6 +47,12 @@
   <section id="bar" aria-labelledby="bar-title">
     <h2 class="titlebar" id="bar-title">Functions and Integrals</h2>
     <div id="lines"></div>
+    <div id="sheets">
+      <select id="sheet-list" aria-label="Active sheet"></select>
+      <button class="button" id="add-sheet" aria-label="Add sheet" title="Add sheet">+</button>
+      <button class="button" id="rename-sheet">Rename</button>
+      <button class="button" id="delete-sheet" title="Delete sheet" aria-label="Delete sheet">×</button>
+    </div>
   </section>
   <div id="split-bar" class="split split-x" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Width of the lines" title="Drag or use arrow keys to resize, double-click to restore"></div>
   <section id="graph" aria-labelledby="graph-title">
@@ -129,6 +135,8 @@
     </ul>
     <h3>Graph</h3>
     <ul>
+      <li>Drag a line number to move the formula. You can also focus the number and use the up and down arrows. Undo reverses a move.</li>
+      <li>Use + below the lines to add a sheet. Select a name to switch sheets. New clears only the current sheet.</li>
       <li>The coloured square of a line hides its graph. An integral without limits has two: f is the function, F its dashed antiderivative.</li>
       <li><b>Fit</b> shows the selected integral or curve, however large its values are.</li>
       <li><b>▶ Animation</b> (<b>Play</b> where there is little room) shows how the area adds up. Afterwards, move the mouse over the graph.</li>
@@ -138,6 +146,17 @@
     <h3>About</h3>
     <p>Integral Studio Web runs SymPy, the Rubi rules and Giac in your browser. Your sheet and calculations stay on this device.</p>
   </div>
+</dialog>
+<dialog id="sheet-dialog" aria-labelledby="sheet-title">
+  <form method="dialog">
+    <h2 class="titlebar" id="sheet-title"></h2>
+    <p id="sheet-question"></p>
+    <input id="sheet-name" type="text" aria-label="Sheet name" maxlength="48" autocomplete="off">
+    <div class="choices">
+      <button class="button" id="sheet-ok" value="ok"></button>
+      <button class="button" value="cancel" formnovalidate>Cancel</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="new-question" aria-labelledby="new-title">
   <form method="dialog">

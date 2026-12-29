@@ -65,6 +65,41 @@ export class Sheet {
     return this.lines.every((line) => !line.latex);
   }
 
+  // Park undo history with the lines. IDs stay unique across sheets so that
+  // delayed solver replies cannot attach to a different formula.
+  switchTo(entry) {
+    this.#dragged = null;
+    if (entry.session) {
+      const {lines, selected, before, after} = entry.session;
+      this.lines = lines;
+      this.selected = selected;
+      this.#before = before;
+      this.#after = after;
+    } else {
+      const restored = new Sheet(entry.sheet);
+      const selected = restored.lines.findIndex(line => line.id === restored.selected);
+      this.lines = restored.lines.map(line => ({...line, id:this.#nextId++}));
+      this.selected = this.lines[selected].id;
+      this.#before = [];
+      this.#after = [];
+    }
+    this.#announce("clear", this.selected);
+  }
+
+  park() {
+    return {lines:this.lines, selected:this.selected, before:this.#before, after:this.#after};
+  }
+
+  move(id, target) {
+    const from = this.#index(id);
+    if (this.dragging || from < 0 || !Number.isInteger(target) || target < 0
+        || target >= this.lines.length || target === from) return;
+    this.#remember("move");
+    const [line] = this.lines.splice(from, 1);
+    this.lines.splice(target, 0, line);
+    this.#announce("move", id);
+  }
+
   // An empty sheet.
   clear() {
     if (!this.isEmpty) this.#remember("clear");

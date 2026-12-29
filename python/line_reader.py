@@ -19,6 +19,7 @@ from derivatives import (
     has_mark,
     shown,
 )
+from grid_program import grid_program
 from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
 from parser_utils import PARSER_TRANSFORMATIONS, SAFE_GLOBALS, SAFE_LOCALS, normalize_input_text
@@ -885,6 +886,8 @@ class _Line:
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked, "adjustable": self.open}
             found["limits"] = self.limits_js or None
+        if self.kind in _DRAWN and (program := grid_program(self.js)):
+            found["grid"] = list(program)
         return found
 
 

@@ -324,3 +324,16 @@ test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculat
   await calculate(page);
   expect(await exactLatex(page)).toBe("\\frac{1}{3}");
 });
+
+test("an offline Canvas can add a sheet and draw a Rust contour", async ({page,context}) => {
+  await firstVisit(page);
+  await context.setOffline(true);
+  await page.goto("./?mode=canvas");
+  const canvas = page.frameLocator("#canvas-view");
+  await expect(canvas.locator("body")).toHaveAttribute("data-engine","ready");
+  await canvas.locator("#add-sheet").click();
+  await canvas.locator("math-field").first().click();
+  await page.keyboard.type("x^2+y^2=9");
+  await expect.poll(() => page.locator("#canvas-view").evaluate(({contentWindow:w}) =>
+    [...w.graph.traces.values()][0]?.segments instanceof w.Float64Array)).toBe(true);
+});

@@ -6,7 +6,7 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.4** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.5** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 ## Integral
 
@@ -30,9 +30,13 @@ Try `1/x` from `-1` to `2`. The improper integral diverges. Its **Cauchy princip
 
 ## Canvas
 
+Use **+** under the formula list to add a sheet. Select a sheet by name, rename it or delete it after confirmation. **New** clears only the current sheet. Previous work opens as Sheet 1. Each sheet remembers its lines, sliders and graph view. Undo and redo stay separate until the page reloads.
+
+Drag a line number to reorder formulas, or focus it and use the up and down arrows. The Canvas 2.0 graph engine uses Rust compiled to WebAssembly for sampling and shading. Hover and selection reuse drawn segments. A JavaScript fallback keeps graphs working if the module is unavailable.
+
 Choose **Open in Canvas**, then **Fit**. Drag the bounds or play the area animation. Enter functions, derivatives, implicit equations and slope fields on separate lines. Click a curve for zeros, turning points and intersections. Select an integral and choose **Open in Integral** to take it there with its sliders.
 
-![The same integral in Canvas with an interactive plot and worked steps](docs/images/web-canvas.png)
+![Canvas showing a slider, a circle, a shaded integral with worked steps and the sheet selector](docs/images/web-canvas.png)
 
 Parameters can appear in the integrand or either bound. Try `a*x` from `0` to `a` with `a=5`. If Canvas already defines `a=2`, the transfer uses `5*x` from `0` to `5`, preserving both the slider and the answer 125/2.
 
@@ -40,7 +44,7 @@ Use **Alt+1** or **Alt+2** to switch without transferring. **Ctrl/⌘+Shift+O** 
 
 ## Local and offline use
 
-The site serves its own Python runtime, computation libraries, fonts and interface. Pyodide runs calculations in Web Workers on your device. There are no accounts or remote calculation requests. Drafts, favorites, history and the Canvas sheet use browser storage. Clearing site data removes them. Reloading a tab restores its own edited Integral draft. Opening a fresh tab starts with the latest shared draft. Integral and Canvas each share their calculation history across tabs. On browsers with Web Locks, simultaneous updates are serialized. The Canvas sheet remains a single document, so edit it in one tab at a time.
+The site serves its own Python runtime, computation libraries, fonts and interface. Pyodide runs calculations in Web Workers on your device. There are no accounts or remote calculation requests. Drafts, favorites, history and the Canvas sheets use browser storage. Clearing site data removes them. Reloading a tab restores its own edited Integral draft. Opening a fresh tab starts with the latest shared draft. Integral and Canvas each share their calculation history across tabs. On browsers with Web Locks, simultaneous updates are serialized. All Canvas sheets share one saved workbook. Edit it in one tab at a time.
 
 Open the site over HTTPS or localhost, calculate an integral with a graph and let the first downloads finish before going offline. The same offline cache serves both modes. A first visit, a browser that blocks storage or an evicted cache may require a connection.
 

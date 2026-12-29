@@ -1,3 +1,5 @@
+import {Workbook} from "./workbook.js";
+import {loadNumerics} from "./numerics.js";
 import {answerParts, liveParts, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
@@ -35,6 +37,7 @@ const graph = new GraphView(document.querySelector("#graph canvas"));
 const list = new LineList($("lines"), sheet);
 const steps = new StepsPanel($("steps"));
 graph.show(saved?.view);
+loadNumerics().then(loaded => { if (loaded) graph.resetSamples(); });
 
 // ---- reading the lines ----
 
@@ -294,8 +297,17 @@ let frame = 0;
 function follow() {
   cancelAnimationFrame(frame);
   frame = 0;
+  const previous = compiled;
   compiled = compile([...results.values()]);
   moving = dependents(results, dragged);
+  // Preserve sample identities across drag frames. Moving a literal limit
+  // changes only the shading. A slider can also change the integrand.
+  const limitsOnly = results.get(dragged)?.kind === "integral";
+  for (const group of ["curves", "equations"]) {
+    for (const [id, fn] of previous[group]) {
+      if ((limitsOnly || !moving.has(id)) && compiled[group].has(id)) compiled[group].set(id, fn);
+    }
+  }
   for (const id of [...moving].filter((item) => !letterOf(item))) {
     if (isSolved(id)) live.set(id, liveNumber(compiled, id));
     showAnswer(id);
@@ -397,7 +409,8 @@ function say(text) {
   clearTimeout(tipTimer);
   tipTimer = setTimeout(() => { $("tip").textContent = TIP; }, 6000);
 }
-const saver = new Saver(() => ({sheet, view: graph.view, layout}), (worked) => {
+const book = new Workbook(saved, sheet, graph, list, () => saver.later());
+const saver = new Saver(() => ({...book.contents(), layout}), (worked) => {
   $("tip").textContent = worked ? TIP
     : "Your lines cannot be saved: this browser's storage is full or switched off.";
 });
@@ -411,6 +424,11 @@ sheet.subscribe(({type, id, changed}) => {
   saver.later();
   $("undo").disabled = !sheet.canUndo;
   $("redo").disabled = !sheet.canRedo;
+  if (type === "move") {
+    drawCurves();
+    readSoon(0);
+    return;
+  }
   if (type === "toggle") {
     drawCurves();
     return;
@@ -442,6 +460,7 @@ sheet.subscribe(({type, id, changed}) => {
     moving = new Set();
     compiled = compile([]);
     results = new Map();
+    wantIntegrals();
     drawCurves();
   }
   if (["edit", "undo"].includes(type)) {

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [10.5] - 2026-12-30
+
+### Added
+
+- Bring the Canvas 2.0 graph engine and Studio 1.5 sheet controls to the browser. Add, switch, rename and delete sheets with independent views. Previous work opens as the first sheet.
+- Reorder formulas by dragging a line number or using the arrow keys. Undo and redo are independent per sheet during a session.
+- Use Rust WebAssembly for curve sampling, implicit contours and shading. Cache geometry for redraws and hit testing. Include the accelerator in the offline copy with JavaScript fallback.
+
+### Fixed
+
+- Preserve edits to slider endpoints when a result arrives before Enter.
+- Release failed Canvas workers after the final startup retry and discard late calculation requests.
+
 ## [10.4] - 2026-12-29
 
 ### Fixed
