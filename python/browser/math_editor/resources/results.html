@@ -1,0 +1,423 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <script src="./mathlive.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --fg: #000000;
+      --muted: #404040;
+      --border: #c8c8c8;
+      --accent: #000080;
+      --field-border: #808080;
+      --soft: #e0e0e0;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); }
+    body { padding: 0; font: 13px/1.45 "Courier New", Courier, monospace; }
+    /* One row per value (label left, value right) so each value gets the full
+       width of a narrow column; three columns once the view is wide. */
+    .summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      border: 2px inset var(--field-border);
+      background: var(--bg);
+    }
+    .summary-item {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 17ch minmax(0, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+    .summary-item:last-child { border-bottom: 0; }
+    .label, .step-number {
+      display: flex;
+      align-items: center;
+      background: #c0c0c0;
+      border: 1px solid;
+      border-color: white #808080 #808080 white;
+      padding: 5px 7px;
+      font-weight: bold;
+    }
+    @media (max-width: 400px) {
+      .summary-item { display: block; }
+      .label { padding: 2px 5px; }
+    }
+    @media (min-width: 760px) {
+      .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(120px, .55fr); }
+      .summary-item { display: block; border-bottom: 0; border-right: 1px solid var(--border); }
+      .summary-item:last-child { border-right: 0; }
+    }
+    .value { min-height: 39px; padding: 3px 8px; display: grid; align-items: center; overflow-x: auto; }
+    .value .step-detail { white-space: normal; font-size: 12px; }
+    .step-detail.warning { color: #b00000; font-weight: bold; }
+    .step-detail.ok { color: #006400; font-weight: bold; }
+    #result math-field { color: var(--accent); }
+    #fricas.warning .plain-value { color: #b00000; font-weight: bold; }
+    .time-value { font-size: 16px; font-variant-numeric: tabular-nums; }
+    math-field {
+      display: block;
+      min-width: min-content;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--fg);
+      font-size: 20px;
+      pointer-events: none;
+      --caret-color: transparent;
+      --selection-background-color: transparent;
+    }
+    math-field::part(virtual-keyboard-toggle), math-field::part(menu-toggle) { display: none; }
+    #steps { margin-top: 12px; scroll-margin-top: 8px; border: 2px inset var(--field-border); }
+    .section-title { margin: 0; padding: 3px 7px; color: white; background: var(--accent); font-size: 13px; }
+    .state { padding: 12px; }
+    .step {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+    .step:last-child { border-bottom: 0; }
+    .step-number { justify-content: center; align-items: start; padding-top: 6px; }
+    .step > div + div { padding: 5px 9px; overflow-x: auto; }
+    .step-title { font-weight: bold; color: var(--accent); }
+    .step-detail, .state, .plain-value { color: var(--muted); }
+    .step math-field { font-size: 18px; }
+    .formula-lines { display: flex; flex-wrap: wrap; align-items: center; }
+    .formula-lines math-field { flex: none; }
+    .step-why, .step-detail, .step-title { overflow-wrap: anywhere; }
+    @media (max-width: 450px) {
+      .step math-field { font-size: 16px; }
+      .step > div + div { padding-inline: 5px; }
+      .step { grid-template-columns: 26px minmax(0, 1fr); }
+    }
+    [hidden] { display: none !important; }
+    /* The same page is shown twice: the values and the analysis under the
+       calculator, and the steps under the graph. */
+    body[data-part="summary"] #steps, body[data-part="steps"] #analysis { display: none !important; }
+    body[data-part="summary"], html:has(body[data-part="summary"]) { background: #c0c0c0; }
+    #analysis { margin-top: 8px; background: var(--bg); border: 2px inset var(--field-border); }
+    .analysis-line { padding: 4px 9px; border-bottom: 1px solid var(--border); white-space: normal; }
+    .analysis-line:last-child { border-bottom: 0; }
+    .analysis-line.warning { color: #b00000; font-weight: bold; }
+    .analysis-line.ok { color: #006400; }
+    .step-why { color: var(--muted); font-size: 12px; font-style: italic; white-space: normal; margin-top: 2px; }
+    .method-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 7px; border-bottom: 1px solid var(--border); }
+    .method-picker button { font: inherit; font-size: 12px; padding: 2px 8px; border: 2px outset #c0c0c0; background: #c0c0c0; cursor: pointer; }
+    .method-picker button.chosen { border-style: inset; background: #e0e0e0; font-weight: bold; }
+    body[data-part="steps"] .summary { display: none; }
+    body[data-part="steps"] #steps { margin-top: 0; }
+    .stale-note { padding: 5px 9px; background: #ffffe1; border: 1px solid #000; margin-bottom: 6px; }
+    body[data-part="steps"] .stale-note { display: none; }
+    body.stale .value, body.stale .step-list, body.stale .analysis-line { opacity: 0.4; }
+  .principal-value { grid-column: 1 / -1; border-top: 1px solid var(--border); }
+    .principal-value[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="stale-note" id="stale-note" role="status" hidden></div>
+  <section class="summary">
+    <div class="summary-item"><div class="label" id="exact-label"></div><div class="value" id="exact"></div></div>
+    <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
+    <div class="summary-item"><div class="label" id="time-label"></div><div class="value time-value" id="elapsed"></div></div>
+    <div class="summary-item principal-value" id="pv-item" hidden><div class="label" id="pv-label"></div><div class="value" id="pv"></div></div>
+    <div class="summary-item" id="fricas-item" hidden><div class="label" id="fricas-label"></div><div class="value" id="fricas"></div></div>
+  </section>
+  <section id="analysis" hidden>
+    <h2 class="section-title" id="analysis-label"></h2>
+    <div id="analysis-content"></div>
+  </section>
+  <section id="steps" hidden>
+    <h2 class="section-title" id="steps-label"></h2>
+    <div id="steps-content"></div>
+  </section>
+  <script>
+  (() => {
+    let current = null;
+
+    // Complex mode's messages name the engine that was asked.
+    function withEngine(label, item) {
+      return String(label || '').replace('{engine}', item.engine || '');
+    }
+
+    function setMath(container, item, labels) {
+      container.replaceChildren();
+      if (item && item.latex) {
+        const field = document.createElement('math-field');
+        field.readOnly = true;
+        field.setAttribute('read-only', '');
+        field.setAttribute('tabindex', '-1');
+        field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
+        container.appendChild(field);
+        addNote(container, item, labels);
+        return;
+      }
+      const text = document.createElement('span');
+      text.className = 'plain-value';
+      text.textContent = item && item.text_key ? withEngine(labels[item.text_key], item) : (item && item.text) || '';
+      container.appendChild(text);
+      // A value shown as text (say, too complex to typeset) keeps its note and warning.
+      if (item && item.note_key) addNote(container, item, labels);
+    }
+
+    function addNote(container, item, labels) {
+      if (!item.detail && !item.note_key) return;
+      const detail = document.createElement('div');
+      detail.className = 'step-detail';
+      if (item.note_class) detail.classList.add(item.note_class);
+      detail.textContent = item.note_key ? withEngine(labels[item.note_key], item) : item.detail;
+      container.appendChild(detail);
+    }
+
+    const FRICAS_LABELS = {
+      checking: 'fricas_checking', agrees: 'fricas_agrees', found: 'fricas_found',
+      differs: 'fricas_differs', no_form: 'fricas_no_form', timeout: 'fricas_timeout',
+      agrees_diverges: 'fricas_agrees_diverges', says_diverges: 'fricas_says_diverges',
+      diverges: 'fricas_diverges', no_finite: 'fricas_no_finite',
+    };
+
+    // FriCAS's verdict on a definite result; it arrives after the result itself.
+    function renderFricas(check, labels) {
+      const row = document.getElementById('fricas-item');
+      const box = document.getElementById('fricas');
+      row.hidden = !check;
+      box.replaceChildren();
+      if (!check) return;
+      document.getElementById('fricas-label').textContent = labels.fricas_verification;
+      box.classList.toggle('warning', ['differs', 'says_diverges'].includes(check.state));
+      const text = document.createElement('span');
+      text.className = 'plain-value';
+      text.textContent = labels[FRICAS_LABELS[check.state]] || '';
+      box.appendChild(text);
+      if (check.latex) {
+        const field = document.createElement('math-field');
+        field.readOnly = true;
+        field.setAttribute('read-only', '');
+        field.setAttribute('tabindex', '-1');
+        field.setValue(check.latex, {format: 'latex', silenceNotifications: true});
+        box.appendChild(field);
+      }
+      if (check.state === 'differs') {
+        const detail = document.createElement('div');
+        detail.className = 'step-detail';
+        detail.textContent = `FriCAS ≈ ${check.fricas_value}; shown ≈ ${check.shown_value}`;
+        box.appendChild(detail);
+      }
+    }
+
+    function renderAnalysis(model, labels) {
+      const section = document.getElementById('analysis');
+      const content = document.getElementById('analysis-content');
+      const lines = model.analysis || [];
+      section.hidden = !lines.length;
+      content.replaceChildren();
+      document.getElementById('analysis-label').textContent = labels.analysis_title || 'Analysis';
+      lines.forEach((line) => {
+        const row = document.createElement('div');
+        row.className = 'analysis-line';
+        if (line.class && line.class !== 'plain') row.classList.add(line.class);
+        row.textContent = line.text;
+        content.appendChild(row);
+      });
+    }
+
+    // Break only between complete terms. Preserve the original LaTeX for
+    // copying, and keep indivisible expressions horizontally scrollable.
+    function terms(latex) {
+      if (/\\(?:begin|end|over|atop|choose)\b/.test(latex)) return [];
+      const parts = [], groups = [];
+      let start = 0, depth = 0;
+      for (const {0: token, index} of latex.matchAll(/\\(?:[a-zA-Z]+|.)|[{}()[\],=+\-]/g)) {
+        if ('{(['.includes(token) || token === '\\{' || token === '\\left') depth++;
+        else if ('})]'.includes(token) || token === '\\}' || token === '\\right') depth--;
+        else if (!depth && index > start && /^[,=+\-]$/.test(token)) {
+          if (/[eE]/.test(latex[index-1]) && /\d/.test(latex[index-2])) continue;
+          const end = index + Number(token === ',');
+          if (/[a-zA-Z0-9})\]]/.test(latex.slice(start, end)) && !/[_^]/.test(latex[index-1])) {
+            if (token === ',') groups.push(end);
+            parts.push(latex.slice(start, end));
+            start = end;
+          }
+        }
+        if (depth < 0) return [];
+      }
+      if (depth || !parts.length || !latex.slice(start).trim()) return [];
+      // Prefer keeping each assignment in a comma-separated list together.
+      if (groups.length) {
+        groups.unshift(0);
+        return [...groups.slice(1), latex.length].map((end, i) => latex.slice(groups[i], end));
+      }
+      return [...parts, latex.slice(start)];
+    }
+
+    const wrap = new ResizeObserver(entries => {
+      for (const {target} of entries) {
+        const line = target.closest('.step-formula');
+        if (!line || !line.isConnected) continue;
+        const field = line.firstElementChild;
+        if (!field || !line.clientWidth || field.offsetWidth <= line.clientWidth) continue;
+        wrap.unobserve(line);
+        wrap.unobserve(field);
+        const pieces = terms(line.source);
+        if (!pieces.length) continue;
+        line.className = 'formula-lines';
+        line.replaceChildren(...pieces.map(piece => {
+          const group = document.createElement('div');
+          setMath(group, {latex:piece}, {});
+          return group.firstElementChild;
+        }));
+      }
+    });
+
+    function renderSteps(model, labels, part) {
+      wrap.disconnect();
+      const section = document.getElementById('steps');
+      const content = document.getElementById('steps-content');
+      const state = model.steps_state || 'hidden';
+      // The steps view always shows its section, with a hint before any result.
+      section.hidden = state === 'hidden' && part !== 'steps';
+      content.replaceChildren();
+      // "hidden" means no steps: before any result that is a hint to calculate,
+      // after one (say a divergent integral) it says the steps are not available.
+      const messages = {
+        hidden: model.has_result ? 'steps_unavailable' : 'steps_empty',
+        loading: 'steps_loading', unavailable: 'steps_unavailable',
+      };
+      if (state in messages) {
+        const message = document.createElement('div');
+        message.className = 'state';
+        message.textContent = labels[messages[state]];
+        content.appendChild(message);
+        return;
+      }
+      const methods = model.methods || [];
+      const chosen = Math.min(model.method_index || 0, Math.max(methods.length - 1, 0));
+      if (methods.length > 1) {
+        const picker = document.createElement('div');
+        picker.className = 'method-picker';
+        picker.setAttribute('role', 'tablist');
+        const caption = document.createElement('span');
+        caption.textContent = labels.solution_methods || 'Methods:';
+        picker.appendChild(caption);
+        methods.forEach((method, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.setAttribute('role', 'tab');
+          button.setAttribute('aria-selected', String(index === chosen));
+          button.className = index === chosen ? 'chosen' : '';
+          button.textContent = `${index + 1}. ${method.label}`;
+          button.addEventListener('click', () => {
+            model.method_index = index;
+            renderSteps(model, labels, part);
+          });
+          picker.appendChild(button);
+        });
+        content.appendChild(picker);
+      }
+      const shown = methods.length ? methods[chosen].steps : (model.steps || []);
+      const list = document.createElement('div');
+      list.className = 'step-list';
+      shown.forEach((item, index) => {
+        const row = document.createElement('article');
+        row.className = 'step';
+        const number = document.createElement('div');
+        number.className = 'step-number';
+        number.textContent = String(index + 1);
+        const body = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'step-title';
+        title.textContent = labels[item.key] || item.key;
+        const formula = document.createElement('div');
+        setMath(formula, item, labels);
+        if (item.latex && part === 'steps') {
+          const line = document.createElement('div');
+          line.className = 'step-formula';
+          line.source = item.latex;
+          line.append(formula.firstElementChild);
+          formula.prepend(line);
+          // The math fonts can arrive after the first layout. The field then
+          // grows even when the width of its containing column is unchanged.
+          wrap.observe(line);
+          wrap.observe(line.firstElementChild);
+        }
+        body.append(title, formula);
+        if (item.why) {
+          const why = document.createElement('div');
+          why.className = 'step-why';
+          why.textContent = item.why;
+          body.appendChild(why);
+        }
+        if (item.detail_key) {
+          const detail = document.createElement('div');
+          detail.className = 'step-detail';
+          detail.textContent = labels[item.detail_key] || item.detail_key;
+          body.appendChild(detail);
+        }
+        row.append(number, body);
+        list.appendChild(row);
+      });
+      content.appendChild(list);
+    }
+
+    function setData(payload) {
+      current = payload;
+      const {model, labels, theme} = payload;
+      const part = payload.part || 'all';
+      document.documentElement.dataset.theme = theme || '';
+      document.body.dataset.part = part;
+      document.getElementById('exact-label').textContent = labels.exact_result;
+      document.getElementById('result-label').textContent = labels.integral_result;
+      document.getElementById('time-label').textContent = labels.total_time;
+      document.getElementById('steps-label').textContent = labels.integration_steps;
+      setMath(document.getElementById('exact'), model.exact, labels);
+      setMath(document.getElementById('result'), model.result, labels);
+      const elapsed = document.getElementById('elapsed');
+      const timed = model.elapsed != null;
+      // A missing time is a note, not a number: show it like the other notes.
+      elapsed.classList.toggle('time-value', timed);
+      elapsed.classList.toggle('plain-value', !timed);
+      elapsed.textContent = timed ? `${Number(model.elapsed).toFixed(3)} s` : labels.not_available;
+      // A Divergent integral can still have a Cauchy principal value; it is shown beside it.
+      const pvItem = document.getElementById('pv-item');
+      pvItem.hidden = !model.principal_value;
+      document.getElementById('pv-label').textContent = labels.principal_value_label || '';
+      if (model.principal_value) setMath(document.getElementById('pv'), model.principal_value, labels);
+      renderFricas(model.fricas_check, labels);
+      renderAnalysis(model, labels);
+      renderSteps(model, labels, part);
+      document.getElementById('stale-note').textContent = labels.stale_note || '';
+      setStale(Boolean(payload.stale));
+    }
+
+    // The inputs were edited after this result was calculated.
+    function setStale(stale) {
+      document.body.classList.toggle('stale', stale);
+      document.getElementById('stale-note').hidden = !stale;
+    }
+
+    // Height of what is shown, so the Qt view can fit it with no blank band.
+    function contentHeight() {
+      const sections = Array.from(document.body.children).filter(
+        (element) => element.tagName !== 'SCRIPT' && getComputedStyle(element).display !== 'none'
+      );
+      const bottom = sections.reduce(
+        (lowest, element) => Math.max(lowest, element.getBoundingClientRect().bottom), 0
+      );
+      return Math.ceil(bottom + window.scrollY + parseFloat(getComputedStyle(document.body).paddingBottom));
+    }
+
+    window.resultWorkspace = {
+      setData,
+      setStale,
+      contentHeight,
+      scrollToSteps() {
+        document.getElementById('steps').scrollIntoView({behavior: 'smooth', block: 'start'});
+      },
+      snapshot() { return current; },
+    };
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+// Parameter rows, the letter after d, and the notice on an outdated result.
+const {test, expect} = require("@playwright/test");
+
+const {calculate, exactLatex, fieldValue, fill, snapshot, waitReady} = require("./helpers");
+
+async function type(page, id, text) {
+  await page.locator(`#${id}`).evaluate((field) => field.focus());
+  await page.waitForTimeout(200);
+  await page.keyboard.type(text, {delay: 50});
+}
+
+const row = (page, name) => page.locator(`#parameter-rows [data-name="${name}"]`);
+
+test("each letter in the function gets one row with one value", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  await fill(page, {lower: "0", upper: "1"});
+  await type(page, "function", "a*x^2");
+  await expect(row(page, "a").locator(".value")).toHaveValue("1");
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("\\frac{1}{3}");
+
+  // A typed value stays as written, moves the slider and gives the new result.
+  await row(page, "a").locator(".value").fill("pi");
+  // Leave the exact value uncommitted beyond the 400 ms background refresh.
+  await page.waitForTimeout(550);
+  await expect(row(page, "a").locator(".value")).toHaveValue("pi");
+  await row(page, "a").locator(".value").press("Enter");
+  await expect.poll(() => exactLatex(page)).toBe("\\frac{\\pi}{3}");
+  expect(Number(await row(page, "a").locator("input[type=range]").inputValue())).toBeCloseTo(3.14, 1);
+
+  // The slider writes into the same box.
+  const slider = row(page, "a").locator("input[type=range]");
+  await slider.evaluate((element) => {
+    element.value = "2";
+    element.dispatchEvent(new Event("input", {bubbles: true}));
+  });
+  await expect(row(page, "a").locator(".value")).toHaveValue("2");
+  await slider.evaluate((element) => element.dispatchEvent(new Event("change", {bubbles: true})));
+  await expect.poll(() => exactLatex(page)).toBe("\\frac{2}{3}");
+
+  // Not a number: the last good value comes back.
+  await row(page, "a").locator(".value").fill("two");
+  await row(page, "a").locator(".value").press("Tab");
+  await expect(row(page, "a").locator(".value")).toHaveValue("2");
+
+  await fill(page, {lower: "0", upper: "1", func: "x"});
+  await expect(row(page, "a")).toHaveCount(0);
+  await fill(page, {lower: "0", upper: "1", func: "a*x+b", parameters: "a=2, b=1"});
+  await expect(row(page, "b").locator(".value")).toHaveValue("1");
+  await page.locator("#reset").click();
+  await expect(page.locator("#parameter-rows")).toBeEmpty();
+});
+
+test("a function without its brackets is no product of letters", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  await fill(page, {lower: "0", upper: "1", func: "sinx"});
+  await page.waitForTimeout(800);
+  await expect(page.locator("#parameter-rows")).toBeEmpty();
+  await page.locator("#calculate").click();
+  await expect(page.locator("#error")).toContainText("sin(x)");
+});
+
+test("the letter after d can be changed", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  expect(await fieldValue(page, "variable")).toBe("x");
+  await type(page, "variable", "t");
+  expect(await fieldValue(page, "variable")).toBe("t");
+  await fill(page, {lower: "0", upper: "1", func: "x*t^2", parameters: "x=3"});
+  await expect(row(page, "x").locator(".value")).toHaveValue("3");
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("1");
+  const graph = decodeURIComponent(await page.locator("#graph").getAttribute("src"));
+  expect(graph).toContain("f(t)");
+  expect(graph).not.toContain("f(x)");
+
+  await fill(page, {func: "x*t^2", parameters: "x=3"});
+  await calculate(page);
+  expect(await exactLatex(page)).toContain("t^{3}");
+  const steps = JSON.stringify((await snapshot(page, "steps")).model.methods);
+  expect(steps).toMatch(/dt/);
+  expect(steps).not.toMatch(/dx/);
+
+  // An empty box means x, and Reset brings x back.
+  await page.locator("#variable").evaluate((field) => field.focus());
+  await page.waitForTimeout(200);
+  await page.keyboard.press("Backspace");
+  await page.locator("#function").evaluate((field) => field.focus());
+  await expect.poll(() => fieldValue(page, "variable")).toBe("x");
+  await type(page, "variable", "theta");
+  await expect.poll(() => fieldValue(page, "variable")).toBe("theta");
+  await page.locator("#reset").click();
+  expect(await fieldValue(page, "variable")).toBe("x");
+
+  // e is a constant.
+  await type(page, "variable", "e");
+  await fill(page, {lower: "0", upper: "1", func: "x"});
+  await page.locator("#calculate").click();
+  await expect(page.locator("#error")).toContainText("one letter after d");
+});
+
+test("a result says when the inputs have changed", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const note = page.frameLocator("#summary").locator("#stale-note");
+  await fill(page, {lower: "0", upper: "1", func: "x^2"});
+  await expect(note).toBeHidden();
+  await calculate(page);
+  await expect(note).toBeHidden();
+  await fill(page, {lower: "0", upper: "2", func: "x^2"});
+  await expect(note).toBeVisible();
+  await fill(page, {lower: "0", upper: "1", func: "x^2"});
+  await expect(note).toBeHidden();
+  await fill(page, {lower: "0", upper: "2", func: "x^2"});
+  await calculate(page);
+  await expect(note).toBeHidden();
+  expect(await exactLatex(page)).toBe("\\frac{8}{3}");
+});
+
+test.describe("phone width", () => {
+  test.use({viewport: {width: 375, height: 812}});
+
+  test("the rows and the letter fit", async ({page}) => {
+    await page.goto("./");
+    await waitReady(page);
+    await fill(page, {lower: "0", upper: "1", func: "a*x+b"});
+    await expect(row(page, "b")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    for (const box of [row(page, "a").locator("input[type=range]"), page.locator("#variable")]) {
+      const {x, width} = await box.boundingBox();
+      expect(width).toBeGreaterThan(30);
+      expect(x + width).toBeLessThanOrEqual(375);
+    }
+  });
+});
+
+test("the steps show a course method, limits and why an integral diverges", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const run = async (func, lower, upper) => {
+    await fill(page, {func, lower, upper});
+    await calculate(page);
+    return (await snapshot(page, "steps")).model.methods[0];
+  };
+  const steps = page.frameLocator("#steps");
+
+  const conjugate = await run("1/(1+sin(x))", "", "");
+  expect(conjugate.steps.map((step) => step.key)).toContain("step_conjugate");
+  await expect(steps.getByText("Multiply by the conjugate")).toBeVisible();
+
+  const pieces = await run("1/(5+4*cos(x))", "0", "2*pi");
+  expect(pieces.steps.map((step) => step.key)).toContain("step_split_jump");
+  await expect(steps.getByText("Split where the antiderivative jumps")).toBeVisible();
+
+  const divergent = await run("1/x", "1", "inf");
+  expect(divergent.label).toBe("Why it diverges");
+  await expect(steps.getByText("There is no finite limit")).toBeVisible();
+  expect((await snapshot(page, "summary")).model.result.text_key).toBe("divergent");
+});

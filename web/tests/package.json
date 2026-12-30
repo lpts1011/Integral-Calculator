@@ -1,0 +1,11 @@
+{
+  "name": "integral-studio-web-tests",
+  "private": true,
+  "description": "Browser tests for the Integral Studio Web",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

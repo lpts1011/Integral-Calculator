@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Calculate integrals with worked steps, graph functions and explore derivatives in a local, interactive worksheet.">
+<meta name="theme-color" content="#b8b6ad">
+<title>Integral Studio Web</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
+<script src="mathlive.min.js"></script>
+<script>MathfieldElement.soundsDirectory = null;</script>
+</head>
+<body>
+<nav id="menubar" aria-label="Studio commands">
+  <button>Mode</button><button>File</button><button>View</button><button>Help</button>
+  <div id="commands" role="menu" hidden></div>
+</nav>
+<header id="modes">
+  <nav aria-label="Studio mode">
+    <button class="button" id="integral-mode" aria-pressed="true" title="Integral (Alt+1)">Integral</button>
+    <button class="button" id="canvas-mode" aria-pressed="false" title="Canvas (Alt+2)">Canvas</button>
+  </nav>
+  <h1>Integral Studio</h1>
+  <div id="tools">
+    <button class="button" id="restore" hidden>Restore draft</button>
+    <button class="button" id="show-steps" aria-haspopup="dialog" disabled>Show Steps</button>
+    <button class="button" id="copy" aria-haspopup="dialog" disabled>Copy result…</button>
+    <button class="button" id="transfer" title="Transfer integral (Ctrl/⌘+Shift+O)">Open in Canvas</button>
+  </div>
+</header>
+<div id="canvas-host" hidden>
+  <iframe title="Canvas workspace" id="canvas-view"></iframe>
+  <p id="canvas-loading" role="status"><span>Starting Canvas…</span> <button class="button" id="retry" hidden>Retry</button></p>
+</div>
+<div class="window" id="integral-view">
+  <div class="toolbar">
+    <button class="button" id="keyboard" title="Show math keyboard (Ctrl/⌘+K)">Math Keyboard</button>
+    <button class="button" id="history" title="History (Ctrl/⌘+Shift+H)">History</button>
+    <div class="keys" role="group" aria-label="$insert">
+      <button type="button" class="button" data-math="\frac{#@}{#?}">a/b</button>
+      <button type="button" class="button" data-math="#@^2">x²</button>
+      <button type="button" class="button" data-math="\sqrt{#@}">√x</button>
+      <button type="button" class="button" data-math="\sin\left(#0\right)">sin</button>
+      <button type="button" class="button" data-math="\cos\left(#0\right)">cos</button>
+      <button type="button" class="button" data-math="\ln\left(#0\right)">ln</button>
+      <button type="button" class="button" data-math="\pi">π</button>
+      <button type="button" class="button" data-math="\infty">∞</button>
+    </div>
+    <label class="visually-hidden" for="examples">$examples</label>
+    <select id="examples" disabled><option value="">$examples…</option></select>
+    <button class="button" id="help" aria-haspopup="dialog">? Help</button>
+  </div>
+
+  <main class="layout">
+    <div class="column column-input">
+      <fieldset class="panel inputs">
+        <legend>$integral</legend>
+        <div class="integral">
+          <span class="integral-sign" aria-hidden="true">∫</span>
+          <div class="field" data-slot="upper">
+            <label for="upper" id="upper-label">$upper</label>
+            <math-field id="upper" aria-labelledby="upper-label" math-virtual-keyboard-policy="auto"></math-field>
+          </div>
+          <div class="field" data-slot="lower">
+            <label for="lower" id="lower-label">$lower</label>
+            <math-field id="lower" aria-labelledby="lower-label" math-virtual-keyboard-policy="auto"></math-field>
+          </div>
+          <div class="field" data-slot="function">
+            <label for="function" id="function-label">$func</label>
+            <math-field id="function" aria-labelledby="function-label" math-virtual-keyboard-policy="auto"></math-field>
+          </div>
+          <div class="field differential" data-slot="variable" title="$variable">
+            <label class="visually-hidden" for="variable" id="variable-label">$variable</label>
+            <span aria-hidden="true">d</span>
+            <math-field id="variable" aria-labelledby="variable-label" math-virtual-keyboard-policy="auto">x</math-field>
+          </div>
+        </div>
+        <!-- A row for each other letter in the function. The hidden field keeps them as text. -->
+        <div class="parameter-rows" id="parameter-rows"></div>
+        <div class="field" data-slot="parameters" hidden>
+          <label for="parameters" id="parameters-label">$parameters</label>
+          <math-field id="parameters" aria-labelledby="parameters-label" math-virtual-keyboard-policy="auto"></math-field>
+        </div>
+
+        <p class="entry-tip">$entry_tip</p>
+      </fieldset>
+      <div class="actions">
+        <button type="button" class="button primary" id="calculate">$calculate</button>
+        <button type="button" class="button" id="cancel" hidden>$cancel</button>
+        <button type="button" class="button" id="more-options" aria-expanded="false" aria-controls="options">$more_options</button>
+        <button type="button" class="button" id="reset">$reset</button>
+      </div>
+      <div class="options" id="options" hidden>
+        <label for="method">$method</label>
+        <select id="method" disabled>
+          <option value="Auto">Auto</option>
+        </select>
+        <div id="symbolic-options">
+          <label for="engine">Engine</label>
+          <select id="engine"><option value="auto">Auto</option><option value="sympy">SymPy</option><option value="rubi">Rubi rules</option><option value="fricas">FriCAS</option><option value="giac">Giac</option></select>
+        </div>
+        <div id="step-options" hidden>
+          <label for="delta">Step size Δx</label>
+          <input type="text" id="delta" placeholder="Default" autocomplete="off">
+        </div>
+        <div id="method-info" hidden></div>
+        <div id="preview" aria-live="polite" hidden></div>
+        <button type="button" class="button" id="compare" disabled>Compare Engines</button>
+      </div>
+      <section id="comparison" hidden aria-live="polite"></section>
+
+      <section class="result" aria-label="$result">
+        <div class="error" id="error" role="alert" hidden></div>
+        <button class="button" id="retry-integral" hidden>Retry loading</button>
+        <iframe class="frame" id="summary" src="results.html" title="$result"></iframe>
+      </section>
+    </div>
+
+    <div class="grip" id="column-grip" role="separator" aria-label="Input width" aria-orientation="vertical" tabindex="0"></div>
+    <div class="column column-output">
+      <section class="graph" aria-label="$graph_title">
+        <div id="plot-area">
+        <img id="graph" alt="$graph_alt" hidden>
+        <div class="graph-empty"><span>$graph_empty</span></div>
+        </div>
+        <div id="plot-readout" hidden></div>
+        <div id="graph-tools">
+          <button class="button" id="home" title="Reset graph view" disabled>Home</button>
+          <button class="button" id="view-back" title="Previous view" aria-label="Previous view" disabled>←</button>
+          <button class="button" id="view-next" title="Next view" aria-label="Next view" disabled>→</button>
+          <button class="button" id="box-zoom" title="Drag a rectangle to zoom in" aria-pressed="false" disabled>Box zoom</button>
+          <button class="button" id="minus" aria-label="Zoom out" disabled>−</button>
+          <button class="button" id="plus" aria-label="Zoom in" disabled>+</button>
+          <button class="button" id="save" title="Save graph as SVG" disabled>Save</button>
+          <button class="button" id="play" disabled>▶ Animate</button>
+          <select id="speed" aria-label="Animation speed"><option>0.2×</option><option>0.25×</option><option>0.3×</option><option>0.4×</option><option>0.5×</option><option>0.6×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option><option>2.5×</option><option>3×</option><option>4×</option><option>5×</option><option>6×</option><option>8×</option><option>10×</option></select>
+          <button class="button" id="expand" aria-pressed="false" title="Graph only (Ctrl/⌘+Shift+G)">Graph only</button>
+        </div>
+      </section>
+      <div class="grip" id="row-grip" role="separator" aria-label="Graph height" aria-orientation="horizontal" tabindex="0"></div>
+      <section class="steps" aria-label="$integration_steps">
+        <iframe class="frame" id="steps" src="results.html" title="$integration_steps"></iframe>
+      </section>
+    </div>
+  </main>
+
+  <div class="statusbar">
+    <span class="status-panel" id="status" role="status" aria-live="polite">$loading</span>
+    <span class="status-panel status-detail" id="status-detail"></span>
+    <span class="status-panel" id="version">Integral Studio Web</span>
+  </div>
+</div>
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <h2 class="titlebar" id="help-title">$usage · Integral Studio Web</h2>
+  <p>Use Alt+1 and Alt+2 to switch modes. Open in Canvas sends the current integral and its parameters to the graph. Select an integral on the sheet to bring it back.</p>
+  <p>Ctrl/⌘ + Shift + O transfers the integral, G toggles Graph only and H opens history. Drag the dividers to resize each pane. Double-click to reset.</p>
+  <p>Ctrl/⌘ + Enter calculates. Ctrl/⌘ + Shift + M toggles More options. F1 opens Help.</p>
+  <p>Show Steps opens the current method in a separate window. Maximize to read a long derivation. Copy steps includes the explanations and LaTeX for the selected method.</p>
+  <p>Drag a or b to preview a new limit. Release to replace that limit and calculate, or press Esc to cancel. Limits snap to nearby integers, multiples of π/4 and the opposite limit reflected across zero. Use the arrow keys for fine adjustments.</p>
+  <p>Drag a parameter slider to preview the curve and area. Release to calculate. Zoom with + and −, scroll or pinch on a trackpad over a point, or choose Box zoom and drag a rectangle. Drag to pan. Use ← and → to revisit views, or double-click for Home. After Animate, move along the curve to inspect the signed area.</p>
+  <p>$web_help</p>
+  <p>$web_parameters</p>
+  <form method="dialog"><button class="button primary">$close</button></form>
+</dialog>
+<dialog id="records" aria-labelledby="records-title">
+  <h2 class="titlebar" id="records-title">Integral history</h2>
+  <div class="record-tools">
+    <input id="search" type="search" placeholder="Search functions, dates or results" aria-label="Search history">
+    <label><input id="favorites" type="checkbox"> Favorites</label>
+  </div>
+  <div id="entries"></div>
+  <form method="dialog"><button type="button" class="button" id="clear-records">Clear history</button>
+    <button class="button">Close</button></form>
+</dialog>
+<dialog id="steps-dialog" aria-labelledby="steps-title">
+  <h2 class="titlebar" id="steps-title">Integration Steps</h2>
+  <iframe class="frame" id="steps-reader" title="Full derivation"></iframe>
+  <form method="dialog">
+    <button class="button" type="button" id="copy-steps" disabled>Copy steps</button>
+    <button class="button" type="button" id="maximize-steps" aria-pressed="false">Maximize</button>
+    <button class="button primary" autofocus>Close</button>
+  </form>
+  <label id="steps-manual" hidden>Clipboard unavailable. Copy the selected derivation below.
+    <textarea readonly></textarea>
+  </label>
+</dialog>
+<dialog id="copy-dialog" aria-label="Copy result">
+  <h2 class="titlebar">Copy result</h2>
+  <div id="copy-options"></div>
+  <p id="copy-tip" hidden>Clipboard unavailable. Copy the selected text below.</p>
+  <textarea hidden id="copy-value" readonly aria-label="Result"></textarea>
+  <form method="dialog"><button class="button">Close</button></form>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<script src="compute.js"></script>
+<script src="plot-tools.js"></script>
+<script src="plot.js"></script>
+<script src="history-lock.js"></script>
+<script src="studio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
