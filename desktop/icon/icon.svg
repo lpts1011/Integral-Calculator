@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 76 76">
+  <clipPath id="left"><path d="M6 20h25v38H6z"/></clipPath>
+  <clipPath id="right"><path d="M35 20h23v38H35z"/></clipPath>
+  <g shape-rendering="crispEdges">
+    <path fill="#000" d="M0 0h64v64H0z"/>
+    <path fill="#fff" d="M0 0h62v62H0z"/>
+    <path fill="#808080" d="M2 2h60v60H2z"/>
+    <path fill="#c0c0c0" d="M2 2h58v58H2z"/>
+    <path fill="#000080" d="M4 4h55v12H4z"/>
+    <path fill="#c0c0c0" d="M6 6h12v8H6zM20 6h12v8H20z"/>
+    <path fill="#fff" d="M20 6h12v8H20z"/>
+    <path fill="#808080" d="M4 18h28v41H4zM33 18h26v41H33z"/>
+    <path fill="#fff" d="M6 20h26v39H6zM35 20h24v39H35z"/>
+  </g>
+  <g clip-path="url(#left)"><path fill="none" stroke="#000080" stroke-width="5" stroke-linecap="round" d="M26 28c-1-5-8-5-9 2l-2 18c-1 7-7 8-9 3" transform="translate(4 -1)"/></g>
+  <g clip-path="url(#right)">
+    <path fill="#008000" fill-opacity=".3" d="M40 50V37c3-6 7-8 10-5 2 2 4 2 6 0v18z"/>
+    <path stroke="#000" stroke-width="2" d="M34 50h26"/>
+    <path fill="none" stroke="#800000" stroke-width="3.5" d="M34 50c4-15 10-23 15-18 4 4 7 1 11-7"/>
+  </g>
+</svg>
