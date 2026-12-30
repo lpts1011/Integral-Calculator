@@ -6,14 +6,14 @@ const ENGINE_START = {timeout: 120_000};
 async function setField(page, id, ascii) {
   await page
     .locator(`#${id}`)
-    .evaluate((field, value) => field.setValue(value, {format: "ascii-math"}), ascii);
+    .evaluate((field, value) => field.setValue(window.FieldText.show(value)), ascii);
 }
 
 // A field's ascii-math without spaces: MathLive writes "sin (x)" for \sin(x).
 function fieldValue(page, id) {
   return page
     .locator(`#${id}`)
-    .evaluate((field) => field.getValue("ascii-math").replace(/\s+/g, ""));
+    .evaluate((field) => window.FieldText.read(field).replace(/\s+/g, ""));
 }
 
 async function fill(page, {lower = "", upper = "", func = "", parameters = ""}) {

@@ -39,6 +39,11 @@ Integral Calculator, IntegralCanvas, Integral Studio and their two websites are 
 - A second numerical rule for difficult ends finds narrow peaks, slow tails and endless waves, and checks exact values against them. exp(−10⁶(1 − x))/√(1 − x) on [0, 1] and sin(1/x)/x on [−1, 1] had the wrong sign.
 - On 1038 difficult integrals with known answers, the engine of the website answers 1017 correctly, says for 21 that it cannot, and gives no wrong value.
 
+### Formulas are shown and read as they are
+
+- Formulas from the history, the examples and Canvas appear correctly in Integral mode. sin(x)/x looked like the sine of a fraction, and 1/√x and ⌊x⌋ could not be calculated again on the website.
+- A fraction typed after a function is its argument, as it looks: sin and then x/2 is sin(x/2). A power after a fraction belongs to the whole fraction.
+
 ### Added
 
 - FriCAS runs in the browser. The website has the same four engines as the Mac app: SymPy, the Rubi rules, FriCAS and Giac.

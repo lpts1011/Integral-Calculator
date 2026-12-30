@@ -28,7 +28,7 @@ window.studio = (() => {
     const {method, engine, delta} = request;
     const fields = {};
     for (const [name, field] of Object.entries(editor.fields)) fields[name] = field.getValue();
-    return {fields, method, engine, delta, label: label(request, request.parameters)};
+    return {fields, shown: true, method, engine, delta, label: label(request, request.parameters)};
   }
   // A reload belongs to this tab. A newly opened tab inherits the latest
   // edited draft. Merely hiding an old page must never publish its inputs.
@@ -355,7 +355,7 @@ window.studio = (() => {
       if (!request) return notice("Select a valid integral on the Canvas sheet first.");
       const fields = child().integralFields(child().adjustableIntegral());
       mode(false);
-      replace({fields}, true);
+      replace({fields, shown: true}, true);
       roundTrip = {signature: editor.signature(), line: child().sheet.selected, request: JSON.stringify(request)};
       return;
     }

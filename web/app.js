@@ -382,7 +382,7 @@
 
   // The inputs as one text, without spaces, to compare with the shown result's.
   function InputsText() {
-    return FIELD_IDS.map((id) => (g_mapFields[id].getValue("ascii-math") || "").replace(/\s+/g, ""))
+    return FIELD_IDS.map((id) => FieldText.read(g_mapFields[id]).replace(/\s+/g, ""))
       .join("\n");
   }
 
@@ -457,7 +457,7 @@
   // ---- calculating --------------------------------------------------------
 
   function ReadRequest() {
-    const value = (id) => g_mapFields[id].getValue("ascii-math") || "";
+    const value = (id) => FieldText.read(g_mapFields[id]);
     return {
       function: value("function"),
       parameters: value("parameters"),
@@ -1158,7 +1158,8 @@
   // typing x read "xx" as a times sign and brought the old formula back.
   // A move command makes it forget them.
   function SetFieldText(field, text, format) {
-    field.setValue(text, {...(format ? {format} : {}), silenceNotifications: true});
+    const latex = format === "ascii-math" ? FieldText.show(text) : text;
+    field.setValue(latex, {silenceNotifications: true});
     field.executeCommand("moveToMathfieldEnd");
   }
 
@@ -1359,13 +1360,20 @@
   // Keeps the four fields (as MathLive values) and the method for the reload.
   function SaveInputs() {
     const method = g_app.pInfo ? g_ctl.cboMethod.value : g_app.szSavedMethod;
-    const saved = {method: method || AUTO, engine: $("engine").value, delta: $("delta").value, fields: {}};
+    const saved = {method: method || AUTO, engine: $("engine").value, delta: $("delta").value, fields: {}, shown: true};
     for (const id of FIELD_IDS) saved.fields[id] = g_mapFields[id].getValue();
     try {
       sessionStorage.setItem(UPDATE_KEY, JSON.stringify(saved));
     } catch (error) {
       // Storage may be unavailable (a private window, say); the reload still happens.
     }
+  }
+
+  // What a saved calculation has for a field. `shown` says that it means what it shows,
+  // which is so since 2.0.0.
+  function SavedField({fields, shown}, id) {
+    const latex = String(fields[id] || (id === "variable" ? "x" : ""));
+    return shown ? latex : FieldText.repair(latex);
   }
 
   // Puts back what SaveInputs kept, once, without calculating.
@@ -1379,10 +1387,10 @@
     }
     if (!saved || typeof saved.fields !== "object") return;
     for (const id of FIELD_IDS) {
-      SetFieldText(g_mapFields[id], String(saved.fields[id] || (id === "variable" ? "x" : "")));
+      SetFieldText(g_mapFields[id], SavedField(saved, id));
     }
     g_app.szSavedMethod = saved.method || AUTO;
-    if (["auto", "sympy", "rubi", "giac"].includes(saved.engine)) $("engine").value = saved.engine;
+    if (["auto", "sympy", "rubi", "fricas", "giac"].includes(saved.engine)) $("engine").value = saved.engine;
     $("delta").value = saved.delta || "";
     if ($("engine").value !== "auto") ShowOptions(true);
   }
@@ -1434,9 +1442,10 @@
       const worker = await pool.whenReady();
       return worker.call("start", {request: {...ReadRequest(), method: AUTO}});
     },
-    apply({fields, method, engine, delta}) {
+    apply(saved) {
+      const {method, engine, delta} = saved;
       StopAll();
-      for (const id of FIELD_IDS) SetFieldText(g_mapFields[id], fields[id] || (id === "variable" ? "x" : ""));
+      for (const id of FIELD_IDS) SetFieldText(g_mapFields[id], SavedField(saved, id));
       if (g_app.pInfo) g_ctl.cboMethod.value = method || AUTO;
       else g_app.szSavedMethod = method || AUTO;
       $("engine").value = engine || "auto";

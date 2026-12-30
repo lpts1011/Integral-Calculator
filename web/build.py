@@ -263,6 +263,7 @@ def build(out: Path, cache: Path, with_pyodide: bool, must_compile: bool = False
     (out / "theme.css").write_text(theme_css(), encoding="utf-8")
     shutil.copy2(RESOURCES / "results.html", out / "results.html")
     shutil.copy2(RESOURCES / "mathlive.min.js", out / "mathlive.min.js")
+    shutil.copy2(RESOURCES / "field-text.js", out / "field-text.js")
     shutil.copytree(RESOURCES / "fonts", out / "fonts")
 
     count = write_engine_zip(out / "engine.zip", bytecode=bytecode)

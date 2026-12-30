@@ -90,6 +90,15 @@ test("formulas are read as typed", async ({page}) => {
     Object.values(cases).map((value) => Number(value.toFixed(6))));
 });
 
+test("a power after a fraction is the power of the whole fraction", async ({page}) => {
+  await open(page);
+  await page.keyboard.type("y=x/2");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("^2");
+  await expect.poll(() => page.evaluate(() => window.sheet.lines[0].latex)).toBe("y=\\frac{x}{2}^2");
+  await expect.poll(() => values(page, 4)).toEqual([4]);
+});
+
 test("tan x, 1/x and floor(x) have no false vertical lines", async ({page}) => {
   await open(page);
   for (const [text, on, off] of [

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {fromText} from "../../canvas/js/from-text.js";
+import "../../../python/math_editor/resources/field-text.js";
+
+const fromText = globalThis.FieldText.show;
 
 const same = (pairs) => {
   for (const [text, latex] of pairs) assert.equal(fromText(text, () => "other"), latex, text);
@@ -50,11 +52,14 @@ test("functions", () => same([
   ["Abs(x-1)", "\\left|x-1\\right|"],
   ["floor(5/2)", "\\operatorname{floor}\\left(\\frac{5}{2}\\right)"],
   ["gamma(x)", "\\Gamma\\left(x\\right)"],
+  ["2*zeta(3)", "2\\cdot \\zeta\\left(3\\right)"],
+  ["|x|/x", "\\frac{\\left|x\\right|}{x}"],
+  ["a=2, b=sin(1)/3", "a=2,b=\\frac{\\sin\\left(1\\right)}{3}"],
   ["log(x,2)", "\\log\\left(x,2\\right)"],
   ["Piecewise((x, x<1), (1, True))",
     "\\operatorname{Piecewise}\\left(\\left(x,x<1\\right),\\left(1,\\operatorname{True}\\right)\\right)"],
 ]));
 
 test("what cannot be read goes to the other converter", () => same([
-  ["besselj(0,x)", "other"], ["x+", "other"], ["|x|", "other"], ["(x", "other"], ["", "other"],
+  ["besselj(0,x)", "other"], ["x+", "other"], ["|x", "other"], ["(x", "other"], ["", ""],
 ]));

@@ -1,4 +1,5 @@
 // The list of lines: one formula field for each line of the sheet.
+import {fieldText} from "./from-text.js";
 import {handleTyping, improveTyping, selectFunctionBefore} from "./editing.js";
 import {drawFormulas, formula} from "./formula.js";
 import {DomainBoxes} from "./domain.js";
@@ -158,7 +159,7 @@ export class LineList {
   // The lines as the reader wants them.
   texts() {
     return this.sheet.lines.map(({id, latex, constants}) => ({
-      id, latex, ascii: latex ? this.#rows.get(id).field.getValue("ascii-math") : "",
+      id, latex, ascii: latex ? fieldText(this.#rows.get(id).field) : "",
       constants: Object.fromEntries(
         Object.entries(constants ?? {}).map(([letter, {value}]) => [letter, value]))}));
   }

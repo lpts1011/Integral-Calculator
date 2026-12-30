@@ -62,6 +62,37 @@ test("a function without its brackets is no product of letters", async ({page}) 
   await expect(page.locator("#error")).toContainText("sin(x)");
 });
 
+test("a fraction after a function is calculated as it is shown", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  await fill(page, {lower: "0", upper: "pi"});
+  await type(page, "function", "sinx/2");
+  const latex = await page.locator("#function").evaluate((field) => field.getValue("latex"));
+  expect(latex).toBe("\\sin\\frac{x}{2}");
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("2");
+});
+
+test("calculations saved by an earlier version open as they were calculated", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const old = (latex) => page.evaluate((value) => window.FieldText.repair(value), latex);
+  expect(await old("\\sin\\frac{x}{x}")).toBe("\\frac{\\sin\\left(x\\right)}{x}");
+  expect(await old("\\exp\\frac{x}{x}^2")).toBe("\\frac{e^{x}}{x^{2}}");
+  expect(await old("\\frac{\\sin\\left(x\\right)}{x}")).toBe("\\frac{\\sin\\left(x\\right)}{x}");
+  // As Integral Studio Web 10.x kept it, without the word that it is as shown.
+  await page.evaluate(() => {
+    localStorage.setItem("integral-studio:history", JSON.stringify([{
+      fields: {function: "\\ln\\frac{x}{x}", lower: "1", upper: "e", variable: "x", parameters: ""},
+      method: "auto", engine: "auto", delta: "", label: "ln(x)/x", time: 1}]));
+  });
+  await page.reload();
+  await waitReady(page);
+  await page.locator("#history").click();
+  await page.getByText("ln(x)/x").first().click();
+  await expect.poll(() => exactLatex(page), {timeout: 30_000}).toBe("\\frac{1}{2}");
+});
+
 test("the letter after d can be changed", async ({page}) => {
   await page.goto("./");
   await waitReady(page);

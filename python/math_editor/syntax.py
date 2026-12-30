@@ -213,6 +213,8 @@ def _replace_aliases(tokens: list[_Token]) -> list[_Token]:
     for token in tokens:
         if token.kind == "identifier" and token.text == "oo":
             token.text = "inf"
+        elif token.kind == "identifier" and token.text == "Gamma":
+            token.text = "gamma"
     return tokens
 
 
