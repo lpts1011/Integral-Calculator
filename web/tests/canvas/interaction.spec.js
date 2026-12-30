@@ -144,7 +144,8 @@ test("no number is shown while the integral is divergent", async ({page}) => {
 
 test("an older reading does not undo a drag", async ({page}) => {
   await type(page, "a=2", "y=a x");
-  await expect.poll(() => page.evaluate(() => window.graph.curves.length)).toBe(1);
+  // Not y = a, which is a curve as well and is read while the x is typed.
+  await expect.poll(() => page.evaluate(() => window.graph.curves[0]?.fn(1) - window.graph.curves[0]?.fn(0))).toBe(2);
   const slider = page.getByRole("slider", {name: "Value of a"});
   // The sheet is read again just before the drag begins.
   await line(page, 2).locator("math-field").click();
