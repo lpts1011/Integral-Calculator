@@ -531,9 +531,7 @@ def exact(context: dict, path: str) -> dict:
                 asked = {**context, "ends_at": ends_at}
             out = calculation.auto_result(path, asked, timeout=ENGINE_SECONDS)
         else:
-            out = engine_choice.engine_result(
-                engine, path, context, timeout=ENGINE_SECONDS
-            )
+            out = engine_choice.engine_result(engine, path, context, timeout=ENGINE_SECONDS)
         seconds = _left_for_steps(context, began)
         pending = bool(out.get("lesson_pending"))
         if pending:

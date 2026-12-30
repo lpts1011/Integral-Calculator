@@ -1,6 +1,6 @@
 // Solver workers: the active one and a warm spare. Python cannot be interrupted,
 // so a solution that takes too long is stopped with its whole worker, and the
-// spare takes over at once. Taken over from Integral-Calculator-Web's app.js.
+// spare takes over at once. Taken over from Integral Calculator Web's app.js.
 //
 // A worker is Integral Calculator's own engine when it is there (desktop-port.js),
 // and otherwise Python in the browser.

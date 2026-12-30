@@ -12,6 +12,9 @@ const PORT = 8792;
 // BROWSER=webkit runs the same tests in the engine of Safari.
 const BROWSER = process.env.BROWSER || "chromium";
 
+// Without the packages of the desktop engine only the first project can run.
+const BROWSER_ONLY = Boolean(process.env.CANVAS_BROWSER_ONLY);
+
 module.exports = defineConfig({
   testDir: ".",
   testMatch: "*.spec.js",
@@ -28,6 +31,7 @@ module.exports = defineConfig({
     serviceWorkers: "block",
     trace: "retain-on-failure",
   },
+  grepInvert: BROWSER_ONLY ? /engine of Integral Calculator/ : undefined,
   projects: [
     {name: "browser", testIgnore: /native|parity/},
     {
@@ -35,7 +39,7 @@ module.exports = defineConfig({
       testMatch: /native|parity/,
       use: {baseURL: `http://127.0.0.1:${PORT + 6}/canvas/`},
     },
-  ],
+  ].slice(0, BROWSER_ONLY ? 1 : 2),
   webServer: [
     {
       command: `"${PYTHON}" ../build.py --out ../dist && "${PYTHON}" serve.py --port ${PORT}`,
@@ -51,5 +55,5 @@ module.exports = defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
     },
-  ],
+  ].slice(0, BROWSER_ONLY ? 1 : 2),
 });

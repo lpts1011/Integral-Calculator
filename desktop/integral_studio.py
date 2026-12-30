@@ -41,7 +41,6 @@ def main() -> int:
         return run(sys.argv[sys.argv.index("--self-test") + 1])
     from PySide6.QtCore import QSettings, QStandardPaths
     from PySide6.QtWidgets import QApplication
-
     from qt_app import start_warm_up
     from qt_style import configure_application
     from studio_window import NAME, VERSION, StudioWindow

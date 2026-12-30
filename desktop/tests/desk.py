@@ -18,14 +18,13 @@ if __name__ == "__main__":
     import integral_studio
 
     integral_studio._prepare()
+    import studio_calculator
+    import studio_plot
+    import studio_window
     from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
     from PySide6.QtGui import QWheelEvent
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
-
-    import studio_calculator
-    import studio_plot
-    import studio_window
     from qt_style import configure_application
 
     folder = Path(sys.argv[1])

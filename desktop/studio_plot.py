@@ -9,7 +9,6 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPointF, QRectF, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
-
 from qt_plot import QtPlotWidget
 
 KINDS = {
@@ -147,9 +146,10 @@ class StudioPlot(QtPlotWidget):
 
     def value_at(self, x: float) -> float | None:
         """The drawn function's value, or None where it has no real one."""
-        import calengine as np
         from numeric_methods import build_numeric_callable, numeric_values
         from parser_utils import evaluate_symbolic_function
+
+        import calengine as np
 
         function = self._last_plot[0] if self._last_plot else None
         if function is None:

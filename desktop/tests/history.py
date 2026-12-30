@@ -20,7 +20,6 @@ if __name__ == "__main__":
     integral_studio._prepare()
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QMessageBox
-
     from qt_style import configure_application
     from studio_window import StudioWindow
 

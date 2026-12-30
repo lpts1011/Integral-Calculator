@@ -379,7 +379,7 @@ export class Solver {
     else set({status: "done", table});
   }
 
-  // The order and the limits are those of Integral-Calculator-Web.
+  // The order and the limits are those of Integral mode.
   async #work(key, request, live) {
     const clock = new Clock();
     const ready = () => this.#worker(clock, live);

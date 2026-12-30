@@ -8,6 +8,7 @@ Bug fixes and routine updates stay in the same generation.
 
 | Major | Edition | What changed |
 | --- | --- | --- |
+| 11 | Studio Edition | The calculator, Canvas, the Mac app and the website are one program with one engine |
 | 10 | Milestone Edition | Shared validation, verified exact results and a focused integral workspace |
 | 9 | Expert Edition | Complex mode with a chosen engine or numerical method, FriCAS in the macOS app, and Windows again |
 | 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
@@ -24,6 +25,27 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 3.0-beta, 3.1 became 3.0, and 3.2 became 3.1.
 
 ## [Unreleased]
+
+## [11.0] - unreleased
+
+Integral Calculator, IntegralCanvas, Integral Studio and their websites are one program now: Integral Studio, with the same version for the Mac app and the website. It follows Integral Calculator 10.6, Integral Studio 1.6 and Integral Studio Web 10.7. Their earlier changes are in [docs/history](docs/history) and in the releases.
+
+### Added
+
+- FriCAS runs in the browser. The website has the same four engines as the Mac app, and FriCAS checks each definite integral there too.
+
+### Changed
+
+- One engine for the Mac app and the website. A correction in one is a correction in both.
+- Canvas in the Mac app is the page of the website. In narrow windows its legend stands below the graph.
+- Integrals of nested roots, such as ∛(∛x − 1) from −8 to 8, are answered at once by a substitution. The website could need eight seconds.
+- Check for Updates looks in this repository.
+
+### Fixed
+
+- The website called convergent integrals with a power near 1 divergent, such as cos(x)/x^(99/100) from 0 to 1, which is 99.7614.
+- The exact value of ∛(∛x − 1) across both of its corners is confirmed by a number. It used to say that the check was inconclusive.
+- The Mac app rounded very small principal values to 0.
 
 ## [10.6] - 2026-12-27
 

@@ -1,0 +1,124 @@
+# Release history
+
+## [Unreleased]
+
+## [9.4] - 2026-12-24
+
+### Added
+
+- Worked steps for many more integrals of a calculus course. They cover quotients of sin and cos, hyperbolic functions, x = a·sin θ and its relatives, conjugates, inverse functions by parts, eˣ·(f + f′) and roots of hidden squares. Of 436 common integrals tried, 280 had a real derivation before; now all but one have, and that one has no elementary antiderivative.
+- A divergent integral says why it diverges: where it is split, which antiderivative is used and which limit is not finite.
+- An integral with an absolute value is split where the sign changes, and ln x on [0, 1] or 1/(5 + 4 cos x) on [0, 2π] is finished with limits, in pieces when the antiderivative jumps.
+
+### Changed
+
+- Every nested substitution has its own letter. The steps could say u = u + 1.
+- Some exact values are plainer: ∫ dx/((x + 1)(x + 3)) from 0 to ∞ is ln(3)/2, not a Meijer G-function, and 1/(1 + sin x) integrates to tan x − sec x.
+
+### Fixed
+
+- A line in the steps could show the wrong integrand, such as ∫ (u − 1)/(u² + 1) du = ln(u² + 1).
+- The steps for eˣ·sin x were missing when it was calculated again.
+
+## [9.3] - 2026-12-23
+
+### Added
+
+- The letter after d can be changed. ∫ x·t² dt integrates over t with x as a constant. The answer, the steps and the graph use the chosen letter, which can also be Greek, such as θ. An empty box means x.
+- A new icon, the same as the desktop app's: an integral sign beside a curve and the area under it, on plain dark blue.
+- Each other letter in the function gets a row under the integral, with a value that can be typed (also as pi, sqrt(2) or 1/3) or dragged. It replaces the Parameters field. A new letter starts at 1, and a new value gives a new result at once.
+
+### Changed
+
+- A result that no longer matches the inputs is dimmed and says so.
+- The analysis is under the results, so the steps have more room.
+- Error estimates are written as 4.68·10⁻¹⁰ instead of 4.68e−10.
+
+## [9.2] - 2026-12-23
+
+### Added
+
+- The calculator's own rules now answer integrals of the kind set in the MIT Integration Bee. They cover symmetry of the interval, x → 1/x, whole periods, endless sums over floor and ceil, Glasser's theorem on the whole line, residues, the beta function, and antiderivatives with roots or powers in the thousands. For example, ∫ dx/((x − 1)·∜(x³ + x)) has a closed form, x(1 − x)²⁰¹⁴ is integrated at once, and the integral of 1/(1 + tan²⁰¹⁷ x) from 0 to π/2 is π/4. Every antiderivative is differentiated back, and the result names the method used.
+- More constants are recognised from a number, such as 2π²/3 − 73/12, Catalan's constant and ζ(3), in a fraction of the time.
+- Well-known hard definite integrals get an exact value: ln²(sin x), ln Γ(x), ln(ln(tan x)) (Vardi), x/((e^(2πx) − 1)(1 + x²)) (Binet), ln(1 + x^(2+√3))/(1 + x) (Herglotz) and others. More combinations of π, logarithms, ζ(3), Γ(1/4), Γ(1/3) and Euler's constant are recognised, and so are logarithms and arctangents of roots, such as 4π·arctan(1/√φ).
+- Two more rules: Frullani's theorem, as in ∫ (arctan(πx) − arctan x)/x dx = (π/2)·ln π on [0, ∞), and waves that fade by the same factor every period, such as e^(−2x)·|sin x|.
+- More short answers come from the calculator's own rules: √(1 ± sin u) and √(1 ± cos u), products with ln|u| such as tan(x)·ln|sec x|, and roots of quotients such as √(x/(1 − x³)). The Bessel values J₀, J₁, I₀ and I₁ are recognised, so the integral of e^(sin x) from 0 to 2π is 2π·I₀(1).
+- Rational functions of x and the root of a quadratic are integrated with Euler's substitutions. Nested roots such as √(x² + 1 + √(x⁴ + x² + 1)) are split into two simple roots, and x/√(x⁴ + 10x² − 96x − 71) has its known logarithm.
+- Answers with thousands of digits are written as powers or factorials. The integral of x²⁰²⁴·log₂₀₂₄(x) from 0 to 2024 is 2024²⁰²⁵/2025 − 2024²⁰²⁵/(4100625·ln 2024), and the integral of (x − ⌊x⌋)/x from 1 to 2022 is 2021 − 2021·ln 2022 + ln(2021!).
+- Glaisher's constant and Li₃(1 + i) are recognised, as in the integrals of x·ln Γ(x) and arctan(x)·ln(1 + x²)/x from 0 to 1. Glaisher can be typed.
+- Catalan, EulerGamma and zeta(…) can be typed.
+
+### Fixed
+
+- Typing an exponent with more than one digit works. x^10 was read as x¹·0, which is 0, and x^12 as 2x, although the field showed x¹⁰ and x¹².
+- After Reset or loading an example, typing x no longer brings back an old formula that ended in x.
+- The integral of |sin(2018x)| from 0 to 2018π is 4036; it was shown as exactly 2/1009. An exact value that no numerical check could confirm is now compared with the calculator's own rules.
+- A convergent integral is no longer called divergent when SymPy returns no number, as for e⁻ˣ·√(1 + cot²(arccos e⁻ˣ)) on [0, 1].
+- Integrals over an infinite interval with fast-growing exponentials get their value instead of an error.
+- Powers and rates in the thousands no longer stop the calculator for a minute or more.
+- An answer with thousands of digits that has no short form gives a clear message.
+- A root of a sum of waves, such as √(3 − 3·sin 4x), no longer keeps the calculator's own rules busy without end.
+- Every part of a calculation now has its own time limit in the browser: the convergence check, the search for a derivation, the calculator's own rules and SymPy. A definite integral that keeps SymPy busy gets its number and a recognised form within the page's limit, instead of a restart after 20 seconds. tan(x)·ln|sec x| and (1 − 2x)/((1 + x)²·x^(2/3)) no longer reach the limit.
+
+## [9.1] - 2026-12-22
+
+### Added
+
+- floor, ceil, mod, max and min. A definite integral is worked out exactly between the jumps: the integral of floor(x) from 0 to 7/2 is 9/2.
+
+### Fixed
+
+- A real integral no longer shows a complex "exact" value. The integral of ln(x)/(1 + x) from 0 to 1 is now −π²/12; it was shown with an imaginary part.
+- Some integrals of |x| and √|x| showed a wrong "exact" value. The integral of 1/√|x − 1| from 0 to 2 is 4, not 2, and the integral of cos(x)/√|x| from −1 to −1/2 no longer has the wrong sign. An exact value is now also checked across such points.
+- Integrals across a hole, a jump or an integrable singularity are calculated instead of refused, such as x/sin(x), atan(x)/x, 1/(1 + e^(1/x)) and ln|x|·cos(x) on [−1, 1]. The numerical methods split the interval there.
+- Reading and analysing an input such as sin(64x)² no longer takes many seconds.
+- Products with sign(…) no longer give the error "Unknown function: Eq".
+- Typing log(x) works; the editor turned it into a logarithm with base x. Typing / after sin(x)² puts the whole function in the numerator, not only (x)², which was read as sin(x²).
+- The integral of Γ(x) across 0 is reported as divergent.
+- The fixed-step rules no longer claim a tiny error when every sample falls on the same phase of a wave or misses a narrow peak, and Romberg finds such a peak.
+- The integral of ln²(x)/(1 + x²) from 0 to ∞ is shown as π³/8 instead of a form with i.
+- The integral of ln(sin x) from 0 to π is recognised as −π·ln 2, and simple products such as π⁴/15 are recognised in a fraction of the time.
+
+## [9.0] - 2026-12-21
+
+### Added
+
+- Inspect the domain, singularities, symmetry and periodicity. Show Steps explains each rule and offers alternative derivations when available.
+- Use SymPy or Rubi rules from More options and compare the two engines. Failed checks keep the candidate out of the answer.
+- Compare numerical methods against a shared reference. Preview the step size and see fixed-rule panels on the graph for up to 60 subintervals.
+- The web edition runs locally in a browser worker and supports offline use.
+
+## [8.3] - 2026-12-15
+
+### Added
+
+- Show Steps explains the integration rule before evaluating the result. It can show repeated integration by parts, substitutions, partial fractions, powers and quadratic radicals, piecewise integration and one-sided limits. For example, the integral of eˣ sin(x) shows both applications of integration by parts and how to solve for the original integral.
+
+### Fixed
+
+- Nested real odd roots keep exact answers across sign changes, including reversed and decimal bounds. For example, the integral of ∛(∛x − 1) from −1 to 1 is −99·∛2/70.
+- Graphs display real roots in their familiar notation while evaluating the real branch.
+
+## [8.2] - 2026-12-15
+
+### Added
+
+- Auto can derive exact answers by substitution and show the change of variable and bounds. The integral of ∛(∛x − 1) from 0 to 1 gives −81/140.
+- When Auto obtains only a numerical value, it can identify simple forms using two independent high-precision calculations. The result and steps label these values as numerically recognised. If identification times out, the numerical answer is retained.
+
+### Fixed
+
+- Nested real powers preserve signs and check the domain of even roots before simplifying. On [−8, 0], the integral of √(x^(2/3)) is 12 and the integral of (x^(2/3))^(3/2) is 32.
+
+## [8.1] - 2026-12-14
+
+- [Open Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator-Web/). Definite integrals, limits and parameters now use real odd roots for negative numbers.
+- The integral of ∛(∛x − 1) from 0 to 1 now gives approximately −0.5785714286 and displays its graph. The integral of ∛x from −1 to 0 gives −3/4.
+- Graphs and numerical methods now handle odd roots of functions that change sign between sample points. Even roots retain their usual domain restrictions.
+
+## [8.0] - 2026-12-14
+
+- [Open Integral Calculator Web](https://lpts1011.github.io/Integral-Calculator-Web/) on a computer or phone. Calculations, graphs and steps run on your device. After the first download, you can work offline.
+- Insert fractions, powers, roots, functions, π and ∞ using the toolbar. Press Enter or choose Calculate to start.
+- Improved handling of divergent integrals, very large or small exact results, and narrow Gaussian peaks.
+- The web project now maintains its own engine, tests, offline cache and release history. It starts from [Integral Calculator v8.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v8.0).

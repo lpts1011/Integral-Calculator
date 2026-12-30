@@ -1,4 +1,4 @@
-// Typing fixes for MathLive, taken over from Integral-Calculator-Web.
+// Typing fixes for MathLive, taken over from Integral Calculator Web.
 const INVERSE_NAMES = Object.fromEntries(
   ["asin", "acos", "atan", "asec", "acsc", "acot", "asinh", "acosh", "atanh", "acoth"]
     .map((name) => [name, `\\operatorname{${name}}`]));

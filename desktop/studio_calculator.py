@@ -14,11 +14,10 @@ from parameter_utils import assignment_texts
 from parser_utils import parse_input_to_solving
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QSplitter
-from variable_names import swap_math
-
 from qt_main_window import IntegralCalculatorWindow
 from studio_plot import StudioPlot
 from studio_steps import StepsWindow, StudioResults
+from variable_names import swap_math
 
 VERSION = 1
 MOST_KEPT = 200

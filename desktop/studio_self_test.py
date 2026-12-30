@@ -12,7 +12,6 @@ from pathlib import Path
 class Check:
     def __init__(self):
         from PySide6.QtWidgets import QApplication
-
         from qt_style import configure_application
         from studio_window import NAME, StudioWindow
 
@@ -126,9 +125,8 @@ class Check:
 
     def packaged_parts(self, folder: Path) -> None:
         """Loaded only when they are used, so a build can lack them without anyone noticing."""
-        from PySide6.QtNetwork import QSslSocket
-
         import studio_plot
+        from PySide6.QtNetwork import QSslSocket
 
         plot = self.window.calculator.plot_widget
         ask = studio_plot.QFileDialog.getSaveFileName
@@ -316,9 +314,8 @@ class Check:
 
     def canvas_menus(self, folder: Path) -> None:
         """The menus act on Canvas, and an answer reaches the clipboard."""
-        from PySide6.QtGui import QGuiApplication
-
         import studio_window
+        from PySide6.QtGui import QGuiApplication
 
         window = self.window
         actions = {action.text(): action for action in window.canvas_actions}

@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const {chromium} = require(path.resolve(
-  __dirname, "../../IntegralCanvas/tests/page/node_modules/@playwright/test"));
+  __dirname, "../../web/tests/node_modules/@playwright/test"));
 
 (async () => {
   const svg = fs.readFileSync(path.join(__dirname, "icon.svg")).toString("base64");

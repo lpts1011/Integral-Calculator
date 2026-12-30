@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the app from one snapshot of both sibling projects.
+# Build Integral Studio.app from this repository.
 #
 #     packaging/build_app.sh
 #
@@ -9,12 +9,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PYTHON_BIN="${PYTHON_BIN:-$HOME/.venvs/integral-calculator/bin/python}"
-CALCULATOR="$PWD/../Integral-Calculator"
-FRICAS="${INTEGRAL_CALCULATOR_FRICAS_RUNTIME:-$CALCULATOR/python/build/fricas-wheel/runtime}"
+FRICAS="${INTEGRAL_CALCULATOR_FRICAS_RUNTIME:-$PWD/../python/build/fricas-wheel/runtime}"
 APP="dist/Integral Studio.app"
 OUTPUT="${STUDIO_OUTPUT:-$PWD}"
 WEBENGINE="Contents/Frameworks/PySide6/Qt/lib/QtWebEngineCore.framework"
-export APP_VERSION="$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' studio_window.py)"
+export APP_VERSION="$(cat ../VERSION)"
 export PYTHONDONTWRITEBYTECODE=1
 
 if ! compgen -G "$FRICAS/sage_wheels/lib/fricas/target/*/bin/FRICASsys" >/dev/null; then
@@ -23,14 +22,9 @@ if ! compgen -G "$FRICAS/sage_wheels/lib/fricas/target/*/bin/FRICASsys" >/dev/nu
 fi
 rm -rf dist
 
-if [[ "${STUDIO_USE_SNAPSHOT:-0}" == 1 ]]; then
-    test -f build/sources/SOURCES.json
-    test -f build/sources/canvas/web/engine.zip
-else
-    "$PYTHON_BIN" packaging/collect.py
-fi
+"$PYTHON_BIN" packaging/prepare.py
 # Without the calculator's folder first, its own copy of numpy is not found.
-PYTHONPATH="$PWD/build/sources/calculator/python" \
+PYTHONPATH="$PWD/../python" \
     "$PYTHON_BIN" -m PyInstaller --clean --noconfirm --log-level WARN \
     --workpath build/pyinstaller --distpath dist packaging/IntegralStudio.spec
 rm -rf "dist/Integral Studio"

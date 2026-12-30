@@ -17,10 +17,9 @@ if __name__ == "__main__":
     import integral_studio
 
     integral_studio._prepare()
+    import studio_window
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
-
-    import studio_window
     from qt_style import configure_application
 
     settings_path, step = sys.argv[1:3]

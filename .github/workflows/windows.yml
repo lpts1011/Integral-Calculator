@@ -1,12 +1,8 @@
 name: Build Windows EXE
 
+# Of the calculator alone. Started by hand, because no Windows version is published now.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'python/**'
-      - '.github/workflows/windows.yml'
 
 permissions:
   contents: read

@@ -230,7 +230,10 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   await controlled(page);
   const before = await cacheKeys(page, pyodideCache());
   await page.evaluate(async (current) => {
-    await (await caches.open("ic-8.0-12345678")).put("/desktop.txt", new Response("unrelated"));
+    // Integral Calculator 8 was at this address. One like it elsewhere is not ours to delete.
+    await (await caches.open("ic-8.0-12345678")).put("/index.html", new Response("version 8"));
+    await (await caches.open("ic-7.9-12345678")).put(
+      "https://other.example/index.html", new Response("another site"));
     // Integral Calculator Web on the same origin keeps its own copy.
     await (await caches.open("icweb-9.4-12345678")).put("/calculator.txt", new Response("other site"));
     await (await caches.open("integral-studio-old")).put("/old.txt", new Response("old"));
@@ -254,7 +257,7 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   const names = await page.evaluate(() => caches.keys());
   // The release did not change FriCAS, so its cache stays too.
   expect(names.sort()).toEqual([
-    "ic-8.0-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(), fricasCache(),
+    "ic-7.9-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(), fricasCache(),
   ].sort());
   expect(shellCache(updated)).toMatch(/^integral-studio-9\.9\.9-test-[0-9a-f]{8}$/);
   const after = await cacheKeys(page, pyodideCache());

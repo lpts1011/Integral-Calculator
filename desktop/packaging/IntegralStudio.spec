@@ -1,8 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Integral Calculator's macos_app.spec for the app with both programs. It is run by
-# packaging/build_app.sh, on the copies in build/sources.
+# Run by packaging/build_app.sh, after packaging/prepare.py.
 
-import ast
 import importlib.util
 import os
 import re
@@ -10,28 +8,10 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
-CALCULATOR = ROOT / "build" / "sources" / "calculator"
-CANVAS = ROOT / "build" / "sources" / "canvas"
-PYTHON = CALCULATOR / "python"
+REPOSITORY = ROOT.parent
+PYTHON = REPOSITORY / "python"
 NAME = "Integral Studio"
 VERSION = os.environ["APP_VERSION"]
-
-# Loaded from their files at run time, so PyInstaller does not see their imports.
-LOADED = [
-    CANVAS / "serve.py",
-    CANVAS / "desktop_engine.py",
-    *sorted((CANVAS / "python").glob("*.py")),
-    CANVAS / "engine" / "web_api.py",
-]
-
-
-def imported(path):
-    for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            yield node.module
-
 
 def giac_program():
     package = Path(next(iter(importlib.util.find_spec("passagemath_giac").submodule_search_locations)))
@@ -41,20 +21,16 @@ def giac_program():
     return str(program)
 
 
-own = {path.stem for path in LOADED} | {"serve"}
-hiddenimports = sorted(
-    {name for path in LOADED for name in imported(path) if name.split(".")[0] not in own}
-    | {
-        "locales.en",
-        "matplotlib.backends.backend_pdf",
-        "matplotlib.backends.backend_qtagg",
-        "matplotlib.backends.backend_svg",
-        "PySide6.QtTest",
-        "PySide6.QtWebChannel",
-        "PySide6.QtWebEngineCore",
-        "PySide6.QtWebEngineWidgets",
-    }
-)
+hiddenimports = [
+    "locales.en",
+    "matplotlib.backends.backend_pdf",
+    "matplotlib.backends.backend_qtagg",
+    "matplotlib.backends.backend_svg",
+    "PySide6.QtTest",
+    "PySide6.QtWebChannel",
+    "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets",
+]
 
 a = Analysis(
     [str(ROOT / "integral_studio.py")],
@@ -64,15 +40,13 @@ a = Analysis(
         (str(PYTHON / "numpy"), "numpy"),
         (str(PYTHON / "solving"), "solving"),
         (str(PYTHON / "math_editor" / "resources"), "math_editor/resources"),
-        (str(CALCULATOR / "VERSION"), "."),
-        (str(CALCULATOR / "LICENSE"), "LICENSES"),
-        (str(CALCULATOR / "LICENSES"), "LICENSES"),
-        (str(CANVAS / "LICENSE"), "LICENSES/IntegralCanvas"),
-        (str(CANVAS / "LICENSES"), "LICENSES/IntegralCanvas"),
-        (str(ROOT / "build" / "sources" / "SOURCES.json"), "."),
+        (str(REPOSITORY / "VERSION"), "."),
+        (str(REPOSITORY / "LICENSE"), "LICENSES"),
+        (str(REPOSITORY / "LICENSES"), "LICENSES"),
+        (str(ROOT / "build" / "SOURCE.json"), "."),
+        (str(ROOT / "build" / "app-site"), "site"),
+        (str(ROOT / "canvas_port.js"), "."),
         (giac_program(), "giac/sage_wheels/bin"),
-        (str(CANVAS / "web"), "canvas/web"),
-        *((str(path), str(Path("canvas") / path.parent.relative_to(CANVAS))) for path in LOADED),
     ],
     hiddenimports=hiddenimports,
     hooksconfig={"matplotlib": {"backends": ["QtAgg"]}},

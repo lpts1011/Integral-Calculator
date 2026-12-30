@@ -6,6 +6,9 @@ import contextlib
 import json
 from pathlib import Path
 
+from app_version import app_version
+from canvas_server import CanvasServer
+from canvas_storage import CHOSEN, COPY, CanvasStorage
 from PySide6.QtCore import (
     QCoreApplication,
     QDeadlineTimer,
@@ -38,10 +41,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-
-from app_version import app_version
-from canvas_server import CanvasServer
-from canvas_storage import CHOSEN, COPY, CanvasStorage
 from qt_style import stylesheet
 from studio_calculator import StudioCalculator
 from studio_updates import Updates

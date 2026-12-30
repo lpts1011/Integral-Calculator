@@ -54,3 +54,6 @@ jobs:
       - name: Run Python tests
         working-directory: python
         run: python3 run_tests.py
+
+  website:
+    uses: ./.github/workflows/website-tests.yml

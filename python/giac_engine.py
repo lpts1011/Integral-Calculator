@@ -9,7 +9,7 @@ import math
 import time
 
 from answer_checks import CHECK_RANGE, antiderivative_matches
-from giac_process import PROGRAM_SECONDS, giac_available, run_giac
+from giac_process import giac_available, run_giac
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
