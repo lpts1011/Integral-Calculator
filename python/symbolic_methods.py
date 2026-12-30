@@ -120,6 +120,13 @@ def safe_integrate(expr, *limits, substitution=None):
             pieces = integrate_steps(expr, *limits[0][1:], safe_integrate)
             if pieces is not None:
                 return pieces
+        from root_substitution import nested_roots, substitute_roots
+
+        with contextlib.suppress(Exception):
+            if nested_roots(expr) and (found := substitute_roots(expr, limits[0])):
+                if substitution is not None:
+                    substitution.update(found[1])
+                return found[0]
     try:
         result = integrate(expr, *limits)
     except Exception:

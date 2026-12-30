@@ -195,6 +195,7 @@ def kinks(expr, lower, upper, *, symbolic=False) -> list:
     """Where |…|, sign(…), Min or Max changes its formula inside (lower, upper)."""
     from numeric_methods import find_symbolic_singularities
     from parser_utils import x_sym
+    from root_substitution import signed_root_zeros
 
     from solving import Abs, Max, Min, sign
 
@@ -206,7 +207,10 @@ def kinks(expr, lower, upper, *, symbolic=False) -> list:
     found = {}
     for difference in differences:
         if difference.has(x_sym):
-            for point in find_symbolic_singularities(1 / difference, lo, hi, symbolic=True):
+            points = list(find_symbolic_singularities(1 / difference, lo, hi, symbolic=True))
+            with contextlib.suppress(Exception):
+                points += signed_root_zeros(difference)
+            for point in points:
                 found.setdefault(float(point), point)
     return [found[x] if symbolic else x for x in sorted(found) if lo < x < hi]
 

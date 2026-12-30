@@ -7,6 +7,7 @@
 - FriCAS runs in the browser, compiled to WebAssembly. The site now has the desktop's four engines: SymPy, the Rubi rules, FriCAS and Giac.
 - **FriCAS verification** in both workspaces: FriCAS works a definite integral out on its own after the answer is shown, and says whether it agrees. Where there was only a number, its exact value completes the answer.
 - Choose FriCAS alone under **More options** or in Canvas, and compare all four engines. Auto asks it for an antiderivative when no other engine has one, such as x/(eˣ − 1) or x/sinh(x).
+- Integrals of nested roots, such as ∛(∛x − 1) from −8 to 8, are answered at once by a substitution.
 - FriCAS is a download of 7.8 MB. It loads in the background, on a phone only when an integral needs it, and works offline once it has been used. No answer waits for it, and the calculator works without it.
 
 ## [10.6] - 2026-12-30
