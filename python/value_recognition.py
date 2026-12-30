@@ -5,6 +5,7 @@ import re
 import time
 from fractions import Fraction
 
+import own_precision
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -253,11 +254,67 @@ def _two_sums(func, lo, hi, cuts):
     cuts = sorted(cuts, reverse=lo > hi)
     with mp.workdps(75):
         for degree in (6, 8):
-            first, err1 = mp.quad(func, [lo, *cuts, hi], error=True, maxdegree=degree)
-            second, err2 = mp.quad(func, [lo, *other, hi], error=True, maxdegree=degree)
+            first, err1 = own_precision.quad(
+                mp, func, [lo, *cuts, hi], error=True, maxdegree=degree
+            )
+            second, err2 = own_precision.quad(
+                mp, func, [lo, *other, hi], error=True, maxdegree=degree
+            )
             if max(err1, err2, abs(first - second)) < abs(first) * mp.mpf("1e-30"):
                 break
     return first, second, err1, err2
+
+
+def _area(func, lo, hi, cuts):
+    """The integral of |f| to a digit or two."""
+    from mpmath import mp
+
+    middle = [
+        (a + b) / 2 for a, b in zip([lo, *cuts], [*cuts, hi], strict=True) if mp.isfinite(a + b)
+    ]
+    places = sorted({lo, *cuts, *middle, hi}, reverse=lo > hi)
+    with mp.workdps(20):
+        try:
+            return abs(own_precision.quad(mp, lambda x: abs(func(x)), places, maxdegree=5))
+        except Exception:
+            return None
+
+
+def _cancels(func, lo, hi) -> bool:
+    """Whether f is odd about the middle, or changes its sign from one half to the other, or
+    does so within each half or quarter: then the integral is exactly 0."""
+    from mpmath import mp
+
+    if mp.isinf(lo) != mp.isinf(hi):
+        return False
+    whole = (None, None) if mp.isinf(lo) else (lo, hi)
+    shares = [mp.mpf(k) / 13 + mp.mpf("0.0173") for k in range(6)]
+
+    def opposite(one, two):
+        first, second = func(one), func(two)
+        return abs(first + second) <= mp.mpf(10) ** -70 * (abs(first) + abs(second))
+
+    def odd(left, right):
+        if left is None:
+            return all(opposite(3 * share, -3 * share) for share in shares)
+        length = right - left
+        return all(opposite(left + length * s, right - length * s) for s in shares) or all(
+            opposite(left + length * s, left + length * (s + mp.mpf(1) / 2)) for s in shares
+        )
+
+    with mp.workdps(90):
+        try:
+            if odd(*whole):
+                return True
+            if whole[0] is None:
+                return False
+            for parts in (2, 3, 4):
+                step = (hi - lo) / parts
+                if all(odd(lo + k * step, lo + (k + 1) * step) for k in range(parts)):
+                    return True
+        except Exception:
+            return False
+    return False
 
 
 def _periodic_integral(func, lo, hi):
@@ -344,6 +401,7 @@ def _far_log(end, pole):
 
 
 def _identify(text, lower, upper, reference):
+    from landmarks import divisions
     from mpmath import mp
 
     from solving import Float, factor_terms, lambdify, sstr
@@ -365,6 +423,11 @@ def _identify(text, lower, upper, reference):
         cuts = [mp.mpf(str(point.evalf(95))) for point in _exact_cuts(expr, *bounds)]
         if len(cuts) > 24:
             return None
+        # A narrow peak between the nodes of both sums would leave them agreeing on 0 or 1.
+        narrow = [mp.mpf(place) for place in divisions(expr, *(float(end) for end in (lo, hi)))]
+        if len(narrow) > 60:
+            return None
+        cuts = sorted({*cuts, *narrow})
         periodic = None if cuts else _periodic_integral(func, lo, hi)
         whole = None if periodic else _rational_integral(expr, lo, hi)
         if whole is not None:
@@ -376,8 +439,12 @@ def _identify(text, lower, upper, reference):
     with mp.workdps(42):
         if not all(mp.isfinite(v) and not mp.im(v) for v in (first, second, err1, err2)):
             return None
-        if abs(reference) < 1e-12 and max(abs(first), abs(second)) < mp.mpf("1e-32"):
-            return "0"
+        if max(abs(first), abs(second)) < mp.mpf("1e-28"):
+            # 0 only beside areas that are far larger and cancel, not beside exp(-81).
+            size = _area(func, lo, hi, cuts)
+            if size and max(abs(first), abs(second)) < size * mp.mpf("1e-28"):
+                # exp(cos(x))*cos(30*x) over a period is 2*10^-41, so there has to be a reason.
+                return "0" if _cancels(func, lo, hi) else None
         if not first or not math.isclose(float(first), reference, rel_tol=1e-7, abs_tol=0):
             return None
         if max(err1, err2, abs(first - second)) > abs(first) * mp.mpf("1e-28"):

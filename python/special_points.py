@@ -54,11 +54,13 @@ def special_points(expr, lower, upper) -> tuple[SpecialPoint, ...]:
 
 @lru_cache(maxsize=512)
 def _examine(expr, lo, hi):
-    from solving import Float, nsimplify
+    from parser_utils import as_fractions
+
+    from solving import Float
 
     if expr.has(Float):
         # 0.3 must be the same point in the formula and in the list of points.
-        expr = nsimplify(expr, rational=True)
+        expr = as_fractions(expr)
     ordered = candidate_points(expr, lo, hi)
     if not ordered:
         return (), ()

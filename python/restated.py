@@ -2,7 +2,8 @@
 
 1/(x - 10^16) from 10^16 + 1 to 10^16 + 2 is the logarithm of 2, but as ordinary numbers its
 two limits are the same. Moved to 0, and stretched when the interval is tiny, it is
-1/(t + 1) from 0 to 1. And sin(x)^2/(1 + cos(x)) is 1 - cos(x) but for single points, which
+1/(t + 1) from 0 to 1. Decimals become fractions, because 0.878 as a float is not the
+place where (x - 0.878)^4 is 0. And sin(x)^2/(1 + cos(x)) is 1 - cos(x) but for single points, which
 no integral notices: written so, it has no holes.
 
 The analysis and all engines work on the new form. The number and the exact value are the
@@ -23,20 +24,24 @@ def restated(context: dict) -> tuple[dict, dict | None]:
     """(context to calculate with, how to go back); (context, None) when nothing changes."""
     if not str(context.get("lower") or "").strip() or not str(context.get("upper") or "").strip():
         return context, None
-    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+    from parser_utils import as_fractions, evaluate_symbolic_function, parse_input_to_solving
 
-    from solving import Float, nsimplify, sstr
+    from solving import sstr
 
     try:
         expr = evaluate_symbolic_function(context["resolved_func"])
         ends = [parse_input_to_solving(context[key]) for key in ("lower", "upper")]
-        exact = [nsimplify(e, rational=True) if e.has(Float) else e for e in (expr, *ends)]
+        exact = [as_fractions(e) for e in (expr, *ends)]
+        exact[1:] = [_shortest(end) for end in exact[1:]]
         plain = _without_holes(exact[0])
         move = _move(*exact[1:])
-        if plain is exact[0] and move is None:
+        if plain == expr and move is None and exact[1:] == ends:
             return context, None
         if move is None:
             changed = {"resolved_func": sstr(plain)}
+            for key, end, given in zip(("lower", "upper"), exact[1:], ends, strict=True):
+                if end != given:
+                    changed[key] = sstr(end)
         else:
             plain, lower, upper = _moved(plain, *exact[1:], *move)
             changed = {"resolved_func": sstr(plain), "lower": sstr(lower), "upper": sstr(upper)}
@@ -48,6 +53,20 @@ def restated(context: dict) -> tuple[dict, dict | None]:
     if "original_func" in context:
         changed["original_func"] = changed["resolved_func"]
     return {**context, **changed}, back
+
+
+def _shortest(end):
+    """ln(2e) - ln(2) as 1 and sqrt(5 + 2 sqrt(6)) as sqrt(2) + sqrt(3), so that a limit that
+    is a singular point is seen to be one."""
+    from solving import Pow, simplify, sqrtdenest
+
+    if end.is_Atom or not end.is_finite or end.count_ops() > 40:
+        return end
+    nested = any(part.base.has(Pow) for part in end.atoms(Pow) if not part.exp.is_Integer)
+    if not nested and end.count_ops() < 4:
+        return end
+    forms = [simplify(end), sqrtdenest(end).expand(), simplify(sqrtdenest(end)), end]
+    return min(forms, key=lambda form: form.count_ops())
 
 
 def _move(a, b):

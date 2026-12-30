@@ -118,6 +118,12 @@ def settle(path, context, result, analysis, cancel=None):
     kind = result.get("raw_type", result.get("type"))
     if not unclear or not context.get("lower") or kind not in ("exact", "recognized"):
         return result
+    if any(_looks_like_a_pole(context, point["x"]) for point in unclear):
+        # Both the formula and the quadrature give 0 for x/(x^6 - 3x^2 - 1) from -2 to 2,
+        # because its poles lie on either side of 0. Neither proves anything there.
+        from symbolic_methods import NOT_CONVERGED_MESSAGE
+
+        raise ValueError(NOT_CONVERGED_MESSAGE)
     verdict = verify(path, context, result, cancel)
     if verdict == "passed":
         return result
@@ -129,6 +135,32 @@ def settle(path, context, result, analysis, cancel=None):
         return {**result, "unchecked": True}
     engine = {key: result[key] for key in ("engine",) if key in result}
     return {**calculation.numerical_fallback_result(context, path, cancel=cancel), **engine}
+
+
+def _looks_like_a_pole(context, place) -> bool:
+    """Whether h |f| does not fall towards the point, as it does for all that is integrable."""
+    import own_precision
+    from parser_utils import evaluate_symbolic_function, x_sym
+
+    mpmath = own_precision.context(30)
+    function = own_precision.function(
+        x_sym, evaluate_symbolic_function(context["resolved_func"]), 30
+    )
+    for side in (-1, 1):
+        try:
+            # Several places for each distance, because floor(1/x) hides at 1/1000.
+            far, middle, near = (
+                max(
+                    share * h * abs(function(mpmath.mpf(place) + side * share * h))
+                    for share in (mpmath.mpf("0.531"), mpmath.mpf("0.877"), mpmath.mpf("1.273"))
+                )
+                for h in (mpmath.mpf(10) ** -k for k in (3, 6, 9))
+            )
+            if near and near >= far / 2 and middle >= far / 2:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 RUNS_AWAY_SECONDS = 3.0

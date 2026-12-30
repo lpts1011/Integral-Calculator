@@ -27,6 +27,7 @@ def _watched():
     from solving import Add, Mul, Pow
     from solving.core.basic import Basic
     from solving.integrals import manualintegrate
+    from solving.ntheory.generate import nextprime
     from solving.polys import densearith, densebasic, galoistools, rings
     from solving.polys.matrices import _dfm, ddm, dense, sdm  # noqa: F401
 
@@ -43,6 +44,7 @@ def _watched():
         sdm.sdm_irref,
         galoistools.gf_rem,
         galoistools.gf_mul,
+        nextprime,  # Factoring with a coefficient of 10^10000 tries one prime after another.
     ]
     found += [getattr(element, name) for name in ("__add__", "__sub__", "__mul__", "__eq__")]
     found += [

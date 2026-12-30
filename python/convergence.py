@@ -13,6 +13,7 @@ The integrand is given in the distance ``h`` from the end, with ``dx`` already t
 4. Waves inside a formula, as in 1/(x^2 + sin(x)), lie between -1 and 1. Where the formula is
    monotonic in each of them it lies between its values for those ends, which have no waves
    and are decided by 1.
+   With a square of a wave as a factor the bounds are taken for the rest only.
 5. A small wave, as in ln(1 + sin(x)/sqrt(x)), is expanded in its powers. The terms are
    decided by 2 and the remainder by 4.
 
@@ -53,6 +54,8 @@ def _decide(f, h, depth):
     found = _wave(f, h)
     if found is None:
         found = _between(f, h)
+    if found is None and depth <= 1:
+        found = _squeezed(f, h, depth)
     if found is not None or depth > 1:
         return found
     for form in (f, factor_terms(f), f.expand()):
@@ -171,6 +174,25 @@ def _between(f, h):
     return DIVERGES if signs in ({1}, {-1}) else None
 
 
+def _squeezed(f, h, depth):
+    """sin(u)^2 / (u^(1/4) + sin(u) + 4) lies between sin(u)^2 / (u^(1/4) + 5) and
+    sin(u)^2 / (u^(1/4) + 3), which case 2 decides."""
+    from solving import Mul, Pow, cos, sin
+
+    square, rest = [], []
+    for factor in Mul.make_args(f):
+        even = isinstance(factor, Pow) and factor.exp.is_Integer and factor.exp % 2 == 0
+        even = even and factor.exp > 0 and isinstance(factor.base, (sin, cos))
+        (square if even and factor.has(h) else rest).append(factor)
+    if not square or (found := _with_marks(Mul(*rest), h)) is None:
+        return None
+    marked, ends = found
+    if not _monotonic(marked, ends, h) or _one_sign(marked, ends, h) is None:
+        return None
+    verdicts = {_decide(Mul(*square, marked.xreplace(end)), h, depth + 1) for end in _corners(ends)}
+    return verdicts.pop() if len(verdicts) == 1 else None
+
+
 def _sign_near(f, h):
     """The sign that a formula without waves has from some point on."""
     from solving import sign
@@ -188,7 +210,7 @@ def _sign_near(f, h):
 
 # Case 5: powers of a small wave.
 
-MOST_POWERS = 4
+MOST_POWERS = 7
 
 
 def _expanded(f, h):
@@ -377,12 +399,21 @@ def _shape(w, u, ratios, steps):
     not bounded or constantly 0."""
     import own_precision
 
+    from solving import Dummy, ceiling, floor
+
     mpmath = own_precision.context(25)
+    # u + cos(u) is not periodic, however small its first part is.
+    parts = w.atoms(*_trigonometric()) or w.atoms(floor, ceiling)
+    rest = w.xreplace({part: Dummy("wave") for part in parts})
+    if rest.has(u) and not steps:
+        return None
 
     denominator = math.lcm(*(int(ratio.q) for ratio in ratios))
     try:
         function = own_precision.function(u, w, 25)
         period = mpmath.mpf(denominator) * (1 if steps else 2 * mpmath.pi)
+        fine = own_precision.context(80)
+        exact_period = fine.mpf(denominator) * (1 if steps else 2 * fine.pi)
         if steps and w.has(*_trigonometric()):
             return None
         # Off the grid of any likely jump.
@@ -407,9 +438,39 @@ def _shape(w, u, ratios, steps):
     if abs(mean) > 1e-6 * size:
         return True
     if abs(mean) < 1e-15 * size:
-        return False
+        # atan(sin(u)) + 10^-20 has a mean. Without one, there is a reason for it.
+        return False if _cancels(w, u, exact_period) else None
     # Between them is a small mean, as in sin(u) + 10^-7, or the error at an unseen corner.
     return True if w.is_polynomial(*w.atoms(*_trigonometric())) else None
+
+
+def _cancels(w, u, period) -> bool:
+    """Whether the mean over a period is exactly 0: by the constant term of a polynomial in
+    waves, or because w is odd about some point or changes its sign after half a period."""
+    import own_precision
+
+    from solving import cos, exp, expand, sin
+
+    waves = w.atoms(*_trigonometric())
+    if w.atoms(sin, cos) == waves and w.is_polynomial(*waves):
+        constant = expand(w.rewrite(exp)).as_independent(u, as_Add=True)[0]
+        return constant.simplify() == 0
+    mpmath = own_precision.context(80)
+    function, tiny = own_precision.function(u, w, 80), mpmath.mpf(10) ** -65
+    places = [period * mpmath.mpf(k) / 9.37 for k in range(1, 7)]
+
+    def vanish(pairs):
+        return all(abs(function(one) + function(two)) < tiny for one, two in pairs)
+
+    shifts = [part.args[0].subs(u, 0) for part in waves]
+    centres = [period * k / 8 for k in range(8)]
+    centres += [-mpmath.mpf(str(shift.evalf(80))) for shift in shifts if shift.is_number]
+    try:
+        return vanish((x, x + period / 2) for x in places) or any(
+            vanish((c + x, c - x) for x in places) for c in centres
+        )
+    except Exception:
+        return False
 
 
 def _step_as_factor(f, h):
@@ -477,10 +538,55 @@ def beside(local, h):
     return local
 
 
+def _sign_of_waves(part, h):
+    """|2 + sin(1/h)| without its bars, sign(2 + sin(1/h)) as 1; None when it changes."""
+    from solving import Abs, Integer, sign
+
+    inside = part.args[0]
+    if not isinstance(part, (Abs, sign)) or (found := _with_marks(inside, h)) is None:
+        return None
+    marked, ends = found
+    side = _one_sign(marked, ends, h) if _monotonic(marked, ends, h) else None
+    if side is None:
+        return None
+    return Integer(side) if isinstance(part, sign) else side * inside
+
+
+def _value_by_limit(part, h):
+    """sign(g), |g|, floor(g) and ceil(g) from the limit of g. Six samples of ln(1/h) - 60 are
+    negative, and yet it is endless."""
+    from solving import Abs, Integer, Rational, sign
+
+    inside = part.args[0]
+    end = _limit(inside, h)
+    if isinstance(part, (Abs, sign)):
+        side = None
+        if end is not None:
+            side = 1 if end.is_extended_positive else -1 if end.is_extended_negative else None
+        if side is None:
+            side = _sign_near(inside, h)
+        if side is None:
+            return None
+        return Integer(side) if isinstance(part, sign) else side * inside
+    if end is None or not _finite(end) or not end.is_real:
+        return None
+    if end.is_integer is False:
+        return part.func(end)
+    if end.is_integer:
+        side = _sign_near(inside - end, h)
+        return None if side is None else part.func(end + Rational(side, 2))
+    return None
+
+
 def _value_beside(part, h):
     from solving import Abs, Integer, sign
 
     inside = part.args[0]
+    if _endless_waves(inside, h):
+        # Six equal signs of sin(25/h) are chance. Only bounds prove the sign of a wave.
+        return _sign_of_waves(part, h)
+    if (proved := _value_by_limit(part, h)) is not None:
+        return proved
     values = []
     for distance in ("1e-7", "1.7e-9", "3.1e-12", "1.3e-15", "2.3e-19", "1.1e-24"):
         value = inside.evalf(50, subs={h: distance}, maxn=400)
