@@ -71,9 +71,12 @@ def _engine_answer(engine, path, context, *, timeout, cancel, analysis=None):
         return _failure(engine, path, context, "not_covered" if engine == "rubi" else "no_form")
     check = _check(path, context, result, cancel)
     unclear = [p for p in (analysis or {}).get("points") or [] if p["kind"] == "unclear"]
-    if unclear and context["lower"] and check == "unchecked":
-        check = "failed"  # See verification.settle.
-    if check == "failed" and unclear and verification.runs_away(context, unclear, cancel):
+    if (
+        check != "passed"
+        and context["lower"]
+        and unclear
+        and verification.runs_away(context, unclear, cancel)
+    ):
         return {
             **calculation.divergent_result(path, context),
             "engine": engine,

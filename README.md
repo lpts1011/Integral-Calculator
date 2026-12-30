@@ -1,6 +1,6 @@
 # Integral Studio
 
-*Formerly Integral Calculator. Its versions 1.0 to 10.6 are in the [releases](https://github.com/lpts1011/Integral-Calculator/releases).*
+*One program for what used to be five: Integral Calculator, its website, IntegralCanvas, Integral Studio and Integral Studio Web. Every earlier version is still here: [all versions](docs/VERSIONS.md).*
 
 **[Open in the browser](https://lpts1011.github.io/Integral-Calculator/)** · **[Open Canvas](https://lpts1011.github.io/Integral-Calculator/?mode=canvas)** · **[Download for Mac](#download)**
 
@@ -8,7 +8,7 @@
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v11.0 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
+**v2.0.0 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
 
 ![Integral mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 
@@ -37,13 +37,25 @@
 
 ## Download
 
-> **11.0 is not released yet.** Until it is, the links to the website and the latest release lead to Integral Calculator, the version before. Integral Studio 1.6 for Mac is [here](https://github.com/lpts1011/IntegralStudio/releases/latest), its website [here](https://lpts1011.github.io/Integral-Studio-Web/).
-
 - **Mac** (Apple silicon, made for macOS 14 or later; it can start on macOS 13, which is not tested): [the latest release](https://github.com/lpts1011/Integral-Calculator/releases/latest), the ZIP with `macOS-arm64` in its name. Unzip it and open the app with right-click → **Open** the first time. It is signed ad hoc and not notarized by Apple.
 - **Any other computer, tablet or phone**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
 - **Windows**: the last desktop version is [v10.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v10.0). The Windows build has no Giac or FriCAS; it uses SymPy and the Rubi rules. The website has all four.
 
 The Mac app saves sheets and history in `~/Library/Application Support/Peichi Li/Integral Studio`, and takes over what Integral Studio 1.x saved there. **Help > Check for Updates** asks GitHub, only when you choose it.
+
+## Versions
+
+2.0.0 is the first version of the merged program. The app and the website share its number. The 70 releases before it have numbers from 0.1.0 to 1.10.7, which say what they were:
+
+| Number | What it was |
+|---|---|
+| 0.x.y | Integral Calculator x.y for Mac and Windows |
+| 1.1.y | Integral Studio 1.y for Mac |
+| 1.2.0 | IntegralCanvas 2.0 |
+| 1.8.y and 1.9.y | Integral Calculator Web 8.y and 9.y |
+| 1.10.y | Integral Studio Web 10.y |
+
+[All versions](docs/VERSIONS.md) with links, and [what changed](CHANGELOG.md).
 
 ## Where things are
 
@@ -54,9 +66,9 @@ The Mac app saves sheets and history in `~/Library/Application Support/Peichi Li
 | `desktop/` | Integral Studio for Mac |
 | `web/` | The website. The Mac app shows its Canvas page too |
 | `rust/` | Curve sampling and shading for Canvas, compiled to WebAssembly |
-| `docs/history/` | Changes of the projects that were separate until 11.0 |
+| `docs/` | [All versions](docs/VERSIONS.md), and the changes of the projects that were separate until 2.0.0 |
 
-To run, test and build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
+To run, test and build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md). 
 
 ## License
 

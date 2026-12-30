@@ -169,9 +169,10 @@ test.describe("touch device", () => {
     expect((await statuses(page)).slice(before)).toContain("Loading Python…");
     const attempts = (await workers(page)).slice(earlier);
     expect(attempts[0].terminated).toBe(true);
-    expect(attempts[1].sent).toContain("recognize");
-    // If recognition also hit its deadline, the graph runs in a fresh worker.
-    expect(attempts.length).toBe(attempts[1].terminated ? 3 : 2);
+    // One worker for each deadline that was hit: on a slow machine loading takes a turn too.
+    expect(attempts.slice(1).some(({sent}) => sent.includes("recognize"))).toBe(true);
+    expect(attempts.slice(0, -1).every(({terminated}) => terminated)).toBe(true);
+    expect(attempts.length).toBeLessThanOrEqual(4);
     expect(attempts.at(-1).sent).toContain("graph");
     expect(await live()).toBe(1);
 

@@ -65,7 +65,7 @@ def _examine(expr, lo, hi):
     evaluate = _real_function(expr)
     found, poles = [], []
     for point in ordered[:MAX_POINTS]:
-        kind, left, right = _judge(evaluate, point, lo, hi)
+        kind, left, right = _judge(evaluate, point, lo, hi, expr)
         x = float(point)
         if kind == "pole":
             if x not in (lo, hi):
@@ -149,10 +149,10 @@ def _real_function(expr):
     return evaluate
 
 
-def _judge(evaluate, point, lo, hi):
+def _judge(evaluate, point, lo, hi, expr):
     """(kind, left limit, right limit) at one point; kind "pole" when it cannot be crossed."""
     import mpmath
-    from integral_analysis import growth
+    from integral_analysis import _side_kind, growth
 
     x = float(point)
     limits = {-1: None, 1: None}
@@ -164,7 +164,11 @@ def _judge(evaluate, point, lo, hi):
                 continue
             behaviour, _order = growth(evaluate, center, side)
             if behaviour not in ("bounded", "integrable"):
-                return "pole", None, None
+                # exp(-1e-9/x)/x^2 grows like a pole until very close to 0.
+                behaviour, _order = _side_kind(expr, evaluate, point, side)
+                if behaviour not in ("bounded", "integrable"):
+                    return "pole", None, None
+                behaviour = "integrable"
             if behaviour == "integrable":
                 kind = "integrable"
                 continue

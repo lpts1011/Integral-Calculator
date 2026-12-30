@@ -349,8 +349,8 @@ class IntegralTabTests(unittest.TestCase):
             self.tab.calculate()
         record = self.records[-1]
         self.assertEqual(record["type"], "improper")
-        self.assertAlmostEqual(record["numeric_value"], 0.2705135817, places=8)
-        self.assertIn("dx ≈ 0.2705135817", record["display"])
+        self.assertAlmostEqual(record["numeric_value"], 0.2705135801621, places=8)
+        self.assertIn("dx ≈ 0.2705135802", record["display"])
 
         self.fill("sin(x^2)*exp(x)", "-0.35", "2*pi")
         with patch("calculation.compute_tab1_result", side_effect=SymbolicTimeoutError("slow")):

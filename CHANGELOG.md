@@ -1,14 +1,12 @@
 # Changelog
 
-All notable project changes are recorded here. Versions use two-part `MAJOR.MINOR`
-numbers, and release tags are named `vMAJOR.MINOR`. The major number changes only
-when the program changes substantially. Minor versions count up without a
-single-digit limit. For example, 10.9 is followed by 10.10 and 10.11.
-Bug fixes and routine updates stay in the same generation.
+All notable changes. Since 2.0.0 versions are `MAJOR.MINOR.PATCH`, with tags such as `v2.0.0`, and the Mac app and the website have the same one.
+
+The sections below 2.0.0 are those of Integral Calculator with its own numbers: 10.6 here is [0.10.6 in the common numbering](docs/VERSIONS.md). The other projects' changes are in [docs/history](docs/history).
 
 | Major | Edition | What changed |
 | --- | --- | --- |
-| 11 | Studio Edition | The calculator, Canvas, the Mac app and the website are one program with one engine |
+| 2.0.0 | Studio Edition | The calculator, Canvas, the Mac app and the website are one program with one engine |
 | 10 | Milestone Edition | Shared validation, verified exact results and a focused integral workspace |
 | 9 | Expert Edition | Complex mode with a chosen engine or numerical method, FriCAS in the macOS app, and Windows again |
 | 8 | Universal Edition | A browser calculator with offline support and the same engine as the desktop apps |
@@ -26,28 +24,31 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
-## [11.0] - unreleased
+## [2.0.0] - 2026-12-31
 
-Integral Calculator, IntegralCanvas, Integral Studio and their websites are one program now: Integral Studio, with the same version for the Mac app and the website. It follows Integral Calculator 10.6, Integral Studio 1.6 and Integral Studio Web 10.7. Their earlier changes are in [docs/history](docs/history) and in the releases.
+Integral Calculator, IntegralCanvas, Integral Studio and their two websites are one program now: **Integral Studio**, as a Mac app and as a website, with one engine and one number. It follows Integral Calculator 10.6, Integral Studio 1.6 and Integral Studio Web 10.7.
+
+### Convergence is decided, not guessed
+
+- Whether an integral converges at a point or at infinity is now decided by exact limits, and for waves by Dirichlet's test. Before, a few samples were compared. Integrals such as x²·exp(1/x^(1/10)) on [0, 1], sign(sin x) on [0, ∞) and x/(x² − cos x) on [−1, 1] diverge; every earlier version gave them a value.
+- Convergent integrals are no longer called divergent, such as cos(x)/x^(99/100) and sin(2/x)/x on [0, 1], or sin(1/x)/x on [0, ∞).
+- The steps say what happens at each point, also where waves cancel.
+
+### Numbers that hold
+
+- A second numerical rule for difficult ends finds narrow peaks, slow tails and endless waves, and checks exact values against them. exp(−10⁶(1 − x))/√(1 − x) on [0, 1] and sin(1/x)/x on [−1, 1] had the wrong sign.
+- On 1038 difficult integrals with known answers, the engine of the website answers 1017 correctly, says for 21 that it cannot, and gives no wrong value.
 
 ### Added
 
-- FriCAS runs in the browser. The website has the same four engines as the Mac app, and FriCAS checks each definite integral there too.
+- FriCAS runs in the browser. The website has the same four engines as the Mac app: SymPy, the Rubi rules, FriCAS and Giac.
 
 ### Changed
 
 - One engine for the Mac app and the website. A correction in one is a correction in both.
-- Canvas in the Mac app is the page of the website. In narrow windows its legend stands below the graph.
-- Integrals of nested roots, such as ∛(∛x − 1) from −8 to 8, are answered at once by a substitution. The website could need eight seconds.
-- Check for Updates looks in this repository.
-
-### Fixed
-
-- The website called convergent integrals with a power near 1 divergent, such as cos(x)/x^(99/100) from 0 to 1, which is 99.7614.
-- The exact value of ∛(∛x − 1) across both of its corners is confirmed by a number. It used to say that the check was inconclusive.
-- The Mac app rounded very small principal values to 0.
-- An integral that diverges at a point such as x = 0 in exp(1/x²)/x³ on [−1, 2] could be given the finite value F(b) − F(a). Next to a point that the analysis cannot judge, an exact value now counts only when a number confirms it.
-- sin(1/x)/x and cos(1/x)/x from a negative limit to 0 had the wrong sign.
+- Canvas in the Mac app is the page of the website.
+- Integrals of nested roots, such as ∛(∛x − 1) from −8 to 8, are answered at once.
+- Check for Updates looks in this repository. The app takes over the sheets and the history of Integral Studio 1.x.
 
 ## [10.6] - 2026-12-27
 

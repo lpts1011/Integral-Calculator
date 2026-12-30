@@ -7,10 +7,10 @@ and any symmetry or period that applies. Auto and Complex Mode use the report
 to decide a divergent integral at once and to give an odd integrand on a
 symmetric interval the value 0; the result view shows it as plain sentences.
 
-A real leading term h^p log(h)^k establishes a pole. Where there is none, as for
-exp(1/x), a pole is established by values of one sign that grow clearly faster than
-1/|x − c|. Anything else is "unclear", and then verification.settle confirms an answer
-before it is shown.
+Whether a point or an infinite limit is harmless is decided by the module convergence.
+At a point that SymPy cannot name, an exact power is read from values very close to it.
+Anything else is "unclear", and then verification.settle confirms an answer before it is
+shown.
 """
 
 from __future__ import annotations
@@ -20,13 +20,15 @@ import math
 ANALYSIS_SECONDS = 2.0
 # Exponents of growth: at least POLE is a pole, at most INTEGRABLE is integrable.
 POLE = 0.98
-# Sampled growth this fast, without a change of sign, is no matter of rounding.
-SURE_POLE = 1.2
 INTEGRABLE = 0.9
 # Decay at an infinite limit: faster than this converges, slower diverges.
-TAIL_CONVERGES = 1.05
+TAIL_CONVERGES = 1.5
 MAX_POINTS = 12
 DIGITS = 30
+# Zeros are looked for as numbers this far out.
+WINDOW = 50.0
+# For the set of points where the integrand is continuous.
+DOMAIN_SECONDS = 0.8
 
 
 def analyze(context: dict[str, str], *, cancel=None, timeout: float = ANALYSIS_SECONDS):
@@ -77,6 +79,49 @@ def analyze_bounds(func: str, lower: str, upper: str) -> dict:
     return report
 
 
+def analyze_points(expr, lower, upper) -> list | None:
+    """The points inside the interval where a quadrature has to divide it, exact where they
+    can be named; None when endless steps make a division useless."""
+    from special_points import kinks
+    from step_functions import jump_points
+
+    lo, hi = sorted((lower, upper), key=_sort_key)
+    report: dict = {"points": [], "gaps": []}
+    named: list = []
+    _points_and_gaps(expr, _numeric(expr), lo, hi, report, named)
+    window = [max(_sort_key(lo), -100.0), min(_sort_key(hi), 100.0)]
+    if window[0] < window[1]:
+        named += kinks(expr, *window, symbolic=True)
+        jumps = list(jump_points(expr, *window))
+        if len(jumps) > 40:
+            return None
+        named += jumps
+    named += _peaks(expr)
+    inside = {}
+    for point in named:
+        value = float(point)
+        if _sort_key(lo) < value < _sort_key(hi):
+            inside.setdefault(round(value, 12), point)
+    return list(inside.values())
+
+
+def _peaks(expr) -> list:
+    """Where exp(-10^10 (x - 1/3)^2) and the like are largest: a sample misses them."""
+    from parser_utils import x_sym
+
+    from solving import cancel, exp, real_roots
+
+    found = []
+    for wave in expr.atoms(exp):
+        try:
+            top = cancel(wave.args[0].diff(x_sym)).as_numer_denom()[0].as_poly(x_sym)
+            if top is not None and 1 <= top.degree() <= 4 and top.get_domain().is_Exact:
+                found += real_roots(top)
+        except Exception:
+            continue
+    return found[:8]
+
+
 def _sort_key(value):
     from solving import oo
 
@@ -118,10 +163,10 @@ def _size(function, point) -> float | None:
 # Points of the finite part of the interval.
 
 
-def _points_and_gaps(expr, function, lo, hi, report):
+def _points_and_gaps(expr, function, lo, hi, report, named=None):
     from numeric_methods import is_too_long_to_solve
     from parser_utils import x_sym
-    from special_points import candidate_points
+    from time_limits import time_limit
 
     from solving import FiniteSet, Interval, Union, sign
     from solving.calculus.util import continuous_domain
@@ -131,187 +176,271 @@ def _points_and_gaps(expr, function, lo, hi, report):
     try:
         if is_too_long_to_solve(expr):
             raise NotImplementedError  # tan(x)^2017 would be expanded.
-        domain = continuous_domain(expr.replace(sign, lambda _arg: 1), x_sym, Interval(lo, hi))
+        with time_limit(DOMAIN_SECONDS, nested=True) as limit:
+            domain = continuous_domain(expr.replace(sign, lambda _arg: 1), x_sym, Interval(lo, hi))
+        if limit.reached:
+            raise NotImplementedError  # The roots of a cubic in x^2, for example.
+        missing = Interval(lo, hi) - domain
+        parts = missing.args if isinstance(missing, Union) else (missing,)
+        points, gaps = [], []
+        for part in parts:
+            if isinstance(part, FiniteSet):
+                points.extend(point for point in part if point.is_finite)
+            elif part.measure > 0:
+                gaps.append(_interval_text(part))
+                # The integrand is undefined beyond the gap's ends; judge the ends.
+                points.extend(end for end in part.boundary if end.is_finite and lo < end < hi)
     except Exception:
-        # SymPy cannot name the domain; a pole found another way still decides.
+        # No set of points in general; what can be found one by one is still judged.
         report["undetermined"] = True
+        gaps, points = [], []
         if lo.is_finite and hi.is_finite:
-            for point in candidate_points(expr, float(lo), float(hi))[:MAX_POINTS]:
-                report["points"].append(_classify(expr, function, point, lo, hi))
-        return
-    missing = Interval(lo, hi) - domain
-    parts = missing.args if isinstance(missing, Union) else (missing,)
-    points = []
-    for part in parts:
-        if isinstance(part, FiniteSet):
-            points.extend(point for point in part if point.is_finite)
-        elif part.measure > 0:
-            report["gaps"].append(_interval_text(part))
-            # The integrand is undefined beyond the gap's ends; judge the ends.
-            points.extend(end for end in part.boundary if end.is_finite and lo < end < hi)
+            points = _candidates(expr, lo, hi)
+    report["gaps"].extend(gaps)
+    points += _numeric_points(expr, lo, hi, points)
     if len(points) > MAX_POINTS:
         report["undetermined"] = True
-    for point in sorted(set(points), key=_sort_key)[:MAX_POINTS]:
+    points = sorted(set(points), key=_sort_key)
+    if named is not None:
+        named.extend(points)
+        return
+    for point in points[:MAX_POINTS]:
         report["points"].append(_classify(expr, function, point, lo, hi))
 
 
-def _leading(expr, point, side, *, infinity=False):
-    """``(p, k)`` when the integrand is like h^p log(h)^k in the distance h, or None.
+def _candidates(expr, lo, hi) -> list:
+    from special_points import candidate_points
 
-    At infinity h is 1/|x|."""
+    try:
+        found = candidate_points(expr, float(lo), float(hi))
+    except Exception:
+        return []  # Three real roots written with complex cube roots, for example.
+    return [point for point in found if point.is_real is not False]
+
+
+def _numeric_points(expr, lo, hi, known) -> list:
+    """Zeros of denominators, of arguments of logarithms and the like that no formula gave,
+    such as that of x^2 - cos(x), as numbers with 60 digits."""
+    import own_precision
     from parser_utils import x_sym
 
-    from solving import Dummy, log
+    import calengine as np
+    from solving import Abs, Float, Pow, cos, cot, csc, lambdify, log, sec, sin, tan
 
-    h, log_h = Dummy("h", positive=True), Dummy("log(h)", negative=True)
-    try:
-        local = _beside(expr.subs(x_sym, side / h if infinity else point + side * h), h)
-        if local is None:
-            return None
-        term = local.as_leading_term(h).xreplace({log(h): log_h, log(1 / h): -log_h})
-        coefficient, power = term.as_coeff_exponent(h)
-        if coefficient.has(h):
-            return None
-        coefficient, logs = coefficient.as_independent(log_h, as_Add=False)
-        base, times = logs.as_base_exp()
-        if logs == 1:
-            times = logs - 1
-        elif base not in (log_h, -log_h):
-            return None
-        if (
-            coefficient.is_real
-            and coefficient.is_finite
-            and coefficient.is_nonzero
-            and power.is_number
-            and power.is_real
-            and times.is_number
-            and times.is_real
-        ):
-            return power, times
-    except Exception:
-        pass
-    return None
-
-
-def _beside(local, h):
-    """The formula just beside the point: |g| as g or -g, and floor(g) and ceil(g) by their
-    value there, or by g where that is endless. None where a step has neither: looking for
-    a leading term then takes seconds."""
-    from solving import Abs, ceiling, floor
-
-    kinds = (Abs, floor, ceiling)
-    for _ in range(12):
-        # The innermost first.
-        parts = [p for p in local.atoms(*kinds) if p.has(h) and not p.args[0].has(*kinds)]
-        if not parts:
-            return local
-        for part in parts:
-            inside = part.args[0]
-            values = [inside.evalf(40, subs={h: d}) for d in ("1e-9", "1e-12", "1e-15")]
-            if not all(value.is_real and value.is_finite for value in values):
-                return None
-            if isinstance(part, Abs):
-                signs = {value.is_positive for value in values}
-                if len(signs) != 1 or any(value.is_zero for value in values):
-                    return None
-                replacement = inside if signs == {True} else -inside
-            elif 100 < abs(values[0]) < abs(values[1]) < abs(values[2]):
-                replacement = inside
-            else:
-                near = {part.func(value) for value in values}
-                if len(near) != 1:
-                    return None
-                replacement = near.pop()
-            local = local.xreplace({part: replacement})
-    return None
-
-
-def _verdict(power, times) -> str:
-    """h^p log(h)^k near h = 0: its integral is finite for p > -1, and for p = -1 when
-    k < -1."""
-    if power < -1 or (power == -1 and times >= -1):
-        return "pole"
-    return "integrable" if power < 0 or times > 0 else "bounded"
-
-
-def _one_signed(function, c, side) -> bool:
-    """Whether the values keep their sign, and grow, towards c. Waves such as
-    sin(1/x)/x^(3/2) can have a finite integral however fast they grow."""
-    import mpmath
-
-    before, sign = 0, 0
-    for step in range(25):
-        distance = 10 ** (-3 - step / 5) * max(1.0, abs(c))
+    mpmath = own_precision.context(70)
+    sources = set()
+    known = [float(point) for point in known]
+    for part in expr.atoms(Pow, log, tan, sec, cot, csc):
+        inside = part.args[0]
+        if not inside.has(x_sym):
+            continue
+        if isinstance(part, (tan, sec)):
+            sources.add(cos(inside))
+        elif isinstance(part, (cot, csc)):
+            sources.add(sin(inside))
+        elif isinstance(part, log) or not part.exp.is_number or part.exp.is_negative:
+            sources.add(inside)
+    left, right = max(_sort_key(lo), -WINDOW), min(_sort_key(hi), WINDOW)
+    if not sources or not left < right:
+        return []
+    found = []
+    for end in (lo, hi):
+        new = end.is_finite and all(abs(float(end) - k) > 1e-12 for k in known)
+        if new and any(source.subs(x_sym, end) == 0 for source in sources):
+            known.append(float(end))
+            found.append(end)
+    # Off the ends, and off the middle, where a zero is found by symmetry.
+    nodes = np.linspace(left, right, 1202)[1:-1] + (right - left) * 1.37e-5
+    for source in {part.replace(Abs, lambda inside: inside) for part in sources}:
+        if source.is_polynomial(x_sym) and source.as_poly(x_sym).degree() <= 2:
+            continue
         try:
-            value = mpmath.mpc(function(mpmath.mpf(c) + side * mpmath.mpf(distance)))
+            rough = lambdify(x_sym, source, "numpy")
+            exact = own_precision.function(x_sym, source, 70)
+            with np.errstate(all="ignore"):
+                values = np.asarray(rough(nodes), dtype=complex) * np.ones(len(nodes))
         except Exception:
-            return False
-        if mpmath.isnan(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
-            return False
-        now = mpmath.sign(value.real)
-        if not now or (sign and now != sign) or abs(value.real) < before:
-            return False
-        before, sign = abs(value.real), now
-    return True
+            continue
+        real = np.where(np.abs(values.imag) < 1e-12, values.real, np.nan)
+        starts = [
+            (nodes[i], nodes[i + 1], False)
+            for i in range(len(nodes) - 1)
+            if real[i] * real[i + 1] < 0
+        ]
+        size = np.abs(real)
+        starts += [
+            (nodes[i - 1], nodes[i + 1], True)
+            for i in range(1, len(nodes) - 1)
+            if size[i] < size[i - 1] and size[i] < size[i + 1] and real[i - 1] * real[i + 1] > 0
+        ]
+        slope = None
+        for a, b, touches in starts[:60]:
+            try:
+                if touches:
+                    slope = slope or own_precision.function(x_sym, source.diff(x_sym), 70)
+                equation = slope if touches else exact
+                root = mpmath.findroot(equation, (a, b), solver="anderson", tol=1e-120)
+                if not a <= root <= b or abs(exact(root)) > mpmath.mpf(10) ** -45:
+                    continue
+                text = mpmath.nstr(root, 65)
+            except Exception:
+                continue
+            c = float(root)
+            if left < c < right and all(abs(c - k) > 1e-8 * max(1, abs(c)) for k in known):
+                known.append(c)
+                found.append(Float(text, 60))
+    return found
+
+
+def _near(expr, point, side, h):
+    """The integrand in the distance h from the point, or from infinity with dx = dh/h^2."""
+    from parser_utils import x_sym
+
+    from solving import oo
+
+    if point in (oo, -oo):
+        return expr.subs(x_sym, side / h) / h**2
+    return expr.subs(x_sym, point + side * h)
+
+
+def _sampled_power(expr, point, side) -> float | None:
+    """p when |f| is like h^p, read at distances from 1e-10 to 1e-40; None when it is
+    not a plain power there. At a simple zero of a denominator it is -1 to ten digits."""
+    import own_precision
+    from parser_utils import x_sym
+
+    digits = 55 if point.has(_float_type()) else 100
+    mpmath = own_precision.context(digits + 40)
+    try:
+        function = own_precision.function(x_sym, expr, digits + 40)
+        c = mpmath.mpf(str(point.evalf(digits + 40)))
+        steps = (8, 13, 18) if digits == 55 else (10, 20, 30, 40)
+        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in steps]
+        if not all(size and mpmath.isfinite(size) for size in sizes):
+            return None
+        powers = [
+            float(mpmath.log10(sizes[i] / sizes[i + 1]) / (steps[i + 1] - steps[i]))
+            for i in range(len(sizes) - 1)
+        ]
+    except Exception:
+        return None
+    if max(powers) - min(powers) > 1e-5:
+        # log(h)/h, for example: larger than 1/h all the way.
+        return -1.0 if max(powers) <= -1 else None
+    return round(powers[-1], 6)
+
+
+def _float_type():
+    from solving import Float
+
+    return Float
+
+
+def _side_kind(expr, function, point, side):
+    """(kind, order) on one side of a point."""
+    from convergence import CONVERGES, DIVERGES, WAVES, decide
+
+    from solving import Dummy
+
+    c = float(point)
+    h = Dummy("h", positive=True)
+    if _waves_too_fast(_near(expr, point, side, h), h):
+        # One value of sin(exp(1/x)) near 0 takes more digits than there is time for.
+        verdict = decide(_near(expr, point, side, h), h)
+        return {DIVERGES: "pole", WAVES: "conditional"}.get(verdict, "unclear"), None
+    kind, order = growth(function, c, side)
+    if kind == "outside":
+        return kind, None
+    if kind == "bounded" and _steady(expr, point, side):
+        return "bounded", None
+    exact = point.is_Rational or not (point.is_Float or point.is_Rational or _implicit(point))
+    power = None if point.is_Rational else _sampled_power(expr, point, side)
+    if power is not None:
+        if power <= -1:
+            return "pole", -power
+        return ("integrable", -power) if power < 0 else ("bounded", None)
+    verdict = decide(_near(expr, point, side, h), h) if exact else None
+    if verdict == DIVERGES:
+        return "pole", order if kind == "pole" else None
+    if verdict == WAVES:
+        return "conditional", None
+    if verdict == CONVERGES:
+        return ("bounded", None) if kind == "bounded" else ("integrable", order)
+    if kind == "pole":
+        kind = "unclear"
+    return kind, order
+
+
+def _waves_too_fast(local, h) -> bool:
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    for wave in local.atoms(TrigonometricFunction):
+        size = abs(wave.args[0].evalf(5, subs={h: 1e-4}))
+        if size.is_infinite or (size.is_number and size > 10**60):
+            return True
+    return False
+
+
+def _implicit(point) -> bool:
+    """A root that is only named, not written out: algebra with it does not simplify."""
+    from solving import CRootOf
+
+    return point.has(CRootOf)
 
 
 def _classify(expr, function, point, lo, hi) -> dict:
     from solving import sstr
 
-    if point == 0 and 0 in (lo, hi) and lo.is_finite and hi.is_finite:
-        from rule_answers import reciprocal_wave
-
-        if reciprocal_wave(expr, lo, hi) is not None:
-            return {"text": "0", "x": 0.0, "kind": "conditional"}
     c = float(point)
-    sides = []
-    if c > _sort_key(lo):
-        sides.append(-1)
-    if c < _sort_key(hi):
-        sides.append(1)
+    ranks = ("bounded", "integrable", "conditional", "unclear", "pole")
     worst = None
-    for side in sides:
-        if _steady(function, c, side):
-            # A hole or a jump. The leading term would take a second and say the same.
-            worst = worst or (0, "bounded", None)
+    for side, inside in ((-1, c > _sort_key(lo)), (1, c < _sort_key(hi))):
+        if not inside:
             continue
-        found = _leading(expr, point, side)
-        if found is None:
-            kind, order = growth(function, c, side)
-            if kind == "pole" and not (order >= SURE_POLE and _one_signed(function, c, side)):
-                kind = "unclear"
-        else:
-            order = -float(found[0])
-            kind = _verdict(*found)
-        if kind == "outside":
-            continue
-        rank = ("bounded", "integrable", "unclear", "pole").index(kind)
-        if worst is None or rank > worst[0]:
-            worst = (rank, kind, order)
-    kind, order = ("bounded", None) if worst is None else worst[1:]
-    entry = {"text": sstr(point), "x": c, "kind": kind}
+        kind, order = _side_kind(expr, function, point, side)
+        if kind != "outside" and (worst is None or ranks.index(kind) > ranks.index(worst[0])):
+            worst = kind, order
+    kind, order = worst or ("bounded", None)
+    text = sstr(point.evalf(12)) if point.is_Float else sstr(point)
+    entry = {"text": text, "x": c, "kind": kind}
     # exp(1/x) grows faster than every power, and the page reads strict JSON.
     if order is not None and math.isfinite(order):
         entry["order"] = round(order, 10)
     return entry
 
 
-def _steady(function, c, side) -> bool:
-    """Whether |f| hardly changes towards c, over eight powers of ten."""
-    sizes = [_size(function, c + side * h * max(1.0, abs(c))) for h in (1e-4, 1e-8, 1e-12)]
-    if any(size is None or size == math.inf for size in sizes):
+def _steady(expr, point, side) -> bool:
+    """Whether |f| hardly changes towards the point, down to a distance of 1e-40: a hole or
+    a jump. 1 + 1e-14/x is not steady."""
+    import own_precision
+    from parser_utils import x_sym
+
+    if point.is_Float:
         return False
-    return max(sizes) - min(sizes) <= 1e-2 * max(sizes)
+    try:
+        mpmath = own_precision.context(100)
+        function = own_precision.function(x_sym, expr, 100)
+        c = mpmath.mpf(str(point.evalf(100)))
+        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in (6, 12, 24, 40)]
+        if not all(mpmath.isfinite(size) for size in sizes):
+            return False
+        return max(sizes) - min(sizes) <= mpmath.mpf("1e-2") * max(sizes)
+    except Exception:
+        return False
 
 
 def growth(function, c, side):
     """How |f| behaves on one side of c: bounded, integrable, unclear or pole."""
+    import mpmath
+
     distances = (1e-4, 1e-6, 1e-8)
     sizes = [_size(function, c + side * h * max(1.0, abs(c))) for h in distances]
     if all(size is None for size in sizes):
         return "outside", None
     if any(size is None for size in sizes):
         return "unclear", None
+    if any(size == 0 for size in sizes):
+        return ("bounded", None) if max(sizes) < 1e3 else ("unclear", None)
     if any(size == math.inf for size in sizes):
         return "pole", math.inf
     if max(sizes) < 1e3 and sizes[-1] <= 1.5 * sizes[0] + 1:
@@ -319,7 +448,7 @@ def growth(function, c, side):
     if min(sizes) == 0:
         return "bounded", None
     orders = [
-        math.log(float(sizes[i + 1] / sizes[i])) / math.log(distances[i] / distances[i + 1])
+        float(mpmath.log(sizes[i + 1] / sizes[i])) / math.log(distances[i] / distances[i + 1])
         for i in range(2)
     ]
     order = min(orders)
@@ -334,35 +463,31 @@ def growth(function, c, side):
 
 
 def _tails(expr, function, lo, hi, report):
-    from symbolic_methods import _waves_run_away
-
     from solving import oo
 
     for end, sign in ((hi, 1), (lo, -1)):
-        if end not in (oo, -oo):
-            continue
-        kind = "unclear"
-        if not _waves_run_away(expr, 0.0, sign * math.inf):
-            kind = _tail_kind(expr, function, sign)
-        report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
+        if end in (oo, -oo):
+            kind = _tail_kind(expr, function, end, sign)
+            report["tails"].append({"end": "∞" if sign > 0 else "-∞", "kind": kind})
 
 
-def _tail_kind(expr, function, sign):
+def _tail_kind(expr, function, end, sign):
+    from convergence import decide
     from parser_utils import x_sym
+    from symbolic_methods import _waves_run_away
 
-    from solving import Poly, exp
+    from solving import Dummy, exp
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
 
-    if expr.func == exp and expr.args[0].is_polynomial(x_sym):
-        polynomial = Poly(expr.args[0], x_sym)
-        leading = polynomial.LC() * sign ** polynomial.degree()
-        if polynomial.degree() > 0 and leading.is_negative:
-            return "convergent"
-        if leading.is_positive:
-            return "divergent"
-    found = _leading(expr, 0, sign, infinity=True)
-    if found is not None:
-        power, times = found
-        return "convergent" if power > 1 or (power == 1 and times < -1) else "divergent"
+    h = Dummy("h", positive=True)
+    verdict = decide(_near(expr, end, sign, h), h)
+    if verdict is not None:
+        return verdict
+    if _waves_run_away(expr, 0.0, sign * math.inf):
+        return "unclear"
+    if expr.atoms(TrigonometricFunction):
+        # Peaks between samples would be missed, as in exp(-x^2*sin(x)^2).
+        return _tail_by_periods(expr, sign)
     # Resolve slow exponentials before estimating a decay rate from the envelope.
     scale = 1.0
     for wave in expr.atoms(exp):
@@ -370,6 +495,47 @@ def _tail_kind(expr, function, sign):
         if rate.is_number and rate.is_real and rate.is_nonzero:
             scale = max(scale, min(1e12, 1 / abs(float(rate))))
     return _tail(function, sign, scale)
+
+
+def _tail_by_periods(expr, sign):
+    """The areas over single periods far out: like n^-p, they decide for an integrand that
+    keeps its sign."""
+    import own_precision
+    from parser_utils import x_sym
+
+    from solving import pi
+    from solving.functions.elementary.trigonometric import TrigonometricFunction
+
+    rates = {wave.args[0].diff(x_sym) for wave in expr.atoms(TrigonometricFunction)}
+    if not all(rate.is_number and rate.is_nonzero and (rate / pi).is_real for rate in rates):
+        return "unclear"
+    slowest = min(abs(rate) for rate in rates)
+    if not all((rate / slowest).is_Rational for rate in rates):
+        return "unclear"
+    count = math.lcm(*(int((rate / slowest).q) for rate in rates))
+    function = own_precision.function(x_sym, expr, 20)
+    areas = []
+    try:
+        mpmath = own_precision.context(20)
+        period = 2 * mpmath.pi * count / mpmath.mpf(str(slowest.evalf(30)))
+        for turns in (64, 256, 1024):
+            pieces = [sign * period * (turns + mpmath.mpf(k) / 8) for k in range(9)]
+            values = [
+                mpmath.quad(function, pair, maxdegree=8)
+                for pair in zip(pieces, pieces[1:], strict=False)
+            ]
+            signs = {bool(value > 0) for value in values if value}
+            if len(signs) > 1:
+                return "unclear"
+            areas.append(abs(sum(values)))
+        if not all(areas):
+            return "convergent" if areas[-1] == 0 else "unclear"
+        orders = [float(mpmath.log(areas[i] / areas[i + 1]) / mpmath.log(4)) for i in range(2)]
+    except Exception:
+        return "unclear"
+    if abs(orders[0] - orders[1]) > 0.02:
+        return "unclear"
+    return "divergent" if orders[1] <= 1.005 else "convergent" if orders[1] >= 1.05 else "unclear"
 
 
 def _tail(function, sign, scale=1.0):
@@ -586,8 +752,8 @@ def analysis_lines(report) -> list[dict[str, str]]:
         elif kind == "conditional":
             lines.append(
                 _line(
-                    "At x = 0, t = 1/x gives an oscillating tail with decreasing "
-                    "amplitude tending to zero. It converges conditionally by Dirichlet’s test."
+                    f"Near {where} the integrand oscillates ever faster, and the areas of its "
+                    "waves shrink to zero. The integral converges there by Dirichlet’s test."
                 )
             )
         elif kind == "integrable":
@@ -617,6 +783,8 @@ def analysis_lines(report) -> list[dict[str, str]]:
             "convergent": f"As {end} the integrand decays faster than 1/|x|: that end converges.",
             "divergent": f"As {end} the integrand does not decay faster than 1/|x|: "
             "the integral diverges.",
+            "conditional": f"As {end} the integrand oscillates and the areas of its waves shrink "
+            "to zero: that end converges by Dirichlet’s test.",
             "unclear": f"As {end} the integrand decays too slowly or oscillates to decide "
             "from its size alone.",
         }[tail["kind"]]

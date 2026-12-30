@@ -322,7 +322,8 @@ def analysis_decision(path, context, analysis) -> dict | None:
     if analysis is None:
         # Without a report (it ran out of time), poles of rational functions are still found.
         return divergent_result(path, context) if has_rational_pole(context) else None
-    if analysis.get("pole_inside"):
+    if analysis.get("convergence") == "divergent":
+        # A pole in the interval, or an infinite limit where the area does not settle.
         return divergent_result(path, context)
     if analysis.get("zero_by_symmetry") and path == "exact":
         return zero_by_symmetry(path, context)

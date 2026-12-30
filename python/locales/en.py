@@ -172,7 +172,7 @@ UI = {
     "exact_searching": "Looking for an exact form…",
     "engine_note": "✓ {engine} · checked numerically",
     "engine_divergent": "{engine} finds that the integral diverges.",
-    "analysis_divergent_note": "The analysis found a pole in the interval, so no value from {engine} is used.",
+    "analysis_divergent_note": "The analysis shows that this integral diverges, so no value from {engine} is used.",
     "symmetry_note": "Exact by symmetry: an odd integrand on an interval symmetric about 0.",
     "analysis_title": "Analysis",
     "compare_engines": "Compare Engines",

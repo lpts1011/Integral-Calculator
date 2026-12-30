@@ -163,7 +163,16 @@ class GiacProcess(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             script, pid_file = _sleeping_program(folder)
             cancel = threading.Event()
-            threading.Timer(1.5, cancel.set).start()
+
+            def cancel_when_started():
+                # The program writes its pid first; a busy computer needs a while.
+                end = time.monotonic() + 20
+                while time.monotonic() < end and not pid_file.exists():
+                    time.sleep(0.05)
+                time.sleep(0.2)
+                cancel.set()
+
+            threading.Thread(target=cancel_when_started, daemon=True).start()
             with self.assertRaises(CalculationCancelled):
                 run_isolated(_run_program, (str(script),), timeout=30, cancel=cancel)
             self.assertTrue(_gone(int(pid_file.read_text())))

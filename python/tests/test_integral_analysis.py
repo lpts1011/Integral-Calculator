@@ -49,14 +49,15 @@ class SingularityTests(unittest.TestCase):
         for func, convergence in (
             ("1/(x*log(x))", "divergent"),
             ("1/(x*log(x)^2)", "convergent"),
+            ("1/(x*log(x)*log(-log(x)))", "divergent"),
+            ("1/(x*log(x)*log(-log(x))^2)", "convergent"),
         ):
             with self.subTest(func=func):
-                report = analyze_bounds(func, "0", "1/2")
+                report = analyze_bounds(func, "0", "1/10")
                 self.assertEqual(report["convergence"], convergence)
 
-    def test_a_borderline_growth_is_left_undecided(self):
-        # The integral is ln(ln(-ln x)), which diverges more slowly than anything here tells.
-        report = analyze_bounds("1/(x*log(x)*log(-log(x)))", "0", "1/10")
+    def test_what_no_theorem_covers_is_left_undecided(self):
+        report = analyze_bounds("1/(x+x^2*sin(1/x))", "0", "1")
         self.assertEqual(report["convergence"], "unknown")
         self.assertFalse(report["pole_inside"])
 
@@ -86,10 +87,17 @@ class TailTests(unittest.TestCase):
         # Only a pole on the finite part decides the result before the engines.
         self.assertFalse(report["pole_inside"])
 
-    def test_an_oscillating_tail_is_not_decided(self):
-        report = analyze_bounds("sin(x)/x", "1", "oo")
-        self.assertEqual(report["tails"], [{"end": "∞", "kind": "unclear"}])
-        self.assertEqual(report["convergence"], "unknown")
+    def test_an_oscillating_tail_is_decided_by_the_areas_of_its_waves(self):
+        for func, kind, convergence in (
+            ("sin(x)/x", "conditional", "convergent"),
+            ("sin(x^2)", "conditional", "convergent"),
+            ("sin(x)", "divergent", "divergent"),
+            ("abs(sin(x))/x", "divergent", "divergent"),
+        ):
+            with self.subTest(func=func):
+                report = analyze_bounds(func, "1", "oo")
+                self.assertEqual(report["tails"], [{"end": "∞", "kind": kind}])
+                self.assertEqual(report["convergence"], convergence)
 
 
 class SymmetryTests(unittest.TestCase):

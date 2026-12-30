@@ -49,6 +49,8 @@ There is one engine, in `python/`. Fix a wrong answer there and both the app and
 - `symbolic_service.py`: runs work at once, within a time limit, instead of in a process of its own.
 - `integral_dispatcher.py`: the order in which the engines are asked.
 
+Whether an integral converges is decided in `convergence.py`, by theorems, and what they do not cover is reported as undecided. `endpoint_quadrature.py` gives the number that an exact value must agree with. Neither may guess: an answer of "I cannot tell" is right, a wrong value is not.
+
 Keep it to these. Add a regression test in `python/tests/`; most of them run with both engines (see the list in `python/browser/run_tests.py`).
 
 ## The Canvas page
@@ -63,9 +65,9 @@ The program is in English only, and the engine's texts are in `python/locales/en
 
 ## Release
 
-Versions are `MAJOR.MINOR`, tags `vMAJOR.MINOR`. The app and the website have the same version, in `VERSION`.
+Versions are `MAJOR.MINOR.PATCH`, tags `vMAJOR.MINOR.PATCH`. The app and the website have the same version, in `VERSION`. Numbers below 2.0.0 belong to the [projects before](docs/VERSIONS.md) and are not used again.
 
-1. Update `VERSION`, the README (also its note under Download) and [CHANGELOG.md](CHANGELOG.md), and open a pull request. It is squash-merged when the checks pass.
+1. Update `VERSION`, the README and [CHANGELOG.md](CHANGELOG.md), and open a pull request. It is squash-merged when the checks pass.
 2. Build the app from the merged commit, with `python -m pip install pyinstaller==6.21.0` and `PYTHON_BIN="$PWD/.venv/bin/python" desktop/packaging/build_app.sh`. Test an unzipped copy with `--self-test report.json`.
 3. Run the workflow **Website** by hand to publish the site, and check it.
 4. Create the release with the app and a ZIP of the sources.

@@ -189,7 +189,8 @@ def _diverges(result):
 def _agree(first, second):
     if not (math.isfinite(first) and math.isfinite(second)):
         return False
-    return abs(first - second) <= CHECK_TOLERANCE * max(1.0, abs(first), abs(second))
+    # Relative, so that 0 does not pass for 1e-6. A sum that is exactly 0 leaves some rounding.
+    return abs(first - second) <= max(CHECK_TOLERANCE * max(abs(first), abs(second)), 1e-10)
 
 
 DIVERGENT_MESSAGE = "The integral diverges: its value grows without bound near the limits."
@@ -396,9 +397,27 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         independent = second is not None and second[0] != third[0]
         return third if independent and _agree(second[0], third[0]) else None
     if _agree(first[0], exact_value):
-        return None
+        if abs(exact_value) >= 1e-9:
+            return None
+        # Both rules can miss a narrow peak, and then a wrong 0 looks confirmed.
+        careful = _careful(expr, lower, upper)
+        return None if careful is None or _agree(careful[0], exact_value) else careful
     second = _second_opinion(expr, f_num, lower, upper, cancel)
     return first if second is not None and _agree(first[0], second[0]) else None
+
+
+def _careful(expr, lower, upper):
+    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None."""
+    import endpoint_quadrature
+
+    return endpoint_quadrature.number(expr, *_exact_ends(lower, upper))
+
+
+def _exact_ends(lower, upper):
+    return [
+        nsimplify(end, rational=True) if math.isfinite(end) else (oo if end > 0 else -oo)
+        for end in (lower, upper)
+    ]
 
 
 def _was_checked(expr, lower, upper, value):
@@ -409,8 +428,13 @@ def _was_checked(expr, lower, upper, value):
         found = _gauss_kronrod(expr, build_numeric_callable(expr), lower, upper, None)
     except Exception:
         found = None
-    found = found or tanh_sinh(expr, lower, upper)
-    return found is not None and _agree(found[0], value)
+    if found is not None and _agree(found[0], value):
+        return True
+    for rule in (tanh_sinh, _careful):
+        second = rule(expr, lower, upper)
+        if second is not None and _agree(second[0], value):
+            return True
+    return False
 
 
 def _second_opinion(expr, f_num, lower, upper, cancel):
@@ -536,12 +560,15 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
-            unchecked = checked is None and not _was_checked(
-                expr,
-                parse_input_to_float(lower_text),
-                parse_input_to_float(upper_text),
-                numeric_value,
-            )
+            ends = [parse_input_to_float(end) for end in (lower_text, upper_text)]
+            unchecked = checked is None and not _was_checked(expr, *ends, numeric_value)
+            if unchecked or checked is not None:
+                # Two of the ordinary rules can miss the same peak, and none of them takes
+                # sin(1/x)/x. This one decides when it has an answer.
+                careful = _careful(expr, *ends)
+                if careful is not None:
+                    right = _agree(careful[0], numeric_value)
+                    checked, unchecked = (None if right else careful), False
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -773,14 +800,42 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
             )
             if transformed is not None:
                 return transformed
-        return _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
+        found = _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
+        if math.isnan(found[0]) or math.isnan(found[1] or 0.0):
+            raise ValueError(NOT_CONVERGED_MESSAGE)
+        if _confirmed(func_str, lower_text, upper_text, found[0]):
+            return found
+        # A peak between the samples makes this rule report a wrong number as converged.
+        return _careful_number(func_str, lower_text, upper_text) or found
     except CalculationCancelled:
         raise
     except Exception:
-        found = _high_precision_number(func_str, lower_text, upper_text)
+        found = _careful_number(func_str, lower_text, upper_text) or _high_precision_number(
+            func_str, lower_text, upper_text
+        )
         if found is None:
             raise
         return found
+
+
+def _confirmed(func_str, lower_text, upper_text, value) -> bool:
+    expr = evaluate_symbolic_function(func_str)
+    if expr.is_polynomial(x_sym):
+        return True
+    if abs(value) < 1e-9:
+        return False  # Both rules can miss the same peak, and then both say 0.
+    second = tanh_sinh(expr, parse_input_to_float(lower_text), parse_input_to_float(upper_text))
+    return second is not None and _agree(second[0], value)
+
+
+def _careful_number(func_str, lower_text, upper_text):
+    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None."""
+    import endpoint_quadrature
+
+    expr = evaluate_symbolic_function(func_str)
+    return endpoint_quadrature.number(
+        expr, parse_input_to_solving(lower_text), parse_input_to_solving(upper_text)
+    )
 
 
 def _high_precision_number(func_str, lower_text, upper_text):

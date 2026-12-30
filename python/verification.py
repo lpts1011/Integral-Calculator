@@ -93,28 +93,26 @@ def verify(path, context, result, cancel=None) -> str:
 
 
 def settle(path, context, result, analysis, cancel=None):
-    """The answer to show beside a point where the integrand has no value.
+    """The answer to show beside a point that the analysis could not judge.
 
     F(b) - F(a) is finite even when F jumps or runs away inside the interval, and an odd
-    integrand looks like 0. So where the analysis could not judge a point, an exact value
-    counts only when a number confirms it. Elsewhere the engines have compared it with one,
-    and here only a value they could not check must not be contradicted.
-    Otherwise the integral diverges, if an antiderivative shows that, or only its number is
-    given; ValueError when there is no number either."""
+    integrand looks like 0. A number that contradicts the exact value takes its place. Where
+    there is none, an antiderivative may show that the integral diverges. If it does not, the
+    value stays and says that nothing could confirm it."""
     points = (analysis or {}).get("points") or []
-    kind = result.get("raw_type", result.get("type"))
     unclear = [point for point in points if point["kind"] == "unclear"]
-    if not context.get("lower") or kind not in ("exact", "recognized"):
-        return result
-    if not unclear and not (points and result.get("unchecked")):
+    kind = result.get("raw_type", result.get("type"))
+    if not unclear or not context.get("lower") or kind not in ("exact", "recognized"):
         return result
     verdict = verify(path, context, result, cancel)
-    if verdict == "passed" or (verdict == "unchecked" and not unclear):
+    if verdict == "passed":
         return result
     import calculation
 
-    if unclear and runs_away(context, unclear, cancel):
+    if runs_away(context, unclear, cancel):
         return calculation.divergent_result(path, context)
+    if verdict == "unchecked":
+        return {**result, "unchecked": True}
     engine = {key: result[key] for key in ("engine",) if key in result}
     return {**calculation.numerical_fallback_result(context, path, cancel=cancel), **engine}
 

@@ -258,7 +258,7 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(record["display_value"], calculation.DIVERGENT)
 
     def test_powers_near_one_are_not_called_divergent(self):
-        """The website said so of the first until 11.0. A sampled slope cannot tell."""
+        """The website said so of the first until 2.0. A sampled slope cannot tell."""
         for function, lower, upper, expected in (
             ("cos(x)/x^(99/100)", "0", "1", 99.76140644368783),
             ("1/x^(99/100)", "0", "1", 100),
