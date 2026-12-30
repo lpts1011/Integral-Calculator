@@ -62,11 +62,16 @@ def _without_steps(context):
     """A definite integral whose integrand no textbook rule integrates.
 
     SymPy can take all its time on such an integral, so the calculator's own
-    rules are asked first.
+    rules are asked first. Not for nested roots, where a substitution answers at once.
     """
+    from parser_utils import evaluate_symbolic_function
+    from root_substitution import nested_roots
+
     if not context["lower"]:
         return False
     try:
+        if nested_roots(evaluate_symbolic_function(context["resolved_func"])):
+            return False
         with time_limit(LESSON_SECONDS):
             return calculation._derive_lesson(context["resolved_func"]) is None
     except Exception:

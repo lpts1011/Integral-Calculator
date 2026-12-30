@@ -3,11 +3,13 @@
 import math
 import time
 import unittest
+from unittest.mock import patch
 
 import antiderivative_rules
 import calculation
 import definite_rules
 import rule_answers
+import symbolic_methods
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving
 from symbolic_service import BESIDE, MAIN
 
@@ -253,6 +255,43 @@ class AutoTests(unittest.TestCase):
     def test_a_borderline_divergence_is_not_overruled_by_samples(self):
         record = auto("1/(x*log(x))", "2", "inf")
         self.assertEqual(record["display_value"], calculation.DIVERGENT)
+
+    def test_powers_near_one_are_not_called_divergent(self):
+        """The website said so of the first until 11.0. A sampled slope cannot tell."""
+        for function, lower, upper, expected in (
+            ("cos(x)/x^(99/100)", "0", "1", 99.76140644368783),
+            ("1/x^(99/100)", "0", "1", 100),
+            ("1/x^(101/100)", "1", "inf", 100),
+            ("1/x^(101/100)", "0", "1", None),
+            ("1/x^(99/100)", "1", "inf", None),
+        ):
+            with self.subTest(function=function, lower=lower):
+                record = auto(function, lower, upper)
+                if expected is None:
+                    self.assertEqual(record["display_value"], calculation.DIVERGENT)
+                    continue
+                value = record["numeric_value"]
+                if value is None:
+                    value = float(calculation._parse_answer(str(record["raw"])).evalf())
+                self.assertAlmostEqual(value, expected, places=6)
+
+    def test_nested_roots_do_not_wait_for_sympy(self):
+        for lower, upper, expected in (
+            ("-8", "8", "801/140 - 1107*3**(1/3)/140"),
+            ("1", "-1", "99*2**(1/3)/70"),
+            ("0", "1", "-81/140"),
+        ):
+            with (
+                self.subTest(lower=lower),
+                patch("symbolic_methods.integrate", side_effect=AssertionError("asked")),
+            ):
+                context = calculation.read_context("(x^(1/3)-1)^(1/3)", "", lower, upper)
+                found = symbolic_methods._compute_tab1_result_direct(
+                    context["resolved_func"], lower, upper
+                )
+                self.assertEqual(found["raw_result"], expected)
+                # The interval is split at the corner x = 1, so a number confirms the value.
+                self.assertFalse(found["unchecked"])
 
     def test_values_are_recognised(self):
         for function, lower, upper, expected in (
