@@ -1,4 +1,4 @@
-// Draws IntegralStudio.icns from icon.svg with the Chromium of IntegralCanvas's tests:
+// Draws IntegralStudio.icns from icon.svg with the Chromium of the website's tests:
 //     node icon/make_icon.cjs
 const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");

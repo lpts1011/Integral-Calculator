@@ -44,9 +44,19 @@ class SingularityTests(unittest.TestCase):
         self.assertEqual(report["convergence"], "convergent")
         self.assertFalse(report["pole_inside"])
 
+    def test_powers_of_a_logarithm_decide_beside_one_over_x(self):
+        # Sampling cannot tell these apart; the leading term can.
+        for func, convergence in (
+            ("1/(x*log(x))", "divergent"),
+            ("1/(x*log(x)^2)", "convergent"),
+        ):
+            with self.subTest(func=func):
+                report = analyze_bounds(func, "0", "1/2")
+                self.assertEqual(report["convergence"], convergence)
+
     def test_a_borderline_growth_is_left_undecided(self):
-        # 1/(x log x) grows a little slower than 1/x and still diverges at 0.
-        report = analyze_bounds("1/(x*log(x))", "0", "1/2")
+        # The integral is ln(ln(-ln x)), which diverges more slowly than anything here tells.
+        report = analyze_bounds("1/(x*log(x)*log(-log(x)))", "0", "1/10")
         self.assertEqual(report["convergence"], "unknown")
         self.assertFalse(report["pole_inside"])
 

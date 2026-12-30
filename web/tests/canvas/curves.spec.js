@@ -170,5 +170,5 @@ test("typing works while the engine loads, and a failed load says so", async ({p
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   await page.keyboard.type("y=x");
   await expect(page.locator("#status")).toContainText("could not load", {timeout: 15_000 * SLOW});
-  expect(await page.evaluate(() => window.sheet.lines[0].latex)).toBe("y=x");
+  await expect.poll(() => page.evaluate(() => window.sheet.lines[0].latex)).toBe("y=x");
 });

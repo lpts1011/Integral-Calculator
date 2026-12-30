@@ -73,6 +73,8 @@ jobs:
           PYODIDE_CACHE: ${{ github.workspace }}/web/.pyodide-cache
         run: npx playwright test
       - name: Run the Canvas page tests
+        # Also when a test above failed, so that both results are known.
+        if: ${{ !cancelled() }}
         # Those with the engine of the Mac app need its packages, and run on a Mac only.
         working-directory: web/tests
         env:

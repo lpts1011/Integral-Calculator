@@ -39,7 +39,7 @@
 
 > **11.0 is not released yet.** Until it is, the links to the website and the latest release lead to Integral Calculator, the version before. Integral Studio 1.6 for Mac is [here](https://github.com/lpts1011/IntegralStudio/releases/latest), its website [here](https://lpts1011.github.io/Integral-Studio-Web/).
 
-- **Mac** (Apple silicon, macOS 13 or later): [the latest release](https://github.com/lpts1011/Integral-Calculator/releases/latest), the ZIP with `macOS-arm64` in its name. Unzip it and open the app with right-click → **Open** the first time. It is signed ad hoc and not notarized by Apple.
+- **Mac** (Apple silicon, made for macOS 14 or later; it can start on macOS 13, which is not tested): [the latest release](https://github.com/lpts1011/Integral-Calculator/releases/latest), the ZIP with `macOS-arm64` in its name. Unzip it and open the app with right-click → **Open** the first time. It is signed ad hoc and not notarized by Apple.
 - **Any other computer, tablet or phone**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
 - **Windows**: the last desktop version is [v10.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v10.0). The Windows build has no Giac or FriCAS; it uses SymPy and the Rubi rules. The website has all four.
 
