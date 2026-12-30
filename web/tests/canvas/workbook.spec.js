@@ -2,7 +2,7 @@ const {test,expect} = require("@playwright/test");
 
 const lines = page => page.evaluate(() => sheet.lines.map(l => l.latex));
 test.beforeEach(async ({page}) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine","ready",{timeout:15000});
 });
 

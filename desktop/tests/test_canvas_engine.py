@@ -1,4 +1,4 @@
-"""Integral Calculator's engine behind the server: answers, refusals and tidying up."""
+"""The engine behind the Canvas page: answers, refusals and tidying up."""
 
 import json
 import os
@@ -12,11 +12,11 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import desktop_engine  # noqa: E402
-import serve  # noqa: E402
+import canvas_engine  # noqa: E402
+import canvas_server  # noqa: E402
 
 
 def running(pid: int) -> bool:
@@ -25,7 +25,7 @@ def running(pid: int) -> bool:
 
 class ProcessTests(unittest.TestCase):
     def test_stop_closes_both_pipes(self):
-        worker = desktop_engine._Process(
+        worker = canvas_engine._Process(
             [sys.executable, "-c", "import time; time.sleep(30)"], os.environ.copy()
         )
         worker.stop()
@@ -34,25 +34,24 @@ class ProcessTests(unittest.TestCase):
         self.assertTrue(worker.ended)
 
     def test_worker_exit_closes_output_before_cleanup(self):
-        worker = desktop_engine._Process([sys.executable, "-c", "pass"], os.environ.copy())
+        worker = canvas_engine._Process([sys.executable, "-c", "pass"], os.environ.copy())
         self.addCleanup(worker.stop)
         with worker.changed:
             self.assertTrue(worker.changed.wait_for(lambda: worker.ended, timeout=5))
         self.assertTrue(worker.process.stdout.closed)
 
 
-@unittest.skipUnless(desktop_engine._home(), "Integral Calculator is not on this computer")
 class EngineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server = serve.Server(("127.0.0.1", 0), serve.Handler)
+        cls.server = canvas_server.Server()
         cls.address = f"http://127.0.0.1:{cls.server.server_address[1]}"
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.id = cls.post("start", {})[1]["id"]
 
     @classmethod
     def tearDownClass(cls):
-        serve.desktop.stop_all()
+        cls.server.engine.stop_all()
         cls.server.shutdown()
         cls.server.server_close()
 
@@ -84,7 +83,7 @@ class EngineTests(unittest.TestCase):
             [engine["id"] for engine in self.call("engines")], ["sympy", "rubi", "fricas", "giac"]
         )
 
-    def test_answers_that_need_the_desktop_engines(self):
+    def test_answers_that_need_the_canvas_engines(self):
         _, result = self.solve("sqrt(tan(x))")
         self.assertIn("log", result["model"]["exact"]["latex"])
         self.assertTrue(result["antiderivative"])
@@ -101,8 +100,8 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["model"]["exact"]["text_key"], "engine_no_form")
 
     def test_fricas_checks_the_result(self):
-        started, _ = self.solve("x^2", "0", "1")
-        said = self.call("check_with_fricas", started["context"])
+        started, result = self.solve("x^2", "0", "1")
+        said = self.call("check_with_fricas", started["context"], result["shown"])
         self.assertEqual((said["state"], said["fills"]), ("agrees", False))
 
     def test_the_engines_are_compared(self):
@@ -112,6 +111,14 @@ class EngineTests(unittest.TestCase):
         table = self.call("compare", started["context"], started["path"])
         self.assertEqual(len(table["rows"]), 4)
         self.assertIn("4 engines agree", table["summary"])
+
+    def test_the_page_gets_the_engine_of_this_computer(self):
+        canvas_server.build_site()
+        with urllib.request.urlopen(f"{self.address}/compute.js") as reply:
+            script = reply.read().decode()
+        self.assertLess(script.index("integralStudioPort = () =>"), script.index("window.compute"))
+        with urllib.request.urlopen(f"{self.address}/canvas/") as reply:
+            self.assertIn("../compute.js", reply.read().decode())
 
     def test_other_pages_are_refused(self):
         body = {"id": self.id, "name": "ping", "args": []}
@@ -133,7 +140,7 @@ class EngineTests(unittest.TestCase):
 
     def test_a_stopped_process_is_gone_at_once_even_while_it_works(self):
         name = self.post("start", {})[1]["id"]
-        process = serve.desktop.processes[name].process
+        process = self.server.engine.processes[name].process
         self.post("call", {"id": name, "name": "ping", "args": []})
         started = self.post(
             "call",
@@ -154,12 +161,11 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(running(process.pid))
 
     def test_forgotten_processes_are_ended(self):
-        engine = desktop_engine.DesktopEngine()
+        engine = canvas_engine.DesktopEngine()
         with (
-            mock.patch.object(desktop_engine, "FORGOTTEN_SECONDS", -1),
-            mock.patch.object(desktop_engine.time, "sleep", lambda _: threading.Event().wait(0.2)),
+            mock.patch.object(canvas_engine, "FORGOTTEN_SECONDS", -1),
+            mock.patch.object(canvas_engine.time, "sleep", lambda _: threading.Event().wait(0.2)),
         ):
-            self.assertTrue(engine.available())
             engine.start()
             end = time.monotonic() + 5
             while engine.processes and time.monotonic() < end:
@@ -168,8 +174,8 @@ class EngineTests(unittest.TestCase):
 
     def test_a_worker_ends_with_its_server(self):
         code = (
-            f"import sys; sys.path.insert(0, {str(ROOT)!r}); import desktop_engine as d\n"
-            "e = d.DesktopEngine(); e.available(); n = e.start(); e.call(n, 'ping', [])\n"
+            f"import sys; sys.path.insert(0, {str(ROOT)!r}); import canvas_engine as d\n"
+            "e = d.DesktopEngine(); n = e.start(); e.call(n, 'ping', [])\n"
             "print(e.processes[n].process.pid, flush=True); import os; os._exit(1)"
         )
         environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
@@ -181,14 +187,6 @@ class EngineTests(unittest.TestCase):
         while running(pid) and time.monotonic() < end:
             time.sleep(0.1)
         self.assertFalse(running(pid))
-
-
-class WithoutTheDesktopVersion(unittest.TestCase):
-    def test_the_reason_is_given(self):
-        with mock.patch.dict(os.environ, {"INTEGRAL_CALCULATOR_HOME": "/nowhere"}):
-            engine = desktop_engine.DesktopEngine()
-            self.assertFalse(engine.available())
-            self.assertIn("not found", engine.reason)
 
 
 if __name__ == "__main__":

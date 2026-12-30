@@ -37,7 +37,7 @@ class QtPackagingTests(unittest.TestCase):
         # The front page once said v7.0 while the program was at 7.4.
         version = (PROJECT_ROOT.parent / "VERSION").read_text(encoding="utf-8").strip()
         readme = (PROJECT_ROOT.parent / "README.md").read_text(encoding="utf-8")
-        self.assertIn(f"**v{version} · Milestone Edition", readme)
+        self.assertIn(f"**v{version} · Studio Edition", readme)
 
     def test_entry_point_uses_qt_app(self):
         source = (PROJECT_ROOT / "Integral_Calculator.py").read_text(encoding="utf-8")

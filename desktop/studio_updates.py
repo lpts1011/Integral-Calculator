@@ -10,7 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-PROJECT = "lpts1011/IntegralStudio"
+PROJECT = "lpts1011/Integral-Calculator"
 LATEST = f"https://api.github.com/repos/{PROJECT}/releases/latest"
 RELEASES = f"https://github.com/{PROJECT}/releases/latest"
 TIME_LIMIT_MS = 15_000

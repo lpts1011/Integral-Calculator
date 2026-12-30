@@ -1,5 +1,5 @@
 {
-  "name": "Integral Studio Web",
+  "name": "Integral Studio",
   "short_name": "Studio",
   "description": "Calculate integrals in your browser, with steps and a graph.",
   "start_url": "./",

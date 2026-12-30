@@ -1485,7 +1485,7 @@
   fetch("version.json")
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
-      if (data && data.version) g_ctl.lblVersion.textContent = `Integral Studio Web v${data.version}`;
+      if (data && data.version) g_ctl.lblVersion.textContent = `Integral Studio v${data.version}`;
     })
     .catch(() => {});
 })();

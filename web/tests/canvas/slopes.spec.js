@@ -7,7 +7,7 @@ let problems;
 test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.waitForTimeout(100);
 });

@@ -4,7 +4,7 @@ const {expect, test} = require("@playwright/test");
 const SOLVED = {timeout: 20_000};
 
 async function fill(page) {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.evaluate(() => {
     const {sheet} = window;
@@ -17,6 +17,9 @@ async function fill(page) {
   });
   await expect(page.locator(".answer math-span")).toHaveCount(6, SOLVED);
   await expect(page.locator("body")).toHaveAttribute("data-busy", "false", SOLVED);
+  // FriCAS checks the finished answers a moment later.
+  await expect.poll(() => page.evaluate(() => window.sheet.lines.some(({id}) =>
+    window.solver.state(id)?.fricas?.state === "checking")), SOLVED).toBe(false);
   await page.locator("#lines").evaluate((list) => { list.scrollTop = 1e6; });
 }
 

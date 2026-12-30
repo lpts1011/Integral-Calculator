@@ -8,7 +8,7 @@ const shown = (page) => page.locator("#lines math-field").evaluateAll((fields) =
 const PAUSE = 700;
 
 test.beforeEach(async ({page}) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   await page.waitForTimeout(100);
 });

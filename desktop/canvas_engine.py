@@ -1,7 +1,7 @@
-"""Integral Calculator's own engine for the page: SymPy, the Rubi rules, FriCAS and Giac.
+"""The desktop engine for the Canvas page: SymPy, the Rubi rules, FriCAS and Giac.
 
-It runs as separate processes, one for each solver of the page, so that a
-calculation can be stopped. Integral Calculator is only read and run, never changed.
+It runs as separate processes (canvas_worker.py), one for each solver of the page, so
+that a calculation can be stopped.
 """
 
 from __future__ import annotations
@@ -14,13 +14,10 @@ import secrets
 import subprocess
 import threading
 import time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-WORKER = ROOT / "python" / "native_worker.py"
-RUNTIME = "Contents/Resources/fricas-runtime"
-APP = "Integral_Calculator_Python.app"
-# A page asks for its processes this often (web/js/desktop-port.js), or less often
+from studio_paths import engine_command
+
+# A page asks for its processes this often (canvas_port.js), or less often
 # when it is in the background. A process nobody asks for is ended.
 FORGOTTEN_SECONDS = 180
 MOST_PROCESSES = 12
@@ -28,37 +25,6 @@ MOST_PROCESSES = 12
 
 class Gone(LookupError):
     """The process was stopped or has ended."""
-
-
-def _home() -> Path | None:
-    """The folder of Integral Calculator's source."""
-    given = os.environ.get("INTEGRAL_CALCULATOR_HOME")
-    for folder in [Path(given)] if given is not None else [ROOT.parent / "Integral-Calculator"]:
-        if (folder / "python" / "calculation.py").is_file():
-            return folder
-    return None
-
-
-def _interpreter(home: Path) -> Path | None:
-    """A Python with the packages that Integral Calculator needs."""
-    candidates = [
-        home / ".venv" / "bin" / "python",
-        home / "python" / ".venv" / "bin" / "python",
-        Path.home() / ".venvs" / "integral-calculator" / "bin" / "python",
-    ]
-    for path in candidates:
-        if not path.exists():
-            continue
-        check = [str(path), "-c", "import mpmath, numpy, scipy"]
-        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-            if subprocess.run(check, capture_output=True, timeout=20).returncode == 0:
-                return path
-    return None
-
-
-def _fricas_runtime(home: Path) -> Path | None:
-    apps = [home / APP, home / "python" / "dist" / APP, Path("/Applications") / APP]
-    return next((app / RUNTIME for app in apps if (app / RUNTIME).is_dir()), None)
 
 
 class _Process:
@@ -124,39 +90,17 @@ class DesktopEngine:
     def __init__(self):
         self.processes: dict[str, _Process] = {}
         self.lock = threading.Lock()
-        self.reason = ""
-        self.command: list[str] = []
-        self.environment: dict[str, str] = {}
-        self._found: bool | None = None
-
-    def available(self) -> bool:
-        with self.lock:
-            if self._found is None:
-                self._found = self._find()
-                if self._found:
-                    threading.Thread(target=self._clean_up, daemon=True).start()
-            return self._found
-
-    def _find(self) -> bool:
-        home = _home()
-        if home is None:
-            self.reason = "Integral Calculator was not found."
-            return False
-        interpreter = _interpreter(home)
-        if interpreter is None:
-            self.reason = "The Python of Integral Calculator was not found."
-            return False
-        self.command = [str(interpreter), str(WORKER), str(home / "python")]
-        # Integral Calculator's folder stays as it is: no bytecode is written there.
+        self.command = engine_command()
         self.environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-        if runtime := _fricas_runtime(home):
-            self.environment["INTEGRAL_CALCULATOR_FRICAS_RUNTIME"] = str(runtime)
-        return True
+        self._cleaner: threading.Thread | None = None
 
     def start(self) -> str:
         process = _Process(self.command, self.environment)
         name = secrets.token_urlsafe(16)
         with self.lock:
+            if self._cleaner is None:
+                self._cleaner = threading.Thread(target=self._clean_up, daemon=True)
+                self._cleaner.start()
             oldest = sorted(self.processes, key=lambda item: self.processes[item].used)
             spare = [self.processes.pop(item) for item in oldest[: -MOST_PROCESSES + 1]]
             self.processes[name] = process

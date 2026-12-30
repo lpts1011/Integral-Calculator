@@ -5,7 +5,7 @@ for (const available of [true,false]) {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     if (!available) await page.route("**/numerics.wasm", route => route.abort());
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.locator("body")).toHaveAttribute("data-engine","ready",{timeout:15000});
     await page.locator("math-field").first().click();
     await page.keyboard.type("x^2+y^2=9");
@@ -25,7 +25,7 @@ for (const available of [true,false]) {
 }
 
 test("redraw reuses geometry until the view, formula, limits or detail change", async ({page}) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine","ready",{timeout:15000});
   const checks = await page.evaluate(() => {
     let calls = 0;
@@ -57,11 +57,11 @@ test("redraw reuses geometry until the view, formula, limits or detail change", 
 
 test("signed shading matches the fallback at poles, roots and moving limits", async ({page}) => {
   const capture = async () => {
-    await page.goto("/");
+    await page.goto("./");
     await expect(page.locator("body")).toHaveAttribute("data-engine","ready",{timeout:15000});
     return page.evaluate(async () => {
-      const {curvePath} = await import("/js/numerics.js");
-      const {compile} = await import("/js/compile.js");
+      const {curvePath} = await import("/canvas/js/numerics.js");
+      const {compile} = await import("/canvas/js/compile.js");
       const rust = !!curvePath(Math.sin,{from:-1,to:1,step:.01,low:-1,high:1,yScale:60});
       const images = [];
       graph.signed = "i";

@@ -10,7 +10,7 @@ test.beforeEach(async ({page}) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 async function open(page) {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
   await page.waitForTimeout(100);
 }
@@ -164,7 +164,7 @@ test("five curves move within the time of a frame", async ({page}) => {
 
 test("typing works while the engine loads, and a failed load says so", async ({page}) => {
   await page.route("**/engine.zip", (route) => route.abort());
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   await page.keyboard.type("y=x");
   await expect(page.locator("#status")).toContainText("could not load", {timeout: 15_000});

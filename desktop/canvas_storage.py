@@ -17,6 +17,12 @@ PREFIX = "studio-storage:"
 CHOSEN = "studio-chosen:"
 # Text for the clipboard, from a Copy button.
 COPY = "studio-copy:"
+# What Studio 1.x called the sheet and its history. They stay in the file, so that an
+# older version still opens its own.
+FORMER = {
+    "integral-canvas": "integral-studio:canvas",
+    "integral-canvas-history": "integral-studio:canvas-history",
+}
 SCRIPT = """
 window.studioStorage = (() => {
   const data = %s;
@@ -44,6 +50,9 @@ class CanvasStorage:
                 saved = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(saved, dict):
                     self.data = {k: v for k, v in saved.items() if isinstance(v, str)}
+        for former, name in FORMER.items():
+            if former in self.data:
+                self.data.setdefault(name, self.data[former])
 
     def script(self) -> str:
         # "</" could end a script element; the rest of JSON is JavaScript.

@@ -229,7 +229,7 @@ test("Canvas has the check and the engine, and both modes have them offline", as
     await calculate(page);
     await expect.poll(() => verdict(page)).toBe("agrees");
     await expect.poll(() => page.evaluate(async () => {
-      const name = (await caches.keys()).find((key) => key.startsWith("studioweb-fricas-"));
+      const name = (await caches.keys()).find((key) => key.startsWith("integral-studio-fricas-"));
       return name ? (await (await caches.open(name)).keys()).length : 0;
     })).toBe(3);
     await context.setOffline(true);

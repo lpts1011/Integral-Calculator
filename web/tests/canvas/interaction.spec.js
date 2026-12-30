@@ -6,7 +6,7 @@ let problems;
 test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
   await page.waitForTimeout(100);
 });
@@ -139,7 +139,7 @@ test("no number is shown while the integral is divergent", async ({page}) => {
   await drag(page, 1, -2, async () => {
     await expect(line(page, 1).locator(".answer")).toHaveText("Let go to calculate.");
   });
-  await expect(line(page, 1).locator(".note")).toHaveText("Divergent", SOLVED);
+  await expect(line(page, 1).locator(".note").first()).toHaveText("Divergent", SOLVED);
 });
 
 test("an older reading does not undo a drag", async ({page}) => {
@@ -244,7 +244,7 @@ test("dragging stays smooth while an integral is being solved", async ({page}) =
 
 test("a refresh between typing a slider bound and Enter preserves the edit", async ({page}) => {
   await page.evaluate(async () => {
-    const {Slider} = await import("/js/slider.js");
+    const {Slider} = await import("/canvas/js/slider.js");
     const slider = new Slider({
       onMove: value => { window.moved = value; }, onDone: () => {}, onRange: () => {},
     });

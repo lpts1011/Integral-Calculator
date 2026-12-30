@@ -1,7 +1,6 @@
 // The graph's tools, the animation and the windows.
 const {expect, test} = require("@playwright/test");
 
-test.use({baseURL: "http://127.0.0.1:8798/"});
 
 let problems;
 const SOLVED = {timeout: 15_000};
@@ -9,7 +8,7 @@ const SOLVED = {timeout: 15_000};
 test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.waitForTimeout(100);
 });
@@ -91,7 +90,7 @@ test("the animation adds up the area, ends with the value and follows the pointe
 test("Save gives a picture", async ({page}) => {
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.locator("#save-graph").click()]);
-  expect(download.suggestedFilename()).toBe("IntegralCanvas graph.png");
+  expect(download.suggestedFilename()).toBe("Integral Studio graph.png");
 });
 
 test("examples and history put integrals on the sheet", async ({page}) => {

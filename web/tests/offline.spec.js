@@ -28,11 +28,11 @@ function swConstant(name, text = fs.readFileSync(SCRIPT, "utf8")) {
 }
 
 const fricasCache = () =>
-  /FRICAS_CACHE = "(studioweb-fricas-[0-9a-f]{8})"/.exec(fs.readFileSync(SCRIPT, "utf8"))[1];
+  /FRICAS_CACHE = "(integral-studio-fricas-[0-9a-f]{8})"/.exec(fs.readFileSync(SCRIPT, "utf8"))[1];
 
 // The shell cache's name: the version and the hash of the site's files.
 function shellCache(text) {
-  return `studioweb-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
+  return `integral-studio-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
 }
 
 // The paths a cache holds, relative to the site.
@@ -46,7 +46,7 @@ function cacheKeys(page, name) {
 
 // The Pyodide cache's name: the pinned Pyodide version.
 function pyodideCache(text) {
-  return `studioweb-pyodide-${swConstant("PYODIDE_VERSION", text)}`;
+  return `integral-studio-pyodide-${swConstant("PYODIDE_VERSION", text)}`;
 }
 
 // What the page's caches hold, as paths relative to the site.
@@ -155,7 +155,7 @@ test("manifest and icons", async ({page, request}) => {
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
   expect(manifest).toMatchObject({
-    name: "Integral Studio Web",
+    name: "Integral Studio",
     short_name: "Studio",
     start_url: "./",
     scope: "./",
@@ -183,11 +183,11 @@ test("the cache is named after the version and the files, and nothing is left fr
   await firstVisit(page);
   const {version} = await (await page.request.get("/version.json")).json();
   const names = await page.evaluate(() => caches.keys());
-  expect(shellCache()).toMatch(new RegExp(`^studioweb-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
+  expect(shellCache()).toMatch(new RegExp(`^integral-studio-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
   // FriCAS has a cache of its own as soon as something has fetched it.
   expect(names.filter((name) => name !== fricasCache()).sort())
     .toEqual([shellCache(), pyodideCache()].sort());
-  expect(pyodideCache()).toBe(`studioweb-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
+  expect(pyodideCache()).toBe(`integral-studio-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
 });
 
 test("the cache holds the shell, Pyodide's start-up files and the lazy wheels", async ({page}) => {
@@ -233,8 +233,8 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
     await (await caches.open("ic-8.0-12345678")).put("/desktop.txt", new Response("unrelated"));
     // Integral Calculator Web on the same origin keeps its own copy.
     await (await caches.open("icweb-9.4-12345678")).put("/calculator.txt", new Response("other site"));
-    await (await caches.open("studioweb-old")).put("/old.txt", new Response("old"));
-    await (await caches.open("studioweb-pyodide-0.0.1")).put("/old.txt", new Response("old"));
+    await (await caches.open("integral-studio-old")).put("/old.txt", new Response("old"));
+    await (await caches.open("integral-studio-pyodide-0.0.1")).put("/old.txt", new Response("old"));
     // Shows that the same pin keeps its cache whole, not refilled.
     await (await caches.open(current)).put(
       new URL("pyodide/marker.txt", location.href),
@@ -256,7 +256,7 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   expect(names.sort()).toEqual([
     "ic-8.0-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(), fricasCache(),
   ].sort());
-  expect(shellCache(updated)).toMatch(/^studioweb-9\.9\.9-test-[0-9a-f]{8}$/);
+  expect(shellCache(updated)).toMatch(/^integral-studio-9\.9\.9-test-[0-9a-f]{8}$/);
   const after = await cacheKeys(page, pyodideCache());
   expect(after).toContain("pyodide/marker.txt");
   for (const key of before) expect(after).toContain(key);
@@ -305,7 +305,7 @@ test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculat
     text.replace(`const PYODIDE_VERSION = "${swConstant("PYODIDE_VERSION", text)}"`, 'const PYODIDE_VERSION = "0.0.0-test"')
   );
   const fresh = pyodideCache(updated);
-  expect(fresh).toBe("studioweb-pyodide-0.0.0-test");
+  expect(fresh).toBe("integral-studio-pyodide-0.0.0-test");
 
   // The update arrived during the calculation, and the reload waited for its result.
   const stored = await page.evaluate(() => ({
@@ -322,7 +322,7 @@ test("a Pyodide pin bump starts a fresh Pyodide cache and waits for the calculat
   const names = await page.evaluate(() => caches.keys());
   expect(names).toContain(fresh);
   expect(names).not.toContain(oldPyodide);
-  expect(names.filter((name) => name.startsWith("studioweb-pyodide-"))).toEqual([fresh]);
+  expect(names.filter((name) => name.startsWith("integral-studio-pyodide-"))).toEqual([fresh]);
   const keys = await cacheKeys(page, fresh);
   expect(keys).not.toContain("pyodide/marker.txt");
   expect(keys).toContain("pyodide/pyodide.mjs");

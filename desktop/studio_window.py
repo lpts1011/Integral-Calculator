@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app_version import app_version
 from canvas_server import CanvasServer
 from canvas_storage import CHOSEN, COPY, CanvasStorage
 from qt_style import stylesheet
@@ -47,7 +48,7 @@ from studio_updates import Updates
 from theme_utils import CLASSIC, THEMES
 
 NAME = "Integral Studio"
-VERSION = "1.6"
+VERSION = app_version()
 INTEGRAL, CANVAS = 0, 1
 KEEP_EVERY_MS = 2000
 MODES = ("Integral", "Canvas")
@@ -118,11 +119,10 @@ OPEN_IN = ("Open in Canvas", "Open in Integral")
 ABOUT = f"""{NAME}
 Version {VERSION}
 
-Two programs in one window:
-Integral – Integral Calculator, one integral at a time.
-Canvas – IntegralCanvas 2.0, with multiple sheets and Rust-accelerated graphs.
+Integral: one integral at a time, with exact answers, steps and a graph.
+Canvas: sheets with functions, equations, sliders and integrals.
 
-Both use the same engines: SymPy, the Rubi rules, FriCAS and Giac.
+Both modes use the same engines: SymPy, the Rubi rules, FriCAS and Giac.
 Everything stays on this computer. Only Help > Check for Updates
 uses the internet, to ask GitHub for the latest version.
 

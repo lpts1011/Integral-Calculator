@@ -56,7 +56,7 @@ class WebBuildTests(unittest.TestCase):
 
     def test_page_labels(self):
         page = (self.out / "index.html").read_text(encoding="utf-8")
-        self.assertIn("<title>Integral Studio Web</title>", page)
+        self.assertIn("<title>Integral Studio</title>", page)
         self.assertNotRegex(page, r"\$[a-zA-Z_]+")
 
     def test_the_engine_is_compiled_for_the_python_in_the_browser(self):
@@ -147,15 +147,15 @@ class WebBuildTests(unittest.TestCase):
         # Large, and fetched only when it is needed: a cache of its own.
         self.assertFalse(any(name.startswith("fricas/dist/") for name in shell))
         self.assertIn("fricas/index.mjs", shell)
-        self.assertRegex(text, r'FRICAS_CACHE = "studioweb-fricas-[0-9a-f]{8}"')
+        self.assertRegex(text, r'FRICAS_CACHE = "integral-studio-fricas-[0-9a-f]{8}"')
 
     def shell_cache(self, out):
         text = (out / "sw.js").read_text(encoding="utf-8")
         version = re.search(r'const VERSION = "([^"]+)";', text).group(1)
         digest = re.search(r'const SHELL_HASH = "([^"]+)";', text).group(1)
         self.assertRegex(digest, r"^[0-9a-f]{8}$")
-        self.assertIn("const CACHE = `studioweb-${VERSION}-${SHELL_HASH}`;", text)
-        return f"studioweb-{version}-{digest}"
+        self.assertIn("const CACHE = `integral-studio-${VERSION}-${SHELL_HASH}`;", text)
+        return f"integral-studio-{version}-{digest}"
 
     def test_shell_cache_name_follows_the_content(self):
         import importlib.util
@@ -166,7 +166,7 @@ class WebBuildTests(unittest.TestCase):
         spec.loader.exec_module(build)
         version = build.read_version()
         name = self.shell_cache(self.out)
-        self.assertTrue(name.startswith(f"studioweb-{version}-"))
+        self.assertTrue(name.startswith(f"integral-studio-{version}-"))
         with tempfile.TemporaryDirectory() as tmp:
             again = Path(tmp) / "again"
             # In a process full of other modules, which must not matter.

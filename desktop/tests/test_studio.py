@@ -40,6 +40,18 @@ class StorageTests(unittest.TestCase):
             self.assertFalse(storage.failed)
             self.assertEqual(CanvasStorage(storage.path).data["first"], "value")
 
+    def test_the_sheet_of_studio_1_is_taken_over_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "canvas.json"
+            path.write_text('{"integral-canvas": "old", "integral-canvas-history": "[1]"}')
+            storage = CanvasStorage(path)
+            self.assertEqual(storage.data["integral-studio:canvas"], "old")
+            self.assertEqual(storage.data["integral-studio:canvas-history"], "[1]")
+            storage.note('studio-storage:["integral-studio:canvas", "new"]')
+            again = CanvasStorage(path).data
+        self.assertEqual(again["integral-studio:canvas"], "new")
+        self.assertEqual(again["integral-canvas"], "old")
+
     def test_a_damaged_file_and_other_messages_do_no_harm(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "new" / "canvas.json"

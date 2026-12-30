@@ -14,15 +14,15 @@
 // so this script, which makes returning visitors install the new version.
 const VERSION = "__VERSION__";
 const SHELL_HASH = "__SHELL_HASH__";
-const CACHE = `studioweb-${VERSION}-${SHELL_HASH}`;
+const CACHE = `integral-studio-${VERSION}-${SHELL_HASH}`;
 const SHELL = __SHELL__;
 const PYODIDE_VERSION = "__PYODIDE_VERSION__";
-const PYODIDE_PREFIX = "studioweb-pyodide-";
+const PYODIDE_PREFIX = "integral-studio-pyodide-";
 const PYODIDE_CACHE = `${PYODIDE_PREFIX}${PYODIDE_VERSION}`;
 // FriCAS is large and not needed by everybody: it is cached when it is first fetched, and
 // stays over releases that do not change it.
 const FRICAS = "fricas/dist/";
-const FRICAS_CACHE = "studioweb-fricas-__FRICAS_HASH__";
+const FRICAS_CACHE = "integral-studio-fricas-__FRICAS_HASH__";
 
 // Pyodide's own files, and the packages the worker loads before "ready".
 const PYODIDE = "pyodide/";
@@ -87,14 +87,27 @@ self.addEventListener("install", (event) => {
   event.waitUntil(install().then(() => self.skipWaiting()));
 });
 
+// Integral Calculator was at this address up to version 8. Other sites of the same
+// origin have caches too, so only one that holds nothing else is deleted.
+async function deleteCalculatorCaches() {
+  for (const name of await caches.keys()) {
+    if (!/^ic-(?:\d+\.\d+-[a-f0-9]{8}|pyodide-\d+\.\d+\.\d+)$/.test(name)) continue;
+    const files = await (await caches.open(name)).keys();
+    if (files.length && files.every((file) => file.url.startsWith(self.registration.scope))) {
+      await caches.delete(name);
+    }
+  }
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
         const kept = [CACHE, PYODIDE_CACHE, FRICAS_CACHE].includes(name);
-        if (!name.startsWith("studioweb-") || kept) continue;
+        if (!name.startsWith("integral-studio-") || kept) continue;
         await caches.delete(name);
       }
+      await deleteCalculatorCaches();
       await self.clients.claim();
     })()
   );

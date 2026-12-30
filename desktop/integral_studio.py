@@ -1,7 +1,7 @@
-"""Integral Studio: Integral Calculator and IntegralCanvas in one window.
+"""Integral Studio: one integral at a time, or a sheet with graphs, in one window.
 
 python integral_studio.py                      the app
-python integral_studio.py --engine-worker      an engine for Canvas (canvas_server.py)
+python integral_studio.py --engine-worker      an engine for Canvas (canvas_worker.py)
 python integral_studio.py --self-test out.json checks both modes without a window
 """
 
@@ -26,10 +26,9 @@ def _prepare() -> None:
 
 def main() -> int:
     if "--engine-worker" in sys.argv:
-        from canvas_server import run_engine_worker
+        from canvas_worker import main as run_engine_worker
 
-        if FROZEN:
-            _prepare()
+        _prepare()
         run_engine_worker()
         return 0
     _prepare()

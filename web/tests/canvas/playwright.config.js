@@ -1,6 +1,13 @@
-// Browser tests. The server is the one the owner uses, on its own port.
+// The Canvas page on its own, as the Mac app shows it: with the engine in the browser,
+// and with that of this computer for native.spec.js and parity.spec.js.
+//
+//     cd web/tests && npx playwright test -c canvas
+const path = require("node:path");
 const {defineConfig, devices} = require("@playwright/test");
 
+const PYTHON = process.env.PYTHON || "python3";
+// Needs the packages of the desktop engine.
+const DESKTOP_PYTHON = process.env.DESKTOP_PYTHON || PYTHON;
 const PORT = 8792;
 // BROWSER=webkit runs the same tests in the engine of Safari.
 const BROWSER = process.env.BROWSER || "chromium";
@@ -16,21 +23,33 @@ module.exports = defineConfig({
   reporter: [["list"]],
   use: {
     ...devices[BROWSER === "webkit" ? "Desktop Safari" : "Desktop Chrome"],
-    baseURL: `http://127.0.0.1:${PORT}/`,
+    baseURL: `http://127.0.0.1:${PORT}/canvas/`,
     viewport: {width: 1440, height: 900},
-    // Keeping the offline copy would slow every test down; offline.spec.js allows it.
     serviceWorkers: "block",
     trace: "retain-on-failure",
   },
-  // One server without Integral Calculator, so that the engine in the browser is
-  // tested, and one with it, for native.spec.js.
+  projects: [
+    {name: "browser", testIgnore: /native|parity/},
+    {
+      name: "desktop",
+      testMatch: /native|parity/,
+      use: {baseURL: `http://127.0.0.1:${PORT + 6}/canvas/`},
+    },
+  ],
   webServer: [
     {
-      command: `python3 ../../serve.py --port ${PORT}`,
+      command: `"${PYTHON}" ../build.py --out ../dist && "${PYTHON}" serve.py --port ${PORT}`,
+      cwd: path.resolve(__dirname, ".."),
       port: PORT,
       reuseExistingServer: false,
-      env: {INTEGRAL_CALCULATOR_HOME: "/nowhere"},
+      timeout: 120_000,
     },
-    {command: `python3 ../../serve.py --port ${PORT + 6}`, port: PORT + 6, reuseExistingServer: false},
+    {
+      command: `"${DESKTOP_PYTHON}" canvas_server.py ${PORT + 6}`,
+      cwd: path.resolve(__dirname, "../../../desktop"),
+      port: PORT + 6,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
   ],
 });

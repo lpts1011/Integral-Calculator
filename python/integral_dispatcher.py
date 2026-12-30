@@ -340,6 +340,17 @@ def _own_antiderivative(rules, unevaluated):
     return {**answer, "rule": found["rule"]}
 
 
+def own_answer(path, context):
+    """An answer from the calculator's own rules, or None: what the Canvas page asks for on
+    a spare worker when the exact attempt took too long."""
+    import rule_answers
+
+    rules = _RulesBeside([], context, rule_answers.SECONDS, None)
+    if not context["lower"]:
+        return _own_antiderivative(rules, calculation.no_closed_form(context))
+    return _own_value(path, context, rules)
+
+
 def _own_value(path, context, rules):
     """The rules' definite value: exact, or a number when its form is too long."""
     found = rules.get()
@@ -655,6 +666,7 @@ __all__ = [
     "Stage",
     "auto_plan",
     "features",
+    "own_answer",
     "run_auto",
     "run_compare",
     "run_single",

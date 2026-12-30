@@ -12,7 +12,7 @@ test.beforeEach(async ({page}) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 async function open(page) {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.waitForTimeout(100);
 }

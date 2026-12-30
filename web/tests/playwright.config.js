@@ -8,6 +8,7 @@ const PORT = 8765;
 module.exports = defineConfig({
   testDir: ".",
   testMatch: "*.spec.js",
+  testIgnore: "canvas/**",
   globalSetup: require.resolve("./global-setup.js"),
   // Each test starts Pyodide (twice, with the spare worker), so allow time.
   timeout: 180_000,

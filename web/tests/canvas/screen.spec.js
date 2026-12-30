@@ -28,7 +28,7 @@ test.beforeEach(async ({page}) => {
     {contentType: "text/javascript", body: 'postMessage({type: "ready"});'}));
   await page.route("**/solver-worker.js", (route) => route.fulfill(
     {contentType: "text/javascript", body: ""}));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   // MathLive takes the focus for the first line twice, 60 ms apart.
   await page.waitForTimeout(100);
@@ -117,8 +117,8 @@ test.describe("panels", () => {
     await page.evaluate(() => {
       window.sheet.edit(window.sheet.lines[0].id, "x");
       window.saver.now();
-      const saved = JSON.parse(localStorage.getItem("integral-canvas"));
-      localStorage.setItem("integral-canvas", JSON.stringify({...saved, layout: {bar: "wide", steps: 900, closed: 1}}));
+      const saved = JSON.parse(localStorage.getItem("integral-studio:canvas"));
+      localStorage.setItem("integral-studio:canvas", JSON.stringify({...saved, layout: {bar: "wide", steps: 900, closed: 1}}));
     });
     await page.reload();
     await expect(page.locator("body")).toHaveAttribute("data-ready", "true");

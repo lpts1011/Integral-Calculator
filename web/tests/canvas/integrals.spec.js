@@ -6,7 +6,7 @@ let problems;
 test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
   await page.waitForTimeout(100);
 });
@@ -84,7 +84,7 @@ test("improper and divergent integrals", async ({page}) => {
   await solved(page, 1);
   await solved(page, 2);
   expect((await state(page, 1)).exact.latex).toBe("1");
-  await expect(line(page, 2).locator(".note")).toHaveText("Divergent");
+  await expect(line(page, 2).locator(".note").first()).toHaveText("Divergent");
   await expect(page.locator("#steps .analysis").first()).toContainText("Pole at x = 0");
 });
 
@@ -100,6 +100,9 @@ test("functions and values of other lines are used, and changes reach the answer
   await solved(page, 4);
   expect((await state(page, 3)).exact.latex).toBe("4");
   expect((await areas(page)).filter(Boolean)).toEqual([[0, 2], [0, 1]]);
+  // FriCAS checks the finished answers a moment later.
+  await expect.poll(() => page.evaluate(() => window.sheet.lines.some(({id}) =>
+    window.solver.state(id)?.fricas?.state === "checking")), SOLVED).toBe(false);
   const kept = await page.evaluate(() => {
     window.before = window.solver.state(window.sheet.lines[3].id);
     return window.before.status;
@@ -169,7 +172,7 @@ test("when the time runs out, there is still a number, or a plain message", asyn
   // Each time-out starts a new Python, some of them from nothing.
   test.setTimeout(60_000);
   const late = {timeout: 30_000};
-  await page.goto("/?exact=700");
+  await page.goto("./?exact=700");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
   // Neither the exact form nor the calculator's own rules ever answer.
   await page.evaluate(() => {

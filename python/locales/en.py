@@ -41,7 +41,7 @@ UI = {
     "integral": "Integral",
     "entry_tip": "Leave both limits blank for an indefinite integral.",
     "graph_empty": "The graph appears here for definite integrals.",
-    "edition": "Milestone Edition",
+    "edition": "Studio Edition",
     "web_help": "Enter a function and press Enter or Calculate. Use both limits for a definite integral, or leave both blank for an antiderivative. Type inf or -inf for an infinite limit.",
     "web_parameters": "Each other letter, such as the a in a*x, gets a row where you type its value or drag it. Change the letter after d to integrate over it. Use More options to compare SymPy, the Rubi rules, FriCAS and Giac, or select a numerical method for finite limits. Set Δx to see the subintervals.",
     "close": "Close",

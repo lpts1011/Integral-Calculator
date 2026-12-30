@@ -1,6 +1,8 @@
-// Integral Calculator's own engine on this computer, behind serve.py. A port is
+// The engine of this computer for the Canvas page, behind canvas_server.py. A port is
 // used like the solver's Web Worker (solver-worker.js): the same messages, and
-// terminate() stops the process and whatever it is calculating.
+// terminate() stops the process and whatever it is calculating. The server puts this
+// before the site's compute.js, which takes window.integralStudioPort.
+(() => {
 const KEEP_MS = 20_000;
 const open = new Set();
 let keeper = 0;
@@ -14,16 +16,6 @@ async function ask(path, body) {
   const answer = await reply.json();
   if (!reply.ok) throw new Error(answer.error || `The engine answered ${reply.status}.`);
   return answer;
-}
-
-// {available, reason}: whether this page can use the desktop engine.
-export async function desktopState() {
-  try {
-    return await ask("state", {});
-  } catch {
-    // An offline copy, or another server.
-    return {available: false, reason: "IntegralCanvas is not running."};
-  }
 }
 
 const farewell = (id) => navigator.sendBeacon("/desktop/stop",
@@ -44,7 +36,7 @@ if (typeof window !== "undefined") {
   });
 }
 
-export class DesktopPort {
+class DesktopPort {
   id = null;
   #ended = false;
   onmessage = () => {};
@@ -102,3 +94,6 @@ export class DesktopPort {
     if (this.id) farewell(this.id);
   }
 }
+
+globalThis.integralStudioPort = () => new DesktopPort();
+})();

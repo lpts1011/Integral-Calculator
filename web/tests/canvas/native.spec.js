@@ -1,7 +1,6 @@
 // The page with Integral Calculator's own engine: SymPy, Rubi, FriCAS and Giac.
 const {expect, test} = require("@playwright/test");
 
-test.use({baseURL: "http://127.0.0.1:8798/"});
 
 let problems;
 const SOLVED = {timeout: 15_000};
@@ -9,7 +8,7 @@ const SOLVED = {timeout: 15_000};
 test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("#engine")).toHaveText("Engine: Integral Calculator", SOLVED);
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.waitForTimeout(100);

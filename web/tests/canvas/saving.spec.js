@@ -11,7 +11,7 @@ test.beforeEach(async ({page}) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 async function open(page) {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
   await page.waitForTimeout(100);
 }
@@ -84,7 +84,7 @@ test("an old tab that is only closed does not replace newer lines", async ({page
 
 test("damaged data does not stop the page", async ({page}) => {
   await page.evaluate(() => {
-    localStorage.setItem("integral-canvas", '{"version":1,"sheet":{"lines":[{"latex":"\\\\frac{"},3]},"view":{"x":"a"}}');
+    localStorage.setItem("integral-studio:canvas", '{"version":1,"sheet":{"lines":[{"latex":"\\\\frac{"},3]},"view":{"x":"a"}}');
   });
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
