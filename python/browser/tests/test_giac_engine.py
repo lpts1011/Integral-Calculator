@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import engine_choice
 import giac_engine
+import giac_process
 import integral_dispatcher
 import web_api
 from giac_engine import from_giac, giac_integral, to_giac
@@ -58,7 +59,7 @@ class CheckTests(unittest.TestCase):
     """Whatever Giac says, only a checked answer is shown."""
 
     def says(self, text):
-        return patch("giac_engine._run", lambda command, seconds: text)
+        return patch("giac_process._run", lambda command, seconds: text)
 
     def test_wrong_answers_are_refused(self):
         with self.says("x^2"):
@@ -70,16 +71,16 @@ class CheckTests(unittest.TestCase):
                 self.assertIsNone(giac_integral(ROOT, "0", "1"))
 
     def test_too_slow(self):
-        with self.says(giac_engine.TIMED_OUT):
+        with self.says(giac_process.TIMED_OUT):
             self.assertIsNone(giac_engine.run_giac("1"))
             with self.assertRaises(TimeoutError):
                 giac_engine.run_giac("1", report_timeout=True)
             self.assertIn("exact", solve("1/(x^8+1)")["model"])
 
     def test_without_giac(self):
-        with patch("giac_engine._run", None):
+        with patch("giac_process._run", None):
             self.assertFalse(engine_choice.engine_available("giac"))
-            self.assertIsNone(giac_engine.giac_answer({}))
+            self.assertIsNone(giac_engine.giac_integrate({}))
             self.assertIn("exact", solve("1/(x^8+1)")["model"])
             _, rows = integral_dispatcher.run_compare(
                 "exact", web_api.start({"function": "x"})["context"], timeout=None
@@ -90,8 +91,8 @@ class CheckTests(unittest.TestCase):
 class AnswerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        before = giac_engine._run
-        cls.addClassCleanup(giac_engine.connect, before)
+        before = giac_process._run
+        cls.addClassCleanup(giac_process.connect, before)
         if not giac_host.connect():
             raise unittest.SkipTest("Node.js runs the browser's Giac")
 
@@ -173,7 +174,7 @@ class AnswerTests(unittest.TestCase):
     def test_a_long_value_leaves_the_number_to_the_page(self):
         long = "+".join(f"sqrt({n})" for n in range(2, 30))
         shown = {"kind": "definite", "raw_type": "unevaluated", "numeric_value": 1.0}
-        with patch("giac_engine.giac_answer", return_value=long):
+        with patch("giac_engine.giac_integrate", return_value=long):
             self.assertIsNone(integral_dispatcher._giac_value("exact", {}, shown))
 
     def test_real_cube_roots(self):

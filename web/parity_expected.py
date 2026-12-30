@@ -10,7 +10,10 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
+WEB = Path(__file__).resolve().parent
+PYTHON = WEB.parent / "python"
+# The engine as the browser has it.
+sys.path[:0] = [str(PYTHON / "browser"), str(PYTHON), str(WEB / "tests")]
 
 import calculation  # noqa: E402
 from result_presenter import build_result_summary  # noqa: E402

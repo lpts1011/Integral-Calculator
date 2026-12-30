@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 import time
 
+from integral_analysis import MAX_POINTS
 from integration_engine import CalculationCancelled
 
 PV_SECONDS = 3.0
@@ -38,6 +39,8 @@ def pv_poles(analysis: dict | None) -> list[str] | None:
     if analysis.get("gaps") or analysis.get("tails") or analysis.get("undetermined"):
         return None
     points = analysis.get("points") or []
+    if len(points) >= MAX_POINTS:  # The analysis may have truncated the pole list.
+        return None
     if any(point["kind"] not in ("pole", "bounded", "integrable") for point in points):
         return None
     poles = [point["text"] for point in points if point["kind"] == "pole"]
@@ -55,7 +58,7 @@ def compute_pv(
     from mpmath import mp
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 
-    from solving import Float, lambdify
+    from solving import Float, lambdify, simplify
 
     expr = evaluate_symbolic_function(func)
     a, b = parse_input_to_solving(lower), parse_input_to_solving(upper)
@@ -103,10 +106,17 @@ def compute_pv(
         first, second = values
         scale = max(abs(first), abs(second))
         if scale < mp.mpf(ZERO):
-            return {"raw": "0", "value": 0.0, "source": "exact"}
+            # A small residual is not proof of cancellation. Verify odd symmetry
+            # about the midpoint, including shifted poles such as tan on [0, pi].
+            if simplify(expr + expr.subs(x_sym, a + b - x_sym)) == 0:
+                return {"raw": "0", "value": 0.0, "source": "exact"}
+            if scale == 0:
+                return None
         if abs(first - second) > scale * SHOW_TOLERANCE:
             return None
         value = float(first) * sign
+        if not math.isfinite(value) or value == 0:
+            return None
         raw = None
         exact_input = not any(item.has(Float) for item in (expr, a, b))
         if exact_input and abs(first - second) <= scale * mp.mpf(IDENTIFY_TOLERANCE):
@@ -246,7 +256,7 @@ def principal_value(
     from symbolic_service import run_isolated
 
     poles = pv_poles(analysis)
-    if poles is None:
+    if not poles:
         return None
     func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     deadline = time.monotonic() + timeout

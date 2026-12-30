@@ -26,6 +26,8 @@ from string import Template
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
 PYTHON = ROOT / "python"
+# What the browser has instead of the desktop's modules of the same names.
+BROWSER = PYTHON / "browser"
 RESOURCES = PYTHON / "math_editor" / "resources"
 
 STATIC_FILES = (
@@ -43,14 +45,14 @@ STATIC_FILES = (
     "sw.js",
     "manifest.webmanifest",
 )
-# Top-level python/*.py files the engine needs not to ship.
+# Top-level python/*.py files that only the desktop needs.
 EXCLUDED_MODULES = {
     "run_tests.py",
     "sitecustomize.py",
     "Integral_Calculator.py",
     "runtime_self_test.py",
     "license_files.py",
-    "symbolic_service.py",
+    "interactive_values.py",
 }
 ENGINE_PACKAGES = ("calengine", "locales", "solving")
 MATH_EDITOR_FILES = ("__init__.py", "syntax.py")
@@ -91,11 +93,13 @@ def theme_css() -> str:
 
 
 def engine_files() -> list[tuple[str, Path]]:
-    files: list[tuple[str, Path]] = []
-    for path in sorted(PYTHON.glob("*.py")):
-        if path.name.startswith("qt_") or path.name in EXCLUDED_MODULES:
-            continue
-        files.append((path.name, path))
+    modules = {path.name: path for path in PYTHON.glob("*.py")}
+    modules |= {path.name: path for path in BROWSER.glob("*.py")}
+    files = [
+        (name, path)
+        for name, path in sorted(modules.items())
+        if not name.startswith("qt_") and name not in EXCLUDED_MODULES
+    ]
     for package in ENGINE_PACKAGES:
         for path in sorted((PYTHON / package).rglob("*")):
             rel = path.relative_to(PYTHON)

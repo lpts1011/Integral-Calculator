@@ -71,9 +71,9 @@ def read_context(func_text: str, params_text: str, lower: str, upper: str) -> di
         "input_func": func_text,
         "params_text": params_text,
         "resolved_func": _with_real_roots(resolved, bounds),
-        # Giac gets the function before the real-root rewrite; it writes odd
-        # roots as its own real roots (surd).
-        "giac_func": resolved,
+        # Before the real-root rewrite: Giac writes odd roots as its own real roots
+        # (surd), and the Rubi rules see the integrand as typed.
+        "original_func": resolved,
         "shown_func": display_function_with_parameters(func_text, params_text),
         "lower": lower.strip(),
         "upper": upper.strip(),

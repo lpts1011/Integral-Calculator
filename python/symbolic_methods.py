@@ -683,7 +683,8 @@ def transformed_number(expr, lower, upper):
         wave = reciprocal_wave(expr, sympify(0), sympify(hi))
         if wave is None:
             return None
-        trig, power, start, _ = wave
+        trig, power, start, factor = wave
+        factor = float(factor)
         start = float(start)
         if not 1e-5 <= start <= 1e5:
             return None
@@ -701,7 +702,7 @@ def transformed_number(expr, lower, upper):
             full_output=True,
         )
         if len(output) == 3 and output[1] < 1e-9:
-            return sign * output[0], output[1]
+            return sign * factor * output[0], abs(factor) * output[1]
     elif expr.func == exp:
         slope = expr.args[0].coeff(x_sym)
         if slope.is_negative and expr.args[0] == slope * x_sym:

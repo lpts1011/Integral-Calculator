@@ -9,8 +9,12 @@ import calculation
 import definite_rules
 import rule_answers
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+from symbolic_service import BESIDE, MAIN
 
 from solving import simplify
+
+# In the browser the page keeps the time.
+TIMEOUT = None if MAIN is BESIDE else 8
 
 
 def exact(function, lower, upper):
@@ -21,8 +25,18 @@ def exact(function, lower, upper):
 def auto(function, lower="", upper=""):
     context = calculation.read_context(function, "", lower, upper)
     path = calculation.choose_path("Auto", context)
-    result = calculation.auto_result(path, context, timeout=8)
+    result = calculation.auto_result(path, context, timeout=TIMEOUT)
     return calculation.build_record(path, result, context)
+
+
+def recognised(function, lower, upper):
+    """The constant for the number, where the page has to stop SymPy first."""
+    from symbolic_methods import numerical_fallback
+    from value_recognition import _identify
+
+    text = calculation.read_context(function, "", lower, upper)["resolved_func"]
+    number, _error = numerical_fallback(text, lower, upper)
+    return _identify(text, lower, upper, number)
 
 
 def setUpModule():
@@ -250,7 +264,11 @@ class AutoTests(unittest.TestCase):
             ("log(82+2*(cos(x)*sqrt(81-sin(x)^2)-sin(x)^2))", "-pi", "pi", "2*pi*log(80)"),
         ):
             with self.subTest(function=function):
-                raw = parse_input_to_solving(str(auto(function, lower, upper)["raw"]))
+                if MAIN is BESIDE:
+                    found = recognised(function, lower, upper)
+                else:
+                    found = auto(function, lower, upper)["raw"]
+                raw = parse_input_to_solving(str(found))
                 gap = simplify(raw - parse_input_to_solving(expected)).evalf(20)
                 self.assertLess(abs(gap), 1e-15)
 

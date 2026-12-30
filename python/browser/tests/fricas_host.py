@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-HOST = Path(__file__).resolve().parents[2] / "web" / "tests" / "fricas-host.mjs"
+HOST = Path(__file__).resolve().parents[3] / "web" / "tests" / "fricas-host.mjs"
 
 
 def connect() -> bool:

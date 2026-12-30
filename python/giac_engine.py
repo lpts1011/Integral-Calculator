@@ -1,25 +1,15 @@
 """Giac, the computer algebra system behind KhiCAS, as a fallback for exact integrals.
 
-The passagemath-giac wheel ships a standalone ``giac`` program. It runs as a
-subprocess, so a slow or crashing Giac never takes the app down. Odd roots are
-written with Giac's ``surd`` so it uses the app's real-root convention; every
-answer is checked numerically before it is shown.
+How it runs is in giac_process: a program on the desktop, WebAssembly in the browser.
+Odd roots are written with Giac's ``surd`` so it uses the app's real-root convention;
+every answer is checked numerically before it is shown.
 """
 
-import importlib.util
 import math
-import os
-import shutil
-import signal
-import subprocess
-import sys
-import tempfile
-import threading
 import time
-from functools import cache
-from pathlib import Path
 
 from answer_checks import CHECK_RANGE, antiderivative_matches
+from giac_process import PROGRAM_SECONDS, giac_available, run_giac
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -27,12 +17,14 @@ from symbolic_service import run_isolated
 from solving import (
     Abs,
     E,
+    EulerGamma,
     Float,
     Function,
     I,
     Pow,
     Rational,
     erf,
+    gamma,
     log,
     oo,
     pi,
@@ -40,46 +32,13 @@ from solving import (
     sign,
     sqrt,
     sstr,
+    zeta,
 )
 from solving.parsing.solving_parser import convert_xor, parse_expr, standard_transformations
 from solving.printing.str import StrPrinter
 
 GIAC_BUDGET_SECONDS = 5.0
-PROGRAM_SECONDS = 4.5
-REJECTED_WORDS = ("integrate", "undef", "?", "infinity", "NaN", "Integral")
-
-
-@cache
-def giac_program():
-    """The bundled giac program: inside the app when frozen, else the installed wheel.
-
-    None on Windows: the passagemath-giac wheel is built for macOS and Linux only.
-    """
-    if sys.platform == "win32":
-        return None
-    if getattr(sys, "frozen", False):
-        path = Path(getattr(sys, "_MEIPASS", "")) / "giac" / "sage_wheels" / "bin" / "giac"
-        if path.is_file():
-            return path
-        runtime = Path(sys.executable).resolve().parents[3] / "giac-runtime"
-        program = runtime / "sage_wheels" / "bin" / "giac"
-        if program.is_file():
-            return program
-        installed = shutil.which("giac")
-        return Path(installed) if installed else None
-    try:
-        spec = importlib.util.find_spec("passagemath_giac")
-    except (ImportError, ValueError):
-        return None
-    if spec is None or not spec.submodule_search_locations:
-        return None
-    package = Path(next(iter(spec.submodule_search_locations)))
-    path = package.parent / "sage_wheels" / "bin" / "giac"
-    return path if path.is_file() else None
-
-
-def giac_available():
-    return giac_program() is not None
+REJECTED_WORDS = ("integrate", "undef", "?", "infinity", "NaN", "Integral", "rootof")
 
 
 class _GiacPrinter(StrPrinter):
@@ -163,6 +122,9 @@ _NAMES = {
     "abs": Abs,
     "erf": erf,
     "sqrt": sqrt,
+    "Zeta": zeta,
+    "Gamma": gamma,
+    "euler_gamma": EulerGamma,
     "x": x_sym,
 }
 
@@ -180,75 +142,6 @@ def from_giac(text):
         )
     except Exception:
         return None
-
-
-def _limit_program(seconds):
-    """Limits set in the giac process itself, so they hold even if the worker that started it dies."""
-
-    def limit():
-        import resource  # Not on Windows, where Giac is never started.
-
-        resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds))
-        signal.alarm(seconds)
-
-    return limit
-
-
-def _stop_with_worker(process):
-    """Kill giac when the worker is terminated (Cancel or the time budget).
-
-    Returns a function that restores the previous handler.
-    """
-    if threading.current_thread() is not threading.main_thread():
-        return lambda: None
-    previous = signal.getsignal(signal.SIGTERM)
-
-    def terminate(signum, frame):
-        process.kill()
-        signal.signal(signal.SIGTERM, previous)
-        os.kill(os.getpid(), signal.SIGTERM)
-
-    signal.signal(signal.SIGTERM, terminate)
-    return lambda: signal.signal(signal.SIGTERM, previous)
-
-
-def run_giac(command, timeout=PROGRAM_SECONDS, *, report_timeout=False):
-    """The last output line of ``giac '<command>'``, or None if it fails or runs too long."""
-    program = giac_program()
-    if program is None:
-        return None
-    # giac writes session.tex into its working folder.
-    with tempfile.TemporaryDirectory(prefix="giac-") as folder:
-        try:
-            process = subprocess.Popen(
-                [str(program), command],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                cwd=folder,
-                start_new_session=True,
-                preexec_fn=_limit_program(math.ceil(timeout) + 1),
-            )
-        except OSError:
-            return None
-        restore = _stop_with_worker(process)
-        try:
-            output, _ = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate()
-            if report_timeout:
-                raise TimeoutError("Giac timed out") from None
-            return None
-        finally:
-            restore()
-    if process.returncode != 0:
-        return None
-    lines = [
-        line.strip() for line in output.splitlines() if line.strip() and not line.startswith("//")
-    ]
-    return lines[-1] if lines else None
 
 
 def _real_value(form):
@@ -371,7 +264,7 @@ def giac_integrate(context, cancel=None):
     check_cancelled(cancel)
     if not giac_available():
         return None
-    args = (context["giac_func"], context["lower"], context["upper"])
+    args = (context["original_func"], context["lower"], context["upper"])
     try:
         deadline = time.monotonic() + GIAC_BUDGET_SECONDS
         return run_isolated(

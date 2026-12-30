@@ -8,12 +8,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-HOST = Path(__file__).resolve().parents[2] / "web" / "tests" / "giac-host.mjs"
+HOST = Path(__file__).resolve().parents[3] / "web" / "tests" / "giac-host.mjs"
 
 
 def connect() -> bool:
     """False when there is no Node.js."""
-    import giac_engine
+    import giac_process
 
     node = shutil.which("node")
     if node is None:
@@ -33,5 +33,5 @@ def connect() -> bool:
         return json.loads(process.stdout.readline())
 
     atexit.register(close)
-    giac_engine.connect(run)
+    giac_process.connect(run)
     return True

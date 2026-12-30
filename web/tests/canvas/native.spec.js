@@ -51,7 +51,7 @@ test("one engine can be chosen, and all four are compared", async ({page}) => {
   await expect(answer(page)).toContainText("FriCAS agrees", SOLVED);
   await expect(page.getByLabel("Engine:").locator("option")).toHaveCount(5);
   await page.getByLabel("Engine:").selectOption("giac");
-  await expect(answer(page)).toContainText("✓ Giac (KhiCAS) · checked numerically", SOLVED);
+  await expect(answer(page)).toContainText("✓ Giac · checked numerically", SOLVED);
   await page.getByRole("button", {name: "Compare Engines"}).click();
   await expect(page.locator(".comparison tr")).toHaveCount(5, SOLVED);
   await expect(page.locator(".comparison")).toContainText("4 engines agree");

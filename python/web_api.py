@@ -19,8 +19,8 @@ import examples as example_data
 import fricas_check
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
-from fricas_session import FriCASNotLoaded
 from i18n import ui_text
+from integration_engine import FriCASNotLoaded
 from parameter_utils import (
     assignment_texts,
     parameter_names,
@@ -133,6 +133,9 @@ LABEL_KEYS = (
 )
 
 ERROR_PREFIX = "Error in integration: "
+# In the browser the page ends what takes too long. The Mac app sets the engine's own
+# limit here; only with one does the desktop engine try other ways after it.
+ENGINE_SECONDS: float | None = None
 
 
 def _field_text(value: str, role: FieldRole) -> str:
@@ -526,9 +529,11 @@ def exact(context: dict, path: str) -> dict:
             if context.get("limit_seconds"):
                 ends_at = began + context["limit_seconds"] - MARGIN_SECONDS
                 asked = {**context, "ends_at": ends_at}
-            out = calculation.auto_result(path, asked, timeout=None)
+            out = calculation.auto_result(path, asked, timeout=ENGINE_SECONDS)
         else:
-            out = engine_choice.engine_result(engine, path, context, timeout=None)
+            out = engine_choice.engine_result(
+                engine, path, context, timeout=ENGINE_SECONDS
+            )
         seconds = _left_for_steps(context, began)
         pending = bool(out.get("lesson_pending"))
         if pending:
@@ -686,6 +691,7 @@ def graph_svg(plot: list, variable: str = "x", *, coordinates=None, viewport=Non
         theme,
         split_points=points,
         visible_limits=window,
+        points=1201 if window else 257,
         labels={**ui_text("English"), "variable": variable},
     )
     if not drawn:
@@ -702,6 +708,9 @@ def graph_svg(plot: list, variable: str = "x", *, coordinates=None, viewport=Non
     for i, area in enumerate(axes.collections):
         if "PolyCollection" in type(area).__name__:
             area.set_gid(f"integral-area-{i}")
+    for i, line in enumerate(axes.lines):
+        if line.get_gid() == "bound_line":
+            line.set_gid(f"bound-{i}")
     with matplotlib.rc_context({"svg.fonttype": "none"}):
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg", facecolor=figure.get_facecolor())

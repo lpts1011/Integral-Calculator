@@ -9,7 +9,8 @@ from calculation import read_context
 from error_utils import friendly_error_message
 from i18n import ui_text
 
-PYTHON_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BROWSER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PYTHON_DIR = os.path.dirname(BROWSER)
 
 
 def request(function="x^2", lower="0", upper="1", method="Auto", parameters=""):
@@ -30,7 +31,12 @@ def modules_after_import(*names):
     probe = "any(m == n or m.startswith(n + '.') for m in sys.modules)"
     code = f"import sys, web_api; print(','.join(n for n in {names!r} if {probe}))"
     out = subprocess.run(
-        [sys.executable, "-c", code], cwd=PYTHON_DIR, capture_output=True, text=True, check=True
+        [sys.executable, "-c", code],
+        cwd=PYTHON_DIR,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join([BROWSER, PYTHON_DIR])},
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return out.stdout.strip()
 
@@ -221,16 +227,6 @@ class TimeoutMessageTests(unittest.TestCase):
     def test_page_limit_is_named_in_the_message(self):
         started = web_api.start({**request(lower="", upper=""), "limit_seconds": 20.0})
         self.assertIn("exceeded 20 seconds.", started["timeout_error"])
-
-    def test_desktop_worker_uses_the_same_message(self):
-        import time
-
-        import symbolic_service
-        from symbolic_methods import symbolic_timeout_message
-
-        with self.assertRaises(TimeoutError) as caught:
-            symbolic_service.run_isolated(time.sleep, (5,), 0.3)
-        self.assertEqual(str(caught.exception), symbolic_timeout_message(0.3))
 
     def test_definite_and_improper_fall_back(self):
         self.assertIsNone(web_api.start(request())["timeout_error"])

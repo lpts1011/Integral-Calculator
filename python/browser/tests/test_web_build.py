@@ -8,8 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-PYTHON_DIR = Path(__file__).resolve().parent.parent
-ROOT = PYTHON_DIR.parent
+ROOT = Path(__file__).resolve().parents[3]
 BUILD = ROOT / "web" / "build.py"
 
 SITE_FILES = (
@@ -109,7 +108,7 @@ class WebBuildTests(unittest.TestCase):
             self.assertNotIn("__pycache__", name)
             self.assertFalse(Path(name).name.startswith("qt_"), name)
         self.assertNotIn("math_editor/panel.py", names)
-        for excluded in ("run_tests.py", "symbolic_service.py", "Integral_Calculator.py"):
+        for excluded in ("run_tests.py", "qt_app.py", "Integral_Calculator.py"):
             self.assertNotIn(excluded, names)
 
     def test_theme_css_values(self):

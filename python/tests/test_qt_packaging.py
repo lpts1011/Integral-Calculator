@@ -84,7 +84,7 @@ class QtPackagingTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("pip install --no-deps passagemath-giac==10.8.16", workflow)
-        engine = (PROJECT_ROOT / "giac_engine.py").read_text(encoding="utf-8")
+        engine = (PROJECT_ROOT / "giac_process.py").read_text(encoding="utf-8")
         self.assertIn('"giac" / "sage_wheels" / "bin" / "giac"', engine)
 
     def test_macos_app_and_ci_bundle_fricas(self):

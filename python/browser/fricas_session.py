@@ -9,18 +9,12 @@ import re
 import time
 from collections.abc import Callable
 
+from integration_engine import FriCASNotLoaded
+
 BUDGET_SECONDS = 7.0
 # What the worker answers when FriCAS ran out of time.
 TIMED_OUT = "timed out"
 _STRING = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
-
-
-class FriCASNotLoaded(BaseException):
-    """Not an Exception, so that no stage takes it for an integral without an answer.
-
-    ``again`` is for the second call: what need not be tried once more."""
-
-    again: dict | None = None
 
 
 class FriCASSession:

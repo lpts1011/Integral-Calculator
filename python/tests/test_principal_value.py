@@ -10,10 +10,13 @@ import integral_analysis
 import principal_value as pv_module
 from parser_utils import parse_input_to_solving
 from principal_value import principal_value, pv_poles
+from symbolic_service import BESIDE, MAIN
 
 
 def slow_exact_pv(*_args):
     """Stands in for SymPy's principal_value() when it does not finish."""
+    if MAIN is BESIDE:
+        raise TimeoutError  # In the browser nothing could end the wait.
     time.sleep(10)
     return None
 
@@ -37,6 +40,11 @@ class PrincipalValueTests(unittest.TestCase):
         result = self.pv("1/x", "-1", "2")
         self.assertEqual(result["raw"], "log(2)")
         self.assertAlmostEqual(result["value"], math.log(2), places=12)
+
+    def test_small_values_are_not_rounded_to_zero(self):
+        self.assertEqual(self.pv("tan(x)", "0", "pi")["raw"], "0")
+        tiny = self.pv("1/x+10^(-32)", "-1", "1")
+        self.assertTrue(math.isclose(tiny["value"], 2e-32, rel_tol=1e-7))
 
     def test_shifted_pole(self):
         self.assertEqual(self.pv("1/(x-1)", "0", "3")["raw"], "log(2)")

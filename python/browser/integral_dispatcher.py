@@ -1,4 +1,7 @@
-"""Browser dispatch. The page controls cancellation and worker deadlines."""
+"""Browser dispatch. The page controls cancellation and worker deadlines.
+
+This module stands in for the desktop's integral_dispatcher, which runs its engines in
+processes beside each other. Here one worker does everything in turn."""
 
 import contextlib
 import math
@@ -7,10 +10,11 @@ import time
 import calculation
 import giac_engine
 import integral_analysis
-from fricas_session import FriCASNotLoaded
-from integration_engine import CalculationCancelled
+from integration_engine import CalculationCancelled, FriCASNotLoaded
 from time_limits import time_limit
 
+# A computer in the browser is slower than the desktop engine on the same one.
+ANALYSIS_SECONDS = 4.0
 # The derivation with steps gets this long before the calculator's own rules are asked,
 # and no more than this part of the page's time limit, so that there is always an answer.
 STEP_SECONDS = 8.0
@@ -27,7 +31,7 @@ FRICAS_SECONDS = 4.0
 def run_auto(path, context, *, timeout=None, cancel=None):
     import rule_answers
 
-    analysis = integral_analysis.analyze(context)
+    analysis = _analyze(context)
     result = calculation.analysis_decision(path, context, analysis)
     early = result is None and (rule_answers.wanted_first(context) or _without_steps(context))
     if early:
@@ -36,7 +40,22 @@ def run_auto(path, context, *, timeout=None, cancel=None):
         result = _antiderivative(path, context, timeout, cancel, early)
     if result is None:
         result = _definite(path, context, timeout, cancel, early, analysis)
-    return {**result, "analysis": analysis}
+    return _with_principal_value({**result, "analysis": analysis}, context)
+
+
+def _analyze(context):
+    return integral_analysis.analyze(context, timeout=ANALYSIS_SECONDS)
+
+
+def _with_principal_value(result, context):
+    """A divergent integral also carries its principal value, where there is one."""
+    if _divergent(result):
+        from principal_value import principal_value
+
+        # A failed optional computation cannot change the divergence verdict.
+        with contextlib.suppress(Exception):
+            result["principal_value"] = principal_value(context, result.get("analysis"))
+    return result
 
 
 def _without_steps(context):
@@ -67,11 +86,11 @@ def own_answer(path, context):
     if not context["lower"]:
         result = calculation.no_closed_form(context)
     else:
-        error = None if found["rule"] == "_reciprocal" else 0.0
+        error = None if found["rule"] == "_reciprocal_wave" else 0.0
         result = calculation.number_result(context, path, found["number"], error)
     if found["form"]:
         result = calculation._with_external_answer(path, result, found["form"], "rules")
-    if found["rule"] == "_reciprocal":
+    if found["rule"] == "_reciprocal_wave":
         result["display_str"] = found["form"]
     return {**result, "rule": found["rule"]}
 
@@ -176,7 +195,7 @@ def _antiderivative(path, context, timeout, cancel, asked):
 
 
 def _giac_primitive(context):
-    form = giac_engine.giac_answer(context)
+    form = giac_engine.giac_integrate(context)
     if not form:
         return None
     return calculation._with_external_answer(
@@ -203,7 +222,7 @@ def _giac_value(path, context, result):
     import verification
     from formatting import KNOWN_VALUES, is_complicated
 
-    form = giac_engine.giac_answer(context)
+    form = giac_engine.giac_integrate(context)
     if not form or is_complicated(calculation._parse_answer(form), KNOWN_VALUES):
         return None  # The page may still recognise the number as something shorter.
     if verification.agrees_with_number(path, result, form):
@@ -307,14 +326,16 @@ def _trusted(context, form_text: str) -> bool:
 _ANALYZE = object()
 
 
-def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE) -> dict:
+def run_single(
+    engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE, principal=True
+) -> dict:
     """A plan of one stage, the engine the user chose: its verified answer or why it has none."""
     import engine_choice
 
     if not engine_choice.engine_available(engine):
         return engine_choice._failure(engine, path, context, "unavailable")
     if analysis is _ANALYZE:
-        analysis = integral_analysis.analyze(context)
+        analysis = _analyze(context)
     decided = calculation.analysis_decision(path, context, analysis)
     if decided is not None and _divergent(decided):
         # A pole in the interval: no engine's F(b) − F(a) may stand for this integral.
@@ -328,7 +349,7 @@ def run_single(engine, path, context, *, timeout, cancel=None, analysis=_ANALYZE
         result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
     if analysis is not None:
         result["analysis"] = analysis
-    return result
+    return _with_principal_value(result, context) if principal else result
 
 
 def _divergent(result) -> bool:
@@ -336,17 +357,25 @@ def _divergent(result) -> bool:
 
 
 def run_compare(
-    path, context, *, timeout, cancel=None
+    path, context, *, timeout, cancel=None, on_row=None
 ) -> tuple[dict, list[tuple[str, dict, float]]]:
     """Every engine after one shared analysis: (analysis, [(engine, result, seconds)])."""
     import engine_choice
 
-    analysis = integral_analysis.analyze(context)
+    analysis = _analyze(context)
     results = []
     for engine in engine_choice.SYMBOLIC_ENGINES:
         started = time.monotonic()
         result = run_single(
-            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+            engine,
+            path,
+            context,
+            timeout=timeout,
+            cancel=cancel,
+            analysis=analysis,
+            principal=False,
         )
         results.append((engine, result, time.monotonic() - started))
+        if on_row:
+            on_row(engine_choice._comparison_row(engine, path, *results[-1][1:]))
     return analysis, results

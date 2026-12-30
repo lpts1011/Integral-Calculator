@@ -86,7 +86,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["exchange"], "5/3")
         self.assertEqual(found["canvas_menus"], 11)
         self.assertTrue(found["rust_graph"])
-        self.assertEqual(found["canvas_engines"], "SymPy, Rubi rules, FriCAS, Giac (KhiCAS)")
+        self.assertEqual(found["canvas_engines"], "SymPy, Rubi rules, FriCAS, Giac")
 
     def test_the_mode_and_the_sheet_come_back_after_a_quick_quit(self):
         with tempfile.TemporaryDirectory() as folder:

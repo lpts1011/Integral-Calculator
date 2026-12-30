@@ -156,7 +156,9 @@ def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
 
 
 def reciprocal_wave(expr, a, b):
-    """Match x^(-p) sin(1/x) and cosine on a positive interval touching zero."""
+    """Match c x^(-p) sin(1/x) and cosine on a positive interval touching zero.
+
+    Gives the function, p, where t = 1/x starts, and c, negative when b is the zero."""
     from parser_utils import x_sym
 
     from solving import S, cos, sin
@@ -166,22 +168,25 @@ def reciprocal_wave(expr, a, b):
     end = a if b == 0 else b
     if not end.is_positive or not end.is_finite:
         return None
-    power = -expr.as_powers_dict()[x_sym]
+    factor, body = expr.as_independent(x_sym, as_Add=False)
+    if not (factor.is_real and factor.is_finite):
+        return None
+    power = -body.as_powers_dict()[x_sym]
     if power not in (1, 3 * S.Half):
         return None
     for wave in (sin, cos):
-        if expr == wave(1 / x_sym) / x_sym**power:
-            return wave, power, 1 / end, 1 if a == 0 else -1
+        if body == wave(1 / x_sym) / x_sym**power:
+            return wave, power, 1 / end, factor if a == 0 else -factor
     return None
 
 
-def wave_formula(wave, power, start, orientation):
+def wave_formula(wave, power, start, factor):
     from solving import Ci, S, Si, fresnelc, fresnels, pi, sin, sqrt
 
     if power == 1:
-        return orientation * (pi / 2 - Si(start) if wave == sin else -Ci(start))
+        return factor * (pi / 2 - Si(start) if wave == sin else -Ci(start))
     fresnel = fresnels if wave == sin else fresnelc
-    return orientation * sqrt(2 * pi) * (S.Half - fresnel(sqrt(2 * start / pi)))
+    return factor * sqrt(2 * pi) * (S.Half - fresnel(sqrt(2 * start / pi)))
 
 
 def wanted_first(context: dict) -> bool:

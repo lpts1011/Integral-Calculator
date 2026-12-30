@@ -11,10 +11,11 @@ import engine_choice
 import fricas_check
 import fricas_engine
 import fricas_session
-import giac_engine
+import giac_process
 import solve_api
 import web_api
-from fricas_session import FriCASNotLoaded, FriCASSession
+from fricas_session import FriCASSession
+from integration_engine import FriCASNotLoaded
 
 from tests import fricas_host
 
@@ -201,8 +202,8 @@ class RealFriCASTests(FriCASCase):
         self.assertEqual([step["key"] for step in check["result"]["steps"]], ["step_fricas"])
 
     def test_the_comparison_has_all_four(self):
-        self.addCleanup(giac_engine.connect, giac_engine._run)
-        giac_engine.connect(None)
+        self.addCleanup(giac_process.connect, giac_process._run)
+        giac_process.connect(None)
         context = web_api.start({"function": "x^2", "lower": "0", "upper": "1"})["context"]
         table = web_api.compare(context, "exact")
         self.assertIn("3 engines agree (SymPy, Rubi rules, FriCAS)", table["summary"])

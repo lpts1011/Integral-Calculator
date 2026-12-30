@@ -6,6 +6,7 @@ import unittest
 
 import solve_api
 import web_api
+from symbolic_service import BESIDE, MAIN
 from test_line_reader import run_js
 
 
@@ -102,8 +103,10 @@ class NumericalTests(unittest.TestCase):
         table = solve_api.compare(started["context"], started["path"])
         self.assertEqual(table["columns"][0], "Engine")
         self.assertGreaterEqual(len(table["rows"]), 2)
-        # Giac is not connected here, as when it could not be loaded.
-        self.assertEqual(table["rows"][-1][:3], ["Giac", "", "unavailable"])
+        self.assertEqual(table["rows"][-1][0], "Giac")
+        # Giac is not connected to the browser's engine here, as when it could not be loaded.
+        if MAIN is BESIDE:
+            self.assertEqual(table["rows"][-1][1:3], ["", "unavailable"])
 
 
 class AntiderivativeTests(unittest.TestCase):

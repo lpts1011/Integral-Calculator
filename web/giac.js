@@ -24,7 +24,7 @@ async function load(pyodide) {
     }
   };
   const connect = (call) => {
-    const engine = pyodide.pyimport("giac_engine");
+    const engine = pyodide.pyimport("giac_process");
     engine.connect(call);
     engine.destroy();
   };
