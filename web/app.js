@@ -19,7 +19,7 @@
   const COMPARE_LIMIT_MS = 40_000;
   // Other derivations after the answer, and one that took too long to come with it.
   const OTHERS_LIMIT_MS = 3_000;
-  const LESSON_LIMIT_MS = 15_000;
+  const LESSON_LIMIT_MS = 30_000;
   const EXACT_LIMIT_MS = (() => {
     const desktop = 8_000;
     if (!["localhost", "127.0.0.1"].includes(location.hostname)) return desktop;
@@ -442,7 +442,8 @@
     // The desktop fills the steps in after the summary; here they come together.
     if (model.steps_state === "loading") {
       model.steps = payload.steps || [];
-      model.steps_state = model.steps.length ? "available" : "unavailable";
+      if (model.steps.length) model.steps_state = "available";
+      else if (!payload.lesson_pending) model.steps_state = "unavailable";
     }
     return RenderOutput({model, labels: payload.labels, theme: payload.theme || THEME});
   }
@@ -463,6 +464,8 @@
       delta: $("delta").value.trim(),
       // Named in the timeout message, as the desktop names its own limit.
       limit_seconds: EXACT_LIMIT_MS / 1000,
+      // The answer comes first; steps that take longer follow it.
+      steps_later: true,
     };
   }
 
@@ -674,12 +677,20 @@
     }
     // Alternative derivations have a separate budget. Keep the primary answer
     // and graph even if an alternative stalls in the symbolic library.
-    if (live() && result.can_extend) {
+    const stages = !result.can_extend ? [] : result.lesson_pending ? ["lesson", "others"] : ["others"];
+    let slow = false;
+    for (const stage of stages) {
+      // Other ways take at least as long as the first: after a slow one there is no time.
+      if (!live() || worker.stopped || slow) break;
       const extraClock = new Clock();
-      const lesson = Boolean(result.lesson_pending);
+      const lesson = stage === "lesson";
       extraClock.resume();
-      g_app.szExtra = lesson ? "lesson" : "others";
-      if (lesson) SetStatus(STATUS.steps);
+      g_app.szExtra = stage;
+      if (lesson) {
+        SetStatus(STATUS.steps);
+        // It can take a while: a new calculation may start meanwhile.
+        g_ctl.cmdCalculate.disabled = false;
+      }
       try {
         const limit = lesson ? LESSON_LIMIT_MS : OTHERS_LIMIT_MS;
         const methods = await CallWithLimit(worker, "alternatives", {lesson}, extraClock, limit);
@@ -688,12 +699,14 @@
           pool.promote();
         } else if (methods.length > result.methods.length
           || lesson && methods[0]?.steps.length > result.steps.length) {
+          Object.assign(result, {methods, steps: methods[0].steps});
           const frame = await FrameReady(g_ctl.frmSteps);
           if (!live()) return;
           const data = frame.snapshot();
-          const chosen = data.model.methods[data.model.method_index || 0].label;
+          const chosen = data.model.methods[data.model.method_index || 0]?.label;
           data.model.methods = methods;
           data.model.method_index = Math.max(0, methods.findIndex(item => item.label === chosen));
+          Object.assign(data.model, {steps: methods[0].steps, steps_state: "available"});
           frame.setData(data);
           CheckStale();
         }
@@ -701,11 +714,25 @@
         if (!live()) return;
         console.warn("Alternative methods unavailable", error);
       } finally {
-        extraClock.stop();
-        if (live()) g_app.szExtra = "";
+        slow = extraClock.stop() * 1000 > OTHERS_LIMIT_MS;
+        if (live()) {
+          g_app.szExtra = "";
+          if (lesson) g_ctl.cmdCalculate.disabled = true;
+        }
       }
     }
+    if (live()) NoMoreSteps();
     FinishCalculation(token);
+  }
+
+  // Nobody looks for the steps any more: say so where they were still expected.
+  function NoMoreSteps() {
+    const workspace = g_ctl.frmSteps.contentWindow?.resultWorkspace;
+    const data = workspace?.snapshot();
+    if (data?.model.steps_state !== "loading") return;
+    data.model.steps_state = "unavailable";
+    workspace.setData(data);
+    CheckStale();
   }
 
   function FinishCalculation(token, then) {
@@ -721,6 +748,7 @@
   }
 
   function StartCalculation(compare) {
+    if (g_app.szExtra === "lesson") StopExtra();
     if (g_app.bBusy) return;
     $("comparison").hidden = true;
     if (compare) {
@@ -750,6 +778,7 @@
     g_app.nToken++;
     g_app.szExtra = "";
     pool.promote();
+    NoMoreSteps();
     SetStatus(STATUS.ready);
     SetBusy(false);
   }

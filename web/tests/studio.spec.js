@@ -194,6 +194,26 @@ test("a long derivation comes after the answer, and Cancel keeps the answer", as
   expect(await exactLatex(page)).toContain("\\cos");
 });
 
+test("an answer does not wait for steps, and a new calculation does not either", async ({page}) => {
+  const steps = page.frameLocator("#steps").locator("#steps-content");
+  await page.goto("./");
+  await waitReady(page);
+  // No textbook rule solves this one, but looking for one takes seconds. A slow computer
+  // recognises the value from the number instead, so only the end is the same everywhere.
+  await fill(page, {func: "ln(x)/(1+x)", lower: "0", upper: "1"});
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("- \\frac{\\pi^{2}}{12}");
+  await expect(steps).not.toContainText("Building symbolic steps");
+  // Calculate stops the search for the steps of the last integral.
+  await fill(page, {func: "sin(x)^5*cos(2x)^3"});
+  await page.locator("#calculate").click();
+  await expect(page.locator("#status")).toHaveText("Working out the steps…");
+  await fill(page, {func: "x^2", lower: "0", upper: "1"});
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("\\frac{1}{3}");
+  expect((await snapshot(page, "steps")).model.methods[0].steps.length).toBeGreaterThan(1);
+});
+
 test("on a phone Canvas keeps two rows of tools, and the rest is in the menus", async ({page}) => {
   for (const width of [390, 320]) {
     await page.setViewportSize({width, height: 844});

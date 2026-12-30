@@ -128,6 +128,29 @@ class AnswerTests(unittest.TestCase):
         lesson = web_api.alternatives(lesson=True)
         self.assertGreater(len(lesson[0]["steps"]), 20)
 
+    def test_the_answer_does_not_wait_for_steps_that_may_not_exist(self):
+        """The rules look for seconds and find none; the answer was there before."""
+        request = {"function": "ln(x)/(1+x)", "lower": "0", "upper": "1", "limit_seconds": 8}
+        started = web_api.start({**request, "steps_later": True})
+        with patch("web_api._left_for_steps", return_value=0.05):
+            result = web_api.exact(started["context"], started["path"])
+        self.assertEqual(result["model"]["exact"]["latex"], r"- \frac{\pi^{2}}{12}")
+        self.assertTrue(result["lesson_pending"] and result["can_extend"])
+        self.assertEqual(result["steps"], [])
+        # Canvas shows all at once and asks for nothing later.
+        plain = web_api.start(request)
+        self.assertFalse(web_api.exact(plain["context"], plain["path"])["lesson_pending"])
+
+    def test_late_steps_have_their_own_time(self):
+        started = web_api.start({"function": "x*e^x", "steps_later": True, "limit_seconds": 8})
+        web_api.exact(started["context"], started["path"])
+        with patch("web_api.build_methods", return_value=[]) as build:
+            web_api.alternatives(lesson=True)
+            web_api.alternatives()
+        late, others = (call.kwargs["seconds"] for call in build.call_args_list)
+        self.assertGreater(late, web_api.STEP_SECONDS)
+        self.assertIsNone(others)
+
     def test_definite_values(self):
         self.assertEqual(
             solve("x^2/(e^x-1)", "0", "inf")["model"]["exact"]["note_key"], "giac_note"

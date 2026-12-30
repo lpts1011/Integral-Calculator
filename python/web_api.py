@@ -27,6 +27,7 @@ from parameter_utils import (
 )
 from parser_utils import parse_input_to_solving
 from result_presenter import (
+    STEP_SECONDS,
     build_methods,
     build_result_summary,
     build_symbolic_steps,
@@ -245,6 +246,7 @@ def start(request: dict) -> dict:
         context["typed_func"] = function
         context["engine"] = request.get("engine", "auto") if method == AUTO_METHOD else "auto"
         context["limit_seconds"] = request.get("limit_seconds")
+        context["steps_later"] = bool(request.get("steps_later"))
         context["delta"] = request.get("delta", "") if method in FIXED else ""
         path = calculation.choose_path(method, context)
         if path == "numerical":
@@ -306,27 +308,41 @@ _last_lesson = None
 _last_variable = "x"
 
 
+# For a derivation that follows the answer; the page gives it a little more.
+LATE_STEP_SECONDS = 28.0
+
+
 def alternatives(lesson=False):
     """Other ways to the last answer. With ``lesson`` only its own derivation, for which
     there was no time before the answer."""
     if not _last_lesson:
         return []
-    return present(build_methods(_last_lesson, alternatives=not lesson), _last_variable)
+    seconds = LATE_STEP_SECONDS if lesson else None
+    methods = build_methods(_last_lesson, alternatives=not lesson, seconds=seconds)
+    return present(methods, _last_variable)
 
 
-def payload(path: str, result, context: dict, seconds: float | None = None) -> dict:
+def payload(
+    path: str, result, context: dict, seconds: float | None = None, *, steps_later=False
+) -> dict:
+    """What the page shows. With ``steps_later`` a derivation that takes more than
+    ``seconds`` is announced as ``lesson_pending``: see ``alternatives``."""
     record = calculation.build_record(path, result, context)
     plot = calculation.plot_request(path, result, context)
     global _last_lesson, _last_variable
     variable = _last_variable = context.get("variable", "x")
-    lessons = []
+    lessons, late = [], []
     if supports_symbolic_steps(record):
-        lessons = build_methods(record, alternatives=False, seconds=seconds)
+        lessons = build_methods(
+            record, alternatives=False, seconds=seconds, on_timeout=lambda: late.append(True)
+        )
     lessons = present(lessons, variable)
-    _last_lesson = record if lessons and not record.get("substitution") else None
+    pending = steps_later and bool(late) and not record.get("substitution")
+    _last_lesson = record if (lessons or pending) and not record.get("substitution") else None
     result_payload = {
         "methods": lessons,
         "can_extend": _last_lesson is not None,
+        "lesson_pending": pending,
         "model": present(build_result_summary(record), variable),
         "labels": labels(),
         "theme": THEME_NAME,
@@ -405,6 +421,9 @@ def _guarded(context: dict, work) -> dict:
 
 # Kept back for the summary and the way to the page.
 MARGIN_SECONDS = 1.0
+# A page that asks for ``steps_later`` waits this long for steps once the answer is known.
+# Without that a slow computer lost the answer to steps that sometimes do not even exist.
+STEPS_WITH_ANSWER = 1.5
 
 
 def _left_for_steps(context: dict, began: float) -> float | None:
@@ -413,7 +432,8 @@ def _left_for_steps(context: dict, began: float) -> float | None:
     limit = context.get("limit_seconds")
     if not limit:
         return None
-    return max(0.5, limit - (time.monotonic() - began) - MARGIN_SECONDS)
+    left = max(0.5, limit - (time.monotonic() - began) - MARGIN_SECONDS)
+    return min(left, STEPS_WITH_ANSWER if context.get("steps_later") else STEP_SECONDS)
 
 
 def exact(context: dict, path: str) -> dict:
@@ -434,7 +454,8 @@ def exact(context: dict, path: str) -> dict:
         pending = bool(out.get("lesson_pending"))
         if pending:
             seconds = 0.5  # The derivation has just been tried and takes longer.
-        return {**payload(path, out, context, seconds), "lesson_pending": pending}
+        shown = payload(path, out, context, seconds, steps_later=bool(context.get("steps_later")))
+        return {**shown, "lesson_pending": pending or shown["lesson_pending"]}
 
     return _guarded(context, work)
 

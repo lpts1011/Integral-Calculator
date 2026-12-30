@@ -22,6 +22,7 @@ for (const [label, reason] of Object.entries(allowed)) {
 // differs between CPython and Pyodide, so it is checked against the stated error.
 const zeroWithin = new Set(["\u222b\u2080^\u03c0 sin(20x) dx  \u00b7  Adaptive Simpson"]);
 const MAX_ZERO_BAND = 1e-6;
+const FOUND_BY = ["rules_note", "recognized_note", "giac_note", "fricas_note"];
 
 const NUMBER = /^\\approx\s+(-?[0-9.]+(?:e[+-]?[0-9]+)?)/;
 
@@ -79,9 +80,10 @@ test.describe.serial("parity", () => {
 
       expect(want.exact).toBeDefined();
       expect(model.exact).toBeDefined();
-      // The value must be the same; which engine found it first may differ.
+      // The value must be the same; which engine found it first may differ. On a slow computer
+      // SymPy can run out of its two seconds, and another way finds the same value.
       for (const exact of [model.exact, want.exact]) {
-        if (exact.note_key === "rules_note") delete exact.note_key;
+        if (FOUND_BY.includes(exact.note_key)) delete exact.note_key;
       }
       if (JSON.stringify(model.exact) !== JSON.stringify(want.exact)) {
         // Only a listed timeout fallback may lose the exact answer.

@@ -777,14 +777,15 @@ def _engine_step(record):
 
 
 def build_methods(
-    record: dict[str, Any] | None, *, alternatives=True, seconds=None
+    record: dict[str, Any] | None, *, alternatives=True, seconds=None, on_timeout=None
 ) -> list[dict[str, Any]]:
     """Every way shown to reach the result, each ``{"label", "steps"}``, explained.
 
     The first is the derivation ``build_symbolic_steps`` gives. Then come other
     checked derivations, the symmetry argument when it applies, and a numerical
     approximation for a definite integral over a finite interval. ``seconds`` is what
-    the first derivation may take at most.
+    the first derivation may take instead of STEP_SECONDS; ``on_timeout`` is called when
+    it was not enough.
     """
     from step_explanations import explain_steps, method_label
 
@@ -794,9 +795,11 @@ def build_methods(
     quick = record is not None and (
         record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
     )
-    budget = QUICK_SECONDS if quick else STEP_SECONDS
-    with time_limit(budget if seconds is None else min(budget, seconds)) as limit:
+    budget = STEP_SECONDS if seconds is None else seconds
+    with time_limit(min(budget, QUICK_SECONDS) if quick else budget) as limit:
         primary = build_symbolic_steps(record)
+    if limit.reached and not quick and on_timeout:
+        on_timeout()
     if limit.reached and record.get("type") == "indefinite":
         with contextlib.suppress(Exception):
             by_engine = record.get("exact_source") in ("giac", "fricas")

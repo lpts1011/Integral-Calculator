@@ -5,7 +5,7 @@
 - Add classic Mode, File, View and Help menus with keyboard navigation and workspace-specific commands.
 - Start Integral on demand when opening Canvas directly. Fetch the calculation archive while Python starts in both workspaces.
 - Match desktop Integral's eight-second symbolic deadline and its shorter definite SymPy attempts. Keep the Canvas deadline at twenty seconds and engine comparisons at forty seconds.
-- Show an answer as soon as it is known. A textbook derivation that takes longer than about three seconds follows after it in Integral. Cancel then keeps the answer. The answer is no longer lost when its steps take up the time limit.
+- Show an answer as soon as it is known. Steps that take longer than about 1.5 s follow after it in Integral, with up to 30 s of their own. Calculate can start the next integral meanwhile. Cancel then keeps the answer. The answer is no longer lost when its steps take up the time limit.
 - Pack the Python engine compiled for the browser's Python. Both workspaces start in 1.8 s instead of 3.0 s on a desktop computer. The engine download grows from 3.2 MB to 5.7 MB.
 - Keep two rows of tools in Canvas on a phone. History, Examples, Graph Only, Help and New are in the menus.
 - Prevent a delayed parameter refresh from overwriting a value being typed after calculation.
