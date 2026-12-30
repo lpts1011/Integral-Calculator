@@ -105,7 +105,6 @@ CANVAS_ACTIONS = (
     ("file", "Save Graph…", "Ctrl+S", "save-graph"),
     ("view", "Toggle Graph Only", "Ctrl+Shift+G", "focus-graph"),
     ("view", "Show or Hide Steps", "", "fold-steps"),
-    ("view", "History", "Ctrl+Shift+H", "open-history"),
     ("view", "Math Keyboard", "Ctrl+K", "open-keyboard"),
     ("help", "Examples", "", "open-examples"),
     ("help", "Canvas Help", "F1", "open-help"),
@@ -185,8 +184,7 @@ class StudioWindow(QMainWindow):
         server: CanvasServer | None = None,
         sheet: Path | None = None,
     ):
-        """`sheet` is the file for what Canvas saves, and Integral's history is kept beside
-        it; without it nothing is kept."""
+        """`sheet` is the file for what Canvas saves; without it nothing is kept."""
         super().__init__()
         self.storage = CanvasStorage(sheet)
         self.settings = settings
@@ -211,8 +209,7 @@ class StudioWindow(QMainWindow):
         looks = QWebEngineProfile.defaultProfile().scripts()
         if not looks.find("studio-appearance"):
             looks.insert(_appearance(CALCULATOR_STYLE))
-        history = sheet.with_name("integral-history.json") if sheet else None
-        self.calculator = StudioCalculator(settings=settings, history_path=history)
+        self.calculator = StudioCalculator(settings=settings)
         self.calculator.setWindowFlags(Qt.WindowType.Widget)
         self.canvas = self._build_canvas()
         self.canvas_loaded = False
@@ -236,7 +233,6 @@ class StudioWindow(QMainWindow):
         column.addWidget(self._build_mode_bar())
         column.addWidget(self.stack, 1)
         self.setCentralWidget(client)
-        self.calculator.storage_changed.connect(self._notice)
         self.calculator.draft_changed.connect(self._show_restore)
         self._build_menus()
         self._restore()
@@ -354,14 +350,13 @@ QPushButton:checked {{
         self._notice()
 
     def _notice(self):
+        message = ""
         if self.mode == CANVAS:
             message = (
                 "Sheet not saved. Check disk space."
                 if self.storage.failed
                 else getattr(self, "load_text", "")
             )
-        else:
-            message = self.calculator.save_error
         self.notice.setText(message)
         self.notice.setVisible(bool(message))
         self.retry.setVisible(self.mode == CANVAS and getattr(self, "failed", False))

@@ -25,8 +25,6 @@ test("principal values accompany divergence in both workspaces and clear on the 
   await calculate(page);
   await expect(summary.locator("#pv-item")).toBeHidden();
   await expect(page.locator("#play")).toBeDisabled();
-  await page.locator("#history").click();
-  await expect(page.locator("#entries")).toContainText("Cauchy principal value: 0");
 });
 
 test("drag a bound, cancel, recalculate, and follow a reversed sweep", async ({page}) => {

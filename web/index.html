@@ -18,10 +18,6 @@
 <script>MathfieldElement.soundsDirectory = null;</script>
 </head>
 <body>
-<nav id="menubar" aria-label="Studio commands">
-  <button>File</button><button>View</button><button>Help</button>
-  <div id="commands" role="menu" hidden></div>
-</nav>
 <header id="modes">
   <nav aria-label="Studio mode">
     <button class="button" id="integral-mode" aria-pressed="true" title="Calculator (Alt+1 or Ctrl/⌘+1)">Calculator</button>
@@ -41,7 +37,6 @@
 <div class="window" id="integral-view">
   <div class="toolbar">
     <button class="button" id="keyboard" title="Show math keyboard (Ctrl/⌘+K)">Math Keyboard</button>
-    <button class="button" id="history" title="History (Ctrl/⌘+Shift+H)">History</button>
     <div class="keys" role="group" aria-label="$insert">
       <button type="button" class="button" data-math="\frac{#@}{#?}">a/b</button>
       <button type="button" class="button" data-math="#@^2">x²</button>
@@ -54,7 +49,7 @@
     </div>
     <label class="visually-hidden" for="examples">$examples</label>
     <select id="examples" disabled><option value="">$examples…</option></select>
-    <button class="button" id="help" aria-haspopup="dialog">? Help</button>
+    <button class="button" id="help" aria-haspopup="dialog" title="Help (F1)">? Help</button>
   </div>
 
   <main class="layout">
@@ -91,9 +86,9 @@
         <p class="entry-tip">$entry_tip</p>
       </fieldset>
       <div class="actions">
-        <button type="button" class="button primary" id="calculate">$calculate</button>
+        <button type="button" class="button primary" id="calculate" title="Calculate (Ctrl/⌘+Enter)">$calculate</button>
         <button type="button" class="button" id="cancel" hidden>$cancel</button>
-        <button type="button" class="button" id="more-options" aria-expanded="false" aria-controls="options">$more_options</button>
+        <button type="button" class="button" id="more-options" title="More options (Ctrl/⌘+Shift+M)" aria-expanded="false" aria-controls="options">$more_options</button>
         <button type="button" class="button" id="reset">$reset</button>
       </div>
       <div class="options" id="options" hidden>
@@ -137,7 +132,7 @@
           <button class="button" id="box-zoom" title="Drag a rectangle to zoom in" aria-pressed="false" disabled>Box zoom</button>
           <button class="button" id="minus" aria-label="Zoom out" disabled>−</button>
           <button class="button" id="plus" aria-label="Zoom in" disabled>+</button>
-          <button class="button" id="save" title="Save the graph as a picture (PNG)" disabled>Save graph</button>
+          <button class="button" id="save" title="Save the graph as a picture (Ctrl/⌘+S)" disabled>Save graph</button>
           <button class="button" id="play" disabled>▶ Animate</button>
           <select id="speed" aria-label="Animation speed"><option>0.2×</option><option>0.25×</option><option>0.3×</option><option>0.4×</option><option>0.5×</option><option>0.6×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option><option>2.5×</option><option>3×</option><option>4×</option><option>5×</option><option>6×</option><option>8×</option><option>10×</option></select>
           <button class="button" id="expand" aria-pressed="false" title="Graph only (Ctrl/⌘+Shift+G)">Graph only</button>
@@ -159,7 +154,7 @@
 <dialog id="help-dialog" aria-labelledby="help-title">
   <h2 class="titlebar" id="help-title">$usage · Integral Studio</h2>
   <p>Use Alt+1 and Alt+2 to switch modes. Open in Canvas sends the current integral and its parameters to the graph. Select an integral on the sheet to bring it back.</p>
-  <p>Ctrl/⌘ + Shift + O transfers the integral, G toggles Graph only and H opens history. Drag the dividers to resize each pane. Double-click to reset.</p>
+  <p>Ctrl/⌘ + Shift + O transfers the integral and G toggles Graph only. Drag the dividers to resize each pane. Double-click to reset.</p>
   <p>Ctrl/⌘ + Enter calculates. Ctrl/⌘ + Shift + M toggles More options. F1 opens Help.</p>
   <p>Copy result copies the answer, or all the steps of the chosen method with their explanations and LaTeX.</p>
   <p>Drag a or b to preview a new limit. Release to replace that limit and calculate, or press Esc to cancel. Limits snap to nearby integers, multiples of π/4 and the opposite limit reflected across zero. Use the arrow keys for fine adjustments.</p>
@@ -167,16 +162,6 @@
   <p>$web_help</p>
   <p>$web_parameters</p>
   <form method="dialog"><button class="button primary">$close</button></form>
-</dialog>
-<dialog id="records" aria-labelledby="records-title">
-  <h2 class="titlebar" id="records-title">Calculator history</h2>
-  <div class="record-tools">
-    <input id="search" type="search" placeholder="Search functions, dates or results" aria-label="Search history">
-    <label><input id="favorites" type="checkbox"> Favorites</label>
-  </div>
-  <div id="entries"></div>
-  <form method="dialog"><button type="button" class="button" id="clear-records">Clear history</button>
-    <button class="button">Close</button></form>
 </dialog>
 <dialog id="copy-dialog" aria-label="Copy result">
   <h2 class="titlebar">Copy result</h2>
@@ -189,7 +174,6 @@
 <script src="compute.js"></script>
 <script src="plot-tools.js"></script>
 <script src="plot.js"></script>
-<script src="history-lock.js"></script>
 <script src="studio.js"></script>
 <script src="app.js"></script>
 </body>

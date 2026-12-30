@@ -1,13 +1,12 @@
 import {Workbook} from "./workbook.js";
 import {loadNumerics} from "./numerics.js";
-import {answerParts, liveParts, numberOf, titleLatex} from "./answers.js";
+import {answerParts, liveParts, numberOf} from "./answers.js";
 import {compile, compileAlone, exactLatex, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {domainOf} from "./domain.js";
 import {ExactPoints} from "./exact.js";
 import {formula} from "./formula.js";
 import {fromText, nameLatex} from "./from-text.js";
-import {History} from "./history.js";
 import {isIntegral} from "./integral-entry.js";
 import {EXAMPLES, KEYS} from "./keys.js";
 import {replaceLimit} from "./limits.js";
@@ -246,7 +245,6 @@ const solver = new Solver({
   onUpdate(ids) {
     ids.filter((id) => sheet.line(id) && isSolved(id)).forEach((id) => {
       showAnswer(id);
-      if (!moving.has(id)) record(id);
     });
     if (ids.includes(sheet.selected)) showSteps();
     drawCurves();
@@ -563,7 +561,7 @@ $("animate").addEventListener("click", playSweep);
 
 // ---- the windows ----
 
-const windows = Object.fromEntries(["keyboard", "history", "examples", "help"].map((name) => {
+const windows = Object.fromEntries(["keyboard", "examples", "help"].map((name) => {
   const item = new FloatingWindow($(name));
   $(`open-${name}`).addEventListener("click", () => item.toggle());
   return [name, item];
@@ -598,7 +596,7 @@ function row(latex, note, action) {
 
 $("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, note, ...choice}) =>
   row(lines.join(",\\quad "), note ?? choice.method, () => {
-    meanAngles(false, lines);
+    meanRadians(lines);
     addLines(lines, choice);
   })));
 
@@ -618,10 +616,10 @@ function setDegrees(on) {
 $("angle").addEventListener("click", () => setDegrees(!degrees));
 showAngle();
 // What comes from elsewhere keeps its meaning: the examples and the calculator use radians.
-function meanAngles(inDegrees, texts) {
-  if (degrees === inDegrees || !texts.some((text) => /(sin|cos|tan|sec|csc|cot)(?!h)/.test(text ?? ""))) return;
-  setDegrees(inDegrees);
-  say(`Angles are in ${inDegrees ? "degrees" : "radians"} now, as in this formula.`);
+function meanRadians(texts) {
+  if (!degrees || !texts.some((text) => /(sin|cos|tan|sec|csc|cot)(?!h)/.test(text ?? ""))) return;
+  setDegrees(false);
+  say("Angles are in radians now, as in this formula.");
 }
 
 const focusGraph = $("focus-graph");
@@ -636,82 +634,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.body.classList.contains("graph-only")
       && !event.target.closest("dialog") && !question.open) focusView(false);
 });
-
-const history = new History();
-function updateHistory(change) {
-  withHistoryLock("canvas-history", () => {
-    history.refresh();
-    change();
-    if (windows.history.isOpen) showHistory();
-  });
-}
-addEventListener("storage", event => {
-  if (!event.key || event.key === "integral-studio:canvas-history") {
-    history.refresh();
-    if (windows.history.isOpen) showHistory();
-  }
-});
-let cleared = [];
-let forget;
-$("search-history").addEventListener("input", showHistory);
-function showHistory() {
-  const query = $("search-history").value.trim().toLowerCase();
-  const rows = history.entries.filter(({shown, latex, note}) =>
-    [shown, latex, note].join(" ").toLowerCase().includes(query));
-  $("history").querySelector(".rows").replaceChildren(...rows.map((entry) =>
-    row(entry.shown, [entry.time && new Date(entry.time).toLocaleString(), entry.note].filter(Boolean).join(" · "),
-      () => {
-        meanAngles(entry.degrees === true, [entry.latex]);
-        addLines([entry.latex], entry);
-      })));
-  $("clear-history").disabled = !history.entries.length || !!query;
-}
-$("open-history").addEventListener("click", () => {
-  history.refresh();
-  showHistory();
-  if (windows.history.isOpen) $("search-history").focus();
-});
-function forgetCleared() {
-  cleared = [];
-  $("undo-clear").hidden = true;
-  clearTimeout(forget);
-}
-$("clear-history").addEventListener("click", () => updateHistory(() => {
-  cleared = history.entries.concat(cleared);
-  history.clear();
-  $("undo-clear").hidden = false;
-  clearTimeout(forget);
-  forget = setTimeout(forgetCleared, 15000);
-}));
-$("undo-clear").addEventListener("click", () => updateHistory(() => {
-  history.restore(cleared);
-  forgetCleared();
-}));
-
-// Notes a solved integral. What other lines define is written out, so that it can be
-// solved again without them. Noted when it is shown, and once more when FriCAS has completed
-// it: history.add() replaces the first entry.
-function record(id) {
-  const state = solver.state(id);
-  const version = state?.fricas?.fills ? "filled" : "shown";
-  if (state?.status !== "done" || state.recorded === version) return;
-  state.recorded = version;
-  const line = results.get(id);
-  const {function: body, lower, upper, variable} = line.request;
-  const box = "\\placeholder{}";
-  const latex = line.uses.length
-    ? `\\int_{${lower ? fromText(lower) : box}}^{${upper ? fromText(upper) : box}}${fromText(body)}\\,d${variable}`
-    : sheet.line(id).latex;
-  const {method, delta, engine} = sheet.line(id);
-  const divergent = state.result.model.result.text_key === "divergent";
-  const numerical = method && method !== AUTO ? {method, delta} : {engine};
-  // With other lines filled in, the factor pi/180 stands in the formula itself.
-  const inDegrees = degrees && !line.uses.length && line.angles;
-  const entry = {time: Date.now(),
-    latex, shown: titleLatex(latex, state), ...numerical, ...(inDegrees && {degrees: true}),
-    note: [divergent && "Divergent", inDegrees && "Degrees", numerical.method, numerical.engine].filter(Boolean).join(" · ")};
-  updateHistory(() => history.add(entry));
-}
 
 // The math keyboard, one page of keys at a time.
 const pages = Object.keys(KEYS);
@@ -795,7 +717,7 @@ window.openIntegral = (request) => {
     return;
   }
   let {function: body, filled, lower, upper, resolvedLimits, variable, values} = request;
-  meanAngles(false, [body, filled, lower, upper, ...Object.values(values)]);
+  meanRadians([body, filled, lower, upper, ...Object.values(values)]);
   const {method = "", engine = "", delta = ""} = request;
   const way = {method: method === AUTO ? "" : method, engine: engine === "auto" ? "" : engine, delta};
   if (document.body.classList.contains("graph-only")) focusView(false);

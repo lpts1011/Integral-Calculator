@@ -150,14 +150,12 @@ test("FriCAS has answers that the others miss", async ({page}) => {
   const note = async () => (await snapshot(page, "summary"))?.model?.exact?.note_key;
   await page.goto("./");
   await waitReady(page);
-  // A definite integral with only a number: its exact value follows, in the history too.
+  // A definite integral with only a number: its exact value follows.
   await fill(page, {func: "exp(-(x+1/x)^2)", lower: "1", upper: "2"});
   await calculate(page);
   await expect.poll(note).toBe("fricas_note");
   // Too long for the row of exact results, so it stands in FriCAS's own.
   expect((await snapshot(page, "summary")).model.fricas_check.latex).toContain("erf");
-  const saved = await page.evaluate(() => Object.values(localStorage).join());
-  expect(saved).toContain("erf(");
   // Auto asks it when no other engine has an antiderivative.
   await fill(page, {func: "x/(e^x-1)"});
   await calculate(page);

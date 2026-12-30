@@ -5,15 +5,25 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
+  known:
+    uses: ./.github/workflows/already-tested.yml
+
   tests:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.passed != 'true' }}
     uses: ./.github/workflows/website-tests.yml
 
   deploy:
-    if: github.ref == 'refs/heads/main'
-    needs: tests
+    needs: [known, tests]
+    # Only with tests that passed: now, or before with the same files.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.tests.result == 'success' ||
+      (needs.tests.result == 'skipped' && needs.known.outputs.passed == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

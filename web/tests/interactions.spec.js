@@ -54,8 +54,6 @@ test("a moving parameter previews the curve and area without committing intermed
   await expect(layer).toBeHidden();
   expect(await exactLatex(page)).toBe("32");
   expect(await fieldValue(page,"upper")).toBe("a");
-  await page.locator("#history").click();
-  await expect(page.locator("#entries > div")).toHaveCount(2);
 });
 
 test("an integrable endpoint animates both ways, but a divergent pole does not", async ({page}) => {

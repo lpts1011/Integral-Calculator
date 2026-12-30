@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
 from qt_dialogs import (
     show_usage_dialog,
 )
-from qt_history_dialog import HistoryDialog
 from qt_icons import toolbar_icon
 from qt_integral_tab import IntegralTab
 from qt_parameter_sliders import ParameterSliders
@@ -38,8 +37,6 @@ from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
 from theme_utils import CLASSIC, THEMES
-
-HISTORY_LIMIT = 500
 
 
 class ExampleDialog(QDialog):
@@ -79,7 +76,7 @@ class ExampleDialog(QDialog):
 
 
 class IntegralCalculatorWindow(QMainWindow):
-    """Own the toolbar, graph, steps, history, and results around the calculator."""
+    """Own the toolbar, graph, steps and results around the calculator."""
 
     def __init__(
         self,
@@ -94,7 +91,6 @@ class IntegralCalculatorWindow(QMainWindow):
         super().__init__(parent)
         # Where the Simple/Complex choice is kept; None keeps it for this window only.
         self.settings = settings
-        self.history: list[dict[str, Any]] = []
         self.last_record: dict[str, Any] | None = None
         self.theme_name = CLASSIC
         self.theme = THEMES[self.theme_name]
@@ -141,7 +137,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.quit_action = self._new_action(
             shortcuts=(keyStd.Quit,), role=QAction.MenuRole.QuitRole
         )
-        self.history_action = self._new_action(shortcuts=("Ctrl+Shift+H",))
         self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
         self.examples_action = self._new_action()
         self.about_action = self._new_action(role=QAction.MenuRole.AboutRole)
@@ -160,7 +155,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.file_menu.addAction(self.quit_action)
 
         self.view_menu = mnuBar.addMenu("")
-        self.view_menu.addActions([self.history_action, self.math_keyboard_action])
+        self.view_menu.addAction(self.math_keyboard_action)
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.options_action)
 
@@ -179,7 +174,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.toolbar.addActions(
             [
                 self.math_keyboard_action,
-                self.history_action,
                 self.examples_action,
             ]
         )
@@ -194,7 +188,6 @@ class IntegralCalculatorWindow(QMainWindow):
                 btnTool.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._icon_actions = {
             "keyboard": self.math_keyboard_action,
-            "history": self.history_action,
             "examples": self.examples_action,
             "help": self.help_action,
         }
@@ -238,8 +231,7 @@ class IntegralCalculatorWindow(QMainWindow):
         vboxRight = QVBoxLayout(self.right_panel)
         vboxRight.setContentsMargins(0, 0, 0, 0)
         self.plot_widget = plot_factory(self.right_panel)
-        # The Integration Steps of the latest result sit under the graph;
-        # earlier results are one click away in the History window.
+        # The Integration Steps of the latest result sit under the graph.
         self.steps_view = getattr(self.result_workspace, "steps_view", None)
         if self.steps_view is None:
             self.steps_view = QWidget()
@@ -254,11 +246,6 @@ class IntegralCalculatorWindow(QMainWindow):
             self.plot_widget.add_controls(controls)
         vboxRight.addWidget(self.plot_widget, stretch=3)
         vboxRight.addWidget(self.steps_view, stretch=2)
-
-        self.history_list = QListWidget()
-        self.history_list.setWordWrap(True)
-        self.history_list.setTextElideMode(Qt.TextElideMode.ElideNone)
-        self.history_dialog = HistoryDialog(self, self.history_list)
 
         # Complex mode with a long analysis can be taller than the screen.
         self.left_scroll = QScrollArea(self.workspace)
@@ -309,17 +296,12 @@ class IntegralCalculatorWindow(QMainWindow):
         self.help_action.triggered.connect(self.show_usage_instructions)
         self.examples_action.triggered.connect(self.show_examples)
         self.math_keyboard_action.toggled.connect(self.set_math_keyboard_visible)
-        self.history_action.triggered.connect(self.show_history)
         if (button := getattr(self.calculator, "options_button", None)) is not None:
             self.options_action.toggled.connect(button.setChecked)
             button.toggled.connect(self.options_action.setChecked)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
-        # A click only marks a row, so that it can be deleted without opening it.
-        self.history_list.itemDoubleClicked.connect(
-            lambda item: self.refill_and_compute_history_row(self.history_list.row(item))
-        )
-        self.calculator.history_record.connect(self.add_history)
-        # Auto's number, shown while the exact search goes on; not a history row.
+        self.calculator.record_ready.connect(self._show_record)
+        # Auto's number, shown while the exact search goes on.
         provisional = getattr(self.calculator, "provisional_record", None)
         if provisional is not None:
             provisional.connect(self._show_record)
@@ -424,31 +406,15 @@ class IntegralCalculatorWindow(QMainWindow):
             span = abs(right - left)
         self.calculator.apply_dragged_limits(lower, upper, span=span)
 
-    def add_history(self, record: dict[str, Any]) -> None:
-        self.history.append(record)
-        self.history_list.addItem(str(record.get("display", "")))
-        # Records can hold method-comparison tables; keep a long session bounded.
-        while len(self.history) > HISTORY_LIMIT:
-            self.history.pop(0)
-            self.history_list.takeItem(0)
-        self._show_record(record)
-
     def _note_fricas_check(self, record: dict[str, Any], check: dict[str, Any]) -> None:
-        """Keep FriCAS's verdict with its record; note it in the newest history row."""
+        """Keep FriCAS's verdict with its record."""
         record["fricas_check"] = dict(check)
-        if not self.history or self.history[-1] is not record:
-            return
         state = check.get("state")
         if state == "checking":
             return
         label = str(self.text.get(f"fricas_{state}", f"FriCAS: {state}"))
         note = f"  [{label} {check['text']}]" if check.get("text") else f"  [{label}]"
         record["display"] = str(record.get("display", "")) + note
-        if "display_template" in record:
-            record["display_template"] = str(record["display_template"]) + note
-        item = self.history_list.item(self.history_list.count() - 1)
-        if item is not None:
-            item.setText(record["display"])
 
     def _show_record(self, record: dict[str, Any] | None) -> None:
         self.last_record = record
@@ -472,25 +438,6 @@ class IntegralCalculatorWindow(QMainWindow):
     def _show_time(self, seconds: float) -> None:
         template = str(self.text.get("status_seconds", "{seconds:.3f} s"))
         self.time_label.setText(template.format(seconds=seconds))
-
-    def show_history(self) -> HistoryDialog:
-        dialog = self.history_dialog
-        dialog.show()
-        dialog.raise_()
-        dialog.activateWindow()
-        return dialog
-
-    def refill_history_row(self, row: int) -> dict[str, Any] | None:
-        if row < 0 or row >= len(self.history):
-            return None
-        record = self.history[row]
-        self.calculator.refill(record)
-        self._show_record(record)
-        return record
-
-    def refill_and_compute_history_row(self, row: int) -> None:
-        if self.refill_history_row(row) is not None:
-            self.calculator.calculate()
 
     def plot_function(
         self,
@@ -617,31 +564,13 @@ class IntegralCalculatorWindow(QMainWindow):
         self.math_keyboard_action.setText(keyboard_text)
         if self.math_keyboard is not None:
             self.math_keyboard.set_title(keyboard_text)
-        self.history_action.setText(label("history", "History"))
         self.options_action.setText(label("more_options", "More options"))
         self.calculate_action.setText(label("calculate", "Calculate"))
         self.plot_widget.set_labels(self.text)
         self.parameter_sliders.set_text(self.text)
-        self.history_dialog.set_text(
-            str(self.text.get("history", "History")),
-            str(self.text.get("history_tip", "")),
-        )
         self.result_workspace.set_text(self.text)
         self.calculator.set_language(self.text)
-        self._retranslate_history()
         self.apply_theme()
-
-    def _retranslate_history(self) -> None:
-        """Show the earlier calculations in the language now chosen."""
-        from qt_integral_tab import history_label
-
-        for row, record in enumerate(self.history):
-            template = record.get("display_template")
-            item = self.history_list.item(row)
-            if template is None or item is None:
-                continue
-            record["display"] = history_label(str(template), self.text)
-            item.setText(record["display"])
 
     def apply_theme(self) -> None:
         self.theme = THEMES[self.theme_name]
@@ -667,8 +596,6 @@ class IntegralCalculatorWindow(QMainWindow):
             self.calculator.reset()
         finally:
             self.calculator.blockSignals(bBlocked)
-        self.history.clear()
-        self.history_list.clear()
         self.clear_plot()
         self.last_record = None
         self.result_workspace.clear()

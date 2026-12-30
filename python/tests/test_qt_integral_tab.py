@@ -95,7 +95,7 @@ class IntegralTabTests(unittest.TestCase):
         self.records = []
         self.plots = []
         self.cleared = []
-        self.tab.history_record.connect(self.records.append)
+        self.tab.record_ready.connect(self.records.append)
         self.tab.plot_requested.connect(lambda *args: self.plots.append(args))
         self.tab.plot_clear_requested.connect(lambda: self.cleared.append(True))
 
@@ -154,7 +154,7 @@ class IntegralTabTests(unittest.TestCase):
 
     def test_the_letter_after_d_can_be_changed(self):
         records, plots = [], []
-        self.tab.history_record.connect(records.append)
+        self.tab.record_ready.connect(records.append)
         self.tab.plot_requested.connect(lambda *request: plots.append(request))
         self.assertEqual(self.tab.variable.get_text(), "x")
         self.fill("x*t^2", "0", "1", "x=3")
@@ -246,17 +246,11 @@ class IntegralTabTests(unittest.TestCase):
         self.assertEqual(self.records[-1]["raw_type"], "divergent")
         self.assertIn("Divergent", self.records[-1]["display"])
 
-    def test_history_records_keep_a_display_template(self):
-        from qt_integral_tab import history_label
-
+    def test_records_have_a_heading(self):
         self.fill("1/x", "1", "inf")
         with self.exact("compute_general_integral"):
             self.tab.calculate()
-        record = self.records[-1]
-        self.assertEqual(
-            record["display"], history_label(record["display_template"], self.tab.text)
-        )
-        self.assertTrue(record["display"].startswith("Improper: "))
+        self.assertTrue(self.records[-1]["display"].startswith("Improper: "))
 
     def test_infinite_limits_still_draw_the_graph(self):
         self.fill("sin(x)/x", "-inf", "inf")
@@ -430,7 +424,7 @@ class IntegralTabTests(unittest.TestCase):
         self.addCleanup(window.deleteLater)
         self.addCleanup(window.close)
         records = []
-        window.calculator.history_record.connect(records.append)
+        window.calculator.record_ready.connect(records.append)
         window.calculator.function.set_text("x")
         window.calculator.lower.set_text("0")
         window.calculator.upper.set_text("1")

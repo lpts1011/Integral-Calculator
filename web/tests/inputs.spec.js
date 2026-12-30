@@ -73,7 +73,7 @@ test("a fraction after a function is calculated as it is shown", async ({page}) 
   expect(await exactLatex(page)).toBe("2");
 });
 
-test("calculations saved by an earlier version open as they were calculated", async ({page}) => {
+test("a draft saved by an earlier version opens as it was", async ({page}) => {
   await page.goto("./");
   await waitReady(page);
   const old = (latex) => page.evaluate((value) => window.FieldText.repair(value), latex);
@@ -82,14 +82,14 @@ test("calculations saved by an earlier version open as they were calculated", as
   expect(await old("\\frac{\\sin\\left(x\\right)}{x}")).toBe("\\frac{\\sin\\left(x\\right)}{x}");
   // As Integral Studio Web 10.x kept it, without the word that it is as shown.
   await page.evaluate(() => {
-    localStorage.setItem("integral-studio:history", JSON.stringify([{
+    sessionStorage.clear();
+    localStorage.setItem("integral-studio:draft", JSON.stringify({
       fields: {function: "\\ln\\frac{x}{x}", lower: "1", upper: "e", variable: "x", parameters: ""},
-      method: "auto", engine: "auto", delta: "", label: "ln(x)/x", time: 1}]));
+      method: "auto", engine: "auto", delta: "", label: "ln(x)/x"}));
   });
   await page.reload();
   await waitReady(page);
-  await page.locator("#history").click();
-  await page.getByText("ln(x)/x").first().click();
+  await calculate(page);
   await expect.poll(() => exactLatex(page), {timeout: 30_000}).toBe("\\frac{1}{2}");
 });
 

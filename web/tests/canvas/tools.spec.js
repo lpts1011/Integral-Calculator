@@ -94,28 +94,13 @@ test("Save gives a picture", async ({page}) => {
   expect(download.suggestedFilename()).toBe("Integral graph.png");
 });
 
-test("examples and history put integrals on the sheet", async ({page}) => {
+test("examples put integrals on the sheet", async ({page}) => {
   await page.locator("#open-examples").click();
   await page.locator("#examples .rows button").nth(3).click();
   await expect.poll(() => lines(page)).toEqual(["a=2", "\\int_0^1a\\cdot x\\,dx"]);
   await page.locator("#examples .titlebar button").click();
   await expect(page.locator("#examples")).toBeHidden();
   await expect(page.locator(".answer").nth(1)).toContainText("FriCAS agrees", SOLVED);
-  await page.getByRole("button", {name: "Clear", exact: true}).click();
-  await page.getByRole("button", {name: "Clear sheet"}).click();
-  await page.locator("#open-history").click();
-  await expect(page.locator("#history .rows button")).toHaveCount(1);
-  await page.locator("#history .rows button").click();
-  // The value of a is written out, for the line with a is gone.
-  await expect(page.locator(".answer").first()).toContainText("FriCAS agrees", SOLVED);
-  expect((await lines(page)).join()).not.toContain("a");
-  await page.locator("#search-history").fill("impossible");
-  await expect(page.locator("#history .rows button")).toHaveCount(0);
-  await page.locator("#search-history").fill("");
-  await page.locator("#clear-history").click();
-  await expect(page.locator("#history .rows button")).toHaveCount(0);
-  await page.locator("#undo-clear").click();
-  await expect(page.locator("#history .rows button")).toHaveCount(1);
 });
 
 test("the math keyboard types at the caret", async ({page}) => {

@@ -81,17 +81,17 @@ AUTO_ENGINE = "auto"
 # the others choose their own steps.
 STEP_METHODS = ("Trapezoidal", "Simpson", "Rectangle", "Simpson 3/8", "Monte Carlo")
 
-_HISTORY_WORD = re.compile(r"⟦([a-z_]+)\|([^⟧]*)⟧")
+_MARKED_WORD = re.compile(r"⟦([a-z_]+)\|([^⟧]*)⟧")
 
 
-def history_word(key: str, fallback: str) -> str:
-    """Mark a word in a history template that follows the language setting."""
+def marked_word(key: str, fallback: str) -> str:
+    """Mark a word in the heading of a result that is looked up in the texts."""
     return f"⟦{key}|{fallback}⟧"
 
 
-def history_label(template: str, text: dict[str, object]) -> str:
-    """Fill a history template's marked words from the interface ``text``."""
-    return _HISTORY_WORD.sub(lambda match: str(text.get(match.group(1), match.group(2))), template)
+def with_words(template: str, text: dict[str, object]) -> str:
+    """Fill a heading's marked words from the interface ``text``."""
+    return _MARKED_WORD.sub(lambda match: str(text.get(match.group(1), match.group(2))), template)
 
 
 def _equals(display: str) -> str:
@@ -129,7 +129,7 @@ def _negated(text: str | None) -> str | None:
 
 
 def _pv_display(pv: dict) -> str:
-    """The principal value as the history shows it: 0, ln(2), or ≈ 0.04506123812."""
+    """The principal value as the heading shows it: 0, ln(2), or ≈ 0.04506123812."""
     if pv.get("raw"):
         from formatting import pretty_math_str
         from parser_utils import parse_input_to_solving
@@ -144,7 +144,7 @@ def _pv_display(pv: dict) -> str:
 class IntegralTab(QWidget):
     """One screen for definite, indefinite, improper, and numerical integrals."""
 
-    history_record = Signal(object)
+    record_ready = Signal(object)
     # Auto's numerical value while the exact search goes on: shown, not recorded.
     provisional_record = Signal(object)
     # (calc_id, answer): FriCAS's value for a definite integral, for the result box.
@@ -466,7 +466,7 @@ class IntegralTab(QWidget):
     def _t(self, key: str, fallback: str) -> str:
         return str(self.text.get(key, fallback))
 
-    # Inputs shared with the main window, examples and history.
+    # Inputs shared with the main window and the examples.
 
     def get_function_text(self) -> str:
         return self.function.get_text()
@@ -1178,14 +1178,11 @@ class IntegralTab(QWidget):
         show_error_dialog(self, self._t("error", "Error"), self._t(key, fallback) + message)
 
     def _record(self, record: dict[str, object], template: str) -> None:
-        # The template keeps the translatable words marked, so the history row
-        # can be shown again in another language (see history_label).
         record = {k: v for k, v in record.items() if k != "display_value"}
-        self.history_record.emit(
+        self.record_ready.emit(
             {
                 **record,
-                "display": history_label(template, self.text),
-                "display_template": template,
+                "display": with_words(template, self.text),
                 "elapsed": self.elapsed_seconds(),
             }
         )
@@ -1208,10 +1205,10 @@ class IntegralTab(QWidget):
         if delta:
             record["delta"] = delta
         if self._ran_chosen:
-            record["mode"] = "complex"  # The name in the histories of earlier versions.
+            record["mode"] = "complex"  # As earlier versions called it.
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
-            value = history_word("divergent", "Divergent")
+            value = marked_word("divergent", "Divergent")
         value = swap_math(value, variable)
         shown = swap_math(record["shown_func"], variable)
         d = f"d{variable}"
@@ -1224,34 +1221,34 @@ class IntegralTab(QWidget):
         if record["type"] == "numerical":
             szStep = f", Δx = {delta}" if delta else ""
             template = (
-                f"{history_word('history_numerical', 'Numerical')} ({record['method']}{szStep}): "
+                f"{marked_word('history_numerical', 'Numerical')} ({record['method']}{szStep}): "
                 f"∫[{record['lower']}, {record['upper']}] {shown} {d} {value}"
             )
         elif record["type"] == "indefinite":
             szAnswer = f"— {szWhy}" if failure else f"= {value}"
-            template = f"{history_word('history_indefinite', 'Indefinite')}{szTag}: ∫ {shown} {d} {szAnswer}"
+            template = f"{marked_word('history_indefinite', 'Indefinite')}{szTag}: ∫ {shown} {d} {szAnswer}"
         else:
             word = (
-                history_word("history_definite", "Definite")
+                marked_word("history_definite", "Definite")
                 if record["type"] == "definite"
-                else history_word("history_improper", "Improper")
+                else marked_word("history_improper", "Improper")
             )
             szAnswer = f"— {szWhy}" if failure else _equals(value)
             template = (
                 f"{word}{szTag}: ∫[{record['lower']}, {record['upper']}] {shown} {d} {szAnswer}"
             )
         if record.get("raw_type") == "recognized":
-            template += f"  [{record['raw']}] " + history_word(
+            template += f"  [{record['raw']}] " + marked_word(
                 "recognized_note", str(self.text["recognized_note"])
             )
         elif (source := record.get("exact_source")) in ("giac", "fricas", "rules"):
             note_key = f"{source}_note"
-            template += "  " + history_word(note_key, str(self.text[note_key]))
+            template += "  " + marked_word(note_key, str(self.text[note_key]))
         if pv := record.get("principal_value"):
-            template += f"  ({history_word('principal_value_history', 'principal value')} "
+            template += f"  ({marked_word('principal_value_history', 'principal value')} "
             template += f"{_pv_display(pv)})"
         if record.get("engine_check") == "failed" and not failure:
-            template += "  " + history_word(
+            template += "  " + marked_word(
                 "engine_check_failed_history", "(did not pass the numerical check)"
             )
         self._accept_inputs()
@@ -1283,8 +1280,8 @@ class IntegralTab(QWidget):
             shown = swap_math(inputs.shown_func, variable)
             recBest = min(aPassed, key=lambda row: row["time"])
             szTemplate = (
-                f"{history_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
-                f"{shown} d{variable}; {history_word('fastest', 'fastest')}={recBest['method']}"
+                f"{marked_word('history_comparison', 'Comparison')}: ∫[{inputs.lower_text}, {inputs.upper_text}] "
+                f"{shown} d{variable}; {marked_word('fastest', 'fastest')}={recBest['method']}"
             )
             self._record(
                 {
