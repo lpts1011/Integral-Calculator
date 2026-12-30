@@ -145,6 +145,10 @@ class WebBuildTests(unittest.TestCase):
         self.assertTrue(any(name.startswith("icons/") for name in shell))
         self.assertNotIn("sw.js", shell)
         self.assertFalse(any(name.startswith("pyodide/") for name in shell))
+        # Large, and fetched only when it is needed: a cache of its own.
+        self.assertFalse(any(name.startswith("fricas/dist/") for name in shell))
+        self.assertIn("fricas/index.mjs", shell)
+        self.assertRegex(text, r'FRICAS_CACHE = "studioweb-fricas-[0-9a-f]{8}"')
 
     def shell_cache(self, out):
         text = (out / "sw.js").read_text(encoding="utf-8")

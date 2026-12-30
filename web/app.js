@@ -10,6 +10,7 @@
     numerical: "Loading numerical tools…",
     graph: "Drawing graph…",
     steps: "Working out the steps…",
+    fricas: "Loading FriCAS…",
     cancelled: "Cancelled",
   };
   const AUTO = "Auto";
@@ -20,6 +21,9 @@
   // Other derivations after the answer, and one that took too long to come with it.
   const OTHERS_LIMIT_MS = 3_000;
   const LESSON_LIMIT_MS = 30_000;
+  const FRICAS_LIMIT_MS = 15_000;
+  // The worker's answer when FriCAS would have to be loaded first.
+  const NOT_LOADED = "not loaded";
   const EXACT_LIMIT_MS = (() => {
     const desktop = 8_000;
     if (!["localhost", "127.0.0.1"].includes(location.hostname)) return desktop;
@@ -145,12 +149,12 @@
     // (by then the files are in the browser's cache) and preload it too.
     warm(worker) {
       worker.ready
-        .then(() => worker.call("preload").catch(() => {}))
+        .then(() => worker.call("preload", {fricas: !LEAN}).catch(() => {}))
         .then(() => {
           if (LEAN || this.shared || worker !== this.active || this.spare) return;
           const spare = this.spawn();
           this.spare = spare;
-          return spare.ready.then(() => spare.call("preload"));
+          return spare.ready.then(() => spare.call("preload", {fricas: true}));
         })
         .catch(() => {});
     }
@@ -281,8 +285,10 @@
     szCalculated: null,
     // A parameter changed during a calculation: start again when it ends.
     bAgain: false,
-    // "others" or "lesson" while derivations are looked for after the answer.
+    // What still runs after the answer: "check" (FriCAS), "lesson" or "others" (derivations).
     szExtra: "",
+    // The worker in which FriCAS checks the shown answer after the calculation has ended.
+    wrkCheck: null,
     // Called whenever a calculation ends (see the service worker below).
     fnOnIdle: () => {},
   };
@@ -312,7 +318,7 @@
     if (g_app.bBusy || !g_app.pInfo) SetStatus(text);
     const clock = g_app.tmrCalc;
     if (!clock) return;
-    if (text === STATUS.numerical) clock.pause();
+    if (text === STATUS.numerical || text === STATUS.fricas) clock.pause();
     else if (text === STATUS.calculating) clock.resume();
   }
 
@@ -675,6 +681,22 @@
         console.error("graph:", error);
       }
     }
+    // FriCAS works a definite integral out as well. When it has still to be loaded, the
+    // page does not wait for it: see the end of this function.
+    const check = {worker, token, context: started.context, snapshot, result, seconds};
+    const checks = live() && started.needs_exact && request.engine === "auto"
+      && Boolean(started.context.lower);
+    let later = false;
+    if (checks) {
+      // The answer is there: Cancel stops only the check, and Calculate may go on.
+      g_app.szExtra = "check";
+      g_ctl.cmdCalculate.disabled = false;
+      later = !(await CheckWithFricas(check, false));
+      if (!live()) return;
+      g_app.szExtra = "";
+      g_ctl.cmdCalculate.disabled = true;
+    }
+    if (!live()) return;
     // Alternative derivations have a separate budget. Keep the primary answer
     // and graph even if an alternative stalls in the symbolic library.
     const stages = !result.can_extend ? [] : result.lesson_pending ? ["lesson", "others"] : ["others"];
@@ -723,6 +745,25 @@
     }
     if (live()) NoMoreSteps();
     FinishCalculation(token);
+    if (!later || !live()) return;
+    // The search for other ways may have cost the worker; any other can check the answer.
+    try {
+      check.worker = await pool.whenReady();
+    } catch {
+      if (live()) NoCheck();
+      return;
+    }
+    if (live()) CheckWithFricas(check, true);
+  }
+
+  // The check was stopped, so its row says nothing.
+  function NoCheck() {
+    const workspace = g_ctl.frmSummary.contentWindow?.resultWorkspace;
+    const data = workspace?.snapshot();
+    if (data?.model.fricas_check?.state !== "checking") return;
+    delete data.model.fricas_check;
+    workspace.setData(data);
+    CheckStale();
   }
 
   // Nobody looks for the steps any more: say so where they were still expected.
@@ -733,6 +774,55 @@
     data.model.steps_state = "unavailable";
     workspace.setData(data);
     CheckStale();
+  }
+
+  // Shows what FriCAS says about the answer. False when it is not loaded and `wait` is not set.
+  async function CheckWithFricas({worker, token, context, snapshot, result, seconds}, wait) {
+    const live = () => token === g_app.nToken;
+    const show = async (check) => {
+      result.model.fricas_check = check;
+      const frame = await FrameReady(g_ctl.frmSummary);
+      if (!live()) return;
+      const data = frame.snapshot();
+      if (check) data.model.fricas_check = check;
+      else delete data.model.fricas_check;
+      frame.setData(data);
+      CheckStale();
+    };
+    const clock = new Clock();
+    try {
+      await show({state: "checking"});
+      if (wait) await worker.call("fricas-load");
+      if (!live()) return true;
+      if (wait) g_app.wrkCheck = worker;
+      clock.resume();
+      const said = await CallWithLimit(
+        worker, "fricas", {context, shown: result.shown}, clock, FRICAS_LIMIT_MS);
+      if (said === NOT_LOADED) return false;
+      if (!live()) return true;
+      if (said === TIMED_OUT) {
+        pool.promote();
+        await show({state: "timeout"});
+        return true;
+      }
+      if (said?.fills) {
+        // The answer was only a number; FriCAS has the exact value.
+        const {result: filled, ...found} = said;
+        Object.assign(result, filled, {candidate: null});
+        result.model.fricas_check = found;
+        await ShowResult(result, seconds);
+        if (live()) studio.result(snapshot, result);
+        if (live()) CheckStale();
+      } else await show(said);
+    } catch (error) {
+      if (!live() || error instanceof StoppedError) return true;
+      console.warn("FriCAS:", error);
+      await show(null);
+    } finally {
+      clock.stop();
+      if (g_app.wrkCheck === worker) g_app.wrkCheck = null;
+    }
+    return true;
   }
 
   function FinishCalculation(token, then) {
@@ -748,7 +838,7 @@
   }
 
   function StartCalculation(compare) {
-    if (g_app.szExtra === "lesson") StopExtra();
+    if (AnswerIsThere()) StopExtra();
     if (g_app.bBusy) return;
     $("comparison").hidden = true;
     if (compare) {
@@ -758,6 +848,9 @@
     }
     const request = ReadRequest();
     const token = ++g_app.nToken;
+    // A check that is still running would hold up the new calculation.
+    if (g_app.wrkCheck && g_app.wrkCheck === pool.active) pool.promote();
+    g_app.wrkCheck = null;
     SetBusy(true);
     ClearError();
     // Before the engine is ready the press is queued: RunCalculation() waits for it,
@@ -773,12 +866,16 @@
     });
   }
 
-  // The answer is there and only derivations are still being looked for.
+  // Only something that can take long is left, and a new calculation may stop it.
+  const AnswerIsThere = () => ["check", "lesson"].includes(g_app.szExtra);
+
+  // The answer is there and only its check or derivations are still running.
   function StopExtra() {
     g_app.nToken++;
     g_app.szExtra = "";
     pool.promote();
     NoMoreSteps();
+    NoCheck();
     SetStatus(STATUS.ready);
     SetBusy(false);
   }
@@ -798,9 +895,21 @@
     SetStatus(STATUS.cancelled);
   }
 
+  // Before other inputs take the place of these. A check of the shown answer goes on after
+  // the calculation has ended, and must not bring that answer back.
+  function StopAll() {
+    if (g_app.bBusy) {
+      OnCancel();
+      return;
+    }
+    g_app.nToken++;
+    if (g_app.wrkCheck && g_app.wrkCheck === pool.active) pool.promote();
+    g_app.wrkCheck = null;
+  }
+
   function OnReset() {
     studio.backup();
-    if (g_app.bBusy) OnCancel();
+    StopAll();
     for (const [id, field] of Object.entries(g_mapFields)) {
       SetFieldText(field, id === "variable" ? "x" : "");
     }
@@ -1007,7 +1116,7 @@
     if (g_app.bBusy) {
       g_app.bAgain = true;
       // Other derivations are soon done; a long one must not hold up a new value.
-      if (g_app.szExtra === "lesson") StopExtra();
+      if (AnswerIsThere()) StopExtra();
     } else if (g_app.szCalculated !== null) OnCalculate();
   }
 
@@ -1326,7 +1435,7 @@
       return worker.call("start", {request: {...ReadRequest(), method: AUTO}});
     },
     apply({fields, method, engine, delta}) {
-      if (g_app.bBusy) OnCancel();
+      StopAll();
       for (const id of FIELD_IDS) SetFieldText(g_mapFields[id], fields[id] || (id === "variable" ? "x" : ""));
       if (g_app.pInfo) g_ctl.cboMethod.value = method || AUTO;
       else g_app.szSavedMethod = method || AUTO;

@@ -19,6 +19,10 @@ const SHELL = __SHELL__;
 const PYODIDE_VERSION = "__PYODIDE_VERSION__";
 const PYODIDE_PREFIX = "studioweb-pyodide-";
 const PYODIDE_CACHE = `${PYODIDE_PREFIX}${PYODIDE_VERSION}`;
+// FriCAS is large and not needed by everybody: it is cached when it is first fetched, and
+// stays over releases that do not change it.
+const FRICAS = "fricas/dist/";
+const FRICAS_CACHE = "studioweb-fricas-__FRICAS_HASH__";
 
 // Pyodide's own files, and the packages the worker loads before "ready".
 const PYODIDE = "pyodide/";
@@ -87,7 +91,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (!name.startsWith("studioweb-") || name === CACHE || name === PYODIDE_CACHE) continue;
+        const kept = [CACHE, PYODIDE_CACHE, FRICAS_CACHE].includes(name);
+        if (!name.startsWith("studioweb-") || kept) continue;
         await caches.delete(name);
       }
       await self.clients.claim();
@@ -96,7 +101,8 @@ self.addEventListener("activate", (event) => {
 });
 
 async function respond(request, event) {
-  const cache = await caches.open(isPyodide(request.url) ? PYODIDE_CACHE : CACHE);
+  const cache = await caches.open(isPyodide(request.url) ? PYODIDE_CACHE
+    : request.url.startsWith(url(FRICAS)) ? FRICAS_CACHE : CACHE);
   // Query strings (the tests' ?exactLimit=1) do not name another file.
   const hit = await cache.match(request, {ignoreSearch: true});
   if (hit) return hit;

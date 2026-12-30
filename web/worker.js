@@ -8,6 +8,9 @@
 //   {type: "fallback", id, context, path}
 //   {type: "numerical", id, context, method}
 //   {type: "graph", id, plot, variable}
+//   {type: "fricas", id, context, shown}    what FriCAS says about an answer, or
+//                                          "not loaded": then fricas-load comes first
+//   {type: "fricas-load", id}
 //   {type: "letters", id, request}          the parameters in the function
 // Messages to the page:
 //   {type: "progress", text}                one of the page's status texts
@@ -20,6 +23,7 @@
 //
 // A module worker: Pyodide 314 no longer starts in a classic worker.
 import {loadPyodide} from "./pyodide/pyodide.mjs";
+import {needFricas, offerFricas, prepareFricas, withFricas} from "./fricas.js";
 import {needGiac} from "./giac.js";
 
 const BASE = new URL("./", self.location.href).href;
@@ -31,7 +35,9 @@ const STATUS = {
   calculating: "Calculating…",
   numerical: "Loading numerical tools…",
   graph: "Drawing graph…",
+  fricas: "Loading FriCAS…",
 };
+const NOT_LOADED = "not loaded";
 
 const BOOT = `
 import sys
@@ -117,6 +123,7 @@ async function init() {
   ]);
   pyodide.unpackArchive(engine, "zip", {extractDir: "/engine"});
   pyodide.runPython(BOOT);
+  offerFricas(pyodide);
   const info = toJs(pyodide.runPython("_ready_info()"));
   post({type: "ready", info});
 }
@@ -180,12 +187,16 @@ async function needEngines() {
   await giac;
 }
 
+const loadingFricas = (on) => progress(on ? STATUS.fricas : STATUS.calculating);
+
 async function handle(message) {
   switch (message.type) {
     case "preload":
       await loadScipy();
       await loadMatplotlib();
       await needGiac(pyodide);
+      // Not started before it is needed. Nothing waits for its download.
+      if (message.fricas) prepareFricas();
       return true;
     case "alternatives":
       return callPython("alternatives", [Boolean(message.lesson)]);
@@ -193,14 +204,29 @@ async function handle(message) {
       return callPython("preview", [message.request]);
     case "compare":
       await needEngines();
+      if (message.path !== "numerical") {
+        loadingFricas(true);
+        await needFricas(pyodide);
+        loadingFricas(false);
+      }
       return callPython("compare", [message.context, message.path]);
+    case "fricas-load":
+      await needFricas(pyodide);
+      return true;
+    case "fricas": {
+      const said = callPython("check_with_fricas", [message.context, message.shown]);
+      return said?.needs ? NOT_LOADED : said;
+    }
     case "letters":
       return callPython("letters", [message.request]);
     case "start":
       return callPython("start", [message.request]);
     case "exact":
       await needEngines();
-      return callPython("exact", [message.context, message.path]);
+      return withFricas(
+        pyodide,
+        (again) => callPython("exact", [{...message.context, ...again}, message.path]),
+        loadingFricas);
     case "fallback":
       await needScipy(STATUS.calculating);
       return callPython("fallback", [message.context, message.path, Boolean(message.final)]);

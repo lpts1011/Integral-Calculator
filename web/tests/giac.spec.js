@@ -32,7 +32,7 @@ test("Giac alone, and all engines compared", async ({page}) => {
   expect(await exactLatex(page)).toBe("\\frac{1}{3}");
   await expect(page.locator("#status-detail")).toContainText("Giac");
   await page.locator("#compare").click();
-  await expect(page.locator("#comparison")).toContainText("3 engines agree (SymPy, Rubi rules, Giac).");
+  await expect(page.locator("#comparison")).toContainText("4 engines agree (SymPy, Rubi rules, FriCAS, Giac).");
 });
 
 test("the calculator works when Giac cannot be loaded", async ({page}) => {
@@ -44,7 +44,7 @@ test("the calculator works when Giac cannot be loaded", async ({page}) => {
   expect(await exactLatex(page)).toBe("\\frac{1}{3}");
   await page.locator("#more-options").click();
   await page.locator("#compare").click();
-  await expect(page.locator("#comparison")).toContainText("2 engines agree (SymPy, Rubi rules).");
+  await expect(page.locator("#comparison")).toContainText("3 engines agree (SymPy, Rubi rules, FriCAS).");
   await expect(page.locator("#comparison")).toContainText("unavailable");
 });
 
@@ -68,7 +68,7 @@ test("Canvas has Giac, and both modes have it offline", async ({browser, baseURL
       w.solver?.state(w.sheet.selected)?.result?.model?.exact?.note_key);
     await expect.poll(state).toBe("giac_note");
     await expect(page.frameLocator("#canvas-view").locator('[data-part="engine"] option'))
-      .toHaveText(["Auto (all, checked)", "SymPy", "Rubi rules", "Giac"]);
+      .toHaveText(["Auto (all, checked)", "SymPy", "Rubi rules", "FriCAS", "Giac"]);
   } finally {
     await context.close();
   }

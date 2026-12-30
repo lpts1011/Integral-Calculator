@@ -1,11 +1,13 @@
 """Browser dispatch. The page controls cancellation and worker deadlines."""
 
 import contextlib
+import math
 import time
 
 import calculation
 import giac_engine
 import integral_analysis
+from fricas_session import FriCASNotLoaded
 from integration_engine import CalculationCancelled
 from time_limits import time_limit
 
@@ -18,6 +20,8 @@ LESSON_SECONDS = 1.5
 # SymPy gets this long for a definite integral; then the number is shown and recognised.
 SYMPY_SECONDS = 2.0
 RULE_SECONDS = 5.0
+# FriCAS is asked last for an antiderivative, within what is left of the page's limit.
+FRICAS_SECONDS = 4.0
 
 
 def run_auto(path, context, *, timeout=None, cancel=None):
@@ -120,6 +124,12 @@ def _antiderivative(path, context, timeout, cancel, asked):
             return out
         return None
 
+    if context.get("only_fricas"):
+        # The second call, with FriCAS loaded: everything before it had no answer.
+        if result := _fricas_primitive(context):
+            return {**result, "lesson_pending": context["lesson_pending"]}
+        return symbolic() or calculation.no_closed_form(context)
+
     first = None
     completed = False
 
@@ -151,6 +161,15 @@ def _antiderivative(path, context, timeout, cancel, asked):
         return result
     if not limit.reached and (result := _giac_primitive(context)):
         return result
+    # Before SymPy's unlimited attempt: FriCAS decides whether there is an elementary answer.
+    if first is None:
+        try:
+            result = _fricas_primitive(context)
+        except FriCASNotLoaded as error:
+            error.again = {"only_fricas": True, "lesson_pending": limit.reached}
+            raise
+        if result:
+            return {**result, "lesson_pending": limit.reached}
     if limit.reached and (result := _teaching(context)):
         return result
     return (first if completed else symbolic()) or calculation.no_closed_form(context)
@@ -162,6 +181,20 @@ def _giac_primitive(context):
         return None
     return calculation._with_external_answer(
         "exact", calculation.no_closed_form(context), form, "giac"
+    )
+
+
+def _fricas_primitive(context):
+    import fricas_engine
+
+    left = context.get("ends_at", math.inf) - time.monotonic()
+    if left < 0.5:
+        return None
+    form = fricas_engine.fricas_integrate(context, timeout=min(FRICAS_SECONDS, left))
+    if not form:
+        return None
+    return calculation._with_external_answer(
+        "exact", calculation.no_closed_form(context), form, "fricas"
     )
 
 

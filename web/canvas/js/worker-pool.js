@@ -100,12 +100,12 @@ export class WorkerPool {
   // scipy on the active worker, then a spare: by then its files are cached.
   #warm(worker) {
     worker.ready
-      .then(() => worker.call("preload").catch(() => {}))
+      .then(() => worker.call("preload", !LEAN).catch(() => {}))
       .then(() => {
         if (LEAN || worker !== this.active || this.spare) return null;
         const spare = this.#spawn();
         this.spare = spare;
-        return spare.ready.then(() => spare.call("preload"));
+        return spare.ready.then(() => spare.call("preload", true));
       })
       .catch(() => {});
   }

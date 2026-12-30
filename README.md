@@ -6,7 +6,7 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.6** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.7** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
 
 Open **Mode**, **File**, **View** or **Help** for commands in the current workspace. Press **F10** to open the menu, use the arrow keys to move, **Enter** to choose and **Esc** to close. Some browsers reserve shortcuts such as **Ctrl/⌘+N**. Use **File → New Sheet** in Canvas in that case.
 
@@ -14,7 +14,7 @@ Opening Canvas directly starts its own workers. The Integral engine starts on th
 
 ## Integral
 
-Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy, the Rubi rules and Giac, choose from ten numerical methods, or set a step size for fixed rules.
+Try `exp(-x)*sin(3*x)` from `0` to `pi`, then choose **Calculate**. Leave both limits blank for an antiderivative. Use **More options** to compare SymPy, the Rubi rules, FriCAS and Giac, choose from ten numerical methods, or set a step size for fixed rules.
 
 Drag **a** or **b** to preview a limit. Release to recalculate or press **Esc** to cancel. Move the upper limit of `sin(x)` halfway from `pi` to `0` and it snaps to `pi/2`, giving exactly `1`. The arrow keys adjust a focused limit.
 
@@ -56,7 +56,7 @@ Open the site over HTTPS or localhost, calculate an integral with a graph and le
 
 ## Desktop parity
 
-The goal is the same functionality and behavior as desktop Integral Studio. The browser build runs SymPy, the Rubi rules and Giac. FriCAS and its independent check of definite integrals are unavailable. Every answer from Giac is checked numerically before it is shown. Both workspaces support dragging finite limits and following the running area. Integral keeps its SVG export. Canvas also supports interactive curves and intersections. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+The goal is the same functionality and behavior as desktop Integral Studio. The browser build runs the same four engines: SymPy, the Rubi rules, FriCAS and Giac. FriCAS also checks each definite integral on its own after the answer is shown, in both workspaces. Every answer from FriCAS and Giac is checked numerically before it is shown. FriCAS loads in the background, on a phone when it is first needed. It is then kept for offline use. An integral that needs more than 600 MB of memory or seven seconds is left to the other engines. Both workspaces support dragging finite limits and following the running area. Integral keeps its SVG export. Canvas also supports interactive curves and intersections. Browser storage, clipboard, downloads and shortcuts follow browser permissions. The optional computation adapter is documented in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build locally
 
@@ -75,4 +75,4 @@ Open http://127.0.0.1:8765/. The first build fetches Pyodide and checks the file
 
 ## License
 
-[GNU GPL v3](LICENSE), because Giac is part of the site. Giac's files and where its source is: [web/giac/SOURCE.md](web/giac/SOURCE.md). The code that came from Integral Calculator Web and IntegralCanvas was published under the MIT License and stays available under it there. See [LICENSES](LICENSES) for third-party notices.
+[GNU GPL v3](LICENSE), because Giac is part of the site. Giac's files and where its source is: [web/giac/SOURCE.md](web/giac/SOURCE.md). The same for FriCAS and ECL, which have licenses of their own: [web/fricas/SOURCE.md](web/fricas/SOURCE.md). The code that came from Integral Calculator Web and IntegralCanvas was published under the MIT License and stays available under it there. See [LICENSES](LICENSES) for third-party notices.

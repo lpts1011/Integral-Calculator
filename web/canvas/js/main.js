@@ -649,11 +649,13 @@ $("undo-clear").addEventListener("click", () => updateHistory(() => {
 }));
 
 // Notes a solved integral. What other lines define is written out, so that it can be
-// solved again without them.
+// solved again without them. Noted when it is shown, and once more when FriCAS has completed
+// it: history.add() replaces the first entry.
 function record(id) {
   const state = solver.state(id);
-  if (state?.status !== "done" || state.fricas?.state === "checking" || state.recorded) return;
-  state.recorded = true;
+  const version = state?.fricas?.fills ? "filled" : "shown";
+  if (state?.status !== "done" || state.recorded === version) return;
+  state.recorded = version;
   const line = results.get(id);
   const {function: body, lower, upper, variable} = line.request;
   const box = "\\placeholder{}";

@@ -16,8 +16,10 @@ import calculation
 import complex_mode_info as info
 import engine_choice
 import examples as example_data
+import fricas_check
 from calculation import AUTO_METHOD, NUMERICAL_METHODS
 from error_utils import friendly_error_message, is_cancellation
+from fricas_session import FriCASNotLoaded
 from i18n import ui_text
 from parameter_utils import (
     assignment_texts,
@@ -31,6 +33,7 @@ from result_presenter import (
     build_methods,
     build_result_summary,
     build_symbolic_steps,
+    engine_step,
     supports_symbolic_steps,
 )
 from symbolic_methods import (
@@ -39,6 +42,7 @@ from symbolic_methods import (
     symbolic_timeout_message,
 )
 from tab2_logic import prepare_tab2_inputs
+from time_limits import time_limit
 from variable_names import present, swap_math, swap_prose, variable_from
 
 from math_editor.syntax import FieldRole, calculator_to_asciimath, normalize_mathlive_text
@@ -50,7 +54,7 @@ LABEL_KEYS = (
     *(
         key
         for key in ui_text("English")
-        if key.startswith(("engine_", "analysis_", "step_numeric_", "step_symmetry_"))
+        if key.startswith(("engine_", "fricas_", "analysis_", "step_numeric_", "step_symmetry_"))
         and isinstance(ui_text("English")[key], str)
     ),
     "symmetry_note",
@@ -351,6 +355,7 @@ def payload(
         "variable": variable,
         "decimal": str(record["numeric_value"]) if record.get("numeric_value") is not None else "",
         "display": swap_math(str(record["display_value"]), variable),
+        "shown": _shown(record),
     }
 
     if (
@@ -396,15 +401,85 @@ def recognize(context: dict, candidate: dict):
                 "model": build_result_summary(record),
                 "steps": build_symbolic_steps(record),
             }
-            return present(found, variable)
+            return {**present(found, variable), "shown": _shown(record)}
     except Exception:
         pass
     return None
 
 
+# For the steps of a value that FriCAS adds.
+FILL_STEPS_SECONDS = 2.0
+
+
+def _shown(record: dict) -> dict:
+    """What ``check_with_fricas`` needs of an answer. The page keeps it, because another
+    worker may do the check."""
+
+    def number(value):
+        with contextlib.suppress(TypeError, ValueError):
+            return float(value) if math.isfinite(float(value)) else None
+        return None
+
+    keys = ("type", "resolved_func", "lower", "upper", "raw_type")
+    raw = record.get("raw")
+    return {
+        **{key: record.get(key) for key in keys},
+        "numeric_value": number(record.get("numeric_value")),
+        "error": number(record.get("error")),
+        "raw": None if raw is None else str(raw),
+        "analysis": record.get("analysis"),
+    }
+
+
+def check_with_fricas(context: dict, shown: dict) -> dict | None:
+    """What FriCAS, asked on its own, says about a definite answer (fricas_check.compare),
+    or None without FriCAS. ``shown`` is that answer, from ``payload`` or ``recognize``.
+
+    Where the answer was only a number, FriCAS's exact value completes it: then ``fills``
+    is true and ``result`` has what the page shows instead.
+    """
+    record = dict(shown)
+    try:
+        answer = fricas_check.definite_answer(context)
+    except FriCASNotLoaded:
+        return NEEDS_FRICAS
+    if answer is None:
+        return None
+    variable = context.get("variable", "x")
+    check = present(dict(fricas_check.compare(answer, record)), variable)
+    check["fills"] = bool(
+        check["state"] == "found"
+        and check.get("text")
+        and record.get("raw_type") == "unevaluated"
+        and record.get("numeric_value") is not None
+    )
+    if check["fills"]:
+        text = fricas_check.compare(answer, record)["text"]
+        record.update(raw_type="exact", raw=text, exact_source="fricas", display_value=text)
+        # The page waits only so long, and the value must not be lost to its steps.
+        steps = []
+        with time_limit(FILL_STEPS_SECONDS):
+            steps = build_symbolic_steps(record)
+        steps = present(steps or engine_step(record), variable)
+        check["result"] = {
+            "display": check["text"],
+            "plain": check["text"],
+            "model": present(build_result_summary(record), variable),
+            "steps": steps,
+            "methods": [{"label": "", "steps": steps}] if steps else [],
+        }
+    return check
+
+
+# The worker loads FriCAS and asks again.
+NEEDS_FRICAS = {"needs": "fricas"}
+
+
 def _guarded(context: dict, work) -> dict:
     try:
         return work()
+    except FriCASNotLoaded as error:
+        return {**NEEDS_FRICAS, "again": error.again or {}}
     except Exception as exc:
         if is_cancellation(exc):
             return {"cancelled": True}
@@ -447,7 +522,11 @@ def exact(context: dict, path: str) -> dict:
         began = time.monotonic()
         engine = context.get("engine", "auto")
         if engine == "auto":
-            out = calculation.auto_result(path, context, timeout=None)
+            asked = context
+            if context.get("limit_seconds"):
+                ends_at = began + context["limit_seconds"] - MARGIN_SECONDS
+                asked = {**context, "ends_at": ends_at}
+            out = calculation.auto_result(path, asked, timeout=None)
         else:
             out = engine_choice.engine_result(engine, path, context, timeout=None)
         seconds = _left_for_steps(context, began)

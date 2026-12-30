@@ -195,8 +195,13 @@ class AnswerTests(unittest.TestCase):
         self.assertIn("latex", alone["model"]["exact"])
         started = web_api.start({"function": "x^2", "lower": "0", "upper": "1"})
         compared = web_api.compare(started["context"], started["path"])
-        self.assertEqual([row[0] for row in compared["rows"]], ["SymPy", "Rubi rules", "Giac"])
-        self.assertEqual([row[2] for row in compared["rows"]], ["verified"] * 3)
+        self.assertEqual(
+            [row[0] for row in compared["rows"]], ["SymPy", "Rubi rules", "FriCAS", "Giac"]
+        )
+        self.assertEqual(
+            [row[2] for row in compared["rows"]],
+            ["verified", "verified", "unavailable", "verified"],
+        )
         self.assertIn("3 engines agree", compared["summary"])
 
     def test_poles_and_divergence_stay_what_they_are(self):

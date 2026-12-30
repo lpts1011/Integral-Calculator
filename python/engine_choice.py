@@ -6,21 +6,27 @@ from contextlib import suppress
 
 import calculation
 import verification
+from fricas_engine import FriCASDiverges
 from integration_engine import CalculationCancelled
 from verification import real_number
 
-SYMBOLIC_ENGINES = ("sympy", "rubi", "giac")
+SYMBOLIC_ENGINES = ("sympy", "rubi", "fricas", "giac")
 # What antiderivative_difference returns when F tends to infinity at an end.
 DIVERGES = "divergent"
 ENGINE_NAMES = {
     "sympy": "SymPy",
     "rubi": "Rubi rules",
+    "fricas": "FriCAS",
     "giac": "Giac",
 }
 
 
 def engine_available(engine: str) -> bool:
-    """SymPy and the Rubi rules are part of the engine; Giac may have failed to load."""
+    """SymPy and the Rubi rules are part of the engine; FriCAS and Giac may have failed to load."""
+    if engine == "fricas":
+        import fricas_session
+
+        return fricas_session.fricas_command() is not None
     if engine == "giac":
         import giac_engine
 
@@ -42,7 +48,7 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)
         else:
-            form = _rubi_form(context) if engine == "rubi" else _giac_form(context)
+            form = _FORMS[engine](context)
             result = None if form is None else _from_form(path, context, form)
             if result is not None and engine == "rubi" and not context["lower"]:
                 result["teaching_steps"] = form.steps
@@ -52,7 +58,7 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
         return _failure(engine, path, context, "timeout")
     except _NoFiniteValue:
         return _failure(engine, path, context, "no_form")
-    except _Diverges:
+    except (_Diverges, FriCASDiverges):
         result = calculation.divergent_result(path, context)
         return {**result, "engine": engine, "engine_check": _check(path, context, result, cancel)}
     except Exception:
@@ -189,6 +195,18 @@ def _giac_form(context):
     return giac_integral(
         context["original_func"], context["lower"], context["upper"], checked=False
     )
+
+
+def _fricas_form(context):
+    from fricas_engine import fricas_antiderivative, fricas_definite
+
+    func = context["resolved_func"]
+    if context["lower"]:
+        return fricas_definite(func, context["lower"], context["upper"])
+    return fricas_antiderivative(func, checked=False)
+
+
+_FORMS = {"rubi": _rubi_form, "fricas": _fricas_form, "giac": _giac_form}
 
 
 def antiderivative_difference(form_text: str, lower_text: str, upper_text: str) -> str | None:

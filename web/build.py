@@ -34,6 +34,7 @@ STATIC_FILES = (
     "history-lock.js",
     "studio.css",
     "compute.js",
+    "fricas.js",
     "giac.js",
     "plot-tools.js",
     "plot.js",
@@ -207,13 +208,15 @@ def write_service_worker(out: Path, version: str, pyodide_version: str) -> None:
 
     The shell cache is named after the version and the hash, so any change to a
     shell file changes sw.js and reaches returning visitors. The Pyodide files
-    are not listed: the worker takes them from pyodide-lock.json.
+    are not listed: the worker takes them from pyodide-lock.json. FriCAS has a cache of
+    its own, named after its files.
     """
     shell = ["./"]
     for path in sorted(out.rglob("*")):
         rel = path.relative_to(out).as_posix()
-        if path.is_file() and rel != "sw.js" and not rel.startswith("pyodide/"):
+        if path.is_file() and rel != "sw.js" and not rel.startswith(("pyodide/", "fricas/dist/")):
             shell.append(rel)
+    fricas = [path.relative_to(out).as_posix() for path in (out / "fricas/dist").iterdir()]
     sw = out / "sw.js"
     text = sw.read_text(encoding="utf-8")
     text = (
@@ -221,6 +224,7 @@ def write_service_worker(out: Path, version: str, pyodide_version: str) -> None:
         .replace("__SHELL_HASH__", shell_hash(out, shell))
         .replace("__SHELL__", json.dumps(shell, indent=2))
         .replace("__PYODIDE_VERSION__", pyodide_version)
+        .replace("__FRICAS_HASH__", shell_hash(out, fricas))
     )
     sw.write_text(text, encoding="utf-8")
 
@@ -248,6 +252,7 @@ def build(out: Path, cache: Path, with_pyodide: bool, must_compile: bool = False
     shutil.copytree(WEB / "canvas", out / "canvas")
     shutil.copytree(WEB / "icons", out / "icons")
     shutil.copytree(WEB / "giac", out / "giac")
+    shutil.copytree(WEB / "fricas", out / "fricas", ignore=shutil.ignore_patterns("build"))
     shutil.copytree(ROOT / "LICENSES", out / "licenses")
     shutil.copy2(ROOT / "LICENSE", out / "licenses" / "GPL-3.0.txt")
 

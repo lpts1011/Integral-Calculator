@@ -112,6 +112,8 @@ def _shapes(plot) -> dict | None:
 
 
 def _finished(result: dict, context: dict) -> dict:
+    if "needs" in result:
+        return result
     # The page draws the graph itself. This one can hold infinite limits, which
     # JSON does not know.
     result["shapes"] = _shapes(result.pop("plot", None))
@@ -174,6 +176,10 @@ def methods() -> dict:
 
 def recognize(context: dict, candidate: dict):
     return web_api.recognize(context, candidate)
+
+
+def check_with_fricas(context: dict, shown: dict) -> dict | None:
+    return web_api.check_with_fricas(context, shown)
 
 
 def alternatives() -> list:

@@ -20,7 +20,8 @@ const SETTLE_MS = 350;
 const GRACE_MS = 600;
 const MOST_KEPT = 200;
 const BROWSER_ENGINES = [
-  {id: "sympy", name: "SymPy"}, {id: "rubi", name: "Rubi rules"}, {id: "giac", name: "Giac"}];
+  {id: "sympy", name: "SymPy"}, {id: "rubi", name: "Rubi rules"}, {id: "fricas", name: "FriCAS"},
+  {id: "giac", name: "Giac"}];
 const TIMED_OUT = Symbol("timed out");
 
 const keyOf = (request) => JSON.stringify(request);
@@ -91,6 +92,8 @@ export class Solver {
   #grace = 0;
   #settle = 0;
   #pool = null;
+  // Definite answers that FriCAS has still to check: key -> {context, shown}.
+  #checks = new Map();
 
   // onUpdate(ids) after any change; onBusy(true or false); onLabels(labels, methods) once.
   // exactMs is the time limit for the exact form; tests lower it.
@@ -255,7 +258,7 @@ export class Solver {
       return;
     }
     if (waiting.length) this.#settle = setTimeout(() => this.#next(), SETTLE_MS / 2);
-    else if (this.#compareNext()) return;
+    else if (this.#compareNext() || this.#checkNext()) return;
     this.onBusy(false);
     if (!waiting.length) this.#pointsNext();
   }
@@ -278,6 +281,42 @@ export class Solver {
     return false;
   }
 
+  // Whether there was an answer to check. Loading FriCAS is no part of the queue, so that
+  // other lines are solved meanwhile.
+  #checkNext() {
+    for (const [key, {context, shown}] of this.#checks) {
+      const state = this.#known.get(key);
+      if (state?.status !== "done" || !this.#isWanted(key)) {
+        this.#checks.delete(key);
+        // It is checked when it is wanted again.
+        if (state?.fricas?.state === "checking") this.#known.delete(key);
+        continue;
+      }
+      const worker = this.#pool.active;
+      if (!worker.hasFricas && !this.#pool.desktop) {
+        worker.loadingFricas ||= worker.call("load_fricas").then(() => {
+          worker.hasFricas = true;
+          this.#next();
+        }).catch(() => {});
+        return false;
+      }
+      this.#checks.delete(key);
+      const say = (fricas) => this.#set(key, {...this.#known.get(key), fricas});
+      this.#run(key, async (live) => {
+        const clock = new Clock();
+        const port = await this.#worker(clock, live);
+        const said = await clock.limit(port.call("check_with_fricas", context, shown), FRICAS_MS);
+        if (!live()) return;
+        if (said === TIMED_OUT) this.#pool.promote();
+        // Another worker took over, and it has no FriCAS yet.
+        if (said?.needs) this.#checks.set(key, {context, shown});
+        else say(said === TIMED_OUT ? {state: "timeout"} : said);
+      }, () => say(null), false);
+      return true;
+    }
+    return false;
+  }
+
   #pointsNext() {
     if (!this.#points) return;
     const {args, answer} = this.#points;
@@ -295,10 +334,10 @@ export class Solver {
     }, none);
   }
 
-  async #run(key, work, fail) {
+  async #run(key, work, fail, busy = key !== POINTS) {
     const run = {key};
     this.#running = run;
-    this.onBusy(key !== POINTS);
+    this.onBusy(busy);
     const live = () => this.#running === run;
     try {
       await work(live);
@@ -415,22 +454,14 @@ export class Solver {
     }
     const seconds = clock.seconds;
     let done = {status: "done", result, methods: result.methods || [], seconds};
-    const checks = this.#pool.desktop && Boolean(context.lower) && !request.engine;
-    if (checks) done.fricas = {state: "checking"};
-    this.#set(key, done);
+    const checks = Boolean(context.lower) && !request.engine;
     if (checks) {
-      // FriCAS works the integral out as well, and the engine compares the two.
-      const said = checked(
-        await clock.limit(worker.call("check_with_fricas", context), FRICAS_MS));
-      if (said === TIMED_OUT) {
-        done = {...done, fricas: {state: "timeout"}};
-        this.#set(key, done);
-        this.#pool.promote();
-        return;
-      }
-      done = {...done, fricas: said};
-      this.#set(key, done);
+      // FriCAS works the integral out as well, and the engine compares the two, once no
+      // other line waits (#checkNext).
+      done.fricas = {state: "checking"};
+      this.#checks.set(key, {context, shown: result.shown});
     }
+    this.#set(key, done);
     if (!result.can_extend) return;
     // Other ways to solve it have their own time, and may fail without harm.
     try {

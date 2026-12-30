@@ -635,7 +635,7 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
                 step["why"] = method
             return [step]
         if source in ("giac", "fricas"):
-            return builder(record, require_derivation=True) or _engine_step(record)
+            return builder(record, require_derivation=True) or engine_step(record)
         return builder(record)
     except Exception:
         return []
@@ -765,7 +765,7 @@ def _numeric_steps(record):
 METHOD_COUNT = 5
 
 
-def _engine_step(record):
+def engine_step(record):
     """The answer of Giac or FriCAS where there is no derivation."""
     return [
         _step(
@@ -803,7 +803,7 @@ def build_methods(
     if limit.reached and record.get("type") == "indefinite":
         with contextlib.suppress(Exception):
             by_engine = record.get("exact_source") in ("giac", "fricas")
-            primary = _engine_step(record) if by_engine else _indefinite_steps(record, lesson=None)
+            primary = engine_step(record) if by_engine else _indefinite_steps(record, lesson=None)
     methods, seen = [], set()
     # A detour much longer than the shown derivation teaches little.
     longest = max(12, 2 * len(primary))
@@ -866,5 +866,6 @@ __all__ = [
     "build_methods",
     "build_result_summary",
     "build_symbolic_steps",
+    "engine_step",
     "supports_symbolic_steps",
 ]

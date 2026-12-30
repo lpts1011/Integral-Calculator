@@ -27,6 +27,9 @@ function swConstant(name, text = fs.readFileSync(SCRIPT, "utf8")) {
   return new RegExp(`const ${name} = "([^"]+)";`).exec(text)[1];
 }
 
+const fricasCache = () =>
+  /FRICAS_CACHE = "(studioweb-fricas-[0-9a-f]{8})"/.exec(fs.readFileSync(SCRIPT, "utf8"))[1];
+
 // The shell cache's name: the version and the hash of the site's files.
 function shellCache(text) {
   return `studioweb-${swConstant("VERSION", text)}-${swConstant("SHELL_HASH", text)}`;
@@ -60,28 +63,32 @@ async function fieldValues(page) {
 // Serves the next release (sw.js changed by `change`), asks the service worker
 // to update, and waits for the page to reload and be ready. A route cannot do
 // this: Playwright does not intercept the service worker's script.
+let released = null;  // The build's own sw.js while another release is served.
+// Only after the test: to put it back earlier is one more release, for which the page reloads.
+test.afterEach(() => {
+  if (released !== null) fs.writeFileSync(SCRIPT, released);
+  released = null;
+});
+
 async function nextRelease(page, change, during = async () => {}) {
   const original = fs.readFileSync(SCRIPT, "utf8");
   const updated = change(original);
   expect(updated).not.toBe(original);
+  released = original;
   fs.writeFileSync(SCRIPT, updated);
-  try {
-    await page.evaluate(() => {
-      window.__sameDocument = true;
-    });
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
-    await during();
-    await expect
-      .poll(() => page.evaluate(() => window.__sameDocument).catch(() => "navigating"), {
-        timeout: 120_000,
-      })
-      .not.toBe(true);
-    await page.waitForLoadState("load");
-    await waitReady(page);
-    await controlled(page);
-  } finally {
-    fs.writeFileSync(SCRIPT, original);
-  }
+  await page.evaluate(() => {
+    window.__sameDocument = true;
+  });
+  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+  await during();
+  await expect
+    .poll(() => page.evaluate(() => window.__sameDocument).catch(() => "navigating"), {
+      timeout: 120_000,
+    })
+    .not.toBe(true);
+  await page.waitForLoadState("load");
+  await waitReady(page);
+  await controlled(page);
   return updated;
 }
 
@@ -177,7 +184,9 @@ test("the cache is named after the version and the files, and nothing is left fr
   const {version} = await (await page.request.get("/version.json")).json();
   const names = await page.evaluate(() => caches.keys());
   expect(shellCache()).toMatch(new RegExp(`^studioweb-${version.replace(/\./g, "\\.")}-[0-9a-f]{8}$`));
-  expect(names.sort()).toEqual([shellCache(), pyodideCache()].sort());
+  // FriCAS has a cache of its own as soon as something has fetched it.
+  expect(names.filter((name) => name !== fricasCache()).sort())
+    .toEqual([shellCache(), pyodideCache()].sort());
   expect(pyodideCache()).toBe(`studioweb-pyodide-${(await (await page.request.get("/version.json")).json()).pyodide}`);
 });
 
@@ -243,8 +252,9 @@ test("an update keeps the Pyodide cache and the inputs, and reloads once", async
   const updated = await nextRelease(page, (text) => text.replace(`"${version}"`, '"9.9.9-test"'));
 
   const names = await page.evaluate(() => caches.keys());
+  // The release did not change FriCAS, so its cache stays too.
   expect(names.sort()).toEqual([
-    "ic-8.0-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(),
+    "ic-8.0-12345678", "icweb-9.4-12345678", shellCache(updated), pyodideCache(), fricasCache(),
   ].sort());
   expect(shellCache(updated)).toMatch(/^studioweb-9\.9\.9-test-[0-9a-f]{8}$/);
   const after = await cacheKeys(page, pyodideCache());

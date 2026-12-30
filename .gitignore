@@ -27,7 +27,9 @@ web/tests/blob-report/
 *.tmp
 *.bak
 .env
-# Giac for the site is part of the repository.
+# Giac and FriCAS for the site are part of the repository.
 !web/giac/dist/
+!web/fricas/dist/
+!web/fricas/build/
 
 rust/target/
