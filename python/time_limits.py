@@ -111,7 +111,7 @@ def time_limit(seconds, *, nested=False):
     try:
         yield limit
     except OutOfTime as error:
-        if error.limit is not limit:
+        if error.limit not in (limit, None):
             raise
     finally:
         with _lock:
