@@ -4,9 +4,10 @@ const {expect} = require("@playwright/test");
 const ENGINE_START = {timeout: 120_000};
 
 async function setField(page, id, ascii) {
+  // Without options, MathLive changes the field but tells nobody.
   await page
     .locator(`#${id}`)
-    .evaluate((field, value) => field.setValue(window.FieldText.show(value)), ascii);
+    .evaluate((field, value) => field.setValue(window.FieldText.show(value), {format: "latex"}), ascii);
 }
 
 // A field's ascii-math without spaces: MathLive writes "sin (x)" for \sin(x).
