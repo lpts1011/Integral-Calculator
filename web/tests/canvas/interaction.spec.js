@@ -1,5 +1,6 @@
 // Sliders, limits dragged on the graph, equations and marked points, with the real engine.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 let problems;
 
@@ -7,12 +8,12 @@ test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.goto("./");
-  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
+  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000 * SLOW});
   await page.waitForTimeout(100);
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 const line = (page, number) => page.locator(".line").nth(number - 1);
 const latex = (page) => page.evaluate(() => window.sheet.lines.map((item) => item.latex));
 const exact = (page, number) => page.evaluate((index) => {
@@ -214,6 +215,7 @@ test("a press on a limit that does not move changes nothing", async ({page}) => 
 });
 
 test("dragging stays smooth while an integral is being solved", async ({page}) => {
+  test.skip(SLOW > 1, "measures the computer");
   // The solver is really busy: Python works on the last one for seconds.
   await type(page, "x^2+y^2=9", "y=2sin(x)", "a=2", "y=a cos(x)", ["0", "a", "x^2"],
     ["0", "1", "sin(x^3)ln(x)e^(x^2)"]);

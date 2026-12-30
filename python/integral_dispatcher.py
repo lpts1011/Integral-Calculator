@@ -255,6 +255,12 @@ def _auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=N
                 result = _definite(plan, path, context, timeout, cancel, route, rules, analysis)
         finally:
             rules.close()
+        import verification
+
+        settled = verification.settle(path, context, result, analysis, cancel)
+        if settled is not result:
+            route.append("settled")
+            result = settled
     result = {**result, "route": route}
     if route == ["analysis"]:
         _attach_principal_value(result, path, context, analysis, cancel)
@@ -606,7 +612,9 @@ def run_single(
         if principal:
             _attach_principal_value(result, path, context, analysis, cancel)
     else:
-        result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
+        result = engine_choice._engine_answer(
+            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+        )
     if analysis is not None:
         result["analysis"] = analysis
     return result

@@ -1,7 +1,8 @@
 // d/dx (...) and f'(x): typing them, their curves, and what stands under the line.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 let problems;
 
 test.beforeEach(async ({page}) => {

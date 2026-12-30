@@ -1,5 +1,6 @@
 // Typed formulas and the curves they give, with the real engine.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 let problems;
 
@@ -11,7 +12,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function open(page) {
   await page.goto("./");
-  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
+  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000 * SLOW});
   await page.waitForTimeout(100);
 }
 
@@ -144,6 +145,7 @@ test("one bad line leaves the others alone", async ({page}) => {
 });
 
 test("five curves move within the time of a frame", async ({page}) => {
+  test.skip(SLOW > 1, "measures the computer");
   await open(page);
   await type(page, "tan(x)", "x sin(x)", "floor(x)", "e^(-x^2)", "sin(1/x)");
   await expect.poll(async () => (await values(page, 1)).length).toBe(5);
@@ -167,6 +169,6 @@ test("typing works while the engine loads, and a failed load says so", async ({p
   await page.goto("./");
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   await page.keyboard.type("y=x");
-  await expect(page.locator("#status")).toContainText("could not load", {timeout: 15_000});
+  await expect(page.locator("#status")).toContainText("could not load", {timeout: 15_000 * SLOW});
   expect(await page.evaluate(() => window.sheet.lines[0].latex)).toBe("y=x");
 });

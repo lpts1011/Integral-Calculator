@@ -10,6 +10,7 @@ import time
 import calculation
 import giac_engine
 import integral_analysis
+import verification
 from integration_engine import CalculationCancelled, FriCASNotLoaded
 from time_limits import time_limit
 
@@ -40,6 +41,7 @@ def run_auto(path, context, *, timeout=None, cancel=None):
         result = _antiderivative(path, context, timeout, cancel, early)
     if result is None:
         result = _definite(path, context, timeout, cancel, early, analysis)
+    result = verification.settle(path, context, result, analysis, cancel)
     return _with_principal_value({**result, "analysis": analysis}, context)
 
 
@@ -224,7 +226,6 @@ def _fricas_primitive(context):
 
 def _giac_value(path, context, result):
     """The numerical result completed with Giac's exact value, or None."""
-    import verification
     from formatting import KNOWN_VALUES, is_complicated
 
     form = giac_engine.giac_integrate(context)
@@ -318,8 +319,6 @@ def _teaching(context):
 def _trusted(context, form_text: str) -> bool:
     """An antiderivative passes the shared check; one that cannot be checked
     passes only when no odd root makes its real branch doubtful."""
-    import verification
-
     verdict = verification.verify(
         "exact", context, {"kind": "indefinite", "raw_result": str(form_text)}
     )
@@ -351,7 +350,9 @@ def run_single(
             "decided_by": "analysis",
         }
     else:
-        result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
+        result = engine_choice._engine_answer(
+            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+        )
     if analysis is not None:
         result["analysis"] = analysis
     return _with_principal_value(result, context) if principal else result

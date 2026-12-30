@@ -187,6 +187,8 @@ def _diverges(result):
 
 
 def _agree(first, second):
+    if not (math.isfinite(first) and math.isfinite(second)):
+        return False
     return abs(first - second) <= CHECK_TOLERANCE * max(1.0, abs(first), abs(second))
 
 
@@ -385,7 +387,14 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
             return None
         if _grows_without_bound(expr, f_num, lower, upper, exact_value, cancel):
             raise DivergenceSuspected()
-        return None
+        # Two other rules can do without the first, which samples too near a hole.
+        third = tanh_sinh(expr, lower, upper)
+        if third is None or _agree(third[0], exact_value):
+            return None
+        second = _second_opinion(expr, f_num, lower, upper, cancel)
+        # The second opinion can be tanh-sinh itself, which proves nothing more.
+        independent = second is not None and second[0] != third[0]
+        return third if independent and _agree(second[0], third[0]) else None
     if _agree(first[0], exact_value):
         return None
     second = _second_opinion(expr, f_num, lower, upper, cancel)
@@ -393,14 +402,15 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
 
 
 def _was_checked(expr, lower, upper, value):
-    """Whether ``contradicting_numeric_value`` had a number to compare the value with."""
+    """Whether a number confirms the value that ``contradicting_numeric_value`` let pass."""
     if lower == upper or expr.is_polynomial(x_sym):
         return True
     try:
         found = _gauss_kronrod(expr, build_numeric_callable(expr), lower, upper, None)
     except Exception:
         found = None
-    return found is not None or tanh_sinh(expr, lower, upper) is not None
+    found = found or tanh_sinh(expr, lower, upper)
+    return found is not None and _agree(found[0], value)
 
 
 def _second_opinion(expr, f_num, lower, upper, cancel):
@@ -683,9 +693,13 @@ def transformed_number(expr, lower, upper):
     from solving import cos, exp, sin, sympify
 
     lo, hi = sorted((lower, upper))
+    sign = 1 if lower < upper else -1
+    if hi == 0 and math.isfinite(lo) and reciprocal_wave(expr, sympify(lo), sympify(0)):
+        # The same area, seen from the other side of 0.
+        mirrored = transformed_number(expr.subs(x_sym, -x_sym), 0.0, -lo)
+        return None if mirrored is None else (sign * mirrored[0], mirrored[1])
     if lo != 0 or not hi > 0:
         return None
-    sign = 1 if lower < upper else -1
     if math.isfinite(hi):
         wave = reciprocal_wave(expr, sympify(0), sympify(hi))
         if wave is None:

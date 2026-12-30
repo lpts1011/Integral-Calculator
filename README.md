@@ -37,6 +37,8 @@
 
 ## Download
 
+> **11.0 is not released yet.** Until it is, the links to the website and the latest release lead to Integral Calculator, the version before. Integral Studio 1.6 for Mac is [here](https://github.com/lpts1011/IntegralStudio/releases/latest), its website [here](https://lpts1011.github.io/Integral-Studio-Web/).
+
 - **Mac** (Apple silicon, macOS 13 or later): [the latest release](https://github.com/lpts1011/Integral-Calculator/releases/latest), the ZIP with `macOS-arm64` in its name. Unzip it and open the app with right-click → **Open** the first time. It is signed ad hoc and not notarized by Apple.
 - **Any other computer, tablet or phone**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
 - **Windows**: the last desktop version is [v10.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v10.0). The Windows build has no Giac or FriCAS; it uses SymPy and the Rubi rules. The website has all four.
@@ -58,4 +60,4 @@ To run, test and build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md). Chan
 
 ## License
 
-[GNU General Public License v3](LICENSE), because Giac is part of the app and of the site. Other parts keep their own licenses, which are in [LICENSES](LICENSES). Earlier versions of the website and of IntegralCanvas were published under the MIT License and stay available under it.
+[GNU General Public License v3](LICENSE), because Giac is part of the app and of the site. Other parts keep their own licenses: see [LICENSES](LICENSES/README.md). Earlier versions of the website and of IntegralCanvas were published under the MIT License and stay available under it.

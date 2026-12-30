@@ -46,6 +46,11 @@ class PrincipalValueTests(unittest.TestCase):
         tiny = self.pv("1/x+10^(-32)", "-1", "1")
         self.assertTrue(math.isclose(tiny["value"], 2e-32, rel_tol=1e-7))
 
+    def test_zero_without_symmetry(self):
+        for function in ("1/x+x^2-1/3", "1/x+cos(pi*x)"):
+            with self.subTest(function=function):
+                self.assertEqual(self.pv(function, "-1", "1")["raw"], "0")
+
     def test_shifted_pole(self):
         self.assertEqual(self.pv("1/(x-1)", "0", "3")["raw"], "log(2)")
 

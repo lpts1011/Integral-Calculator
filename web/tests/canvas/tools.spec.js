@@ -1,9 +1,10 @@
 // The graph's tools, the animation and the windows.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 
 let problems;
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 
 test.beforeEach(async ({page}) => {
   problems = [];

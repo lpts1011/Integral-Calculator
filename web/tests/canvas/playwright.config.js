@@ -12,17 +12,20 @@ const PORT = 8792;
 // BROWSER=webkit runs the same tests in the engine of Safari.
 const BROWSER = process.env.BROWSER || "chromium";
 
+// GitHub's computers are slower and have fewer cores.
+const SLOW = require("./slow.js");
+
 // Without the packages of the desktop engine only the first project can run.
 const BROWSER_ONLY = Boolean(process.env.CANVAS_BROWSER_ONLY);
 
 module.exports = defineConfig({
   testDir: ".",
   testMatch: "*.spec.js",
-  timeout: 20_000,
-  expect: {timeout: 3_000},
+  timeout: 20_000 * SLOW,
+  expect: {timeout: 3_000 * SLOW},
   fullyParallel: true,
   // More at once take the processor from the test of smooth dragging.
-  workers: BROWSER === "webkit" ? 2 : 4,
+  workers: BROWSER === "webkit" || SLOW > 1 ? 2 : 4,
   reporter: [["list"]],
   use: {
     ...devices[BROWSER === "webkit" ? "Desktop Safari" : "Desktop Chrome"],

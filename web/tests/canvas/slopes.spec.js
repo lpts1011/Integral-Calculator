@@ -1,7 +1,8 @@
 // The slope field of dy/dx = ..., and the switches for a function and its antiderivative.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 let problems;
 
 test.beforeEach(async ({page}) => {

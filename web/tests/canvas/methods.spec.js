@@ -1,8 +1,9 @@
 // The numerical methods and the comparisons, as in Integral Calculator.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 let problems;
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 
 test.beforeEach(async ({page}) => {
   problems = [];
@@ -54,13 +55,13 @@ test("each method can be chosen, and Auto brings the exact form back", async ({p
 
 test("the method is kept with the line", async ({page}) => {
   // Python starts twice here, beside three other pages.
-  test.setTimeout(60_000);
+  test.setTimeout(60_000 * SLOW);
   await integral(page, "0", "1", "e^x");
   await expect(chooser(page)).toBeEnabled(SOLVED);
   await chooser(page).selectOption("Simpson");
   await expect.poll(async () => (await state(page)).method, SOLVED).toBe("Simpson");
   await page.reload();
-  await expect.poll(async () => (await state(page)).method, {timeout: 35_000}).toBe("Simpson");
+  await expect.poll(async () => (await state(page)).method, {timeout: 35_000 * SLOW}).toBe("Simpson");
   await expect(chooser(page)).toHaveValue("Simpson");
   // A line without an integral has no methods.
   await page.getByRole("button", {name: "Add a line"}).click();

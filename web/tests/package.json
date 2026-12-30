@@ -1,7 +1,7 @@
 {
   "name": "integral-studio-web-tests",
   "private": true,
-  "description": "Browser tests for the Integral Studio Web",
+  "description": "Browser tests for Integral Studio",
   "scripts": {
     "test": "playwright test"
   },

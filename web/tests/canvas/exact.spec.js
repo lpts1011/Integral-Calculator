@@ -1,12 +1,13 @@
 // Exact coordinates of special points, with the browser's engine and with the
 // desktop's. They come a moment after the numbers.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
-const SOLVED = {timeout: 20_000};
+const SOLVED = {timeout: 20_000 * SLOW};
 
 for (const [name, port] of [["the browser", 8792], ["Integral Calculator", 8798]]) {
   test(`special points are exact with the engine of ${name}`, async ({page}) => {
-    test.setTimeout(60_000);
+    test.setTimeout(60_000 * SLOW);
     await page.goto(`http://127.0.0.1:${port}/canvas/`);
     await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
     await page.evaluate(() => {

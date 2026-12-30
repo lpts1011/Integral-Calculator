@@ -9,9 +9,11 @@ from __future__ import annotations
 import fcntl
 import functools
 import json
+import os
 import subprocess
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -144,11 +146,18 @@ def build_site() -> None:
     with (SITE.parent / "site.lock").open("w") as lock:
         # Two tests may start at the same moment.
         fcntl.flock(lock, fcntl.LOCK_EX)
-        stamp = SITE / "version.json"
-        if stamp.exists() and stamp.stat().st_mtime > _newest(REPOSITORY / "web", CALCULATOR):
+        # Written last, so that an interrupted build is not taken for a whole one.
+        stamp = SITE.parent / "site.done"
+        sources = (REPOSITORY / "web", REPOSITORY / "LICENSES", CALCULATOR)
+        newest = max(_newest(*sources), (REPOSITORY / "VERSION").stat().st_mtime)
+        if SITE.exists() and stamp.exists() and stamp.stat().st_mtime > newest:
             return
+        started = time.time()
         build = [sys.executable, str(REPOSITORY / "web" / "build.py"), "--out", str(SITE)]
         subprocess.run(build, check=True, stdout=subprocess.DEVNULL)
+        stamp.touch()
+        # What changed during the build is built next time.
+        os.utime(stamp, (started, started))
 
 
 class CanvasServer:

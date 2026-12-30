@@ -92,6 +92,74 @@ def verify(path, context, result, cancel=None) -> str:
     return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
 
 
+def settle(path, context, result, analysis, cancel=None):
+    """The answer to show beside a point where the integrand has no value.
+
+    F(b) - F(a) is finite even when F jumps or runs away inside the interval, and an odd
+    integrand looks like 0. So where the analysis could not judge a point, an exact value
+    counts only when a number confirms it. Elsewhere the engines have compared it with one,
+    and here only a value they could not check must not be contradicted.
+    Otherwise the integral diverges, if an antiderivative shows that, or only its number is
+    given; ValueError when there is no number either."""
+    points = (analysis or {}).get("points") or []
+    kind = result.get("raw_type", result.get("type"))
+    unclear = [point for point in points if point["kind"] == "unclear"]
+    if not context.get("lower") or kind not in ("exact", "recognized"):
+        return result
+    if not unclear and not (points and result.get("unchecked")):
+        return result
+    verdict = verify(path, context, result, cancel)
+    if verdict == "passed" or (verdict == "unchecked" and not unclear):
+        return result
+    import calculation
+
+    if unclear and runs_away(context, unclear, cancel):
+        return calculation.divergent_result(path, context)
+    engine = {key: result[key] for key in ("engine",) if key in result}
+    return {**calculation.numerical_fallback_result(context, path, cancel=cancel), **engine}
+
+
+RUNS_AWAY_SECONDS = 3.0
+
+
+def runs_away(context, points, cancel=None) -> bool:
+    """Whether an antiderivative has no finite limit at one of the points."""
+    from symbolic_service import run_isolated
+
+    args = (
+        context["resolved_func"],
+        context["lower"],
+        context["upper"],
+        [point["text"] for point in points],
+    )
+    try:
+        return run_isolated(_no_finite_limit, args, timeout=RUNS_AWAY_SECONDS, cancel=cancel)
+    except CalculationCancelled:
+        raise
+    except Exception:
+        return False
+
+
+def _no_finite_limit(func, lower, upper, points) -> bool:
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
+    from symbolic_methods import _diverges, safe_integrate
+
+    from solving import Integral, Limit, limit
+
+    form = safe_integrate(evaluate_symbolic_function(func), x_sym)
+    if form.has(Integral):
+        return False
+    lo, hi = sorted((parse_input_to_solving(end) for end in (lower, upper)), key=float)
+    for text in points:
+        point = parse_input_to_solving(text)
+        for side, inside in (("+", point < hi), ("-", point > lo)):
+            if inside:
+                end = limit(form, x_sym, point, side)
+                if not end.has(Limit) and _diverges(end):
+                    return True
+    return False
+
+
 def reference_number(context, cancel):
     import symbolic_methods
 
@@ -152,4 +220,11 @@ def parsed(text):
         return None
 
 
-__all__ = ["agrees_with_number", "parsed", "real_number", "value_across_singularities", "verify"]
+__all__ = [
+    "agrees_with_number",
+    "parsed",
+    "real_number",
+    "settle",
+    "value_across_singularities",
+    "verify",
+]

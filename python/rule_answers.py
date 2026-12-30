@@ -156,7 +156,7 @@ def _plausible(value: float, func: str, lower: str, upper: str) -> bool:
 
 
 def reciprocal_wave(expr, a, b):
-    """Match c x^(-p) sin(1/x) and cosine on a positive interval touching zero.
+    """Match c x^(-p) sin(1/x) and cosine on an interval that touches zero.
 
     Gives the function, p, where t = 1/x starts, and c, negative when b is the zero."""
     from parser_utils import x_sym
@@ -166,6 +166,13 @@ def reciprocal_wave(expr, a, b):
     if a != 0 and b != 0:
         return None
     end = a if b == 0 else b
+    if end.is_negative and end.is_finite:
+        # x -> -x. Odd powers only: the others are not real there.
+        mirrored = reciprocal_wave(expr.subs(x_sym, -x_sym), -a, -b)
+        if mirrored is None or mirrored[1] != 1:
+            return None
+        wave, power, start, factor = mirrored
+        return wave, power, start, -factor
     if not end.is_positive or not end.is_finite:
         return None
     factor, body = expr.as_independent(x_sym, as_Add=False)

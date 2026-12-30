@@ -1,5 +1,6 @@
 // Integrals from the keyboard to the answer, with the real engine.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 let problems;
 
@@ -7,12 +8,12 @@ test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.goto("./");
-  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
+  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000 * SLOW});
   await page.waitForTimeout(100);
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 const line = (page, number) => page.locator(".line").nth(number - 1);
 // The answer as LaTeX and text, from the solver itself.
 const state = (page, number) => page.evaluate((index) => {
@@ -170,10 +171,10 @@ test("typing on drops the integral that is being solved", async ({page}) => {
 
 test("when the time runs out, there is still a number, or a plain message", async ({page}) => {
   // Each time-out starts a new Python, some of them from nothing.
-  test.setTimeout(60_000);
-  const late = {timeout: 30_000};
+  test.setTimeout(60_000 * SLOW);
+  const late = {timeout: 30_000 * SLOW};
   await page.goto("./?exact=700");
-  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
+  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000 * SLOW});
   // Neither the exact form nor the calculator's own rules ever answer.
   await page.evaluate(() => {
     const send = Worker.prototype.postMessage;

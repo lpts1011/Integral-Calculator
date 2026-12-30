@@ -45,7 +45,7 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
     )
 
 
-def _engine_answer(engine, path, context, *, timeout, cancel):
+def _engine_answer(engine, path, context, *, timeout, cancel, analysis=None):
     try:
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)
@@ -70,6 +70,15 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
     if result is None:
         return _failure(engine, path, context, "not_covered" if engine == "rubi" else "no_form")
     check = _check(path, context, result, cancel)
+    unclear = [p for p in (analysis or {}).get("points") or [] if p["kind"] == "unclear"]
+    if unclear and context["lower"] and check == "unchecked":
+        check = "failed"  # See verification.settle.
+    if check == "failed" and unclear and verification.runs_away(context, unclear, cancel):
+        return {
+            **calculation.divergent_result(path, context),
+            "engine": engine,
+            "engine_check": "unchecked",
+        }
     if check == "failed":
         # Withheld from the result; the engine comparison still lists it.
         withheld = str(result["expr"] if path == "improper" else result.get("raw_result", ""))

@@ -46,6 +46,8 @@ Integral Calculator, IntegralCanvas, Integral Studio and their websites are one 
 - The website called convergent integrals with a power near 1 divergent, such as cos(x)/x^(99/100) from 0 to 1, which is 99.7614.
 - The exact value of ∛(∛x − 1) across both of its corners is confirmed by a number. It used to say that the check was inconclusive.
 - The Mac app rounded very small principal values to 0.
+- An integral that diverges at a point such as x = 0 in exp(1/x²)/x³ on [−1, 2] could be given the finite value F(b) − F(a). Next to a point that the analysis cannot judge, an exact value now counts only when a number confirms it.
+- sin(1/x)/x and cos(1/x)/x from a negative limit to 0 had the wrong sign.
 
 ## [10.6] - 2026-12-27
 

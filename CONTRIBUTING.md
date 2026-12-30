@@ -37,6 +37,8 @@ npx playwright test                                    # the website
 npx playwright test -c canvas                          # the Canvas page, with both engines
 ```
 
+GitHub runs all of these except the Mac app's own (`desktop/tests/*.py`) and the Canvas tests with its engine. Run those here before a release.
+
 `PYTHON` names another Python for the browser tests. Safari's engine: `BROWSER=webkit npx playwright test -c canvas`.
 
 ## The engine
@@ -63,8 +65,8 @@ The program is in English only, and the engine's texts are in `python/locales/en
 
 Versions are `MAJOR.MINOR`, tags `vMAJOR.MINOR`. The app and the website have the same version, in `VERSION`.
 
-1. Update `VERSION`, the README and [CHANGELOG.md](CHANGELOG.md), and open a pull request. It is squash-merged when the checks pass.
-2. Build the app from the merged commit: `desktop/packaging/build_app.sh`. Test an unzipped copy with `--self-test report.json`.
+1. Update `VERSION`, the README (also its note under Download) and [CHANGELOG.md](CHANGELOG.md), and open a pull request. It is squash-merged when the checks pass.
+2. Build the app from the merged commit, with `python -m pip install pyinstaller==6.21.0` and `PYTHON_BIN="$PWD/.venv/bin/python" desktop/packaging/build_app.sh`. Test an unzipped copy with `--self-test report.json`.
 3. Run the workflow **Website** by hand to publish the site, and check it.
 4. Create the release with the app and a ZIP of the sources.
 

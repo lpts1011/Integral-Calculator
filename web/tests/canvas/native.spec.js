@@ -1,9 +1,10 @@
 // The page with Integral Calculator's own engine: SymPy, Rubi, FriCAS and Giac.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 
 let problems;
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 
 test.beforeEach(async ({page}) => {
   problems = [];

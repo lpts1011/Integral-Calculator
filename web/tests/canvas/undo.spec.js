@@ -1,7 +1,8 @@
 // Undo and Redo, from the buttons and the keyboard, and copying an answer.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 const texts = (page) => page.evaluate(() => window.sheet.lines.map(({latex}) => latex));
 const shown = (page) => page.locator("#lines math-field").evaluateAll((fields) =>
   fields.map((field) => field.value));

@@ -1,9 +1,10 @@
 // What Integral Calculator can read and show, and this page once could not.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 
 let problems;
-const SOLVED = {timeout: 15_000};
+const SOLVED = {timeout: 15_000 * SLOW};
 
 test.beforeEach(async ({page}) => {
   problems = [];

@@ -379,6 +379,7 @@ def payload(
         and record["type"] in ("definite", "improper")
         and record.get("raw_type") == "unevaluated"
         and record.get("numeric_value")
+        and math.isfinite(record["numeric_value"])
     ):
         result_payload["candidate"] = {
             key: record.get(key) for key in ("type", "numeric_value", "error", "analysis")

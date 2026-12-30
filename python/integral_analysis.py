@@ -7,8 +7,10 @@ and any symmetry or period that applies. Auto and Complex Mode use the report
 to decide a divergent integral at once and to give an odd integrand on a
 symmetric interval the value 0; the result view shows it as plain sentences.
 
-Only a nonzero real leading power can establish a pole. Sampling is
-advisory near singularities and cannot prove divergence.
+A real leading term h^p log(h)^k establishes a pole. Where there is none, as for
+exp(1/x), a pole is established by values of one sign that grow clearly faster than
+1/|x − c|. Anything else is "unclear", and then verification.settle confirms an answer
+before it is shown.
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ import math
 ANALYSIS_SECONDS = 2.0
 # Exponents of growth: at least POLE is a pole, at most INTEGRABLE is integrable.
 POLE = 0.98
+# Sampled growth this fast, without a change of sign, is no matter of rounding.
+SURE_POLE = 1.2
 INTEGRABLE = 0.9
 # Decay at an infinite limit: faster than this converges, slower diverges.
 TAIL_CONVERGES = 1.05
@@ -151,37 +155,110 @@ def _points_and_gaps(expr, function, lo, hi, report):
         report["points"].append(_classify(expr, function, point, lo, hi))
 
 
-def _power_order(expr, point, side, *, infinity=False):
-    """Order in positive distance h, or in 1/|x| at infinity."""
+def _leading(expr, point, side, *, infinity=False):
+    """``(p, k)`` when the integrand is like h^p log(h)^k in the distance h, or None.
+
+    At infinity h is 1/|x|."""
     from parser_utils import x_sym
 
-    from solving import Dummy, ceiling, floor
+    from solving import Dummy, log
 
-    if expr.has(floor, ceiling):
-        return None  # Steps have no leading power, and looking for one takes seconds.
-    h = Dummy("h", positive=True)
+    h, log_h = Dummy("h", positive=True), Dummy("log(h)", negative=True)
     try:
-        local = expr.subs(x_sym, side / h if infinity else point + side * h)
-        term = local.as_leading_term(h)
+        local = _beside(expr.subs(x_sym, side / h if infinity else point + side * h), h)
+        if local is None:
+            return None
+        term = local.as_leading_term(h).xreplace({log(h): log_h, log(1 / h): -log_h})
         coefficient, power = term.as_coeff_exponent(h)
+        if coefficient.has(h):
+            return None
+        coefficient, logs = coefficient.as_independent(log_h, as_Add=False)
+        base, times = logs.as_base_exp()
+        if logs == 1:
+            times = logs - 1
+        elif base not in (log_h, -log_h):
+            return None
         if (
             coefficient.is_real
             and coefficient.is_finite
             and coefficient.is_nonzero
-            and not coefficient.has(h)
             and power.is_number
             and power.is_real
+            and times.is_number
+            and times.is_real
         ):
-            return power
+            return power, times
     except Exception:
         pass
     return None
 
 
+def _beside(local, h):
+    """The formula just beside the point: |g| as g or -g, and floor(g) and ceil(g) by their
+    value there, or by g where that is endless. None where a step has neither: looking for
+    a leading term then takes seconds."""
+    from solving import Abs, ceiling, floor
+
+    kinds = (Abs, floor, ceiling)
+    for _ in range(12):
+        # The innermost first.
+        parts = [p for p in local.atoms(*kinds) if p.has(h) and not p.args[0].has(*kinds)]
+        if not parts:
+            return local
+        for part in parts:
+            inside = part.args[0]
+            values = [inside.evalf(40, subs={h: d}) for d in ("1e-9", "1e-12", "1e-15")]
+            if not all(value.is_real and value.is_finite for value in values):
+                return None
+            if isinstance(part, Abs):
+                signs = {value.is_positive for value in values}
+                if len(signs) != 1 or any(value.is_zero for value in values):
+                    return None
+                replacement = inside if signs == {True} else -inside
+            elif 100 < abs(values[0]) < abs(values[1]) < abs(values[2]):
+                replacement = inside
+            else:
+                near = {part.func(value) for value in values}
+                if len(near) != 1:
+                    return None
+                replacement = near.pop()
+            local = local.xreplace({part: replacement})
+    return None
+
+
+def _verdict(power, times) -> str:
+    """h^p log(h)^k near h = 0: its integral is finite for p > -1, and for p = -1 when
+    k < -1."""
+    if power < -1 or (power == -1 and times >= -1):
+        return "pole"
+    return "integrable" if power < 0 or times > 0 else "bounded"
+
+
+def _one_signed(function, c, side) -> bool:
+    """Whether the values keep their sign, and grow, towards c. Waves such as
+    sin(1/x)/x^(3/2) can have a finite integral however fast they grow."""
+    import mpmath
+
+    before, sign = 0, 0
+    for step in range(25):
+        distance = 10 ** (-3 - step / 5) * max(1.0, abs(c))
+        try:
+            value = mpmath.mpc(function(mpmath.mpf(c) + side * mpmath.mpf(distance)))
+        except Exception:
+            return False
+        if mpmath.isnan(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
+            return False
+        now = mpmath.sign(value.real)
+        if not now or (sign and now != sign) or abs(value.real) < before:
+            return False
+        before, sign = abs(value.real), now
+    return True
+
+
 def _classify(expr, function, point, lo, hi) -> dict:
     from solving import sstr
 
-    if point == 0 and lo == 0 and hi.is_finite:
+    if point == 0 and 0 in (lo, hi) and lo.is_finite and hi.is_finite:
         from rule_answers import reciprocal_wave
 
         if reciprocal_wave(expr, lo, hi) is not None:
@@ -194,14 +271,18 @@ def _classify(expr, function, point, lo, hi) -> dict:
         sides.append(1)
     worst = None
     for side in sides:
-        power = _power_order(expr, point, side)
-        if power is None:
+        if _steady(function, c, side):
+            # A hole or a jump. The leading term would take a second and say the same.
+            worst = worst or (0, "bounded", None)
+            continue
+        found = _leading(expr, point, side)
+        if found is None:
             kind, order = growth(function, c, side)
-            if kind == "pole":
+            if kind == "pole" and not (order >= SURE_POLE and _one_signed(function, c, side)):
                 kind = "unclear"
         else:
-            order = -float(power)
-            kind = "pole" if power <= -1 else "integrable" if power < 0 else "bounded"
+            order = -float(found[0])
+            kind = _verdict(*found)
         if kind == "outside":
             continue
         rank = ("bounded", "integrable", "unclear", "pole").index(kind)
@@ -209,9 +290,18 @@ def _classify(expr, function, point, lo, hi) -> dict:
             worst = (rank, kind, order)
     kind, order = ("bounded", None) if worst is None else worst[1:]
     entry = {"text": sstr(point), "x": c, "kind": kind}
-    if order is not None:
+    # exp(1/x) grows faster than every power, and the page reads strict JSON.
+    if order is not None and math.isfinite(order):
         entry["order"] = round(order, 10)
     return entry
+
+
+def _steady(function, c, side) -> bool:
+    """Whether |f| hardly changes towards c, over eight powers of ten."""
+    sizes = [_size(function, c + side * h * max(1.0, abs(c))) for h in (1e-4, 1e-8, 1e-12)]
+    if any(size is None or size == math.inf for size in sizes):
+        return False
+    return max(sizes) - min(sizes) <= 1e-2 * max(sizes)
 
 
 def growth(function, c, side):
@@ -223,7 +313,7 @@ def growth(function, c, side):
     if any(size is None for size in sizes):
         return "unclear", None
     if any(size == math.inf for size in sizes):
-        return "pole", None
+        return "pole", math.inf
     if max(sizes) < 1e3 and sizes[-1] <= 1.5 * sizes[0] + 1:
         return "bounded", None
     if min(sizes) == 0:
@@ -269,9 +359,10 @@ def _tail_kind(expr, function, sign):
             return "convergent"
         if leading.is_positive:
             return "divergent"
-    power = _power_order(expr, 0, sign, infinity=True)
-    if power is not None:
-        return "convergent" if power > 1 else "divergent"
+    found = _leading(expr, 0, sign, infinity=True)
+    if found is not None:
+        power, times = found
+        return "convergent" if power > 1 or (power == 1 and times < -1) else "divergent"
     # Resolve slow exponentials before estimating a decay rate from the envelope.
     scale = 1.0
     for wave in expr.atoms(exp):

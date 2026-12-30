@@ -1,7 +1,8 @@
 // A sheet longer than its column stays still while its last line is typed.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
-const SOLVED = {timeout: 20_000};
+const SOLVED = {timeout: 20_000 * SLOW};
 
 async function fill(page) {
   await page.goto("./");
@@ -40,7 +41,7 @@ const watch = (page) => page.evaluate(() => {
 });
 
 test("typing in the last line of a long sheet moves and redraws nothing above", async ({page}) => {
-  test.setTimeout(60_000);
+  test.setTimeout(60_000 * SLOW);
   await fill(page);
   const top = await page.locator("#lines").evaluate((list) => list.scrollTop);
   expect(top).toBeGreaterThan(50);
@@ -60,7 +61,7 @@ test("typing in the last line of a long sheet moves and redraws nothing above", 
 });
 
 test("an integral typed at the end of a long sheet does not make it jump", async ({page}) => {
-  test.setTimeout(60_000);
+  test.setTimeout(60_000 * SLOW);
   await fill(page);
   await page.locator("math-field").last().click();
   await page.keyboard.type("int0");

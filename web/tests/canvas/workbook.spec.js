@@ -1,4 +1,5 @@
 const {test,expect} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 const lines = page => page.evaluate(() => sheet.lines.map(l => l.latex));
 test.beforeEach(async ({page}) => {
@@ -7,7 +8,7 @@ test.beforeEach(async ({page}) => {
 });
 
 test("switch, rename, restore and delete independent sheets", async ({page}) => {
-  test.setTimeout(45000);
+  test.setTimeout(45000 * SLOW);
   await page.keyboard.type("a=2");
   await expect.poll(() => lines(page)).toEqual(["a=2"]);
   await page.locator("#zoom-in").click();

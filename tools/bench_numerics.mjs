@@ -4,17 +4,17 @@ import {execFileSync} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {performance} from "node:perf_hooks";
 import assert from "node:assert/strict";
-import {compile} from "../web/js/compile.js";
-import {trace} from "../web/js/implicit.js";
-import {sample} from "../web/js/sampler.js";
-import {curvePath,loadNumerics} from "../web/js/numerics.js";
+import {compile} from "../web/canvas/js/compile.js";
+import {trace} from "../web/canvas/js/implicit.js";
+import {sample} from "../web/canvas/js/sampler.js";
+import {curvePath,loadNumerics} from "../web/canvas/js/numerics.js";
 
 const view = {from:-8,to:8,low:-5,high:5,scale:60,yScale:60,step:1/120};
 const examples = ["sin(x)", "sin(70*x)", "1/x", "x^2+y^2=9", "x*y=1", "(x-y)^2=0",
   "sin(x^2+y^2)=cos(x*y)", "sqrt(1-x^2-y^2)=0"];
 const lines = JSON.parse(execFileSync(process.env.PYTHON || "python3", ["-B","-c",`
 import sys,json
-sys.path[:0]=["python","engine"]
+sys.path[:0]=["python/browser","python"]
 from line_reader import read_lines
 print(json.dumps([read_lines([dict(id=1,ascii=x,latex=x)])[0] for x in json.load(sys.stdin)]))
 `], {cwd:new URL("../",import.meta.url),input:JSON.stringify(examples)}));
@@ -46,7 +46,7 @@ function measure(plot,fast) {
 }
 
 const reference = plots.map(plot=>measure(plot,false));
-assert.ok(await loadNumerics(await readFile(new URL("../web/numerics.wasm",import.meta.url))));
+assert.ok(await loadNumerics(await readFile(new URL("../web/canvas/numerics.wasm",import.meta.url))));
 console.log("960 x 600, median of 41 warmed calls in ms. Every output checked against JS.");
 console.log("Expression".padEnd(32),"     JS    Rust   ratio");
 for(const [i,plot] of plots.entries()) {

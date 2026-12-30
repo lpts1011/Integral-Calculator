@@ -1,5 +1,6 @@
 // The sheet and the view after closing the page, and the New button.
 const {expect, test} = require("@playwright/test");
+const SLOW = require("./slow.js");
 
 let problems;
 
@@ -12,7 +13,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function open(page) {
   await page.goto("./");
-  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000});
+  await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", {timeout: 15_000 * SLOW});
   await page.waitForTimeout(100);
 }
 
@@ -28,7 +29,7 @@ async function type(page, ...lines) {
 
 test("everything is back after closing and opening the page", async ({page, context}) => {
   // Python starts twice here, beside three other pages.
-  test.setTimeout(50_000);
+  test.setTimeout(50_000 * SLOW);
   await type(page, "a=2", "y=a sin(x)/x", "x^2+y^2=a^2", "int");
   for (const text of ["0", "a", "sqrt(x)"]) {
     await page.keyboard.type(text);
@@ -39,7 +40,7 @@ test("everything is back after closing and opening the page", async ({page, cont
   await page.getByRole("button", {name: "Hide the graph of line 2"}).click();
   await page.locator("#graph canvas").hover();
   await page.mouse.wheel(0, 300);
-  await expect(page.locator(".answer math-span").first()).toBeVisible({timeout: 15_000});
+  await expect(page.locator(".answer math-span").first()).toBeVisible({timeout: 15_000 * SLOW});
   const before = [await sheet(page), await view(page)];
   const curves = await page.evaluate(() => window.graph.curves.map(({key, color}) => [key, color]));
   await page.close({runBeforeUnload: true});
@@ -53,7 +54,7 @@ test("everything is back after closing and opening the page", async ({page, cont
     window.graph.curves.map(({key, color}) => [key, color]))).toEqual(curves);
   // The integral is solved again, and typing goes on where it was.
   await expect.poll(() => again.evaluate(() =>
-    window.solver.state(window.sheet.lines[3].id)?.status), {timeout: 15_000}).toBe("done");
+    window.solver.state(window.sheet.lines[3].id)?.status), {timeout: 15_000 * SLOW}).toBe("done");
   await again.locator("math-field").first().click();
   await again.keyboard.press("End");
   await again.keyboard.type("5");

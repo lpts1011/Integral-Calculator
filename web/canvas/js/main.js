@@ -258,12 +258,15 @@ const solver = new Solver({
   onEngine({desktop, reason, engines}) {
     methodBar.offerEngines(engines);
     $("engine").textContent = desktop ? "Engine: Integral Calculator" : "Engine: browser";
-    if (desktop) {
-      $("where").textContent = "SymPy, the Rubi rules, FriCAS and Giac run on this computer. "
-        + "Your sheet and calculations stay on it.";
+    // The Mac app carries only SymPy and the Rubi rules for the page itself.
+    const instead = window.compute.remote;
+    if (desktop || instead) {
+      $("where").textContent = `${desktop ? "SymPy, the Rubi rules, FriCAS and Giac"
+        : "SymPy and the Rubi rules"} run on this computer. Your sheet and calculations stay on it.`;
     }
     $("engine").title = desktop ? engines.map(({name}) => name).join(", ")
-      : `${reason} SymPy, the Rubi rules and Giac run in the browser.`;
+      : instead ? "The app's engine did not start. SymPy and the Rubi rules are used instead."
+        : `${reason} SymPy, the Rubi rules, FriCAS and Giac run in the browser.`;
   },
   onLabels(found, methods) {
 

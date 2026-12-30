@@ -317,9 +317,10 @@ class IntegralTabTests(unittest.TestCase):
         from giac_engine import giac_available
 
         if giac_available():
-            # SymPy's cos(10) + 3 is rejected; Giac finds the right closed form.
+            # SymPy's cos(10) + 3 is rejected. Giac and the calculator's own rules both find
+            # the right closed form, and either can be the first.
             self.assertIn("cos(10) + 7", self.records[-1]["display"])
-            self.assertEqual(self.records[-1]["exact_source"], "giac")
+            self.assertIn(self.records[-1]["exact_source"], ("giac", "rules"))
         else:
             self.assertIn("dx ≈ 6.160928474", self.records[-1]["display"])
             self.assertEqual(self.records[-1]["raw_type"], "unevaluated")
