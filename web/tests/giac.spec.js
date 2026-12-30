@@ -11,6 +11,11 @@ test("Auto uses Giac where the others have no answer", async ({page}) => {
   await calculate(page);
   expect(await note(page)).toBe("giac_note");
   expect(await exactLatex(page)).toContain("\\sqrt{2 - \\sqrt{2}}");
+  // Found late, because the textbook rules try first, but not lost to the time limit.
+  await fill(page, {func: "x^3/(x^10+1)"});
+  await calculate(page);
+  await expect(page.locator("#error")).toBeHidden();
+  expect(await note(page)).toBe("giac_note");
   // The textbook steps still come first where there are any.
   await fill(page, {func: "x*e^x"});
   await calculate(page);

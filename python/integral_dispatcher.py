@@ -9,12 +9,14 @@ import integral_analysis
 from integration_engine import CalculationCancelled
 from time_limits import time_limit
 
-# The derivation with steps gets this long before the calculator's own rules are asked.
+# The derivation with steps gets this long before the calculator's own rules are asked,
+# and no more than this part of the page's time limit, so that there is always an answer.
 STEP_SECONDS = 8.0
+STEP_SHARE = 0.4
 # The same for a definite integral, where the derivation only decides who goes first.
-LESSON_SECONDS = 3.0
+LESSON_SECONDS = 1.5
 # SymPy gets this long for a definite integral; then the number is shown and recognised.
-SYMPY_SECONDS = 7.0
+SYMPY_SECONDS = 2.0
 RULE_SECONDS = 5.0
 
 
@@ -99,6 +101,11 @@ def features(context: dict[str, str]) -> frozenset[str]:
     return frozenset(found)
 
 
+def _lesson_seconds(context):
+    limit = context.get("limit_seconds")
+    return min(STEP_SECONDS, STEP_SHARE * limit) if limit else STEP_SECONDS
+
+
 def _antiderivative(path, context, timeout, cancel, asked):
     kinds = features(context)
     # Like desktop Auto, give SymPy a short first pass, before the lesson for
@@ -132,14 +139,17 @@ def _antiderivative(path, context, timeout, cancel, asked):
 
     if special and (result := first_pass()):
         return result
-    with time_limit(STEP_SECONDS) as limit:
+    with time_limit(_lesson_seconds(context)) as limit:
         if result := _teaching(context):
             return result
+    # Giac needs only a moment. The page asks for the derivation again after the answer.
+    if limit.reached and (result := _giac_primitive(context)):
+        return {**result, "lesson_pending": True}
     if not special and quick and not limit.reached and (result := first_pass()):
         return result
     if not asked and (result := own_answer(path, context)):
         return result
-    if result := _giac_primitive(context):
+    if not limit.reached and (result := _giac_primitive(context)):
         return result
     if limit.reached and (result := _teaching(context)):
         return result

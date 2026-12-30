@@ -52,6 +52,12 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install -r python/requirements-ci.txt -c web/tests/parity-constraints.txt
+      - name: Python of the browser, to compile the engine for it
+        id: engine-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          update-environment: false
       - name: Cache the Pyodide files
         uses: actions/cache@v4
         with:
@@ -59,7 +65,7 @@ jobs:
           key: pyodide-${{ hashFiles('web/pyodide.lock.json') }}
       - name: Build the site
         # Also warms the Pyodide cache before the tests start.
-        run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
+        run: '"${{ steps.engine-python.outputs.python-path }}" web/build.py --compiled --out web/dist --pyodide-cache web/.pyodide-cache'
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -75,17 +81,17 @@ jobs:
       - name: Run the browser tests
         working-directory: web/tests
         env:
-          # global-setup.js rebuilds web/dist and runs parity_expected.py
-          # with this Python; serve.py runs with PYTHON.
+          # global-setup.js runs parity_expected.py with PARITY_PYTHON, and rebuilds
+          # web/dist with PYTHON, which also runs serve.py.
           PARITY_PYTHON: python3
-          PYTHON: python3
+          PYTHON: ${{ steps.engine-python.outputs.python-path }}
           PYODIDE_CACHE: ${{ github.workspace }}/web/.pyodide-cache
         run: npx playwright test
       - name: Build the site again for the upload
         # The offline test rewrites web/dist/sw.js while it runs, so publish a
         # fresh build of this commit, not the tested folder.
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: python3 web/build.py --out web/dist --pyodide-cache web/.pyodide-cache
+        run: '"${{ steps.engine-python.outputs.python-path }}" web/build.py --compiled --out web/dist --pyodide-cache web/.pyodide-cache'
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

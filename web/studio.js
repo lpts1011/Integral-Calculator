@@ -320,6 +320,7 @@ window.studio = (() => {
     status();
   };
   function mode(next) {
+    if (!next) editor.startIntegral();
     canvas = next;
     $("integral-view").hidden = next;
     $("canvas-host").hidden = !next;
@@ -394,22 +395,107 @@ window.studio = (() => {
       window.mathVirtualKeyboard.show();
     }
   };
+  const bar = $("menubar"), popup = $("commands");
+  const tabs = [...bar.querySelectorAll("button")];
+  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+  let opened = null;
+
+  function commands() {
+    return [
+      [["Integral", "integral-mode", "1"], ["Canvas", "canvas-mode", "2"],
+        [$("transfer").textContent, "transfer", "Shift+O"]],
+      canvas ? [["New Sheet", "add-sheet", "N"], ["Rename Sheet…", "rename-sheet"],
+        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph…", "save-graph", "S"]]
+        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save…", "save", "S"], ["Copy Result…", "copy"]],
+      [["Toggle Graph Only", canvas ? "focus-graph" : "expand", "Shift+G"],
+        [canvas ? "Show or Hide Steps" : "Show Steps", canvas ? "fold-steps" : "show-steps"],
+        ["History", canvas ? "open-history" : "history", "Shift+H"],
+        ["Math Keyboard", canvas ? "open-keyboard" : "keyboard", "K"],
+        ...(canvas ? [] : [["More Options", "more-options", "Shift+M"]])],
+      [["Examples", canvas ? "open-examples" : "examples"], [canvas ? "Canvas Help" : "Integral Help", canvas ? "open-help" : "help", "F1"]],
+    ];
+  }
+  function control(id) {
+    return $(id) || (canvas && frame.contentDocument?.getElementById(id));
+  }
+  function closeMenu() {
+    if (!opened) return;
+    opened.setAttribute("aria-expanded", "false");
+    opened = null;
+    popup.hidden = true;
+    popup.replaceChildren();
+  }
+  function openMenu(tab) {
+    closeMenu();
+    opened = tab;
+    tab.setAttribute("aria-expanded", "true");
+    popup.setAttribute("aria-label", tab.textContent);
+    for (const [label, id, shortcut] of commands()[tabs.indexOf(tab)]) {
+      const item = document.createElement("button");
+      item.setAttribute("role", "menuitem");
+      item.textContent = label;
+      const target = control(id);
+      item.disabled = !target || target.disabled;
+      if (shortcut) {
+        const hint = document.createElement("span");
+        hint.textContent = shortcut === "F1" ? shortcut : modifier + shortcut;
+        item.append(hint);
+      }
+      item.onclick = () => {
+        closeMenu();
+        if (id === "examples") {
+          target.focus();
+          try { target.showPicker?.(); } catch { /* Keyboard selection still works. */ }
+        } else target.click();
+      };
+      popup.append(item);
+    }
+    popup.hidden = false;
+    positionMenu();
+    popup.querySelector(":enabled")?.focus();
+  }
+  function positionMenu() {
+    if (!opened) return;
+    const rightmost = bar.clientWidth - popup.getBoundingClientRect().width - 4;
+    popup.style.left = Math.max(0, Math.min(opened.offsetLeft, rightmost)) + "px";
+  }
+  addEventListener("resize", positionMenu);
+  for (const tab of tabs) {
+    tab.setAttribute("aria-haspopup", "menu");
+    tab.setAttribute("aria-expanded", "false");
+    tab.onclick = () => opened === tab ? closeMenu() : openMenu(tab);
+    tab.setAttribute("aria-controls", "commands");
+  }
+  addEventListener("pointerdown", e => { if (!bar.contains(e.target)) closeMenu(); });
+  addEventListener("blur", closeMenu);
   function shortcuts(e) {
     if (document.querySelector("dialog[open]") || e.target.ownerDocument?.querySelector("dialog[open]")) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.code;
-    if (key === "F1") (canvas ? frame.contentDocument.getElementById("open-help") : $("help"))?.click();
-    else if (!canvas && mod && ["Enter", "NumpadEnter"].includes(key)) $("calculate").click();
-    else if (!canvas && mod && e.shiftKey && key === "KeyM") $("more-options").click();
-    else if (canvas && mod && key === "KeyN") frame.contentDocument.getElementById("add-sheet")?.click();
-    else if ((mod || e.altKey) && (key === "Digit1" || key === "Digit2")) mode(key === "Digit2");
-    else if (mod && e.shiftKey && key === "KeyO") $("transfer").click();
-    else if (mod && (key === "KeyK" || key === "KeyS" || e.shiftKey && ["KeyG", "KeyH"].includes(key))) {
-      const ids = canvas ? {KeyG:"focus-graph", KeyH:"open-history", KeyK:"open-keyboard", KeyS:"save-graph"}
-        : {KeyG:"expand", KeyH:"history", KeyK:"keyboard", KeyS:"save"};
-      (canvas ? frame.contentDocument : document).getElementById(ids[key])?.click();
-    } else if (!canvas && key === "Escape" && document.body.classList.contains("graph-only")) $("expand").click();
-    else return;
+    if (key === "F10" && !e.shiftKey) openMenu(tabs[0]);
+    else if (key === "ArrowDown" && tabs.includes(e.target)) openMenu(e.target);
+    else if (opened && key === "Escape") {
+      opened.focus();
+      closeMenu();
+    } else if (opened && ["ArrowLeft", "ArrowRight"].includes(key)) {
+      openMenu(tabs[(tabs.indexOf(opened) + (key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]);
+    } else if (opened && ["ArrowUp", "ArrowDown"].includes(key)) {
+      const rows = [...popup.querySelectorAll(":enabled")];
+      rows[(rows.indexOf(document.activeElement) + (key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+    } else {
+      if (key === "Tab") closeMenu();
+      if (!canvas && key === "Escape" && document.body.classList.contains("graph-only")) $("expand").click();
+      else {
+        const letter = key === "NumpadEnter" ? "Enter" : key.replace(/^(Key|Digit)/, "");
+        const shortcut = key === "F1" ? key : mod ? (e.shiftKey ? "Shift+" : "") + letter
+          : e.altKey && ["Digit1", "Digit2"].includes(key) ? letter : null;
+        if (!shortcut) return;
+        const action = commands().flat().find(row => row[2] === shortcut);
+        if (!action) return;
+        closeMenu();
+        control(action[1])?.click();
+      }
+    }
     e.preventDefault();
     e.stopPropagation();
   }

@@ -1,5 +1,6 @@
 """Giac in the calculator: its language, its answers, and what happens without it."""
 
+import time
 import unittest
 from unittest.mock import patch
 
@@ -107,6 +108,25 @@ class AnswerTests(unittest.TestCase):
                     for point in (-1.7, 0.3, 2.2):
                         found = mp.diff(slope, mp.mpf(point))
                         self.assertAlmostEqual(float(found), float(wanted(mp.mpf(point))), 9)
+
+    def test_an_answer_is_not_lost_to_its_steps(self):
+        """Giac needs a moment for this one, the textbook rules find no end."""
+        started = web_api.start({"function": "x^3/(x^10+1)", "limit_seconds": 8})
+        begun = time.monotonic()
+        result = web_api.exact(started["context"], started["path"])
+        self.assertLess(time.monotonic() - begun, 7)
+        self.assertEqual(result["model"]["exact"]["note_key"], "giac_note")
+        self.assertIn("step_giac", [step["key"] for step in result["steps"]])
+        self.assertTrue(result["lesson_pending"])
+
+    def test_a_long_derivation_can_follow_the_answer(self):
+        started = web_api.start({"function": "sin(x)^5*cos(2x)^3", "limit_seconds": 2})
+        with patch("integral_dispatcher._lesson_seconds", return_value=0.2):
+            result = web_api.exact(started["context"], started["path"])
+        self.assertTrue(result["lesson_pending"])
+        self.assertIn("latex", result["model"]["exact"])
+        lesson = web_api.alternatives(lesson=True)
+        self.assertGreater(len(lesson[0]["steps"]), 20)
 
     def test_definite_values(self):
         self.assertEqual(

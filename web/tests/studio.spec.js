@@ -1,5 +1,5 @@
 const {test, expect} = require("@playwright/test");
-const {calculate, exactLatex, fill, fieldValue, waitReady} = require("./helpers");
+const {calculate, exactLatex, fill, fieldValue, snapshot, waitReady} = require("./helpers");
 
 const sheet = (page) => page.frameLocator("#canvas-view");
 const selected = (page) => page.locator("#canvas-view").evaluate(({contentWindow: w}) =>
@@ -144,4 +144,88 @@ test("on a phone the legend stands below the graph", async ({page}) => {
   // On a wide screen it stays in the corner of the graph.
   await page.setViewportSize({width: 1440, height: 900});
   await expect(c.locator("#legend")).toBeHidden();
+});
+
+test("desktop menus follow the workspace and defer Integral startup", async ({page}) => {
+  const workers = [];
+  page.on("worker", worker => workers.push(new URL(worker.url()).pathname));
+  await page.goto("./?mode=canvas");
+  const c = sheet(page);
+  await expect(c.locator("body")).toHaveAttribute("data-engine", "ready");
+  expect(workers).not.toContain("/worker.js");
+  await c.locator(".line math-field").first().click();
+  await page.keyboard.press("F10");
+  await page.keyboard.press("ArrowRight");
+  const menu = page.locator("#commands");
+  await expect(menu).toContainText("New Sheet");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.locator("#menubar").getByText("Mode", {exact:true}).click();
+  await menu.getByText(/^Integral/).click();
+  await waitReady(page);
+  expect(workers).toContain("/worker.js");
+  await page.setViewportSize({width:320, height:640});
+  await page.locator("#menubar").getByText("View", {exact:true}).click();
+  await expect(menu).toContainText("More Options");
+  expect(await menu.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
+  await menu.getByText("Toggle Graph Only").click();
+  await expect(page.locator("body")).toHaveClass(/graph-only/);
+});
+
+test("a long derivation comes after the answer, and Cancel keeps the answer", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const steps = async () => (await snapshot(page, "steps"))?.model?.methods?.[0]?.steps.length ?? 0;
+  const start = async () => {
+    await fill(page, {func: "sin(x)^5*cos(2x)^3"});
+    await page.locator("#calculate").click();
+    await expect(page.locator("#status")).toHaveText("Working out the steps…");
+    // Already there, with the name of the engine that found it.
+    expect(await exactLatex(page)).toContain("\\cos");
+    expect(await steps()).toBeLessThan(4);
+  };
+  await start();
+  await page.locator("#cancel").click();
+  await expect(page.locator("#cancel")).toBeHidden();
+  expect(await exactLatex(page)).toContain("\\cos");
+  await start();
+  await waitReady(page);
+  expect(await steps()).toBeGreaterThan(20);
+  expect(await exactLatex(page)).toContain("\\cos");
+});
+
+test("on a phone Canvas keeps two rows of tools, and the rest is in the menus", async ({page}) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height: 844});
+    await page.goto("./?mode=canvas");
+    const c = sheet(page);
+    await expect(c.locator("body")).toHaveAttribute("data-engine", "ready");
+    for (const id of ["new", "open-history", "open-examples", "focus-graph", "open-help"]) {
+      await expect(c.locator(`#${id}`)).toBeHidden();
+    }
+    for (const id of ["insert-integral", "undo", "redo", "open-keyboard"]) {
+      await expect(c.locator(`#${id}`)).toBeVisible();
+    }
+    expect((await c.locator(".toolbar").boundingBox()).height).toBeLessThan(90);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const rights = await c.locator(".toolbar .button:visible").evaluateAll((all) =>
+      all.map((button) => button.getBoundingClientRect().right));
+    expect(Math.max(...rights)).toBeLessThanOrEqual(width);
+  }
+  const c = sheet(page);
+  const choose = async (menu, item) => {
+    await page.locator("#menubar").getByText(menu, {exact: true}).click();
+    await page.locator("#commands").getByText(item).click();
+  };
+  await choose("Help", "Examples");
+  await expect(c.locator("#examples")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await choose("View", "Toggle Graph Only");
+  // The way back stays in sight.
+  await expect(c.locator("#focus-graph")).toBeVisible();
+  await c.locator("#focus-graph").click();
+  await expect(c.locator("#focus-graph")).toBeHidden();
+  // With room for them, all buttons are there.
+  await page.setViewportSize({width: 1280, height: 800});
+  await expect(c.locator("#open-history")).toBeVisible();
 });

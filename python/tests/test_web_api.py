@@ -254,5 +254,21 @@ class ParityCasesTests(unittest.TestCase):
                 self.assertNotIn("error", web_api.start(case))
 
 
+class StepBudgetTests(unittest.TestCase):
+    """Building the steps gets what the calculation left of the page's time."""
+
+    def test_the_rest_of_the_time(self):
+        now = web_api.time.monotonic()
+        for taken, left in ((2.0, 5.0), (7.9, 0.5), (30.0, 0.5)):
+            with self.subTest(taken=taken):
+                found = web_api._left_for_steps({"limit_seconds": 8}, now - taken)
+                self.assertAlmostEqual(found, left, places=1)
+        self.assertIsNone(web_api._left_for_steps({}, now))
+
+    def test_the_page_says_how_long(self):
+        started = web_api.start({"function": "x^2", "limit_seconds": 8})
+        self.assertEqual(started["context"]["limit_seconds"], 8)
+
+
 if __name__ == "__main__":
     unittest.main()

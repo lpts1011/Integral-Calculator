@@ -22,6 +22,9 @@ test("each letter in the function gets one row with one value", async ({page}) =
 
   // A typed value stays as written, moves the slider and gives the new result.
   await row(page, "a").locator(".value").fill("pi");
+  // Leave the exact value uncommitted beyond the 400 ms background refresh.
+  await page.waitForTimeout(550);
+  await expect(row(page, "a").locator(".value")).toHaveValue("pi");
   await row(page, "a").locator(".value").press("Enter");
   await expect.poll(() => exactLatex(page)).toBe("\\frac{\\pi}{3}");
   expect(Number(await row(page, "a").locator("input[type=range]").inputValue())).toBeCloseTo(3.14, 1);

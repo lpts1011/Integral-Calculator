@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import math
+import time
 
 import calculation
 import complex_mode_info as info
@@ -243,6 +244,7 @@ def start(request: dict) -> dict:
         context["variable"] = variable
         context["typed_func"] = function
         context["engine"] = request.get("engine", "auto") if method == AUTO_METHOD else "auto"
+        context["limit_seconds"] = request.get("limit_seconds")
         context["delta"] = request.get("delta", "") if method in FIXED else ""
         path = calculation.choose_path(method, context)
         if path == "numerical":
@@ -304,16 +306,22 @@ _last_lesson = None
 _last_variable = "x"
 
 
-def alternatives():
-    return present(build_methods(_last_lesson), _last_variable) if _last_lesson else []
+def alternatives(lesson=False):
+    """Other ways to the last answer. With ``lesson`` only its own derivation, for which
+    there was no time before the answer."""
+    if not _last_lesson:
+        return []
+    return present(build_methods(_last_lesson, alternatives=not lesson), _last_variable)
 
 
-def payload(path: str, result, context: dict) -> dict:
+def payload(path: str, result, context: dict, seconds: float | None = None) -> dict:
     record = calculation.build_record(path, result, context)
     plot = calculation.plot_request(path, result, context)
     global _last_lesson, _last_variable
     variable = _last_variable = context.get("variable", "x")
-    lessons = build_methods(record, alternatives=False) if supports_symbolic_steps(record) else []
+    lessons = []
+    if supports_symbolic_steps(record):
+        lessons = build_methods(record, alternatives=False, seconds=seconds)
     lessons = present(lessons, variable)
     _last_lesson = record if lessons and not record.get("substitution") else None
     result_payload = {
@@ -395,6 +403,19 @@ def _guarded(context: dict, work) -> dict:
         }
 
 
+# Kept back for the summary and the way to the page.
+MARGIN_SECONDS = 1.0
+
+
+def _left_for_steps(context: dict, began: float) -> float | None:
+    """What the calculation left of the page's time limit, so that an answer is not lost
+    because its steps take too long."""
+    limit = context.get("limit_seconds")
+    if not limit:
+        return None
+    return max(0.5, limit - (time.monotonic() - began) - MARGIN_SECONDS)
+
+
 def exact(context: dict, path: str) -> dict:
     """The exact or improper attempt, run directly; the page owns the time limit.
 
@@ -403,12 +424,17 @@ def exact(context: dict, path: str) -> dict:
     """
 
     def work():
+        began = time.monotonic()
         engine = context.get("engine", "auto")
         if engine == "auto":
             out = calculation.auto_result(path, context, timeout=None)
         else:
             out = engine_choice.engine_result(engine, path, context, timeout=None)
-        return payload(path, out, context)
+        seconds = _left_for_steps(context, began)
+        pending = bool(out.get("lesson_pending"))
+        if pending:
+            seconds = 0.5  # The derivation has just been tried and takes longer.
+        return {**payload(path, out, context, seconds), "lesson_pending": pending}
 
     return _guarded(context, work)
 

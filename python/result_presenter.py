@@ -635,14 +635,7 @@ def build_symbolic_steps(record: dict[str, Any]) -> list[dict[str, str]]:
                 step["why"] = method
             return [step]
         if source in ("giac", "fricas"):
-            steps = builder(record, require_derivation=True)
-            return steps or [
-                _step(
-                    f"step_{source}",
-                    latex(_parse_expression(record["raw"])),
-                    "external_derivation_unavailable",
-                )
-            ]
+            return builder(record, require_derivation=True) or _engine_step(record)
         return builder(record)
     except Exception:
         return []
@@ -772,12 +765,26 @@ def _numeric_steps(record):
 METHOD_COUNT = 5
 
 
-def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[dict[str, Any]]:
+def _engine_step(record):
+    """The answer of Giac or FriCAS where there is no derivation."""
+    return [
+        _step(
+            f"step_{record['exact_source']}",
+            latex(_parse_expression(record["raw"])),
+            "external_derivation_unavailable",
+        )
+    ]
+
+
+def build_methods(
+    record: dict[str, Any] | None, *, alternatives=True, seconds=None
+) -> list[dict[str, Any]]:
     """Every way shown to reach the result, each ``{"label", "steps"}``, explained.
 
     The first is the derivation ``build_symbolic_steps`` gives. Then come other
     checked derivations, the symmetry argument when it applies, and a numerical
-    approximation for a definite integral over a finite interval.
+    approximation for a definite integral over a finite interval. ``seconds`` is what
+    the first derivation may take at most.
     """
     from step_explanations import explain_steps, method_label
 
@@ -787,11 +794,13 @@ def build_methods(record: dict[str, Any] | None, *, alternatives=True) -> list[d
     quick = record is not None and (
         record.get("exact_source") == "rules" or record.get("raw_type") == "recognized"
     )
-    with time_limit(QUICK_SECONDS if quick else STEP_SECONDS) as limit:
+    budget = QUICK_SECONDS if quick else STEP_SECONDS
+    with time_limit(budget if seconds is None else min(budget, seconds)) as limit:
         primary = build_symbolic_steps(record)
     if limit.reached and record.get("type") == "indefinite":
         with contextlib.suppress(Exception):
-            primary = _indefinite_steps(record, lesson=None)
+            by_engine = record.get("exact_source") in ("giac", "fricas")
+            primary = _engine_step(record) if by_engine else _indefinite_steps(record, lesson=None)
     methods, seen = [], set()
     # A detour much longer than the shown derivation teaches little.
     longest = max(12, 2 * len(primary))

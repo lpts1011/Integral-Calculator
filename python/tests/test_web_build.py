@@ -60,8 +60,41 @@ class WebBuildTests(unittest.TestCase):
         self.assertIn("<title>Integral Studio Web</title>", page)
         self.assertNotRegex(page, r"\$[a-zA-Z_]+")
 
+    def test_the_engine_is_compiled_for_the_python_in_the_browser(self):
+        lock = json.loads((ROOT / "web" / "pyodide.lock.json").read_text(encoding="utf-8"))
+        same = lock["python"].split(".")[:2] == [str(n) for n in sys.version_info[:2]]
+        modules = [name for name in self.names() if name.endswith((".py", ".pyc"))]
+        self.assertGreater(len(modules), 500)
+        # Another Python cannot write its bytecode, and packs the sources instead.
+        self.assertEqual({Path(name).suffix for name in modules}, {".pyc" if same else ".py"})
+        strict = [sys.executable, str(BUILD), "--no-pyodide", "--compiled", "--out"]
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([*strict, folder + "/dist"], capture_output=True, text=True)
+            self.assertEqual(done.returncode == 0, same, done.stderr)
+
+    def test_the_packed_engine_calculates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with zipfile.ZipFile(self.out / "engine.zip") as archive:
+                archive.extractall(folder)
+            code = (
+                "import sys; sys.path.insert(0, sys.argv[1]); import web_api, solve_api, line_reader\n"
+                "s = web_api.start({'function': 'x*e^x'})\n"
+                "r = web_api.exact(s['context'], s['path'])\n"
+                "assert web_api.__file__.startswith(sys.argv[1])\n"
+                "print(len(r['steps']), r['model']['exact']['latex'])"
+            )
+            done = subprocess.run(
+                [sys.executable, "-B", "-c", code, folder],
+                capture_output=True,
+                text=True,
+                cwd=folder,
+                env={**os.environ, "PYTHONPATH": ""},
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertRegex(done.stdout, r"^[3-9]\d* .*e\^\{x\}")
+
     def test_engine_zip_contents(self):
-        names = self.names()
+        names = [re.sub(r"\.pyc$", ".py", name) for name in self.names()]
         for required in (
             "calculation.py",
             "web_api.py",
@@ -133,7 +166,13 @@ class WebBuildTests(unittest.TestCase):
         self.assertTrue(name.startswith(f"studioweb-{version}-"))
         with tempfile.TemporaryDirectory() as tmp:
             again = Path(tmp) / "again"
+            # In a process full of other modules, which must not matter.
+            import web_api  # noqa: F401
+
             build.build(again, Path(tmp) / "cache", with_pyodide=False)
+            self.assertEqual(
+                (again / "engine.zip").read_bytes(), (self.out / "engine.zip").read_bytes()
+            )
             self.assertEqual(self.shell_cache(again), name)
 
             changed = Path(tmp) / "changed"

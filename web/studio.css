@@ -137,3 +137,13 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
   #graph-tools select { min-width: 52px; }
   .graph { height: clamp(325px, 72vw, 470px); }
 }
+
+/* Keep the classic command strip outside both workspaces. */
+#modes { position: relative; }
+#menubar { position: relative; display: flex; flex: none; padding: 2px 4px; z-index: 50; }
+#menubar button { background: var(--bg); color: #151512; border: 0; padding: 4px 10px; font: 13px var(--font); }
+#menubar button:disabled { color: #56554f; }
+#menubar button:enabled:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--accent); color: white; outline: none; }
+#commands { position: absolute; top: 100%; padding: 4px; background: var(--bg); box-shadow: var(--raised), 2px 2px #2228; max-height: 80dvh; overflow: auto; }
+#commands button { display: flex; width: 100%; justify-content: space-between; gap: 18px; white-space: nowrap; }
+#commands span { font-size: 12px; }

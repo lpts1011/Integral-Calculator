@@ -2,7 +2,7 @@
 
 ## Development
 
-Use Python 3.13 in a virtual environment and Node.js 20 or later. Run the checks from the repository root.
+Use Python 3.13 or 3.14 in a virtual environment and Node.js 20 or later. Run the checks from the repository root.
 
 ```sh
 python3 -m venv .venv

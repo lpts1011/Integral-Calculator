@@ -9,16 +9,22 @@
     calculating: "Calculating…",
     numerical: "Loading numerical tools…",
     graph: "Drawing graph…",
+    steps: "Working out the steps…",
     cancelled: "Cancelled",
   };
   const AUTO = "Auto";
   const THEME = "Classic";
   // The exact or improper attempt's calculation time, in ms. Tests lower it
   // with ?exactLimit=N (seconds), honoured on a local test server only.
+  const COMPARE_LIMIT_MS = 40_000;
+  // Other derivations after the answer, and one that took too long to come with it.
+  const OTHERS_LIMIT_MS = 3_000;
+  const LESSON_LIMIT_MS = 15_000;
   const EXACT_LIMIT_MS = (() => {
-    if (!["localhost", "127.0.0.1"].includes(location.hostname)) return 20000;
+    const desktop = 8_000;
+    if (!["localhost", "127.0.0.1"].includes(location.hostname)) return desktop;
     const seconds = Number(new URLSearchParams(location.search).get("exactLimit"));
-    return seconds > 0 ? seconds * 1000 : 20000;
+    return seconds > 0 ? seconds * 1000 : desktop;
   })();
   const TIMED_OUT = Symbol("timed out");
   // Phones and small-memory devices keep one Pyodide worker, not a warm spare:
@@ -112,6 +118,11 @@
     constructor(OnProgress) {
       this.OnProgress = OnProgress;
       this.spare = null;
+      this.active = null;
+    }
+
+    start() {
+      if (this.active) return;
       this.active = this.spawn();
       this.warm(this.active);
     }
@@ -166,6 +177,7 @@
     // The active worker once it is ready, following any promotion meanwhile.
     // An active worker that failed to start is replaced once before giving up.
     async whenReady() {
+      this.start();
       let replaced = false;
       for (;;) {
         const worker = this.active;
@@ -269,6 +281,8 @@
     szCalculated: null,
     // A parameter changed during a calculation: start again when it ends.
     bAgain: false,
+    // "others" or "lesson" while derivations are looked for after the answer.
+    szExtra: "",
     // Called whenever a calculation ends (see the service worker below).
     fnOnIdle: () => {},
   };
@@ -519,7 +533,7 @@
     }
 
     if (compare) {
-      const data = await CallWithLimit(worker, "compare", started, clock, EXACT_LIMIT_MS * 2);
+      const data = await CallWithLimit(worker, "compare", started, clock, COMPARE_LIMIT_MS);
       if (!live()) return;
       clock.stop();
       if (data === TIMED_OUT) {
@@ -662,13 +676,18 @@
     // and graph even if an alternative stalls in the symbolic library.
     if (live() && result.can_extend) {
       const extraClock = new Clock();
+      const lesson = Boolean(result.lesson_pending);
       extraClock.resume();
+      g_app.szExtra = lesson ? "lesson" : "others";
+      if (lesson) SetStatus(STATUS.steps);
       try {
-        const methods = await CallWithLimit(worker, "alternatives", {}, extraClock, 3000);
+        const limit = lesson ? LESSON_LIMIT_MS : OTHERS_LIMIT_MS;
+        const methods = await CallWithLimit(worker, "alternatives", {lesson}, extraClock, limit);
         if (!live()) return;
         if (methods === TIMED_OUT) {
           pool.promote();
-        } else if (methods.length > result.methods.length) {
+        } else if (methods.length > result.methods.length
+          || lesson && methods[0]?.steps.length > result.steps.length) {
           const frame = await FrameReady(g_ctl.frmSteps);
           if (!live()) return;
           const data = frame.snapshot();
@@ -683,6 +702,7 @@
         console.warn("Alternative methods unavailable", error);
       } finally {
         extraClock.stop();
+        if (live()) g_app.szExtra = "";
       }
     }
     FinishCalculation(token);
@@ -725,8 +745,21 @@
     });
   }
 
+  // The answer is there and only derivations are still being looked for.
+  function StopExtra() {
+    g_app.nToken++;
+    g_app.szExtra = "";
+    pool.promote();
+    SetStatus(STATUS.ready);
+    SetBusy(false);
+  }
+
   function OnCancel() {
     if (!g_app.bBusy) return;
+    if (g_app.szExtra) {
+      StopExtra();
+      return;
+    }
     g_app.nToken++;
     g_app.tmrCalc = null;
     pool.promote();
@@ -752,7 +785,7 @@
     HideGraph();
     g_ctl.lblDetail.textContent = "";
     ClearOutput();
-    if (pool.active.isReady) SetStatus(STATUS.ready);
+    if (pool.active?.isReady) SetStatus(STATUS.ready);
   }
 
   // ---- parameters ---------------------------------------------------------
@@ -766,12 +799,18 @@
 
   const ShortNumber = (value) => String(Number(value.toPrecision(6)));
 
+  // A background refresh must not replace a parameter being edited.
+  function cancelLetterRefresh() {
+    clearTimeout(lettersTimer);
+    lettersId++;
+  }
+
   // Asks the engine for the letters in the function, once typing pauses.
   function FollowLetters() {
     clearTimeout(lettersTimer);
     const id = ++lettersId;
     lettersTimer = setTimeout(async () => {
-      if (!pool.active.isReady || g_app.bBusy) return;  // SetBusy and OnReady ask again.
+      if (!pool.active?.isReady || g_app.bBusy) return;  // SetBusy and OnReady ask again.
       try {
         const rows = await pool.active.call("letters", {request: ReadRequest()});
         if (id === lettersId && rows) SetParameters(rows);
@@ -800,7 +839,7 @@
   // one. A late preview must not replace a finished answer, edit or reset.
   let nextPreview = null, sampling = false;
   async function PreviewParameter(label) {
-    if (g_app.bBusy || g_ctl.imgGraph.hidden || !pool.active.isReady) return;
+    if (g_app.bBusy || g_ctl.imgGraph.hidden || !pool.active?.isReady) return;
     nextPreview = {label, token:g_app.nToken, signature:InputsText(), request:ReadRequest()};
     if (sampling) return;
     sampling = true;
@@ -871,7 +910,7 @@
       const text = value.value.trim();
       if (text === shown) return;
       const good = shown;
-      if (!text || !pool.active.isReady) {
+      if (!text || !pool.active?.isReady) {
         value.value = good;
         return;
       }
@@ -891,6 +930,7 @@
       SetParameters(rows);
       Recalculate();
     };
+    value.addEventListener("input", cancelLetterRefresh);
     value.addEventListener("change", typed);
     value.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
@@ -901,8 +941,7 @@
       number = Number(slider.value);
       const range = g_mapRanges[name];
       // Do not rebuild the slider row under a held pointer.
-      clearTimeout(lettersTimer);
-      lettersId++;
+      cancelLetterRefresh();
       const choice = plotTools.snap(number, range.high - range.low);
       shown = value.value = choice.text;
       Remember(name, shown);
@@ -936,8 +975,11 @@
 
   // A new value gives a new result, once there is a result to replace.
   function Recalculate() {
-    if (g_app.bBusy) g_app.bAgain = true;
-    else if (g_app.szCalculated !== null) OnCalculate();
+    if (g_app.bBusy) {
+      g_app.bAgain = true;
+      // Other derivations are soon done; a long one must not hold up a new value.
+      if (g_app.szExtra === "lesson") StopExtra();
+    } else if (g_app.szCalculated !== null) OnCalculate();
   }
 
   // ---- inputs -------------------------------------------------------------
@@ -1097,7 +1139,7 @@
     const id = ++previewId;
     if (!fixed || g_app.bBusy) return;
     previewTimer = setTimeout(async () => {
-      if (!pool.active.isReady || g_app.bBusy) return;
+      if (!pool.active?.isReady || g_app.bBusy) return;
       try {
         const text = await pool.active.call("preview", {request: ReadRequest()});
         if (id === previewId) {
@@ -1237,7 +1279,12 @@
   }
   InitToolbar();
   const pool = new WorkerPool(OnProgress);
+  function startIntegral() {
+    if (pool.active) return;
+    pool.whenReady().then((worker) => OnReady(worker.info), OnFailed);
+  }
   studio.connect({
+    startIntegral,
     fields: g_mapFields,
     read: ReadRequest,
     signature: InputsText,
@@ -1271,7 +1318,7 @@
   SetStatus(STATUS.python);
 
   // Follows a promotion, in case Calculate was cancelled while the first worker loaded.
-  pool.whenReady().then((worker) => OnReady(worker.info), OnFailed);
+  if (new URLSearchParams(location.search).get("mode") !== "canvas") startIntegral();
 
   // Offline support. It is optional: without it the page works online as before.
   if ("serviceWorker" in navigator) {

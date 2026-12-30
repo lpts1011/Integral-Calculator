@@ -10,14 +10,17 @@ const quiet = {messageCallback() {}};
 
 export async function startPython(onProgress = () => {}) {
   onProgress("Loading Python...");
-  const pyodide = await loadPyodide({
-    indexURL: PYODIDE,
-    packageBaseUrl: PYODIDE,
-    lockFileURL: `${PYODIDE}pyodide-lock.json`,
-  });
-  onProgress("Loading calculator...");
+  let pyodide;
   const [, engine] = await Promise.all([
-    pyodide.loadPackage(["numpy", "mpmath"], quiet),
+    loadPyodide({
+      indexURL: PYODIDE,
+      packageBaseUrl: PYODIDE,
+      lockFileURL: `${PYODIDE}pyodide-lock.json`,
+    }).then(runtime => {
+      pyodide = runtime;
+      onProgress("Loading calculator...");
+      return pyodide.loadPackage(["numpy", "mpmath"], quiet);
+    }),
     fetch(`${ROOT}engine.zip`).then((response) => {
       if (!response.ok) throw new Error(`engine.zip: ${response.status}`);
       return response.arrayBuffer();

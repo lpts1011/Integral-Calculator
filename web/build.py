@@ -11,9 +11,12 @@ import argparse
 import ast
 import hashlib
 import html
+import importlib.util
 import json
+import marshal
 import runpy
 import shutil
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -105,14 +108,53 @@ def engine_files() -> list[tuple[str, Path]]:
     return files
 
 
-def write_engine_zip(target: Path) -> int:
+def same_python(lock: dict) -> bool:
+    """Whether this Python writes bytecode that the one in the browser reads."""
+    return lock["python"].split(".")[:2] == [str(number) for number in sys.version_info[:2]]
+
+
+def without_docstrings(tree: ast.Module) -> ast.Module:
+    """The page never shows them, and they would have to be downloaded."""
+    kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    for node in ast.walk(tree):
+        if isinstance(node, kinds) and ast.get_docstring(node, clean=False) is not None:
+            first = node.body.pop(0)
+            if not node.body and not isinstance(node, ast.Module):
+                node.body.append(ast.copy_location(ast.Pass(), first))
+    return tree
+
+
+def compiled(name: str, source: bytes) -> bytes:
+    """The module as an unchecked, hash-based .pyc, the same for the same source."""
+    tree = ast.parse(source)
+    if b"__doc__" not in source:
+        tree = without_docstrings(tree)
+    code = compile(tree, f"/engine/{name}", "exec", dont_inherit=True, optimize=0)
+    head = importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little")
+    return head + importlib.util.source_hash(source) + marshal.dumps(code)
+
+
+def write_engine_zip(target: Path, *, bytecode: bool) -> int:
+    """Compiled, the engine starts in the browser without compiling 600 modules.
+
+    Always in a process of its own: the bytes that marshal writes depend on what else
+    is loaded, and the name of the offline copy depends on the bytes."""
+    kind = "bytecode" if bytecode else "source"
+    command = [sys.executable, "-B", "-S", __file__, "--engine-only", kind, "--out", str(target)]
+    return int(subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout)
+
+
+def pack_engine(target: Path, *, bytecode: bool) -> int:
     files = engine_files()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name, path in files:
+            data = path.read_bytes()
+            if bytecode and name.endswith(".py"):
+                name, data = name + "c", compiled(name, data)
             info = zipfile.ZipInfo(name, ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
-            archive.writestr(info, path.read_bytes())
+            archive.writestr(info, data)
     return len(files)
 
 
@@ -183,9 +225,12 @@ def write_service_worker(out: Path, version: str, pyodide_version: str) -> None:
     sw.write_text(text, encoding="utf-8")
 
 
-def build(out: Path, cache: Path, with_pyodide: bool) -> None:
+def build(out: Path, cache: Path, with_pyodide: bool, must_compile: bool = False) -> None:
     version = read_version()
     lock = json.loads((WEB / "pyodide.lock.json").read_text(encoding="utf-8"))
+    bytecode = same_python(lock)
+    if must_compile and not bytecode:
+        raise SystemExit(f"--compiled needs Python {lock['python']}, this is {sys.version}")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -211,12 +256,13 @@ def build(out: Path, cache: Path, with_pyodide: bool) -> None:
     shutil.copy2(RESOURCES / "mathlive.min.js", out / "mathlive.min.js")
     shutil.copytree(RESOURCES / "fonts", out / "fonts")
 
-    count = write_engine_zip(out / "engine.zip")
+    count = write_engine_zip(out / "engine.zip", bytecode=bytecode)
     (out / "version.json").write_text(
         json.dumps({"version": version, "pyodide": lock["version"]}) + "\n", encoding="utf-8"
     )
     write_service_worker(out, version, lock["version"])
-    print(f"engine.zip: {count} files")
+    note = "" if bytecode else f", not compiled: that needs Python {lock['python']}"
+    print(f"engine.zip: {count} files{note}")
     if with_pyodide:
         copy_pyodide(out, cache, lock)
 
@@ -228,8 +274,15 @@ def main(argv: list[str] | None = None) -> int:
         "--pyodide-cache", type=Path, default=WEB / ".pyodide-cache", help="download cache"
     )
     parser.add_argument("--no-pyodide", action="store_true", help="skip the Pyodide files")
+    parser.add_argument(
+        "--compiled", action="store_true", help="stop if this Python cannot compile the engine"
+    )
+    parser.add_argument("--engine-only", choices=("bytecode", "source"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    build(args.out.resolve(), args.pyodide_cache.resolve(), not args.no_pyodide)
+    if args.engine_only:
+        print(pack_engine(args.out, bytecode=args.engine_only == "bytecode"))
+        return 0
+    build(args.out.resolve(), args.pyodide_cache.resolve(), not args.no_pyodide, args.compiled)
     return 0
 
 

@@ -100,14 +100,16 @@ function callPython(name, args) {
 
 async function init() {
   progress(STATUS.python);
-  pyodide = await loadPyodide({
-    indexURL: PYODIDE,
-    packageBaseUrl: PYODIDE,
-    lockFileURL: `${PYODIDE}pyodide-lock.json`,
-  });
-  progress(STATUS.calculator);
   const [, engine] = await Promise.all([
-    pyodide.loadPackage(["numpy", "mpmath"], {messageCallback: quiet}),
+    loadPyodide({
+      indexURL: PYODIDE,
+      packageBaseUrl: PYODIDE,
+      lockFileURL: `${PYODIDE}pyodide-lock.json`,
+    }).then(runtime => {
+      pyodide = runtime;
+      progress(STATUS.calculator);
+      return pyodide.loadPackage(["numpy", "mpmath"], {messageCallback: quiet});
+    }),
     fetch(`${BASE}engine.zip`).then((response) => {
       if (!response.ok) throw new Error(`engine.zip: HTTP ${response.status}`);
       return response.arrayBuffer();
@@ -186,7 +188,7 @@ async function handle(message) {
       await needGiac(pyodide);
       return true;
     case "alternatives":
-      return callPython("alternatives", []);
+      return callPython("alternatives", [Boolean(message.lesson)]);
     case "preview":
       return callPython("preview", [message.request]);
     case "compare":

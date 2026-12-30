@@ -21,6 +21,10 @@
 <script>MathfieldElement.soundsDirectory = null;</script>
 </head>
 <body>
+<nav id="menubar" aria-label="Studio commands">
+  <button>Mode</button><button>File</button><button>View</button><button>Help</button>
+  <div id="commands" role="menu" hidden></div>
+</nav>
 <header id="modes">
   <nav aria-label="Studio mode">
     <button class="button" id="integral-mode" aria-pressed="true" title="Integral (Alt+1)">Integral</button>

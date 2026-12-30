@@ -6,7 +6,11 @@
 
 [Desktop Studio](https://github.com/lpts1011/IntegralStudio) · [Integral Calculator Web](https://github.com/lpts1011/Integral-Calculator-Web) · [Contributing](CONTRIBUTING.md)
 
-**Version 10.5** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+**Version 10.6** has two workspaces in the same retro interface. Calculate an integral with steps in **Integral**, then choose **Open in Canvas** to explore the graph. Integral mode grew out of Integral Calculator Web 9.4, which remains a [site of its own](https://lpts1011.github.io/Integral-Calculator-Web/).
+
+Open **Mode**, **File**, **View** or **Help** for commands in the current workspace. Press **F10** to open the menu, use the arrow keys to move, **Enter** to choose and **Esc** to close. Some browsers reserve shortcuts such as **Ctrl/⌘+N**. Use **File → New Sheet** in Canvas in that case.
+
+Opening Canvas directly starts its own workers. The Integral engine starts on the first switch to Integral. The exact attempt has an eight-second calculation budget in Integral and twenty seconds in Canvas. When a derivation takes longer than the answer, Integral shows the answer first and adds the steps when they are ready. Loading the engine and subsequent numerical fallback can take additional time.
 
 ## Integral
 
@@ -56,14 +60,14 @@ The goal is the same functionality and behavior as desktop Integral Studio. The 
 
 ## Build locally
 
-Use Python 3.13 and Node.js 20 or later. Run these commands from the repository root.
+Use Python 3.13 or 3.14 and Node.js 20 or later. Run these commands from the repository root.
 
 ```sh
 python3 web/build.py --out web/dist
 python3 web/tests/serve.py --port 8765
 ```
 
-Open http://127.0.0.1:8765/. The first build fetches Pyodide and checks the files against `web/pyodide.lock.json`. Subsequent builds reuse `web/.pyodide-cache/`. The complete static site is in `web/dist/`.
+Open http://127.0.0.1:8765/. The first build fetches Pyodide and checks the files against `web/pyodide.lock.json`. Subsequent builds reuse `web/.pyodide-cache/`. With Python 3.14, the version in the browser, the build also compiles the engine, which then starts faster. Another version packs the sources. The complete static site is in `web/dist/`.
 
 ## Test and release
 
