@@ -1,5 +1,8 @@
 # Packaging
 
+This is about Integral Calculator on its own, whose last version was 10.6. Integral Studio is
+built by `desktop/packaging/build_app.sh`; it needs the FriCAS runtime described below.
+
 The desktop application uses PySide6, Qt WebEngine, and a fully local MathLive
 bundle. It does not download editor code or fonts while running.
 

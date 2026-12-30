@@ -155,8 +155,10 @@ def _power_order(expr, point, side, *, infinity=False):
     """Order in positive distance h, or in 1/|x| at infinity."""
     from parser_utils import x_sym
 
-    from solving import Dummy
+    from solving import Dummy, ceiling, floor
 
+    if expr.has(floor, ceiling):
+        return None  # Steps have no leading power, and looking for one takes seconds.
     h = Dummy("h", positive=True)
     try:
         local = expr.subs(x_sym, side / h if infinity else point + side * h)

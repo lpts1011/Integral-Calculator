@@ -11,6 +11,7 @@ import definite_rules
 import rule_answers
 import symbolic_methods
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+from root_substitution import nested_roots
 from symbolic_service import BESIDE, MAIN
 
 from solving import simplify
@@ -292,6 +293,21 @@ class AutoTests(unittest.TestCase):
                 self.assertEqual(found["raw_result"], expected)
                 # The interval is split at the corner x = 1, so a number confirms the value.
                 self.assertFalse(found["unchecked"])
+
+    def test_which_nested_roots_the_substitution_is_for(self):
+        for function, wanted in (
+            ("(x^(1/3)-1)^(1/3)", True),
+            ("(2-3*x^(1/5))^(2/3)*x", True),
+            ("(1-x^(3/2))^(3/2)-(1-x^(2/3))^(2/3)", False),
+            ("(1+x+x^(1/3))^(1/3)", False),
+            ("sqrt(1+sqrt(x))", False),
+            ("x^(1/3)", False),
+        ):
+            for lower in ("0", "-1"):
+                context = calculation.read_context(function, "", lower, "1")
+                expr = evaluate_symbolic_function(context["resolved_func"])
+                with self.subTest(function=function, lower=lower):
+                    self.assertEqual(nested_roots(expr), wanted)
 
     def test_values_are_recognised(self):
         for function, lower, upper, expected in (

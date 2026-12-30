@@ -20,18 +20,38 @@ from solving import (
 
 
 def nested_roots(expr):
-    """Whether a root stands inside an odd root, as in (x^(1/3) - 1)^(1/3).
+    """Whether odd roots stand over a + b*(another root), as in (x^(1/3) - 1)^(1/3).
 
     SymPy looks at these for seconds and finds nothing, while the substitution for the
-    inner root answers at once."""
+    inner root answers at once. With more than that inside, it can take long as well."""
 
-    def root(part):
-        return part.is_Pow and part.exp.is_Rational and part.exp.q > 1 and part.base.has(x_sym)
+    def roots(part):
+        return [
+            power
+            for power in part.atoms(Pow)
+            if power.exp.is_Rational and power.exp.q > 1 and power.base.has(x_sym)
+        ]
 
-    return any(
-        root(part) and part.exp.q % 2 and any(map(root, part.base.atoms(Pow)))
-        for part in expr.atoms(Pow)
+    outer = [power for power in roots(expr) if roots(power.base)]
+    return bool(outer) and all(
+        power.exp.q % 2 and _affine_in_a_root(power.base, roots(power.base)) for power in outer
     )
+
+
+def _affine_in_a_root(base, inner):
+    from solving import Abs, sign
+
+    while isinstance(base, Abs):  # The outer root on its real branch.
+        base = base.args[0]
+    if found := _in_signed_root(base):
+        t, replaced = found[:2]
+        replaced = replaced.subs(Abs(t) * sign(t), t)
+    elif len(inner) == 1 and inner[0].exp.p == 1:
+        t = Symbol("t", positive=True)
+        replaced = base.xreplace({inner[0]: t})
+    else:
+        return False
+    return not replaced.has(x_sym) and replaced.is_polynomial(t) and replaced.diff(t).is_number
 
 
 def substitute_roots(expr, limit):

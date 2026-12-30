@@ -24,6 +24,6 @@ archive.
 
 ## Licenses
 
-FriCAS is under a BSD license (`LICENSES/fricas_bsd_license.txt`), ECL and GMP under the GNU Lesser
+FriCAS is under a BSD license (`LICENSES/fricas_web_bsd_license.txt`), ECL and GMP under the GNU Lesser
 General Public License (`LICENSES/ecl_lgpl_license.txt`), and the garbage collector under its own
 permissive license (at the end of the same file).
