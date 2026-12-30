@@ -46,7 +46,9 @@ hiddenimports = sorted(
     {name for path in LOADED for name in imported(path) if name.split(".")[0] not in own}
     | {
         "locales.en",
+        "matplotlib.backends.backend_pdf",
         "matplotlib.backends.backend_qtagg",
+        "matplotlib.backends.backend_svg",
         "PySide6.QtTest",
         "PySide6.QtWebChannel",
         "PySide6.QtWebEngineCore",

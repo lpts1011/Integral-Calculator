@@ -10,4 +10,4 @@ ignore = ["SIM905"]
 
 [tool.ruff.lint.isort]
 # Modules of Integral Calculator, found at run time.
-known-first-party = ["canvas_server", "canvas_storage", "studio_paths", "studio_self_test", "studio_window", "qt_app", "qt_style", "qt_main_window", "theme_utils", "fricas_session", "local_source_paths"]
+known-first-party = ["canvas_server", "canvas_storage", "studio_paths", "studio_self_test", "studio_window", "studio_calculator", "studio_plot", "studio_steps", "studio_updates", "qt_app", "qt_style", "qt_main_window", "qt_plot", "qt_result_workspace", "theme_utils", "fricas_session", "local_source_paths"]

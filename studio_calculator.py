@@ -17,34 +17,67 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QMessageBox, QP
 from variable_names import swap_math
 
 from qt_main_window import IntegralCalculatorWindow
+from studio_plot import StudioPlot
+from studio_steps import StepsWindow, StudioResults
 
 VERSION = 1
 MOST_KEPT = 200
 # They belong to the run that made them: a FriCAS check that nobody will finish.
 _PASSING = ("calc_id", "fricas_pending")
+# What makes two calculations the same one.
+_ASKED = (
+    "func", "variable", "params", "lower", "upper", "method", "engine", "delta", "mode"
+)  # fmt: skip
+
+
+def _asked(record: dict[str, Any]) -> tuple:
+    return (record.get("type") == "comparison", *(record.get(key) or "" for key in _ASKED))
+
+
+def _surplus(records: list[dict[str, Any]]) -> list[int]:
+    """The rows to give up, the oldest first. Favorites stay, however many there are, and
+    so does the newest calculation."""
+    ordinary = [row for row, record in enumerate(records[:-1]) if not record.get("favorite")]
+    return ordinary[: max(0, len(records) - MOST_KEPT)]
 
 
 def _read(path: Path) -> list[dict[str, Any]]:
     with contextlib.suppress(OSError, ValueError):
         saved = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(saved, dict) and saved.get("version") == VERSION:
-            return [
+            records = [
                 record
                 for record in saved.get("records") or []
                 if isinstance(record, dict)
                 and all(isinstance(record.get(key), str) for key in ("display", "type", "func"))
-            ][-MOST_KEPT:]
+            ]
+            for row in reversed(_surplus(records)):
+                del records[row]
+            return records
     return []
 
 
 class StudioCalculator(IntegralCalculatorWindow):
     storage_changed = Signal()
+    # There is a draft to restore, or none any more.
+    draft_changed = Signal()
 
     def __init__(self, *, history_path: Path | None = None, **options):
         """Without a path the history lasts as long as the window."""
         self.history_path = history_path
         self._from_canvas: tuple[dict[str, Any] | None, tuple[str, ...]] = (None, ())
-        super().__init__(**options)
+        self.draft: dict[str, str] | None = None
+        # The fields as an example filled them: nothing of the user's own.
+        self._example: tuple[str, ...] | None = None
+        self.steps_window: StepsWindow | None = None
+        super().__init__(
+            **{"plot_factory": StudioPlot, "result_workspace_factory": StudioResults, **options}
+        )
+        self.result_workspace.payload_changed.connect(self._show_in_steps_window)
+        self.result_workspace.stale_changed.connect(self._steps_are_stale)
+        # Beside History, not only in the menu.
+        self.toolbar.insertAction(self.examples_action, self.steps_action)
+        self.toolbar.widgetForAction(self.steps_action).setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.panels = QSplitter(Qt.Orientation.Vertical)
         self.panels.addWidget(self.plot_widget)
         self.panels.addWidget(self.steps_view)
@@ -60,7 +93,6 @@ class StudioCalculator(IntegralCalculatorWindow):
         self.graph_action.setShortcut("Ctrl+Shift+G")
         self.graph_action.setCheckable(True)
         self.graph_action.toggled.connect(self.graph_only)
-        self.draft = None
         self.input_error = ""
         self.save_error = ""
         self.search = QLineEdit()
@@ -174,12 +206,36 @@ class StudioCalculator(IntegralCalculatorWindow):
         self._show_record(None)
         tab._update_step_preview()
 
+    def _keep(self, *, calculated: bool = False) -> None:
+        """Before other inputs take the place of these. What was calculated is in the
+        history; only Reset keeps it here too."""
+        fields = self.inputs()
+        if not calculated and self.calculator._current_inputs() == self._example:
+            return
+        if self.unfinished() or (
+            calculated
+            and any(fields[key].strip() for key in ("function", "lower", "upper", "parameters"))
+        ):
+            self.draft = fields
+            self.draft_changed.emit()
+
+    def refill_history_row(self, row: int) -> dict[str, Any] | None:
+        if 0 <= row < len(self.history):
+            self._keep()
+        return super().refill_history_row(row)
+
+    def apply_example(self, example: dict[str, Any]) -> None:
+        self._keep()
+        super().apply_example(example)
+        self._example = self.calculator._current_inputs()
+
     def restore_draft(self):
         if self.draft and not self.calculator.worker_running:
             previous, self.draft = self.draft, self.inputs() if self.unfinished() else None
             self.load_inputs(previous)
             self.calculator.function.focus()
             self.status_label.setText("Draft restored.")
+            self.draft_changed.emit()
 
     def copies(self):
         record = self.last_record or {}
@@ -201,7 +257,17 @@ class StudioCalculator(IntegralCalculatorWindow):
 
     def add_history(self, record: dict[str, Any]) -> None:
         record["created"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        # The same calculation again takes the place of the earlier one, and stays a favorite.
+        asked = _asked(record)
+        for row in reversed(range(len(self.history))):
+            if _asked(self.history[row]) == asked:
+                if self.history.pop(row).get("favorite"):
+                    record["favorite"] = True
+                self.history_list.takeItem(row)
         super().add_history(record)
+        for row in reversed(_surplus(self.history)):
+            self.history.pop(row)
+            self.history_list.takeItem(row)
         self._filter()
         self._save_history()
 
@@ -212,7 +278,12 @@ class StudioCalculator(IntegralCalculatorWindow):
             self._save_history()
 
     def reset_inputs(self) -> None:
-        """Empties the fields and the result; earlier calculations stay."""
+        """Empties the fields and the result; earlier calculations stay, and Restore draft
+        brings the fields back."""
+        self._keep(calculated=True)
+        if self.calculator.worker_running:
+            # Its result would appear over the empty fields.
+            self.calculator._stop()
         kept = list(self.history)
         super().reset_inputs()
         self.history.extend(kept)
@@ -240,7 +311,7 @@ class StudioCalculator(IntegralCalculatorWindow):
         if self.history_path is None:
             return
         records = []
-        for record in self.history[-MOST_KEPT:]:
+        for record in self.history:
             kept = {key: value for key, value in record.items() if key not in _PASSING}
             with contextlib.suppress(TypeError, ValueError):
                 records.append(json.loads(json.dumps(kept)))
@@ -257,6 +328,31 @@ class StudioCalculator(IntegralCalculatorWindow):
             self.save_error = "History not saved. Check disk space and permissions."
             self.status_label.setText(self.save_error)
         self.storage_changed.emit()
+
+    # ---- the steps in a window of their own ----
+
+    def show_steps(self):
+        """With typeset formulas; as text where there is only a summary."""
+        if self.result_workspace.model.get("steps_state") not in ("available", "loading"):
+            return super().show_steps()
+        if self.steps_window is None:
+            title = str(self.text.get("integration_steps", "Integration Steps"))
+            self.steps_window = StepsWindow(self, title)
+        self.steps_window.show()
+        self._show_in_steps_window(self.result_workspace._payload())
+        self.steps_window.raise_()
+        self.steps_window.activateWindow()
+        return self.steps_window
+
+    def _show_in_steps_window(self, payload: dict[str, Any]) -> None:
+        window = self.steps_window
+        if window is not None and window.isVisible():
+            record = self.last_record or {}
+            window.set_payload(payload, str(record.get("display", "")))
+
+    def _steps_are_stale(self, stale: bool) -> None:
+        if self.steps_window is not None and self.steps_window.isVisible():
+            self.steps_window.set_stale(stale)
 
     # ---- exchange with Canvas ----
 
@@ -299,8 +395,7 @@ class StudioCalculator(IntegralCalculatorWindow):
     def open_integral(self, request: dict[str, Any]) -> None:
         """Puts an integral from Canvas into the fields and calculates it."""
         tab = self.calculator
-        if self.unfinished():
-            self.draft = self.inputs()
+        self._keep()
         self.load_inputs(request)
         self._from_canvas = (request, tab._current_inputs())
         tab.calculate()

@@ -54,6 +54,21 @@ class StorageTests(unittest.TestCase):
                 self.assertEqual(CanvasStorage(path).data, {})
 
 
+class UpdateTests(unittest.TestCase):
+    def test_versions(self):
+        code = """
+import integral_studio; integral_studio._prepare()
+from studio_updates import latest, numbers
+assert numbers("v1.10") > numbers("1.9") and numbers("1.6") == (1, 6)
+assert numbers("beta") is None
+assert latest(b'{"tag_name": "v1.7"}') == "1.7"
+for answer in (b"", b"[]", b"{}", b'{"tag_name": 5}', b'{"tag_name": "<b>x"}', b"\\xff"):
+    assert latest(answer) is None, answer
+"""
+        done = run("-c", code)
+        self.assertEqual(done.returncode, 0, done.stderr[-1500:])
+
+
 class StudioTests(unittest.TestCase):
     def test_both_modes_calculate_and_keep_their_contents(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -98,6 +113,19 @@ class StudioTests(unittest.TestCase):
         self.assertGreater(second["steps"], 1)
         self.assertEqual(second["cleared"], 0)
         self.assertEqual(third["rows"], [])
+
+    def test_graph_files_history_reset_and_steps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = run("tests/desk.py", folder)
+            self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+            found = json.loads(done.stdout.splitlines()[-1])
+        self.assertEqual(found["readout"], "x = 0.5   f(x) = 0.125")
+        self.assertEqual(found["files"]["a.png"][1:4], "PNG")
+        self.assertEqual(found["files"]["b.svg"], "<?xml")
+        self.assertEqual(found["files"]["c.pdf"], "%PDF-")
+        self.assertEqual(found["saved"], 2)
+        self.assertEqual(found["restored"], ["x^7", "0", "3"])
+        self.assertRegex(found["steps"], r"(?s)^Indefinite: .*1\. Set up the integral\n.*\\int")
 
     def test_no_engine_is_left_behind(self):
         found = subprocess.run(["pgrep", "-f", "integral_studio.py --engine-worker"])

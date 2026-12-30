@@ -43,11 +43,13 @@ from canvas_server import CanvasServer
 from canvas_storage import CHOSEN, COPY, CanvasStorage
 from qt_style import stylesheet
 from studio_calculator import StudioCalculator
+from studio_updates import Updates
 from theme_utils import CLASSIC, THEMES
 
 NAME = "Integral Studio"
-VERSION = "1.5"
+VERSION = "1.6"
 INTEGRAL, CANVAS = 0, 1
+KEEP_EVERY_MS = 2000
 MODES = ("Integral", "Canvas")
 # Warm gray, as on old workstations. Both programs have a silver gray of their own.
 DESKTOP_GRAY = "#b8b6ad"
@@ -121,7 +123,8 @@ Integral – Integral Calculator, one integral at a time.
 Canvas – IntegralCanvas 2.0, with multiple sheets and Rust-accelerated graphs.
 
 Both use the same engines: SymPy, the Rubi rules, FriCAS and Giac.
-Everything stays on this computer.
+Everything stays on this computer. Only Help > Check for Updates
+uses the internet, to ask GitHub for the latest version.
 
 GNU General Public License v3."""
 
@@ -234,8 +237,16 @@ class StudioWindow(QMainWindow):
         column.addWidget(self.stack, 1)
         self.setCentralWidget(client)
         self.calculator.storage_changed.connect(self._notice)
+        self.calculator.draft_changed.connect(self._show_restore)
         self._build_menus()
         self._restore()
+        # So that a crash or a power cut costs at most the last seconds of typing.
+        self.kept_drafts = None
+        self.keeper = QTimer(self)
+        self.keeper.setInterval(KEEP_EVERY_MS)
+        self.keeper.timeout.connect(self._keep_drafts)
+        if settings is not None:
+            self.keeper.start()
 
     # ---- building ----
 
@@ -285,7 +296,7 @@ QPushButton:checked {{
         row.addWidget(self.retry)
         self.restore_button = QPushButton("Restore draft")
         self.restore_button.clicked.connect(self._restore_draft)
-        self.restore_button.setToolTip("Restore the last unfinished input replaced by Canvas")
+        self.restore_button.setToolTip("Bring back the input that was replaced or reset")
         row.addWidget(self.restore_button)
         self.copy_button = QPushButton("Copy result")
         self.copy_menu = QMenu(self.copy_button)
@@ -398,7 +409,9 @@ QPushButton:checked {{
 
     def _restore_draft(self):
         self.calculator.restore_draft()
-        self.restore_button.setVisible(self.calculator.draft is not None)
+
+    def _show_restore(self):
+        self.restore_button.setVisible(self.mode == INTEGRAL and self.calculator.draft is not None)
 
     def _copy_options(self):
         self.copy_menu.clear()
@@ -438,7 +451,11 @@ QPushButton:checked {{
         about.setMenuRole(QAction.MenuRole.AboutRole)
         about.triggered.connect(lambda: QMessageBox.about(self, NAME, ABOUT))
         calculator.about_action.setMenuRole(QAction.MenuRole.NoRole)
-        calculator.help_menu.addAction(about)
+        self.updates = Updates(self, VERSION)
+        check = QAction("Check for Updates…", self)
+        check.setMenuRole(QAction.MenuRole.NoRole)
+        check.triggered.connect(self.updates.check)
+        calculator.help_menu.addActions([check, about])
         # Quit ends the whole program, not the calculator inside it.
         calculator.quit_action.triggered.disconnect()
         calculator.quit_action.triggered.connect(self.close)
@@ -447,7 +464,7 @@ QPushButton:checked {{
             action
             for menu in (calculator.file_menu, calculator.view_menu, calculator.help_menu)
             for action in menu.actions()
-            if action not in (calculator.quit_action, about) and not action.isSeparator()
+            if action not in (calculator.quit_action, check, about) and not action.isSeparator()
         ] + [calculator.calculate_action]
         self.resting: list[QAction] = []
         self.canvas_actions = []
@@ -489,7 +506,7 @@ QPushButton:checked {{
             action.setVisible(mode == CANVAS)
             action.setEnabled(mode == CANVAS)
         self._notice()
-        self.restore_button.setVisible(mode == INTEGRAL and self.calculator.draft is not None)
+        self._show_restore()
         self.copy_button.setVisible(mode == INTEGRAL)
         self.open_button.setText(OPEN_IN[mode])
         self.open_action.setText(OPEN_IN[mode])
@@ -553,7 +570,6 @@ QPushButton:checked {{
                 )
                 return
             self.calculator.open_integral(request)
-            self.restore_button.setVisible(self.calculator.draft is not None)
 
     # ---- files and settings ----
 
@@ -587,6 +603,16 @@ QPushButton:checked {{
                             self.calculator.draft = data
         self.set_mode(mode)
 
+    def _keep_drafts(self) -> None:
+        drafts = {"previous": self.calculator.draft}
+        if self.calculator.unfinished():
+            drafts["current"] = self.calculator.inputs()
+        text = json.dumps(drafts)
+        if text != self.kept_drafts:
+            self.kept_drafts = text
+            self.settings.setValue("studio_drafts", text)
+            self.settings.sync()
+
     def closeEvent(self, event: QCloseEvent) -> None:
         self.closing = True
         self.loading.stop()
@@ -594,10 +620,8 @@ QPushButton:checked {{
             self.calculator.graph_action.setChecked(False)
             self.settings.setValue("columns", self.calculator.workspace.saveState())
             self.settings.setValue("rows", self.calculator.panels.saveState())
-            drafts = {"previous": self.calculator.draft}
-            if self.calculator.unfinished():
-                drafts["current"] = self.calculator.inputs()
-            self.settings.setValue("studio_drafts", json.dumps(drafts))
+            self.keeper.stop()
+            self._keep_drafts()
             self.settings.setValue("geometry", self.saveGeometry())
             self.settings.setValue("studio_mode", MODES[self.mode])
         # The page saves 0.4 s after a change; this does not wait for that.

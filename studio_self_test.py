@@ -124,6 +124,28 @@ class Check:
             if name in ("critical", "definite", "fricas_or_giac"):
                 self.picture(folder / f"integral_{name}.png")
 
+    def packaged_parts(self, folder: Path) -> None:
+        """Loaded only when they are used, so a build can lack them without anyone noticing."""
+        from PySide6.QtNetwork import QSslSocket
+
+        import studio_plot
+
+        plot = self.window.calculator.plot_widget
+        ask = studio_plot.QFileDialog.getSaveFileName
+        try:
+            for ending, start in ((".png", b"\x89PNG"), (".svg", b"<?xml"), (".pdf", b"%PDF")):
+                path = folder / f"saved plot{ending}"
+                path.unlink(missing_ok=True)
+                studio_plot.QFileDialog.getSaveFileName = lambda *_, path=path: (str(path), "")
+                plot.save_figure()
+                if not path.read_bytes().startswith(start):
+                    raise AssertionError(f"the graph as {ending}")
+        finally:
+            studio_plot.QFileDialog.getSaveFileName = ask
+        if not QSslSocket.supportsSsl():
+            raise AssertionError("no secure connection for Check for Updates")
+        self.found["graph_files"] = 3
+
     def canvas_mode(self, folder: Path) -> None:
         from studio_window import CANVAS, DESKTOP_GRAY
 
@@ -428,6 +450,7 @@ def run(output: str) -> int:
     try:
         check = Check()
         check.integral_mode(path.parent)
+        check.packaged_parts(path.parent)
         check.canvas_mode(path.parent)
         check.switching()
         check.exchange()
