@@ -24,6 +24,16 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-31
+
+### Removed
+
+- The website's layout for phones. The site is made for computers: a phone shows the same page, only smaller. Narrow windows on a computer keep their layout.
+
+### Fixed
+
+- In a window under about 1250 pixels the name Calculator stood over the edge of its button.
+
 ## [2.0.2] - 2026-12-31
 
 Everything that was there twice, or said something else than it did.

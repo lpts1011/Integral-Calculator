@@ -1,5 +1,5 @@
 // The service worker: the site works offline after the first visit, and can be
-// added to a phone's Home Screen.
+// installed.
 const fs = require("node:fs");
 const path = require("node:path");
 const {test, expect} = require("@playwright/test");
@@ -170,10 +170,6 @@ test("manifest and icons", async ({page, request}) => {
   }
   const touch = await page.locator("link[rel=apple-touch-icon]").getAttribute("href");
   expect((await request.get(new URL(touch, page.url()).href)).status()).toBe(200);
-  await expect(page.locator("meta[name=apple-mobile-web-app-capable]")).toHaveAttribute(
-    "content",
-    "yes"
-  );
   await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", "#c0c0c0");
 });
 

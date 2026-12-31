@@ -1,5 +1,5 @@
 // Smoke tests for the built site: answers, queueing, errors, time limit,
-// cancel, phone width and same-origin loading.
+// cancel, a narrow window and same-origin loading.
 const {test, expect} = require("@playwright/test");
 
 const {
@@ -182,14 +182,17 @@ test("cancel and time limit", async ({page}) => {
   expect(await exactLatex(page)).toBe("\\frac{1}{3}");
 });
 
-test.describe("phone width", () => {
-  test.use({viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true});
+test.describe("narrow window", () => {
+  test.use({viewport: {width: 640, height: 812}});
 
   test("no horizontal overflow and Calculate reachable", async ({page}) => {
     await page.goto("./");
     await waitReady(page);
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth);
-    expect(await fits()).toBeLessThanOrEqual(375);
+    expect(await fits()).toBeLessThanOrEqual(640);
+    // The names of the modes stay inside their buttons.
+    expect(await page.locator("#modes nav .button").evaluateAll((all) =>
+      all.filter((mode) => mode.scrollWidth > mode.clientWidth).length)).toBe(0);
 
     const button = page.locator("#calculate");
     await button.scrollIntoViewIfNeeded();
@@ -199,7 +202,7 @@ test.describe("phone width", () => {
     await fill(page, {lower: "0", upper: "1", func: "x^2"});
     await calculate(page);
     expect(await exactLatex(page)).toBe("\\frac{1}{3}");
-    expect(await fits()).toBeLessThanOrEqual(375);
+    expect(await fits()).toBeLessThanOrEqual(640);
   });
 });
 

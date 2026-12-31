@@ -47,9 +47,10 @@ test("leaving an unchanged tab cannot erase another tab's unfinished input", asy
   expect(await fieldValue(old, "function")).toBe("x+7");
 });
 
-test("a long lesson fits a phone, and all steps of the chosen method can be copied", async ({page,context}) => {
+test("a long lesson fits a narrow column, and all steps of the chosen method can be copied", async ({page,context}) => {
   await context.grantPermissions(["clipboard-read","clipboard-write"]);
-  await page.setViewportSize({width:375,height:812});
+  // The narrowest window with two columns.
+  await page.setViewportSize({width:941,height:812});
   await open(page);
   await expect(page.locator("#copy")).toBeDisabled();
   await example(page,"exp(-x)*sin(3*x)","pi");

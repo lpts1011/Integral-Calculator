@@ -210,19 +210,19 @@ test("the table shows only rows that say something of their own", async ({page})
   }
 });
 
-test.describe("phone width", () => {
-  test.use({viewport: {width: 375, height: 812}});
+test.describe("narrow window", () => {
+  test.use({viewport: {width: 640, height: 812}});
 
   test("the rows and the letter fit", async ({page}) => {
     await page.goto("./");
     await waitReady(page);
     await fill(page, {lower: "0", upper: "1", func: "a*x+b"});
     await expect(row(page, "b")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
     for (const box of [row(page, "a").locator("input[type=range]"), page.locator("#variable")]) {
       const {x, width} = await box.boundingBox();
       expect(width).toBeGreaterThan(30);
-      expect(x + width).toBeLessThanOrEqual(375);
+      expect(x + width).toBeLessThanOrEqual(640);
     }
   });
 });

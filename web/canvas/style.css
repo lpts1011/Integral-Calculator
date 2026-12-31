@@ -636,15 +636,6 @@ dialog p { margin: 18px 16px; }
   #pointer:empty { display: none; }
 }
 
-/* A phone: two rows of tools. What is left out is in the menus above the sheet. */
-@media (max-width: 640px) {
-  .has-menus .toolbar { gap: 3px; }
-  .has-menus .toolbar .groove { display: none; }
-  .has-menus .toolbar .key { flex: 1 1 9%; min-width: 0; padding-left: 0; padding-right: 0; }
-  .has-menus .toolbar :is(#undo, #redo, #open-keyboard) { flex: 1 1 auto; }
-  .has-menus:not(.graph-only) .toolbar :is(#new, #open-history, #open-examples, #focus-graph, #open-help) { display: none; }
-}
-
 /* Keep the original divider positions while the graph occupies the sheet. */
 .split-x::after {
   content: "";
