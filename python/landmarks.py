@@ -170,10 +170,13 @@ def divisions(expr, lower, upper) -> list[float]:
 
 
 def probes(*exprs) -> list:
-    """Points at which a wrong formula shows: at each centre and on both sides of it."""
+    """Points at which a wrong formula shows: at each centre and on both sides of it. Only for
+    what is narrow or far away, because ordinary points see the rest."""
     found: list[float] = []
     for expr in exprs:
         for centre, width in landmarks(expr):
+            if width > 0.05 and abs(centre) < 8:
+                continue
             found += [centre, centre - 0.7 * width, centre + 0.6 * width, centre + 1.7 * width]
     return found[:48]
 

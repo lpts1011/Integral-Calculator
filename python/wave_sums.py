@@ -24,15 +24,22 @@ def number(expr, lower, upper, seconds: float = SECONDS):
     """(value, error) of the integral from a finite limit to infinity, or None."""
     from parser_utils import x_sym
 
-    from solving import oo
+    from solving import Integer, oo
 
+    if not wanted(expr):
+        return None
+    if lower in (oo, -oo) and upper in (oo, -oo):
+        halves = [number(expr, Integer(0), end, seconds / 2) for end in (upper, lower)]
+        if lower == upper or None in halves:
+            return None
+        return halves[0][0] - halves[1][0], halves[0][1] + halves[1][1]
     if lower in (oo, -oo):
         found = number(expr, upper, lower, seconds)
         return None if found is None else (-found[0], found[1])
     if upper == -oo:
         found = number(expr.subs(x_sym, -x_sym), -lower, oo, seconds)
         return None if found is None else (-found[0], found[1])
-    if upper != oo or not wanted(expr):
+    if upper != oo:
         return None
     try:
         return _sum(expr, lower, time.monotonic() + seconds)

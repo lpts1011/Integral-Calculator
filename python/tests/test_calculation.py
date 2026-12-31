@@ -70,7 +70,8 @@ class CalculationTests(unittest.TestCase):
         record = build_record("improper", exact_attempt(context, timeout=None), context)
         self.assertEqual(record["type"], "improper")
         self.assertEqual(record["raw_type"], "exact")
-        self.assertIsNone(record["numeric_value"])
+        # The number beside an exact form is the value of that form.
+        self.assertEqual(record["numeric_value"], 1.0)
 
     def test_fallback_record_shape(self):
         context = ctx("exp(-x^2)", "0", "1")

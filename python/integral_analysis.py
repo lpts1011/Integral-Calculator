@@ -653,7 +653,7 @@ def _symmetry(expr, function, a, b, report):
                 proved = False
             if proved:
                 report["symmetry"] = kind
-            break
+                break
     if report["symmetry"] != "odd" or b in (oo, -oo) or report["convergence"] != "convergent":
         return
     report["zero_by_symmetry"] = True

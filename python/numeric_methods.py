@@ -168,7 +168,9 @@ def _scanned_zeros(denominator, lo, hi, samples=4001):
     exact = []
     for point in found:
         plain = nsimplify(point, [pi], rational=None, tolerance=1e-15)
-        near = plain if isinstance(plain, (Integer, Rational)) or plain.has(pi) else point
+        # A rational number with 45 digits is only the float again, and not the zero itself.
+        named = plain.has(pi) or (isinstance(plain, (Integer, Rational)) and plain.q < 10**9)
+        near = plain if named and denominator.subs(x_sym, plain) == 0 else point
         exact.append(near if hasattr(near, "evalf") else Float(near, 45))
     return exact
 
