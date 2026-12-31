@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {answerParts, copyTexts} from "../../canvas/js/answers.js";
+import {answerParts, copyTexts, numberOf} from "../../canvas/js/answers.js";
 
 const labels = {recognized_note: "Recognised.", exact_too_complex: "Too complex."};
 const done = (exact, result) =>
@@ -65,4 +65,11 @@ test("what can be copied: the exact form in two ways, and the number", () => {
   assert.deepEqual(texts("", {}, {text_key: "divergent"}), {});
   assert.deepEqual(copyTexts({status: "solving"}), {});
   assert.deepEqual(copyTexts(null), {});
+});
+
+test("the number of a result is read with its power of ten", () => {
+  assert.equal(numberOf("\\approx 3.14159264941 \\cdot 10^{-9} \\quad (\\pm 2 \\cdot 10^{-20})"), 3.14159264941e-9);
+  assert.equal(numberOf("\\approx -0.5 \\quad (\\pm 1 \\cdot 10^{-12})"), -0.5);
+  assert.equal(numberOf("= 0.25"), 0.25);
+  assert.ok(Number.isNaN(numberOf("\\frac{1}{3}")) && Number.isNaN(numberOf(undefined)));
 });

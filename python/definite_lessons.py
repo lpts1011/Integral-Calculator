@@ -99,7 +99,7 @@ def _affine(expr, x):
     return slope if slope.is_real and slope != 0 and not slope.has(x) else None
 
 
-def _jumps(primitive, x, lo, hi):
+def jumps_of(primitive, x, lo, hi):
     """Where tan, cot, sec, csc or sign in an antiderivative break, from lo to hi."""
     found = set()
     for node in primitive.atoms(tan, cot, sec, csc):
@@ -147,16 +147,20 @@ def _end_value(primitive, x, point, side, broken):
     return simplify(limit(primitive, x, point, dir=side)), True
 
 
-def evaluated(primitive, integrand, lower, upper, x):
+def evaluated(primitive, integrand, lower, upper, x, singular=(), shown=None):
     """``(value, lines)`` of ∫ integrand from its antiderivative, by limits and in pieces.
+
+    ``singular`` are points inside where the integrand is infinite: F(b) − F(a) needs a
+    continuous integrand, so each side is taken by itself. ``shown`` is how F is written.
 
     None when the plain F(upper) − F(lower) is all there is to say, or nothing works.
     """
     if not _before(lower, upper):
         return None
-    broken = _jumps(primitive, x, lower, upper)
+    broken = jumps_of(primitive, x, lower, upper)
     if broken is None:
         return None
+    broken = sorted({*broken, *singular}, key=float)
     inside = [point for point in broken if _before(lower, point) and _before(point, upper)]
     ends = [lower, *inside, upper]
     pieces, by_limit = [], False
@@ -171,17 +175,23 @@ def evaluated(primitive, integrand, lower, upper, x):
     if not (by_limit or unbounded or inside):
         return None
     value = simplify(Add(*(high - low for _, _, low, high, _, _ in pieces)))
-    lines = [_step("step_antiderivative", _F, _EQUALS, _value(primitive))]
+    lines = [_step("step_antiderivative", _F, _EQUALS, _value(shown or primitive))]
     if inside:
         places = ", ".join(f"x = {_plain(point)}" for point in inside)
+        reason = (
+            f"The integrand is infinite at {places}, so split there and take the limit of F from "
+            "each side. The limits are finite, so both parts converge."
+            if any(point in singular for point in inside)
+            else f"F jumps at {places}, although the integrand does not. F(b) − F(a) is only "
+            "right where F is continuous, so split there."
+        )
         lines.append(
             _step(
                 "step_split_jump",
                 _integral(integrand, lower, upper, x),
                 _EQUALS,
                 _joined((_integral(integrand, a, b, x) for a, b, *_ in pieces), "+", " + "),
-                why=f"F jumps at {places}, although the integrand does not. F(b) − F(a) is only "
-                "right where F is continuous, so split there.",
+                why=reason,
             )
         )
     for a, b, low, high, first, second in pieces:

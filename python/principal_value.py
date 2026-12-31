@@ -6,8 +6,8 @@ integrable, the integral diverges, but the limit
     PV = lim_{ε→0+} (∫_a^{c-ε} f dx + ∫_{c+ε}^b f dx)
 
 can still exist (1/x on [-1, 1] gives 0). It exists when f(c + t) + f(c - t)
-stays integrable near t = 0 at every pole c; this is checked the same way the
-analysis measures growth. The value is computed numerically at 42 digits by
+stays integrable near t = 0 at every pole c, which the theorems in ``convergence``
+decide: 1/x + 1/(10^36 |x|) has none, however small its second part looks. The value is computed numerically at 42 digits by
 two quadrature methods: the regular pieces between the poles, plus
 ∫_0^δ (f(c + t) + f(c - t)) dt around each pole. A value both methods agree on
 is then recognised as a rational combination of a few constants, or, for a
@@ -62,6 +62,7 @@ def compute_pv(
     digits: int = DIGITS,
 ) -> dict | None:
     """Run in the worker: {"raw", "value", "source"}, or None when there is no principal value."""
+    from landmarks import divisions
     from mpmath import mp
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 
@@ -90,13 +91,14 @@ def compute_pv(
             gap = min(abs(float(c) - m) for m in marks if m != float(c)) / 2
             delta = mp.mpf(gap)
             pair = _pair(function, pole)
-            if not _pair_integrable(pair, max(1.0, abs(float(c)))):
+            if not _exists(expr, pole, pair, max(1.0, abs(float(c)))):
                 return None
             pieces.append((left, c - delta))
             symmetric.append((pair, delta))
             left = c + delta
         pieces.append((left, hi_f))
-        breaks = sorted(_mpf(p, digits) for p in other_exprs if lo < p < hi)
+        narrow = divisions(expr, lo, hi)
+        breaks = sorted([*(_mpf(p, digits) for p in other_exprs if lo < p < hi), *narrow])
 
         values = []
         for method in ("tanh-sinh", "gauss-legendre"):
@@ -104,8 +106,10 @@ def compute_pv(
             for start, end in pieces:
                 inner = [start, *(p for p in breaks if start < p < end), end]
                 total += mp.quad(function, inner, method=method, maxdegree=degree)
-            for pair, delta in symmetric:
-                total += mp.quad(pair, [0, delta], method=method, maxdegree=degree)
+            for (pair, delta), pole in zip(symmetric, pole_exprs, strict=True):
+                centre = float(pole)
+                inner = sorted({abs(p - centre) for p in narrow if abs(p - centre) < delta} - {0.0})
+                total += mp.quad(pair, [0, *inner, delta], method=method, maxdegree=degree)
             if not mp.isfinite(total) or abs(mp.im(total)) > abs(total) * mp.mpf("1e-20") + mp.mpf(
                 ZERO
             ):
@@ -162,8 +166,24 @@ def _pair(function, pole):
     return pair
 
 
+def _exists(expr, pole, pair, scale) -> bool:
+    """Whether f(c + t) + f(c - t) is integrable near t = 0: by a theorem, and by samples
+    only for a formula whose numbers are of ordinary size."""
+    from convergence import DIVERGES, decide
+    from integral_analysis import _ordinary
+    from parser_utils import x_sym
+
+    from solving import Dummy
+
+    t = Dummy("t", positive=True)
+    verdict = decide(expr.subs(x_sym, pole + t) + expr.subs(x_sym, pole - t), t)
+    if verdict is not None:
+        return verdict != DIVERGES
+    return _ordinary(expr) and _pair_integrable(pair, scale)
+
+
 def _pair_integrable(pair, scale) -> bool:
-    """f(c + t) + f(c - t) grows more slowly than 1/t near t = 0."""
+    """f(c + t) + f(c - t) grows more slowly than 1/t near t = 0, at a few distances."""
     from integral_analysis import INTEGRABLE
 
     distances = (1e-4, 1e-6, 1e-8)

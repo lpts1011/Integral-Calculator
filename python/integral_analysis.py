@@ -27,6 +27,9 @@ MAX_POINTS = 12
 DIGITS = 30
 # Zeros are looked for as numbers this far out.
 WINDOW = 50.0
+# Samples say something about a formula only when its numbers are of ordinary size:
+# 1/(x^2 + 10^12) begins to fall long after the last sample.
+ORDINARY = 1000
 # For the set of points where the integrand is continuous.
 DOMAIN_SECONDS = 0.8
 
@@ -97,6 +100,7 @@ def analyze_points(expr, lower, upper) -> list | None:
             return None
         named += jumps
     named += _peaks(expr)
+    named += _centres(expr)
     inside = {}
     for point in named:
         value = float(point)
@@ -120,6 +124,27 @@ def _peaks(expr) -> list:
         except Exception:
             continue
     return found[:8]
+
+
+def _centres(expr) -> list:
+    """The centres of what is narrow (landmarks); its width shows from there by itself."""
+    from landmarks import landmarks
+
+    from solving import nsimplify
+
+    return [nsimplify(centre, rational=True) for centre, width in landmarks(expr) if width < 0.1]
+
+
+def _is_less(first, second) -> bool:
+    """first < second, exactly: a pole 10^-20 inside a limit is not at the limit."""
+    from solving import oo
+
+    if first in (oo, -oo) or second in (oo, -oo) or first == second:
+        return bool(first == -oo or second == oo) and first != second
+    difference = second - first
+    if difference.is_Rational:
+        return bool(difference > 0)
+    return bool(difference.evalf(15, maxn=300) > 0)
 
 
 def _sort_key(value):
@@ -327,7 +352,8 @@ def _sampled_power(expr, point, side) -> float | None:
     if max(powers) - min(powers) > 1e-5:
         # log(h)/h, for example: larger than 1/h all the way.
         return -1.0 if max(powers) <= -1 else None
-    return round(powers[-1], 6)
+    # -0.9999999 is integrable and -1 is not. At a simple zero the next term is 1e-30.
+    return -1.0 if abs(powers[-1] + 1) < 1e-13 else powers[-1]
 
 
 def _float_type():
@@ -351,24 +377,39 @@ def _side_kind(expr, function, point, side):
     kind, order = growth(function, c, side)
     if kind == "outside":
         return kind, None
-    if kind == "bounded" and _steady(expr, point, side):
+    ordinary = _ordinary(expr)
+    if kind == "bounded" and ordinary and _steady(expr, point, side):
         return "bounded", None
-    exact = point.is_Rational or not (point.is_Float or point.is_Rational or _implicit(point))
-    power = None if point.is_Rational else _sampled_power(expr, point, side)
-    if power is not None:
+    exact = not (point.is_Float or _implicit(point))
+    power = _sampled_power(expr, point, side)
+    if power is not None and (ordinary or not exact) and not point.is_Rational:
         if power <= -1:
             return "pole", -power
         return ("integrable", -power) if power < 0 else ("bounded", None)
     verdict = decide(_near(expr, point, side, h), h) if exact else None
+    # A power is named only where the integrand is one: 1/(x ln(x)^2) is not.
+    order = None if power is None or power >= 0 else -power
     if verdict == DIVERGES:
-        return "pole", order if kind == "pole" else None
+        return "pole", order
     if verdict == WAVES:
         return "conditional", None
     if verdict == CONVERGES:
         return ("bounded", None) if kind == "bounded" else ("integrable", order)
-    if kind == "pole":
+    if kind == "pole" or not ordinary:
         kind = "unclear"
     return kind, order
+
+
+def _ordinary(expr) -> bool:
+    """Whether samples at ordinary distances can show how the formula behaves."""
+    sizes = [abs(number) for number in expr.atoms(_number_type()) if number != 0]
+    return all(size <= ORDINARY and size * ORDINARY >= 1 for size in sizes)
+
+
+def _number_type():
+    from solving import Number
+
+    return Number
 
 
 def _waves_too_fast(local, h) -> bool:
@@ -394,7 +435,7 @@ def _classify(expr, function, point, lo, hi) -> dict:
     c = float(point)
     ranks = ("bounded", "integrable", "conditional", "unclear", "pole")
     worst = None
-    for side, inside in ((-1, c > _sort_key(lo)), (1, c < _sort_key(hi))):
+    for side, inside in ((-1, _is_less(lo, point)), (1, _is_less(point, hi))):
         if not inside:
             continue
         kind, order = _side_kind(expr, function, point, side)
@@ -485,6 +526,8 @@ def _tail_kind(expr, function, end, sign):
         return verdict
     if _waves_run_away(expr, 0.0, sign * math.inf):
         return "unclear"
+    if not _ordinary(expr):
+        return "unclear"
     if expr.atoms(TrigonometricFunction):
         # Peaks between samples would be missed, as in exp(-x^2*sin(x)^2).
         return _tail_by_periods(expr, sign)
@@ -499,7 +542,8 @@ def _tail_kind(expr, function, end, sign):
 
 def _tail_by_periods(expr, sign):
     """The areas over single periods far out: like n^-p, they decide for an integrand that
-    keeps its sign."""
+    keeps its sign. For what no theorem in ``convergence`` covers, and only where the areas
+    are clearly on one side."""
     import own_precision
     from parser_utils import x_sym
 
@@ -601,16 +645,18 @@ def _symmetry(expr, function, a, b, report):
     samples = [reach * t for t in (0.137, 0.291, 0.418, 0.553, 0.689, 0.811, 0.937)]
     for kind, sign in (("odd", 1), ("even", -1)):
         if all(_matches(function, t, sign) for t in samples):
-            report["symmetry"] = kind
-            break
+            # x + exp(-10000 x^2) is odd at every sample. Only a proof counts.
+            mirrored = expr.subs(x_sym, -x_sym)
+            try:
+                proved = mirrored == -sign * expr or simplify(mirrored + sign * expr) == 0
+            except Exception:
+                proved = False
+            if proved:
+                report["symmetry"] = kind
+                break
     if report["symmetry"] != "odd" or b in (oo, -oo) or report["convergence"] != "convergent":
         return
-    # 0 is shown as an exact value only when the symmetry is proved.
-    try:
-        proved = simplify(expr.subs(x_sym, -x_sym) + expr) == 0
-    except Exception:
-        proved = False
-    report["zero_by_symmetry"] = bool(proved)
+    report["zero_by_symmetry"] = True
 
 
 def _matches(function, t, sign):
@@ -742,12 +788,15 @@ def analysis_lines(report) -> list[dict[str, str]]:
         where = f"x = {_pretty(point['text'])}"
         kind = point["kind"]
         if kind == "pole":
+            # 1/(x ln(x)) grows more slowly than 1/x, and still has no finite area.
+            order = point.get("order")
+            reason = (
+                "the integrand grows at least like 1/|x − c|"
+                if order and order >= 1
+                else "the area beside it grows without bound"
+            )
             lines.append(
-                _line(
-                    f"Pole at {where}: the integrand grows at least like 1/|x − c|, "
-                    "so the integral diverges there.",
-                    "warning",
-                )
+                _line(f"Pole at {where}: {reason}, so the integral diverges there.", "warning")
             )
         elif kind == "conditional":
             lines.append(
@@ -780,8 +829,8 @@ def analysis_lines(report) -> list[dict[str, str]]:
     for tail in report.get("tails", []):
         end = f"x → {tail['end']}"
         sentence = {
-            "convergent": f"As {end} the integrand decays faster than 1/|x|: that end converges.",
-            "divergent": f"As {end} the integrand does not decay faster than 1/|x|: "
+            "convergent": f"As {end} the integrand decays fast enough: that end converges.",
+            "divergent": f"As {end} the integrand decays too slowly for a finite area: "
             "the integral diverges.",
             "conditional": f"As {end} the integrand oscillates and the areas of its waves shrink "
             "to zero: that end converges by Dirichlet’s test.",

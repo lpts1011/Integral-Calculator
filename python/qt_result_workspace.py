@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import calculation
 import fricas_check
 from PySide6.QtCore import QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -244,12 +245,7 @@ class ResultWorkspace(_MathPage):
             and record.get("raw_type") == "unevaluated"
             and record.get("numeric_value") is not None
         ):
-            record.update(
-                raw_type="exact",
-                raw=check["text"],
-                exact_source="fricas",
-                display_value=check["text"],
-            )
+            record.update(calculation.with_exact_form(record, check["text"], "fricas"))
             if self._record is record:
                 self.set_record(record)
         elif self._record is record:

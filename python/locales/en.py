@@ -158,6 +158,12 @@ UI = {
     "function_gamma": (
         "Γ(x) is the gamma function, which continues the factorials: Γ(n) = (n − 1)! for n = 1, 2, 3, …"
     ),
+    "function_lowergamma": (
+        "γ(s, x) is the lower incomplete gamma function: the integral of t^(s−1)·e^(−t) from 0 to x."
+    ),
+    "function_uppergamma": (
+        "Γ(s, x) is the upper incomplete gamma function: the integral of t^(s−1)·e^(−t) from x to ∞."
+    ),
     "function_zeta": "ζ(s) is the Riemann zeta function: 1 + 1/2^s + 1/3^s + … for s > 1.",
     "function_polylog": (
         "Li with the index s is the polylogarithm: z + z²/2^s + z³/3^s + … for |z| < 1, "

@@ -34,8 +34,10 @@ FRICAS_SECONDS = 4.0
 
 
 def run_auto(path, context, *, timeout=None, cancel=None):
+    import restated
     import rule_answers
 
+    context, back = restated.restated(context)
     analysis = _analyze(context)
     result = calculation.analysis_decision(path, context, analysis)
     early = result is None and (rule_answers.wanted_first(context) or _without_steps(context))
@@ -46,7 +48,9 @@ def run_auto(path, context, *, timeout=None, cancel=None):
     if result is None:
         result = _definite(path, context, timeout, cancel, early, analysis)
     result = verification.settle(path, context, result, analysis, cancel)
-    return _with_principal_value({**result, "analysis": analysis}, context)
+    result = _with_principal_value({**result, "analysis": analysis}, context)
+    result["analysis"] = restated.in_x(analysis, back)
+    return restated.for_the_question(result, back)
 
 
 def _analyze(context):
@@ -240,7 +244,7 @@ def _giac_value(path, context, result):
     form = giac_engine.giac_integrate(context)
     if not form or is_complicated(calculation._parse_answer(form), KNOWN_VALUES):
         return None  # The page may still recognise the number as something shorter.
-    if verification.agrees_with_number(path, result, form):
+    if verification.agrees_with_number(path, result, form, context):
         return calculation._with_external_answer(path, result, form, "giac")
     return None
 
@@ -352,6 +356,9 @@ def run_single(
 
     if not engine_choice.engine_available(engine):
         return engine_choice._failure(engine, path, context, "unavailable")
+    import restated
+
+    context, back = restated.restated(context)
     if analysis is _ANALYZE:
         analysis = _analyze(context)
     decided = calculation.analysis_decision(path, context, analysis)
@@ -369,7 +376,11 @@ def run_single(
         )
     if analysis is not None:
         result["analysis"] = analysis
-    return _with_principal_value(result, context) if principal else result
+    if principal:
+        result = _with_principal_value(result, context)
+    if analysis is not None:
+        result["analysis"] = restated.in_x(analysis, back)
+    return restated.for_the_question(result, back)
 
 
 def _divergent(result) -> bool:
@@ -381,7 +392,9 @@ def run_compare(
 ) -> tuple[dict, list[tuple[str, dict, float]]]:
     """Every engine after one shared analysis: (analysis, [(engine, result, seconds)])."""
     import engine_choice
+    import restated
 
+    context, back = restated.restated(context)
     analysis = _analyze(context)
     results = []
     for engine in engine_choice.SYMBOLIC_ENGINES:
@@ -398,4 +411,4 @@ def run_compare(
         results.append((engine, result, time.monotonic() - started))
         if on_row:
             on_row(engine_choice._comparison_row(engine, path, *results[-1][1:]))
-    return analysis, results
+    return restated.in_x(analysis, back), results

@@ -296,18 +296,20 @@ def tanh_sinh(expr, lower, upper):
     import time
 
     import mpmath
+    from landmarks import divisions
     from special_points import kinks, split_points
+    from step_functions import has_unlisted_jumps
 
     from solving import lambdify
 
     lo, hi = sorted((lower, upper))
-    if _waves_run_away(expr, lo, hi):
+    if _waves_run_away(expr, lo, hi) or has_unlisted_jumps(expr, lo, hi):
         return None
     window = max(lo, -_WINDOW), min(hi, _WINDOW)
     try:
-        cuts = {*split_points(expr, *window), *kinks(expr, *window)}
+        cuts = {*split_points(expr, *window), *kinks(expr, *window), *divisions(expr, lo, hi)}
         cuts = sorted(point for point in cuts if lo < point < hi)
-        if len(cuts) > 32:
+        if len(cuts) > 80:
             return None
         if lo == -math.inf and hi == math.inf and not cuts:
             cuts = [0.0]
@@ -332,13 +334,15 @@ def tanh_sinh(expr, lower, upper):
 
 
 def _waves_run_away(expr, lo, hi):
-    """sin(2^x) towards infinity: one value far out would need millions of digits."""
+    """sin(2^x) towards infinity: one value near that end would need millions of digits."""
     from solving.functions.elementary.trigonometric import TrigonometricFunction
 
-    for end in (lo, hi):
+    for end, side in ((lo, 1), (hi, -1)):
         if math.isfinite(end):
-            continue
-        far = Integer(1000 if end > 0 else -1000)
+            # sin(exp(1/x)) towards 0
+            far = end + side * 1e-4 * min(1.0, abs(hi - lo))
+        else:
+            far = Integer(1000 if end > 0 else -1000)
         for wave in expr.atoms(TrigonometricFunction):
             size = abs(wave.args[0].subs(x_sym, far).evalf(5))
             if size.is_infinite or size > 10**60:
@@ -351,7 +355,7 @@ _TANH_SINH_SECONDS = 2.5
 _WINDOW = 100.0
 
 
-def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None):
+def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None, ends=None):
     """A checked (value, error estimate) that contradicts ``exact_value``, or None.
 
     The symbolic engine can return a wrong closed form. For |sin(x)| on [0, 10]
@@ -365,7 +369,8 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
     sqrt(1 + 1/x^4) on [0, 1]. When the first rule does not converge, the
     integral is checked for growing without bound near the limits, and
     DivergenceSuspected is raised if it does. Otherwise, if either rule fails,
-    the exact value stands.
+    the exact value stands. ``ends`` are the limits as SymPy numbers: sqrt(2) as a float is
+    not where 1/|x - sqrt(2)|^0.99 is infinite.
     """
     if not all(math.isfinite(value) for value in (lower, upper, exact_value)) or lower == upper:
         return None
@@ -400,17 +405,49 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         if abs(exact_value) >= 1e-9:
             return None
         # Both rules can miss a narrow peak, and then a wrong 0 looks confirmed.
-        careful = _careful(expr, lower, upper)
+        careful = _careful(expr, *(ends or _exact_ends(lower, upper)))
         return None if careful is None or _agree(careful[0], exact_value) else careful
     second = _second_opinion(expr, f_num, lower, upper, cancel)
     return first if second is not None and _agree(first[0], second[0]) else None
 
 
+def corrected_small_part(expr, lower, upper, form):
+    """The right (value, error) when an exact ``form`` misses what is small beside a
+    polynomial, else None.
+
+    The integral of 1 + exp(-(10^7 x - 1)^6) over [0, 1] is 1.0000001855, and 1 agrees with
+    that to six digits. So the polynomial is integrated by itself, and what the form has
+    beyond it is compared with a number for the other terms.
+    """
+    from solving import Add, sympify
+
+    lower, upper = sympify(lower), sympify(upper)
+    if not (lower.is_finite and upper.is_finite) or lower == upper:
+        return None
+    parts = Add.make_args(expr)
+    plain = Add(*(part for part in parts if part.is_polynomial(x_sym)))
+    rest = Add(*(part for part in parts if not part.is_polynomial(x_sym)))
+    if plain == 0 or rest == 0:
+        return None
+    try:
+        whole = integrate(plain, (x_sym, lower, upper))
+        left = float((form - whole).evalf(30, maxn=300))
+        number = _careful(rest, lower, upper)
+        if number is None or abs(number[0]) > 1e-3 * abs(float(whole)):
+            return None
+    except Exception:
+        return None
+    if abs(left - number[0]) <= 1e-7 * abs(number[0]) + 10 * number[1]:
+        return None
+    return float(whole) + number[0], number[1]
+
+
 def _careful(expr, lower, upper):
-    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None."""
+    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None.
+    The limits are SymPy numbers."""
     import endpoint_quadrature
 
-    return endpoint_quadrature.number(expr, *_exact_ends(lower, upper))
+    return endpoint_quadrature.number(expr, lower, upper)
 
 
 def _exact_ends(lower, upper):
@@ -420,7 +457,7 @@ def _exact_ends(lower, upper):
     ]
 
 
-def _was_checked(expr, lower, upper, value):
+def _was_checked(expr, lower, upper, value, ends=None):
     """Whether a number confirms the value that ``contradicting_numeric_value`` let pass."""
     if lower == upper or expr.is_polynomial(x_sym):
         return True
@@ -430,8 +467,8 @@ def _was_checked(expr, lower, upper, value):
         found = None
     if found is not None and _agree(found[0], value):
         return True
-    for rule in (tanh_sinh, _careful):
-        second = rule(expr, lower, upper)
+    for rule, limits in ((tanh_sinh, (lower, upper)), (_careful, ends)):
+        second = rule(expr, *(limits or _exact_ends(lower, upper)))
         if second is not None and _agree(second[0], value):
             return True
     return False
@@ -557,18 +594,23 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                     parse_input_to_float(lower_text),
                     parse_input_to_float(upper_text),
                     numeric_value,
+                    ends=(lower, upper),
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
             ends = [parse_input_to_float(end) for end in (lower_text, upper_text)]
-            unchecked = checked is None and not _was_checked(expr, *ends, numeric_value)
+            unchecked = checked is None and not _was_checked(
+                expr, *ends, numeric_value, (lower, upper)
+            )
             if unchecked or checked is not None:
                 # Two of the ordinary rules can miss the same peak, and none of them takes
                 # sin(1/x)/x. This one decides when it has an answer.
-                careful = _careful(expr, *ends)
+                careful = _careful(expr, lower, upper)
                 if careful is not None:
                     right = _agree(careful[0], numeric_value)
                     checked, unchecked = (None if right else careful), False
+            if checked is None:
+                checked = corrected_small_part(expr, lower, upper, res)
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -800,6 +842,13 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
             )
             if transformed is not None:
                 return transformed
+        waves = _waves_added_up(func_str, lower_text, upper_text)
+        if waves is not None:
+            return waves
+        if (_loses_digits(func_str, lower_text, upper_text) or _is_very_narrow(func_str)) and (
+            found := _careful_number(func_str, lower_text, upper_text)
+        ):
+            return found
         found = _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
         if math.isnan(found[0]) or math.isnan(found[1] or 0.0):
             raise ValueError(NOT_CONVERGED_MESSAGE)
@@ -816,6 +865,35 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if found is None:
             raise
         return found
+
+
+def _waves_added_up(func_str, lower_text, upper_text):
+    """(value, error) for waves inside a formula, up to infinity (wave_sums), or None."""
+    import wave_sums
+
+    return wave_sums.number(
+        evaluate_symbolic_function(func_str),
+        parse_input_to_solving(lower_text),
+        parse_input_to_solving(upper_text),
+    )
+
+
+def _is_very_narrow(func_str) -> bool:
+    """A peak in which ordinary numbers have only a few places: one of width 1e-9 at 0.4."""
+    from landmarks import landmarks
+
+    return any(
+        width < 1e-7 * max(1.0, abs(centre))
+        for centre, width in landmarks(evaluate_symbolic_function(func_str))
+    )
+
+
+def _loses_digits(func_str, lower_text, upper_text) -> bool:
+    import endpoint_quadrature
+
+    expr = evaluate_symbolic_function(func_str)
+    ends = parse_input_to_solving(lower_text), parse_input_to_solving(upper_text)
+    return endpoint_quadrature.loses_digits(expr, *ends)
 
 
 def _confirmed(func_str, lower_text, upper_text, value) -> bool:
@@ -862,6 +940,19 @@ def _high_precision_number(func_str, lower_text, upper_text):
 
 
 def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
+    """(value, error) in ordinary floating point. The tolerance follows the size of the
+    value: 1e-8 says nothing about an integral of 1e-6."""
+    found = _floating_point_estimate(func_str, lower_text, upper_text, cancel=cancel)
+    if 0 < abs(found[0]) < 1e-2:
+        tolerance = max(1e-300, 1e-10 * abs(found[0]))
+        with contextlib.suppress(ValueError, ArithmeticError):
+            return _floating_point_estimate(
+                func_str, lower_text, upper_text, cancel=cancel, epsabs=tolerance
+            )
+    return found
+
+
+def _floating_point_estimate(func_str, lower_text, upper_text, *, cancel=None, epsabs=1e-8):
     from integration_engine import (
         EvaluationBudget,
         NumericalConvergenceError,
@@ -870,9 +961,12 @@ def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
         structural_points,
     )
     from scipy.integrate import IntegrationWarning
+    from step_functions import has_unlisted_jumps
 
     expr = evaluate_symbolic_function(func_str)
     lower, upper = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    if has_unlisted_jumps(expr, lower, upper):
+        raise ValueError(NOT_CONVERGED_MESSAGE)
     f_num = build_numeric_callable(expr)
     if math.isfinite(lower) and math.isfinite(upper):
         from tab2_logic import compute_segmented_numerical_integral
@@ -884,13 +978,13 @@ def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
                 f_num,
                 lower,
                 upper,
-                options={"cancel": cancel},
+                options={"cancel": cancel, "epsabs": epsabs},
             )
         except NumericalConvergenceError as exc:
             raise ValueError(NOT_CONVERGED_MESSAGE) from exc
         return value, error
 
-    budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel))
+    budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel, epsabs=epsabs))
     budget.check()
     validate_numeric_integrand(expr, f_num, lower, upper, allow_endpoint_singularities=True)
     from special_points import split_points
@@ -903,6 +997,6 @@ def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
             return quad_with_breakpoints(budget, lower, upper, points)
         with warnings.catch_warnings():
             warnings.simplefilter("error", IntegrationWarning)
-            return numeric_integrate_with_error(budget.scalar, lower, upper)
+            return numeric_integrate_with_error(budget.scalar, lower, upper, epsabs)
     except (IntegrationWarning, NumericalConvergenceError) as exc:
         raise ValueError(NOT_CONVERGED_MESSAGE) from exc

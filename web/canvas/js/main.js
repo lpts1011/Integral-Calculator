@@ -1,6 +1,6 @@
 import {Workbook} from "./workbook.js";
 import {loadNumerics} from "./numerics.js";
-import {answerParts, liveParts, titleLatex} from "./answers.js";
+import {answerParts, liveParts, numberOf, titleLatex} from "./answers.js";
 import {compile, compileAlone, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {domainOf} from "./domain.js";
@@ -145,7 +145,7 @@ function playSweep() {
   }
   const model = solver.state(id)?.result?.model;
   // The solver's number is more exact than the page's own.
-  const found = Number(/^(?:\\approx|=) (-?[\d.]+)(?: |$)/.exec(model?.result.latex ?? "")?.[1] ?? NaN);
+  const found = numberOf(model?.result.latex);
   swept = `${id} ${compiled.limits.get(id)} ${results.get(id)?.js}`;
   graph.marked = null;
   const started = sweep.start(compiled.curves.get(id), ...compiled.limits.get(id),

@@ -75,6 +75,13 @@ def _derivative(function, point):
     return (values[0] - 8 * values[1] + 8 * values[2] - values[3]) / (12 * step)
 
 
+def _narrow(*exprs) -> list[str]:
+    """Points at narrow peaks, which the usual points miss (landmarks)."""
+    from landmarks import probes
+
+    return [repr(point) for point in probes(*exprs)]
+
+
 def differentiates_back(form, expr, needed=4) -> bool:
     """Whether the derivative of ``form`` is ``expr``, compared relative to its size."""
     import mpmath
@@ -85,7 +92,7 @@ def differentiates_back(form, expr, needed=4) -> bool:
         except Exception:
             return False
         agreed = 0
-        for text in _POINTS:
+        for text in (*_narrow(expr), *_POINTS):
             point = mpmath.mpf(text)
             value = wanted(point)
             if value is None or value == 0:
@@ -111,7 +118,7 @@ def constant_ratio(expr, other):
         except Exception:
             return None
         ratios = []
-        for text in _POINTS:
+        for text in (*_narrow(expr, other), *_POINTS):
             point = mpmath.mpf(text)
             a, b = top(point), bottom(point)
             if a is None or b is None or b == 0:
@@ -145,6 +152,8 @@ def _as_fraction(value, limit=10**9):
 
     whole, terms, rest = 0, [], value
     for _ in range(24):
+        if not mpmath.isfinite(rest) or abs(rest) > mpmath.mpf(10) ** 60:
+            return None  # exp(10^9) as a whole number would fill the memory.
         whole = int(mpmath.floor(rest))
         terms.append(whole)
         rest -= whole
@@ -328,6 +337,52 @@ def _by_known_derivative(expr):
         ratio = constant_ratio(expr, form.diff(_x()))
         if ratio:
             yield ratio * form
+
+
+def _even_exponentials(expr):
+    """exp(-a*(x - c)^(2m)) by the incomplete gamma function, with the sign of x - c: without
+    it the slope is wrong on one side of c. A polynomial may stand beside it."""
+    from solving import Add, Integer, Rational, exp, lowergamma, sign
+
+    x = _x()
+    form, found = Integer(0), False
+    for term in Add.make_args(expr):
+        factor, rest = term.as_independent(x, as_Add=False)
+        if not isinstance(rest, exp):
+            if not term.is_polynomial(x):
+                return
+            form += term.as_poly(x).integrate(x).as_expr() if term.has(x) else term * x
+            continue
+        exponent = rest.args[0].as_poly(x)
+        if exponent is None or exponent.degree() < 4 or exponent.degree() % 2:
+            return
+        order, lead = exponent.degree(), exponent.LC()
+        centre = -exponent.coeff_monomial(x ** (order - 1)) / (order * lead)
+        constant = exponent.eval(centre)
+        moved = lead * (x - centre) ** order
+        if not lead.is_negative or (exponent.as_expr() - moved - constant).expand() != 0:
+            return
+        share = Rational(1, order)
+        area = lowergamma(share, -moved) / (order * (-lead) ** share)
+        form += factor * exp(constant) * sign(x - centre) * area
+        found = True
+    if found:
+        yield form
+
+
+def _inner_exponentials(expr):
+    """sin(exp(g))*g' is the derivative of Si(exp(g)), and with a cosine that of Ci(exp(g))."""
+    from solving import Ci, Si, cos, exp, sin
+
+    x = _x()
+    for wave in expr.atoms(sin, cos):
+        inside = wave.args[0]
+        scale, power = inside.as_independent(x, as_Add=False)
+        if not isinstance(power, exp) or not scale.is_positive:
+            continue
+        ratio = constant_ratio(expr, wave * power.args[0].diff(x))
+        if ratio:
+            yield ratio * (Si if isinstance(wave, sin) else Ci)(inside)
 
 
 def _split_roots(expr):
@@ -1456,6 +1511,8 @@ RULES = (
     _huge_powers,
     _fast_waves,
     _by_known_derivative,
+    _even_exponentials,
+    _inner_exponentials,
     _through_inner,
     _binomials,
     _undetermined,
