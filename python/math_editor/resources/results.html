@@ -152,6 +152,7 @@
         field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
         container.appendChild(field);
         addNote(container, item, labels);
+        for (const key of item.explained || []) addNote(container, {note_key: key}, labels);
         return;
       }
       const text = document.createElement('span');

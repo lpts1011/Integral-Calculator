@@ -47,6 +47,13 @@ test("a definite integral: answer, steps and shaded area", async ({page}) => {
   expect(await areas(page)).toEqual([[0, 1]]);
 });
 
+test("a function with a name of its own is explained under the answer", async ({page}) => {
+  await integral(page, "0", "1", "e^-x^2");
+  await solved(page);
+  expect((await state(page, 1)).exact.latex).toContain("erf");
+  await expect(line(page, 1).locator(".answer")).toContainText("erf(x) is the error function");
+});
+
 test("both solvers start, and no file is refused", async ({page}) => {
   // WebKit refused the packages of the second Python, and only said so here.
   const refused = [];

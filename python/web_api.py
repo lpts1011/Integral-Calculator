@@ -54,7 +54,9 @@ LABEL_KEYS = (
     *(
         key
         for key in ui_text("English")
-        if key.startswith(("engine_", "fricas_", "analysis_", "step_numeric_", "step_symmetry_"))
+        if key.startswith(
+            ("engine_", "fricas_", "analysis_", "function_", "step_numeric_", "step_symmetry_")
+        )
         and isinstance(ui_text("English")[key], str)
     ),
     "symmetry_note",

@@ -93,6 +93,15 @@ test("calculations saved by an earlier version open as they were calculated", as
   await expect.poll(() => exactLatex(page), {timeout: 30_000}).toBe("\\frac{1}{2}");
 });
 
+test("a function with a name of its own is shown and explained", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  await fill(page, {lower: "0", upper: "pi", func: "sin(x)/x"});
+  await calculate(page);
+  expect(await exactLatex(page)).toBe("\\operatorname{Si}{\\left(\\pi \\right)}");
+  await expect(page.frameLocator("#summary").locator("#exact")).toContainText("Si(x) is the sine integral");
+});
+
 test("the letter after d can be changed", async ({page}) => {
   await page.goto("./");
   await waitReady(page);

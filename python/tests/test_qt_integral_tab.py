@@ -333,11 +333,17 @@ class IntegralTabTests(unittest.TestCase):
         self.assertIn("fresnels", self.records[-1]["raw"])
 
     def test_auto_shows_a_number_when_the_exact_form_is_complicated(self):
-        self.fill("sin(x^2)", "0", "1")
+        self.fill("sqrt(1+x^4)", "0", "1")
         with self.exact("compute_tab1_result"):
             self.tab.calculate()
-        self.assertIn("dx ≈ 0.3102683017", self.records[-1]["display"])
+        self.assertIn("dx ≈ 1.089429413", self.records[-1]["display"])
         self.assertNotIn("= ≈", self.records[-1]["display"])
+
+    def test_auto_shows_a_named_function(self):
+        self.fill("sin(x)/x", "0", "pi")
+        with self.exact("compute_tab1_result"):
+            self.tab.calculate()
+        self.assertTrue(self.records[-1]["display"].endswith("= Si(π)"), self.records[-1])
 
     def test_auto_falls_back_to_a_number_when_exact_work_times_out(self):
         from symbolic_methods import SymbolicTimeoutError

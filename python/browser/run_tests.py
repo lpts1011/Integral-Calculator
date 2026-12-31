@@ -18,7 +18,7 @@ SHARED = """
     competition_integrals derivatives divergence exact_points grid_program hard_integrals input_reading
     integral_line integration_reliability lesson_steps line_reader math_editor_syntax
     math_features parser_numeric plot_sampling plot_utils principal_value real_roots
-    result_presenter rubi_teaching solve_api special_points step_functions symbolic_tab2
+    named_functions result_presenter rubi_teaching solve_api special_points step_functions symbolic_tab2
     variable_names
 """.split()
 

@@ -2,6 +2,7 @@
 // The desktop answers and the cases come from web/parity_expected.py (global setup).
 const fs = require("node:fs");
 const path = require("node:path");
+const {isDeepStrictEqual} = require("node:util");
 const {test, expect} = require("@playwright/test");
 
 const {calculate, fill, snapshot, waitReady} = require("./helpers");
@@ -85,7 +86,7 @@ test.describe.serial("parity", () => {
       for (const exact of [model.exact, want.exact]) {
         if (FOUND_BY.includes(exact.note_key)) delete exact.note_key;
       }
-      if (JSON.stringify(model.exact) !== JSON.stringify(want.exact)) {
+      if (!isDeepStrictEqual(model.exact, want.exact)) {
         // Only a listed timeout fallback may lose the exact answer.
         expect(Object.keys(allowed), "allowed fallback").toContain(item.label);
         expect(model.exact).toEqual({text_key: "not_available"});

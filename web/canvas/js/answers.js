@@ -65,6 +65,8 @@ export function answerParts(state, labels, before = null) {
   }
   const note = say(labels, exact.note_key, exact.engine);
   if (note) parts.push({text: note, bad: exact.note_class === "warning"});
+  // What Si or erf in the answer means.
+  if (!divergent) for (const key of exact.explained ?? []) parts.push({text: say(labels, key)});
   parts.push(...(filled ? [{text: say(labels, "fricas_note")}] : fricasParts(state.fricas, labels)));
   return parts;
 }
