@@ -7,6 +7,12 @@ const INTEGER = /^-?\d+$/;
 // "≈ 0.333", or "= 0.25" where the decimal is the value itself.
 const NUMBER = /^(\\approx|=) /;
 
+// The number in "\approx 3.14 \cdot 10^{-9} \quad (\pm ...)", or NaN.
+export function numberOf(latex) {
+  const found = /^(?:\\approx|=) (-?[\d.]+)(?: \\cdot 10\^\{(-?\d+)\})?(?: |$)/.exec(latex ?? "");
+  return found ? Number(`${found[1]}e${found[2] ?? 0}`) : NaN;
+}
+
 // "≈ 0.78 (± 3·10⁻¹¹)" as two parts, which fit a narrow bar.
 const numberParts = (latex) => {
   // 1.35e-13 as a power of ten.

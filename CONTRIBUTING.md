@@ -51,6 +51,8 @@ There is one engine, in `python/`. Fix a wrong answer there and both the app and
 
 Whether an integral converges is decided in `convergence.py`, by theorems, and what they do not cover is reported as undecided. `endpoint_quadrature.py` gives the number that an exact value must agree with. Neither may guess: an answer of "I cannot tell" is right, a wrong value is not.
 
+Two rules that sample the same points agree on the same mistake. So `landmarks.py` reads the place and width of narrow peaks from the formula, for every rule and for the check of antiderivatives, and `restated.py` moves an interval that is far away or tiny to 0 by exact arithmetic before anything is calculated.
+
 Keep it to these. Add a regression test in `python/tests/`; most of them run with both engines (see the list in `python/browser/run_tests.py`).
 
 ## The Canvas page

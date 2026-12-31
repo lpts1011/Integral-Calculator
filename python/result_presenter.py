@@ -103,7 +103,8 @@ def _is_decimal(expr, value: float | Float) -> bool:
 def _number_latex(value: float | Float) -> str:
     if isinstance(value, Float):
         return rf"\approx {latex(value.evalf(12))}"
-    return rf"\approx {value:.12g}"
+    digits, exponent, power = f"{value:.12g}".partition("e")
+    return rf"\approx {digits}" + (rf" \cdot 10^{{{int(power)}}}" if exponent else "")
 
 
 def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:

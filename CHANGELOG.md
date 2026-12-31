@@ -24,6 +24,26 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.4] - unreleased
+
+A review of the mathematics found 23 kinds of errors and gaps in 2.0.3. All of them were confirmed and are corrected in the app and on the website.
+
+### Fixed
+
+- Divergent integrals that were shown as 0 or as another number: a pole between two limits that are the same floating-point number, such as 1/(x − 10^16), and tails such as 1/(x²/(1 + x/10^10) + sin(x)). Convergent ones that were called divergent, such as |x − √2|^(−0.9999999).
+- Narrow peaks that every rule missed. The integral of 1 + 10^6·e^(−(10^6x − 123457)²) over [0, 1] was shown as exactly 1. The place and the width of a peak are read from the formula now, and wrong antiderivatives are tested there too.
+- The decimal belongs to the formula beside it. For the integral of e^(−√x) from 60000 it was 10^−16 instead of 2·10^−104.
+- A principal value that does not exist, such as that of 1/x + 1/(10^36·|x|), is not shown.
+- Sums of floors with thousands of steps, waves that fit into the grid of Adaptive Simpson, and terms that cancel near a limit.
+- The analysis names a symmetry, a power of growth and Dirichlet's test only where they are proved.
+- Integrals with e^(−10^6x) could stop the website for a minute.
+
+### Added
+
+- Exact values for powers of x times ⌊1/x^q⌋, such as 1/x − ⌊1/x⌋, for e^(−x⁴) and for sin(e^(1/x))/x². Numbers for waves inside a formula, such as |sin(x)|/x² up to infinity.
+- Most exact values that were called too complex are shown, in as many lines as they need.
+- An antiderivative says where it holds: between its jumps, and with ln|u| where u is negative. A lesson splits where the integrand is infinite.
+
 ## [2.0.3] - 2026-12-31
 
 ### Removed

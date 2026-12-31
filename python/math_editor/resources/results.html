@@ -53,7 +53,7 @@
       .summary-item { display: block; border-bottom: 0; border-right: 1px solid var(--border); }
       .summary-item:last-child { border-right: 0; }
     }
-    .value { min-height: 39px; padding: 3px 8px; display: grid; align-items: center; overflow-x: auto; }
+    .value { min-height: 39px; padding: 3px 8px; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; overflow-x: auto; }
     .value .step-detail { white-space: normal; font-size: 12px; }
     .step-detail.warning { color: #b00000; font-weight: bold; }
     .step-detail.ok { color: #006400; font-weight: bold; }
@@ -151,6 +151,7 @@
         field.setAttribute('tabindex', '-1');
         field.setValue(item.latex, {format: 'latex', silenceNotifications: true});
         container.appendChild(field);
+        if (container.classList.contains('value')) wrapLongValue(container, item.latex);
         addNote(container, item, labels);
         for (const key of item.explained || []) addNote(container, {note_key: key}, labels);
         return;
@@ -253,14 +254,28 @@
       return [...parts, latex.slice(start)];
     }
 
-    const wrap = new ResizeObserver(entries => {
+    // A long value goes on in the next line instead of running out of its box.
+    function wrapLongValue(container, latex) {
+      const line = document.createElement('div');
+      line.className = 'step-formula';
+      line.source = latex;
+      line.appendChild(container.lastElementChild);
+      container.appendChild(line);
+      wrapValues.observe(line);
+      wrapValues.observe(line.firstElementChild);
+    }
+
+    const wrap = new ResizeObserver(wrapEntries);
+    const wrapValues = new ResizeObserver(wrapEntries);
+
+    function wrapEntries(entries, observer) {
       for (const {target} of entries) {
         const line = target.closest('.step-formula');
         if (!line || !line.isConnected) continue;
         const field = line.firstElementChild;
         if (!field || !line.clientWidth || field.offsetWidth <= line.clientWidth) continue;
-        wrap.unobserve(line);
-        wrap.unobserve(field);
+        observer.unobserve(line);
+        observer.unobserve(field);
         const pieces = terms(line.source);
         if (!pieces.length) continue;
         line.className = 'formula-lines';
@@ -270,7 +285,7 @@
           return group.firstElementChild;
         }));
       }
-    });
+    }
 
     function renderSteps(model, labels, part) {
       wrap.disconnect();
