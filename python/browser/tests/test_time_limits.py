@@ -75,6 +75,12 @@ class TimeLimitTests(unittest.TestCase):
             raise ValueError
         self.assertIsNone(sys.monitoring.get_tool(sys.monitoring.OPTIMIZER_ID))
 
+    def test_nested_roots_have_the_time_of_a_slow_phone(self):
+        with patch.object(integral_dispatcher, "SYMPY_SECONDS", 0.05):
+            result = auto("(x^(1/3)-1)^(1/3)", "-8", "8")
+        self.assertEqual(result["raw_type"], "exact")
+        self.assertAlmostEqual(result["numeric_value"], -5.68264481665, 9)
+
     def test_the_number_comes_when_sympy_runs_out_of_time(self):
         started = time.monotonic()
         with patch.object(integral_dispatcher, "SYMPY_SECONDS", 1.0):
