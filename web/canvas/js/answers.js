@@ -4,6 +4,8 @@ import {numberText} from "./number.js";
 
 const DECIMAL = /^-?\d+\.\d+$/;
 const INTEGER = /^-?\d+$/;
+// "≈ 0.333", or "= 0.25" where the decimal is the value itself.
+const NUMBER = /^(\\approx|=) /;
 
 // "≈ 0.78 (± 3·10⁻¹¹)" as two parts, which fit a narrow bar.
 const numberParts = (latex) => {
@@ -51,7 +53,7 @@ export function answerParts(state, labels, before = null) {
     // 5.0 from a function with decimals is no better than 5.
     const plain = DECIMAL.test(exact.latex);
     parts.push({latex: `=${plain ? String(Number(exact.latex)) : exact.latex}`});
-    const says = number.latex?.startsWith("\\approx") && !plain && !INTEGER.test(exact.latex);
+    const says = NUMBER.test(number.latex) && !plain && !INTEGER.test(exact.latex);
     if (says) parts.push(...numberParts(number.latex));
   } else {
     // FriCAS may have found the exact form that the others missed.
@@ -99,10 +101,10 @@ export function copyTexts(state) {
   if (state.fricas?.fills) {
     Object.assign(found, {answer: state.fricas.text, latex: state.fricas.latex});
   } else if (exact.latex) Object.assign(found, {answer: plain, latex: exact.latex});
-  if (result.latex?.startsWith("\\approx")) {
+  if (NUMBER.test(result.latex)) {
     const [{latex}] = numberParts(result.latex);
     // -1.35 \cdot 10^{-13} as -1.35e-13.
-    found.number = latex.replace("\\approx", "").replace(/\s*\\cdot 10\^\{(-?\d+)\}/, "e$1").trim();
+    found.number = latex.replace(NUMBER, "").replace(/\s*\\cdot 10\^\{(-?\d+)\}/, "e$1").trim();
   }
   if (found.number === found.latex) delete found.number;
   return Object.fromEntries(Object.entries(found).filter(([, text]) => text));
@@ -114,5 +116,5 @@ export function titleLatex(line, state) {
   const {exact, result: number} = state.result.model;
   if (state.fricas?.fills) return `${line}=${state.fricas.latex}`;
   if (exact.latex) return `${line}=${exact.latex}`;
-  return number.latex?.startsWith("\\approx") ? `${line}${numberParts(number.latex)[0].latex}` : line;
+  return NUMBER.test(number.latex) ? `${line}${numberParts(number.latex)[0].latex}` : line;
 }

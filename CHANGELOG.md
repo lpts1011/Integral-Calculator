@@ -26,11 +26,38 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [2.0.2] - unreleased
 
-### Changed
+Everything that was there twice, or said something else than it did.
+
+### Names
 
 - The mode for one integral is called **Calculator** again, beside **Canvas**.
-- The menu Mode is gone: the two buttons at the top do the same. Their shortcuts stay.
-- Show Steps is gone: the steps are always under the graph. **Copy result** has **All steps** now.
+- Canvas: **New** is called **Clear**, because it empties the sheet. **+** and **New Sheet** add one.
+- The same words in both modes and in the app: **Animate**, **Reset view**, **Save graph**, **Compare engines** and **Compare methods**.
+- The key **log** was the same as **ln**. It is **log₁₀** now. Typing log(x) still means ln(x).
+
+### Removed
+
+- The menu Mode, which repeated the two buttons at the top. Their shortcuts stay.
+- Show Steps, which repeated the steps under the graph. **Copy result** has **All steps** now.
+- Complex Mode in the app. **More options** has the methods, the engines and the step size, as on the website.
+- The row Total Time, which repeated the status bar, and the panel "Engine: browser" in Canvas.
+- The second About window and the second name of the help in the app, and two buttons of the drawing library under the graph.
+
+### Results
+
+- A row that would only repeat the other is not shown: an antiderivative and a whole number stand there once.
+- 0.25 is "= 0.25" when the answer is 1/4, not "≈ 0.25".
+- A divergent integral no longer says "Exact Result: Not available" first.
+- The same method is not offered twice. For sin(x)·cos(x) there are two, u = sin(x) and u = cos(x).
+- Choosing another method, engine or step marks the shown result as old.
+
+### Fixed
+
+- Compare Engines and Compare Methods keep the answer, the steps and the graph on the website.
+- Open in Canvas and Open in Calculator take the method, the engine and the step along.
+- A click in the app's history only marks a row. Before, it replaced the input, also when you wanted to delete the row. A double-click opens it.
+- The website's calculator saves the graph as a PNG, as Canvas does.
+- After Reset the app's status bar no longer shows the last method and time.
 
 ## [2.0.1] - 2026-12-31
 

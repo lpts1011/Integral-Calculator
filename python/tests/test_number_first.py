@@ -132,11 +132,11 @@ class NumberFirstTabTests(unittest.TestCase):
         self.assertNotIn("exact_pending", last)
         self.assertAlmostEqual(last["numeric_value"], 12.8234664195, places=8)
 
-    def test_indefinite_and_complex_mode_do_not_show_a_number_first(self):
+    def test_indefinite_and_one_engine_do_not_show_a_number_first(self):
         self.start("x^x", "", "")
         self.assertFalse(self.tab._number_timer.isActive())
         self.final()
-        self.tab.set_mode("complex")
+        self.tab.set_method("Auto", "rubi")
         self.start()
         self.assertFalse(self.tab._number_timer.isActive())
 

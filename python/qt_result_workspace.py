@@ -288,7 +288,6 @@ class ResultWorkspace(_MathPage):
         keys = (
             "exact_result",
             "integral_result",
-            "total_time",
             "integration_steps",
             "no_result",
             "not_available",

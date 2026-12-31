@@ -185,7 +185,7 @@ test.describe("graph", () => {
     await page.getByRole("button", {name: "Zoom out"}).click();
     expect((await view(page)).scale).toBeCloseTo(start.scale, 6);
     await drag(page, "#graph canvas", 100, 50);
-    await page.getByRole("button", {name: "Starting view"}).click();
+    await page.getByRole("button", {name: "Reset view"}).click();
     expect(await view(page)).toEqual(start);
   });
 });

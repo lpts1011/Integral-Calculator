@@ -151,8 +151,8 @@ class Check:
             raise AssertionError("Canvas was loaded before it was wanted")
         self.window.set_mode(CANVAS)
         self.script_until("document.body?.dataset.engine === 'ready'", 40, "Canvas")
-        engine = self.script_until("document.getElementById('engine').textContent", 40, "engine")
-        if engine != "Engine: Integral Calculator":
+        engine = self.script_until("document.body.dataset.runs", 40, "engine")
+        if engine != "app":
             raise AssertionError(engine)
         background = self.script("getComputedStyle(document.body).getPropertyValue('--bg').trim()")
         if {background, self.window.calculator.theme["bg"]} != {DESKTOP_GRAY}:
@@ -177,7 +177,10 @@ class Check:
         if answer != r"\frac{8}{3}":
             raise AssertionError(answer)
         self.found["canvas"] = answer
-        self.found["canvas_engines"] = self.script("document.getElementById('engine').title")
+        self.found["canvas_engines"] = self.script(
+            "[...document.querySelector('[data-part=engine]').options].slice(1)"
+            ".map((option) => option.text).join(', ')"
+        )
         self.found["canvas_lines"] = self.script("JSON.stringify(sheet.lines.map((l) => l.latex))")
         self.picture(folder / "canvas.png")
         self.check_canvas_engine()

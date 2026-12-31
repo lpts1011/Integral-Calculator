@@ -63,7 +63,6 @@ LABEL_KEYS = (
     "solution_methods",
     "exact_result",
     "integral_result",
-    "total_time",
     "integration_steps",
     "no_result",
     "stale_note",

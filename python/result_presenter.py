@@ -15,7 +15,7 @@ from real_roots import power_form, real_odd_roots
 from symbolic_methods import indefinite_integral, real_antiderivative
 from time_limits import time_limit
 
-from solving.core.numbers import Float, oo
+from solving.core.numbers import Float, Rational, oo
 from solving.core.singleton import S
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
@@ -91,6 +91,13 @@ def _numeric_value(record: dict[str, Any]) -> float | Float | None:
     return None
 
 
+def _is_decimal(expr, value: float | Float) -> bool:
+    """Whether the number that is shown is the exact value itself, as 0.25 is 1/4."""
+    if expr is None or not expr.is_Rational or isinstance(value, Float):
+        return False
+    return Rational(f"{value:.12g}") == expr
+
+
 def _number_latex(value: float | Float) -> str:
     if isinstance(value, Float):
         return rf"\approx {latex(value.evalf(12))}"
@@ -107,6 +114,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             "elapsed": None,
             "analysis": [],
             "steps": [],
+            "hidden": ["result"],
             "steps_state": "hidden",
         }
 
@@ -115,6 +123,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     exact: dict[str, str]
     result: dict[str, str]
     numeric = _numeric_value(record)
+    exact_expr = None
 
     if record_type in ("numerical", "comparison") or unavailable:
         exact = {"text_key": "not_available"}
@@ -154,6 +163,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         estimate = record.get("error")
         if estimate is not None and math.isfinite(float(estimate)) and float(estimate) > 0:
             result["latex"] += rf" \quad (\pm {_short_number(float(estimate))})"
+        if "latex" in exact and _is_decimal(exact_expr, numeric):
+            result = {"latex": f"= {numeric:.12g}"}
         diagnostics = record.get("diagnostics") or {}
         if diagnostics:
             result["detail"] = (
@@ -168,7 +179,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     elif record_type == "comparison":
         result = {"text_key": "comparison_complete"}
     elif record.get("raw_type") == "divergent":
-        result = {"text_key": "divergent"}
+        notes = ("note_key", "note_class", "engine")
+        result = {"text_key": "divergent", **{k: exact.pop(k) for k in notes if k in exact}}
     elif unavailable:
         result = {"text_key": "not_available"}
     else:
@@ -198,6 +210,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
         "elapsed": elapsed,
         "analysis": analysis_lines(record.get("analysis")),
         "steps": [],
+        # Rows of the table that have nothing of their own to say.
+        "hidden": _hidden_rows(record, exact, result, exact_expr),
         "steps_state": (
             "loading"
             if supports_symbolic_steps(record) or record.get("exact_pending")
@@ -211,6 +225,23 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             "note_key": "principal_value_note",
         }
     return summary
+
+
+def _hidden_rows(record, exact, result, exact_expr) -> list[str]:
+    if exact.get("text_key") and exact.get("text_key") == result.get("text_key"):
+        if len(exact) >= len(result):
+            return ["result"]  # The first row has the note.
+        return ["exact"]
+    if "text_key" in exact and (
+        record.get("raw_type") == "divergent"
+        or str(record.get("type")) in ("numerical", "comparison")
+    ):
+        return ["exact"]  # There is no such value, or nobody looked for one.
+    if "latex" in exact and (
+        str(record.get("type")) == "indefinite" or getattr(exact_expr, "is_Integer", False)
+    ):
+        return ["result"]  # It would be the same again.
+    return []
 
 
 def _engine_name(record: dict[str, Any]) -> str:
@@ -824,6 +855,12 @@ def build_methods(
             return
         label = label or method_label(steps)
         signature = tuple(step["key"] for step in steps)
+        for method in methods:
+            # The same way twice. The one that names u and dv teaches more.
+            if method["label"] == label and "step_parts" in signature:
+                if all(step["key"] != "step_parts" for step in method["steps"]):
+                    method["steps"] = explain_steps(steps)
+                return
         if signature in seen or label in seen or (methods and len(steps) > longest):
             return
         seen.update((signature, label))

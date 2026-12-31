@@ -47,7 +47,9 @@
       .label { padding: 2px 5px; }
     }
     @media (min-width: 760px) {
-      .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(120px, .55fr); }
+      /* As many columns as there are rows to show. */
+      .summary { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+      .summary .principal-value { grid-row: 2; grid-column: 1 / span 2; }
       .summary-item { display: block; border-bottom: 0; border-right: 1px solid var(--border); }
       .summary-item:last-child { border-right: 0; }
     }
@@ -57,7 +59,6 @@
     .step-detail.ok { color: #006400; font-weight: bold; }
     #result math-field { color: var(--accent); }
     #fricas.warning .plain-value { color: #b00000; font-weight: bold; }
-    .time-value { font-size: 16px; font-variant-numeric: tabular-nums; }
     math-field {
       display: block;
       min-width: min-content;
@@ -121,7 +122,6 @@
   <section class="summary">
     <div class="summary-item"><div class="label" id="exact-label"></div><div class="value" id="exact"></div></div>
     <div class="summary-item"><div class="label" id="result-label"></div><div class="value" id="result"></div></div>
-    <div class="summary-item"><div class="label" id="time-label"></div><div class="value time-value" id="elapsed"></div></div>
     <div class="summary-item principal-value" id="pv-item" hidden><div class="label" id="pv-label"></div><div class="value" id="pv"></div></div>
     <div class="summary-item" id="fricas-item" hidden><div class="label" id="fricas-label"></div><div class="value" id="fricas"></div></div>
   </section>
@@ -370,16 +370,12 @@
       document.body.dataset.part = part;
       document.getElementById('exact-label').textContent = labels.exact_result;
       document.getElementById('result-label').textContent = labels.integral_result;
-      document.getElementById('time-label').textContent = labels.total_time;
       document.getElementById('steps-label').textContent = labels.integration_steps;
       setMath(document.getElementById('exact'), model.exact, labels);
       setMath(document.getElementById('result'), model.result, labels);
-      const elapsed = document.getElementById('elapsed');
-      const timed = model.elapsed != null;
-      // A missing time is a note, not a number: show it like the other notes.
-      elapsed.classList.toggle('time-value', timed);
-      elapsed.classList.toggle('plain-value', !timed);
-      elapsed.textContent = timed ? `${Number(model.elapsed).toFixed(3)} s` : labels.not_available;
+      for (const row of ['exact', 'result']) {
+        document.getElementById(row).parentElement.hidden = (model.hidden || []).includes(row);
+      }
       // A Divergent integral can still have a Cauchy principal value; it is shown beside it.
       const pvItem = document.getElementById('pv-item');
       pvItem.hidden = !model.principal_value;

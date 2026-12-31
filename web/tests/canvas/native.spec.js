@@ -10,7 +10,7 @@ test.beforeEach(async ({page}) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   await page.goto("./");
-  await expect(page.locator("#engine")).toHaveText("Engine: Integral Calculator", SOLVED);
+  await expect(page.locator("body")).toHaveAttribute("data-runs", "app", SOLVED);
   await expect(page.locator("body")).toHaveAttribute("data-engine", "ready", SOLVED);
   await page.waitForTimeout(100);
 });
@@ -52,7 +52,7 @@ test("one engine can be chosen, and all four are compared", async ({page}) => {
   await expect(page.getByLabel("Engine:").locator("option")).toHaveCount(5);
   await page.getByLabel("Engine:").selectOption("giac");
   await expect(answer(page)).toContainText("✓ Giac · checked numerically", SOLVED);
-  await page.getByRole("button", {name: "Compare Engines"}).click();
+  await page.getByRole("button", {name: "Compare engines"}).click();
   await expect(page.locator(".comparison tr")).toHaveCount(5, SOLVED);
   await expect(page.locator(".comparison")).toContainText("4 engines agree");
 });

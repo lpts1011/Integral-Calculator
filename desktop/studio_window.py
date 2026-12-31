@@ -110,6 +110,10 @@ CANVAS_ACTIONS = (
     ("help", "Examples", "", "open-examples"),
     ("help", "Canvas Help", "F1", "open-help"),
 )
+# The selected integral of the sheet and how it is solved, or null.
+CHOSEN_INTEGRAL = (
+    "(window.chosenIntegral?.() ? {...window.chosenIntegral(), ...window.chosenWay()} : null)"
+)
 OPEN_IN = ("Open in Canvas", "Open in Calculator")
 
 ABOUT = f"""{NAME}
@@ -450,7 +454,8 @@ QPushButton:checked {{
         about = QAction(f"About {NAME}", self)
         about.setMenuRole(QAction.MenuRole.AboutRole)
         about.triggered.connect(lambda: QMessageBox.about(self, NAME, ABOUT))
-        calculator.about_action.setMenuRole(QAction.MenuRole.NoRole)
+        # One program, one window about it.
+        calculator.help_menu.removeAction(calculator.about_action)
         self.updates = Updates(self, VERSION)
         check = QAction("Check for Updates…", self)
         check.setMenuRole(QAction.MenuRole.NoRole)
@@ -542,7 +547,7 @@ QPushButton:checked {{
     def open_in_other_mode(self) -> None:
         if self.mode == CANVAS:
             self.canvas.page().runJavaScript(
-                "JSON.stringify(window.chosenIntegral?.() ?? null)", self._open_in_integral
+                f"JSON.stringify({CHOSEN_INTEGRAL})", self._open_in_integral
             )
             return
         request = self.calculator.chosen_integral()
@@ -554,7 +559,7 @@ QPushButton:checked {{
         if (before := self.calculator.came_from_canvas()) is not None:
             # Going back with the same integral adds no second line, however it is written.
             same = json.dumps(json.dumps(before, separators=(",", ":"), ensure_ascii=False))
-            code = f"if (JSON.stringify(chosenIntegral()) !== {same}) {code}"
+            code = f"if (JSON.stringify({CHOSEN_INTEGRAL}) !== {same}) {code}"
         if self.ready:
             self.canvas.page().runJavaScript(code)
         else:

@@ -29,7 +29,6 @@ from parameter_utils import assignment_texts, parameter_names
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QComboBox,
     QDialog,
     QGridLayout,
@@ -43,7 +42,6 @@ from PySide6.QtWidgets import (
     QSlider,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -77,7 +75,9 @@ FIELDS = (
 LETTERS_DELAY_MS = 500
 NUMBER_FIRST_DELAY_MS = 500
 
-# The methods whose subintervals (or samples) come from complex mode's step size Δx;
+# Auto asks every engine.
+AUTO_ENGINE = "auto"
+# The methods whose subintervals (or samples) come from the step size Δx;
 # the others choose their own steps.
 STEP_METHODS = ("Trapezoidal", "Simpson", "Rectangle", "Simpson 3/8", "Monte Carlo")
 
@@ -157,12 +157,12 @@ class IntegralTab(QWidget):
     plot_clear_requested = Signal()
     # "a=2, b=pi", whenever it changes; the window shows a row for each.
     parameters_text_changed = Signal(str)
-    # Complex mode: the pieces a fixed rule integrated (complex_mode_info.Shapes).
+    # The pieces a fixed rule integrated (complex_mode_info.Shapes).
     rule_shapes_requested = Signal(object)
     reset_requested = Signal()
     # True when the inputs were edited after the shown result was calculated.
     stale_changed = Signal(bool)
-    # Show Animation was pressed: play (or stop) the area sweep on the graph.
+    # Animate was pressed: play (or stop) the area sweep on the graph.
     animation_requested = Signal()
     # A new calculation started: stop the animation of the previous result.
     animation_stop_requested = Signal()
@@ -236,99 +236,69 @@ class IntegralTab(QWidget):
         self.calculate_button.clicked.connect(self.calculate)
         self.reset_button.clicked.connect(self.reset_requested.emit)
 
-        self.method_label = QLabel(self)
-        self.method_combo = QComboBox(self)
-        self.method_combo.addItems((AUTO_METHOD, *NUMERICAL_METHODS))
-        self.compare_button = QPushButton(self)
-        self.compare_button.clicked.connect(self.compare_methods)
+        # More options: Auto with all engines or one of them, or a numerical method with
+        # its step size, and the comparison of either.
         self.options_panel = QWidget(self)
-        hboxOptions = QHBoxLayout(self.options_panel)
-        hboxOptions.setContentsMargins(0, 0, 0, 0)
-        hboxOptions.addWidget(self.method_label)
-        hboxOptions.addWidget(self.method_combo, stretch=1)
-        hboxOptions.addWidget(self.compare_button)
-        self.options_panel.hide()
-        self.options_button.toggled.connect(self.options_panel.setVisible)
-
-        # Complex mode replaces the Options row: the Symbolic tab runs one chosen
-        # engine, the Numerical tab one chosen method with a step size.
-        self._mode = "simple"
-        self.mode_tabs = QTabWidget(self)
-        self.mode_tabs.setObjectName("complexModeTabs")
-        wndSymbolic = QWidget(self.mode_tabs)
-        vboxSymbolic = QVBoxLayout(wndSymbolic)
-        self.engine_label = QLabel(wndSymbolic)
-        vboxSymbolic.addWidget(self.engine_label)
-        # One card per engine, saying what it is good at, so the choice is informed.
-        # Engines without a runtime (Giac and FriCAS on Windows) stay, greyed out.
-        gridEngines = QGridLayout()
-        self.engine_group = QButtonGroup(self)
-        self.engine_cards: dict[str, QPushButton] = {}
-        for iEngine, szEngine in enumerate(SYMBOLIC_ENGINES):
-            btnCard = QPushButton(wndSymbolic)
-            btnCard.setObjectName("engineCard")
-            btnCard.setCheckable(True)
-            btnCard.setStyleSheet("text-align: left; padding: 5px 8px; font-size: 11px;")
-            # Both columns fit the width there is.
-            btnCard.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            btnCard.setEnabled(engine_choice.engine_available(szEngine))
-            self.engine_group.addButton(btnCard)
-            gridEngines.addWidget(btnCard, iEngine // 2, iEngine % 2)
-            self.engine_cards[szEngine] = btnCard
-        self.engine_cards["sympy"].setChecked(True)
-        vboxSymbolic.addLayout(gridEngines)
-        # Every engine on the same integral, each answer checked the same way.
-        self.compare_engines_button = QPushButton(wndSymbolic)
-        self.compare_engines_button.setObjectName("compareEnginesButton")
-        self.compare_engines_button.clicked.connect(self.compare_engines)
-        hboxEngines = QHBoxLayout()
-        hboxEngines.addStretch(1)
-        hboxEngines.addWidget(self.compare_engines_button)
-        vboxSymbolic.addLayout(hboxEngines)
-        wndNumerical = QWidget(self.mode_tabs)
-        vboxNumerical = QVBoxLayout(wndNumerical)
-        hboxNumerical = QHBoxLayout()
-        self.numerical_label = QLabel(wndNumerical)
-        self.numerical_combo = QComboBox(wndNumerical)
-        self.numerical_combo.addItems(NUMERICAL_METHODS)
-        # A long method name must not make the column wider than the window gives it.
-        self.numerical_combo.setSizeAdjustPolicy(
+        self.method_label = QLabel(self.options_panel)
+        self.method_combo = QComboBox(self.options_panel)
+        self.method_combo.addItems((AUTO_METHOD, *NUMERICAL_METHODS))
+        # A long name must not make the column wider than the window gives it.
+        self.method_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.numerical_combo.setMinimumContentsLength(8)
-        self.step_label = QLabel(wndNumerical)
-        self.step_edit = QLineEdit(wndNumerical)
+        self.method_combo.setMinimumContentsLength(8)
+        self.compare_button = QPushButton(self.options_panel)
+        self.compare_button.setObjectName("compareButton")
+        self.compare_button.clicked.connect(self._compare)
+        self.engine_label = QLabel(self.options_panel)
+        self.engine_combo = QComboBox(self.options_panel)
+        for engine in (AUTO_ENGINE, *SYMBOLIC_ENGINES):
+            self.engine_combo.addItem(ENGINE_NAMES.get(engine, "Auto"), engine)
+        for index, engine in enumerate(SYMBOLIC_ENGINES, 1):
+            # Engines without a runtime (Giac and FriCAS on Windows) stay, greyed out.
+            item = self.engine_combo.model().item(index)
+            item.setEnabled(engine_choice.engine_available(engine))
+        self.engine_note = QLabel(self.options_panel)
+        self.engine_note.setObjectName("engineNote")
+        self.engine_note.setWordWrap(True)
+        self.step_label = QLabel(self.options_panel)
+        self.step_edit = QLineEdit(self.options_panel)
         self.step_edit.setObjectName("stepSizeField")
         self.step_edit.setFixedWidth(
             self.step_edit.fontMetrics().horizontalAdvance("0.000001") + 24
         )
         self.step_edit.returnPressed.connect(self.calculate)
-        self.complex_compare_button = QPushButton(wndNumerical)
-        self.complex_compare_button.clicked.connect(self.compare_methods)
-        for wndItem in (self.numerical_label, self.numerical_combo, self.step_label):
-            hboxNumerical.addWidget(wndItem, stretch=1 if wndItem is self.numerical_combo else 0)
-        hboxNumerical.addWidget(self.step_edit)
-        self.step_note = QLabel(wndNumerical)
         # What the chosen method computes, how its error falls, and what Δx will do.
-        self.step_preview = QLabel(wndNumerical)
+        self.step_preview = QLabel(self.options_panel)
         self.step_preview.setObjectName("stepPreview")
-        self.method_formula = QLabel(wndNumerical)
+        self.step_preview.setWordWrap(True)
+        self.method_formula = QLabel(self.options_panel)
         self.method_formula.setObjectName("methodFormula")
         self.method_formula.setWordWrap(True)
-        self.method_error = QLabel(wndNumerical)
+        self.method_error = QLabel(self.options_panel)
         self.method_error.setObjectName("methodError")
         self.method_error.setWordWrap(True)
-        vboxNumerical.addLayout(hboxNumerical)
-        vboxNumerical.addWidget(self.step_note)
-        vboxNumerical.addWidget(self.step_preview)
-        vboxNumerical.addWidget(self.method_formula)
-        vboxNumerical.addWidget(self.method_error)
-        vboxNumerical.addWidget(self.complex_compare_button, alignment=Qt.AlignmentFlag.AlignRight)
-        self.mode_tabs.addTab(wndSymbolic, "")
-        self.mode_tabs.addTab(wndNumerical, "")
-        self.mode_tabs.hide()
-        self.numerical_combo.currentTextChanged.connect(self._update_step_field)
-        self.step_edit.textChanged.connect(self._update_step_preview)
+        grid = QGridLayout(self.options_panel)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setColumnStretch(1, 1)
+        grid.addWidget(self.method_label, 0, 0)
+        grid.addWidget(self.method_combo, 0, 1)
+        grid.addWidget(self.compare_button, 0, 2)
+        grid.addWidget(self.engine_label, 1, 0)
+        grid.addWidget(self.engine_combo, 1, 1)
+        grid.addWidget(self.step_label, 2, 0)
+        grid.addWidget(self.step_edit, 2, 1)
+        for row, note in enumerate(
+            (self.engine_note, self.step_preview, self.method_formula, self.method_error), 3
+        ):
+            grid.addWidget(note, row, 0, 1, 3)
+        self.options_panel.hide()
+        self.options_button.toggled.connect(self.options_panel.setVisible)
+        self.method_combo.currentIndexChanged.connect(self._way_changed)
+        self.engine_combo.currentIndexChanged.connect(self._way_changed)
+        self.step_edit.textChanged.connect(self._way_changed)
+        # Whether the last calculation asked one engine or one method.
+        self._ran_chosen = False
         for edtField in (self.lower, self.upper, self.function, self.parameters):
             if hasattr(edtField, "changed"):
                 edtField.changed.connect(self._update_step_preview)
@@ -340,7 +310,7 @@ class IntegralTab(QWidget):
             edtField = getattr(self, szName)
             if hasattr(edtField, "changed"):
                 edtField.changed.connect(lambda *_args: self._check_stale())
-        self._update_step_field()
+        self._show_way()
 
         # Shown only while a calculation runs.
         self.progress_bar = QProgressBar(self)
@@ -415,7 +385,6 @@ class IntegralTab(QWidget):
         vboxMain.addLayout(hboxActions)
         vboxMain.addWidget(self.animation_panel)
         vboxMain.addWidget(self.options_panel)
-        vboxMain.addWidget(self.mode_tabs)
         vboxMain.addWidget(self.busy_panel)
         # Take only the height the content needs; the window puts the results
         # right below, and any spare height goes under them.
@@ -469,7 +438,13 @@ class IntegralTab(QWidget):
 
     def _current_inputs(self) -> tuple[str, ...]:
         fields = (self.function, self.lower, self.upper, self.parameters)
-        return (self.variable_name(), *("".join(field.get_text().split()) for field in fields))
+        return (
+            self.variable_name(),
+            *("".join(field.get_text().split()) for field in fields),
+            self.selected_method(),
+            # An engine counts only for Auto, and a step only for the rules that have one.
+            self.selected_engine() if self.selected_method() == AUTO_METHOD else self.step_text(),
+        )
 
     def _mark_calculated(self) -> None:
         self._calculated_inputs = self._current_inputs()
@@ -537,55 +512,79 @@ class IntegralTab(QWidget):
             else self.method_combo.currentText()
         )
 
-    def set_method(self, method: object) -> None:
-        iMethod = (
-            (AUTO_METHOD, *NUMERICAL_METHODS).index(method) if method in NUMERICAL_METHODS else 0
-        )
-        self.method_combo.setCurrentIndex(iMethod)
-        if iMethod:
+    def set_method(self, method: object, engine: object = AUTO_ENGINE, delta: object = "") -> None:
+        """One of the methods, or Auto with one engine or all. Shows the options if that
+        is not simply Auto."""
+        names = (AUTO_METHOD, *NUMERICAL_METHODS)
+        self.method_combo.setCurrentIndex(names.index(method) if method in names else 0)
+        index = self.engine_combo.findData(engine or AUTO_ENGINE)
+        usable = index > 0 and self.engine_combo.model().item(index).isEnabled()
+        self.engine_combo.setCurrentIndex(index if usable else 0)
+        self.step_edit.setText(str(delta or ""))
+        if self._chosen():
             self.options_button.setChecked(True)
-        # Examples fill the fields and then set the method; refresh complex mode's preview.
-        self._update_step_preview()
-
-    # Simple mode is Auto with the Options row; complex mode is the two tabs.
-
-    def mode(self) -> str:
-        return self._mode
-
-    def set_mode(self, mode: str) -> None:
-        self._mode = "complex" if mode == "complex" else "simple"
-        bComplex = self._mode == "complex"
-        self.mode_tabs.setVisible(bComplex)
-        self.options_button.setVisible(not bComplex)
-        self.options_panel.setVisible(not bComplex and self.options_button.isChecked())
-        self._update_step_preview()
+        self._way_changed()
 
     def selected_engine(self) -> str:
-        return next(e for e, btnCard in self.engine_cards.items() if btnCard.isChecked())
+        return str(self.engine_combo.currentData())
 
-    def _complex_symbolic(self) -> bool:
-        return self._mode == "complex" and self.mode_tabs.currentIndex() == 0
+    def step_text(self) -> str:
+        """The step size Δx, empty for the default or where the method has none."""
+        return self.step_edit.text().strip() if self.selected_method() in STEP_METHODS else ""
 
-    def _chosen_method(self) -> tuple[str, str]:
-        """The numerical method (or Auto) and the step size Δx, empty for the default."""
-        if self._mode != "complex":
-            return self.selected_method(), ""
-        szMethod = self.numerical_combo.currentText()
-        return szMethod, self.step_edit.text().strip() if szMethod in STEP_METHODS else ""
+    def way(self) -> dict[str, str]:
+        return {
+            "method": self.selected_method(),
+            "engine": self.selected_engine(),
+            "delta": self.step_text(),
+        }
 
-    def _update_step_field(self) -> None:
-        szMethod = self.numerical_combo.currentText()
-        bUsesStep = szMethod in STEP_METHODS
-        self.step_edit.setEnabled(bUsesStep)
-        self.step_note.setVisible(not bUsesStep)
-        szFormula, szError = METHOD_INFO[szMethod]
-        self.method_formula.setText(szFormula)
-        self.method_error.setText(szError)
+    def _one_engine(self) -> bool:
+        return self.selected_method() == AUTO_METHOD and self.selected_engine() != AUTO_ENGINE
+
+    def _chosen(self) -> bool:
+        """Whether one engine or one method is asked, instead of Auto."""
+        return self.selected_method() != AUTO_METHOD or self._one_engine()
+
+    def _way_changed(self, *_args) -> None:
+        self._show_way()
+        self._check_stale()
+
+    def _show_way(self) -> None:
+        """The options that belong to the chosen method."""
+        method, engine = self.selected_method(), self.selected_engine()
+        auto = method == AUTO_METHOD
+        for widget in (self.engine_label, self.engine_combo):
+            widget.setVisible(auto)
+        self.engine_note.setVisible(auto and engine != AUTO_ENGINE)
+        if engine != AUTO_ENGINE:
+            self.engine_note.setText(ENGINE_INFO[engine][1])
+        for widget in (self.step_label, self.step_edit):
+            widget.setVisible(method in STEP_METHODS)
+        for widget in (self.method_formula, self.method_error):
+            widget.setVisible(not auto)
+        if not auto:
+            formula, error = METHOD_INFO[method]
+            self.method_formula.setText(formula)
+            self.method_error.setText(error)
+        self.compare_button.setText(
+            self._t("compare_engines", "Compare Engines")
+            if auto
+            else self._t("compare_methods", "Compare Methods")
+        )
         self._update_step_preview()
 
+    def _compare(self) -> None:
+        if self.selected_method() == AUTO_METHOD:
+            self.compare_engines()
+        else:
+            self.compare_methods()
+
     def _update_step_preview(self, *_args) -> None:
-        if self._mode != "complex":
-            return  # Hidden in simple mode; set_mode refreshes it on the way in.
+        if self.selected_method() not in STEP_METHODS:
+            self.step_preview.setText("")
+            self.step_preview.hide()
+            return
         try:
             # The function decides where the engine splits the interval.
             context = self._read_inputs()
@@ -594,7 +593,7 @@ class IntegralTab(QWidget):
             context = {}
             szFunction = ""
         szPreview = step_preview(
-            self.numerical_combo.currentText(),
+            self.selected_method(),
             context.get("lower", self.lower.get_text()),
             context.get("upper", self.upper.get_text()),
             self.step_edit.text(),
@@ -631,19 +630,8 @@ class IntegralTab(QWidget):
         self._letters_timer.stop()
         self._remembered_values.update(assignment_texts(self.parameters.get_text()))
         self.parameters_text_changed.emit(self.parameters.get_text())
+        self.set_method(record.get("method"), record.get("engine"), record.get("delta"))
         self._mark_calculated()  # The record's own result is shown with it.
-        if self._mode != "complex":
-            self.set_method(record.get("method", AUTO_METHOD))
-        elif record.get("method") in NUMERICAL_METHODS:
-            self.mode_tabs.setCurrentIndex(1)
-            self.numerical_combo.setCurrentText(str(record["method"]))
-            self.step_edit.setText(str(record.get("delta", "")))
-        else:
-            self.mode_tabs.setCurrentIndex(0)
-            btnCard = self.engine_cards.get(str(record.get("engine")))
-            if btnCard is not None and btnCard.isEnabled():
-                btnCard.setChecked(True)
-        self._update_step_preview()
 
     def reset(self) -> None:
         self._cancel_fricas_check()
@@ -652,8 +640,6 @@ class IntegralTab(QWidget):
         self.clear_inputs()
         self.set_method(AUTO_METHOD)
         self.options_button.setChecked(False)
-        self.step_edit.clear()
-        self._update_step_preview()
         self.plot_clear_requested.emit()
 
     # Calculation lifecycle.
@@ -679,8 +665,6 @@ class IntegralTab(QWidget):
     def _numerical_inputs(
         self, method: str, context: dict[str, str], delta_text: str = "", *, cancel=None
     ):
-        if self._mode == "complex" and calculation.choose_path(AUTO_METHOD, context) == "improper":
-            raise ValueError("Use the Symbolic tab for infinite limits.")
         return prepare_tab2_inputs(
             context["resolved_func"],
             method,
@@ -720,7 +704,7 @@ class IntegralTab(QWidget):
             "playing": ("animation_stop", "■ Stop"),
             "finished": ("animation_replay", "↻ Replay"),
         }
-        szKey, szDefault = mapKeys.get(self.animation_state, ("animation_show", "▶ Show Animation"))
+        szKey, szDefault = mapKeys.get(self.animation_state, ("animation_show", "▶ Animate"))
         self.animation_button.setText(self._t(szKey, szDefault))
 
     def _set_animation_total(self, value: object) -> None:
@@ -741,7 +725,7 @@ class IntegralTab(QWidget):
         try:
             recRequest = self._read_inputs()
             szDelta = ""
-            if self._complex_symbolic():
+            if self._one_engine():
                 szEngine = self.selected_engine()
                 szPath = calculation.choose_path(AUTO_METHOD, recRequest)
 
@@ -755,7 +739,7 @@ class IntegralTab(QWidget):
                     )
 
             else:
-                szMethod, szDelta = self._chosen_method()
+                szMethod, szDelta = self.selected_method(), self.step_text()
                 szPath = calculation.choose_path(szMethod, recRequest)
                 if szPath == "numerical":
                     # Checks the inputs now, so a bad entry shows its error at once.
@@ -769,11 +753,12 @@ class IntegralTab(QWidget):
             return
         self._request_inputs = self._current_inputs()
         self._check_stale()
-        # The FriCAS verification box belongs to Auto; complex mode asked one engine.
-        self._start_fricas_check(szPath if self._mode == "simple" else "numerical", recRequest)
+        # The FriCAS verification box belongs to Auto, not to one engine or method.
+        self._ran_chosen = self._chosen()
+        self._start_fricas_check("numerical" if self._ran_chosen else szPath, recRequest)
         self._expect_exact(szPath, recRequest)
         request_id = self.calc_id
-        if self._mode == "simple" and szPath != "numerical":
+        if not self._ran_chosen and szPath != "numerical":
             recRequest["_progress"] = lambda message: self.progress_changed.emit(
                 request_id, message
             )
@@ -807,7 +792,7 @@ class IntegralTab(QWidget):
         self._awaiting_exact = self.calc_id
         self._provisional = None
         bNumberFirst = (
-            self._mode == "simple"
+            not self._ran_chosen
             and path in ("exact", "improper")
             and bool(context.get("lower") and context.get("upper"))
         )
@@ -877,7 +862,7 @@ class IntegralTab(QWidget):
         self.follow_letters()
         self._start_fricas_check("numerical", {})
         try:
-            szDelta = self._chosen_method()[1] if self._mode == "complex" else ""
+            szDelta = self.step_text()
             context = self._read_inputs()
             cancel = threading.Event()
             recInput = self._numerical_inputs(AUTO_METHOD, context, szDelta, cancel=cancel)
@@ -1160,10 +1145,8 @@ class IntegralTab(QWidget):
         self.recalculate()
 
     def method_text(self) -> str:
-        if self._mode == "complex":
-            if self._complex_symbolic():
-                return ENGINE_NAMES[self.selected_engine()]
-            return self.numerical_combo.currentText()
+        if self._one_engine():
+            return ENGINE_NAMES[self.selected_engine()]
         return self.method_combo.currentText()
 
     def _freeze_end(self) -> None:
@@ -1220,15 +1203,15 @@ class IntegralTab(QWidget):
             record["fricas_pending"] = True
         if delta:
             record["delta"] = delta
-        if self._mode == "complex":
-            record["mode"] = "complex"
+        if self._ran_chosen:
+            record["mode"] = "complex"  # The name in the histories of earlier versions.
         value = str(record["display_value"])
         if value == calculation.DIVERGENT:
             value = history_word("divergent", "Divergent")
         value = swap_math(value, variable)
         shown = swap_math(record["shown_func"], variable)
         d = f"d{variable}"
-        # Complex mode: the engine that was asked, and why it gave nothing if it did not.
+        # The engine that was asked, and why it gave nothing if it did not.
         szEngine = record.get("engine")
         szTag = f" [{ENGINE_NAMES.get(szEngine, szEngine)}]" if szEngine else ""
         if failure := record.get("engine_failure"):
@@ -1280,7 +1263,7 @@ class IntegralTab(QWidget):
             self.plot_clear_requested.emit()
         else:
             self.plot_requested.emit(*request)
-            if record["type"] == "numerical" and self._mode == "complex":
+            if record["type"] == "numerical":
                 shapes = rule_shapes(
                     str(record["resolved_func"]), str(record["method"]), record["segments"]
                 )
@@ -1335,13 +1318,11 @@ class IntegralTab(QWidget):
                 ),
             )
         )
-        # Complex mode: most accurate first, with the most accurate and fastest marked.
-        aNotes = [""] * len(rows)
-        if self._mode == "complex":
-            aRanked = rank_comparison(rows)
-            rows = [recRow for recRow, _note in aRanked]
-            aNotes = [szNote for _row, szNote in aRanked]
-            aColumns = (*aColumns, self._t("comparison_note", "Note"))
+        # Most accurate first, with the most accurate and the fastest marked.
+        aRanked = rank_comparison(rows)
+        rows = [recRow for recRow, _note in aRanked]
+        aNotes = [szNote for _row, szNote in aRanked]
+        aColumns = (*aColumns, self._t("comparison_note", "Note"))
         tblMethods = QTableWidget(len(rows), len(aColumns), dlgCompare)
         tblMethods.setHorizontalHeaderLabels(aColumns)
         for iRow, recMethod in enumerate(rows):
@@ -1353,9 +1334,8 @@ class IntegralTab(QWidget):
                 f"{recMethod['time']:.6f}s",
                 recMethod.get("evaluations", 0),
                 recMethod["status"],
+                aNotes[iRow],
             )
-            if self._mode == "complex":
-                aValues = (*aValues, aNotes[iRow])
             for iCol, strCell in enumerate(aValues):
                 tblMethods.setItem(iRow, iCol, QTableWidgetItem(str(strCell)))
         QVBoxLayout(dlgCompare).addWidget(tblMethods)
@@ -1379,28 +1359,19 @@ class IntegralTab(QWidget):
         self.options_button.setText(self._t("more_options", "More options"))
         self.method_label.setText(self._t("method", "Method:"))
         self.method_combo.setItemText(0, self._t("method_auto", "Auto (exact when possible)"))
-        self.compare_button.setText(self._t("compare_methods", "Compare Methods"))
-        self.mode_tabs.setTabText(0, self._t("mode_symbolic", "Symbolic"))
-        self.mode_tabs.setTabText(1, self._t("mode_numerical", "Numerical"))
         self.engine_label.setText(self._t("engine", "Engine:"))
+        self.engine_combo.setItemText(0, self._t("engine_auto", "Auto (all, checked)"))
         szUnavailable = self._t("engine_unavailable_tip", "Not available on this computer")
-        for szEngine, btnCard in self.engine_cards.items():
-            szStrength, szAbout = ENGINE_INFO[szEngine]
-            szLine = szStrength if btnCard.isEnabled() else szUnavailable
-            btnCard.setText(f"{ENGINE_NAMES[szEngine]}\n{szLine}")
-            btnCard.setToolTip(szAbout if btnCard.isEnabled() else f"{szAbout} {szUnavailable}.")
-        self.numerical_label.setText(self._t("method", "Method:"))
+        for index, engine in enumerate(SYMBOLIC_ENGINES, 1):
+            szStrength, szAbout = ENGINE_INFO[engine]
+            usable = self.engine_combo.model().item(index).isEnabled()
+            self.engine_combo.setItemText(
+                index, f"{ENGINE_NAMES[engine]} · {szStrength if usable else szUnavailable}"
+            )
+            self.engine_combo.setItemData(index, szAbout, Qt.ItemDataRole.ToolTipRole)
         self.step_label.setText(self._t("step_size", "Step size Δx:"))
         self.step_edit.setPlaceholderText(self._t("step_default", "default"))
-        self.step_note.setText(self._t("step_not_used", "This method chooses its own steps"))
-        self.complex_compare_button.setText(self._t("compare_methods", "Compare Methods"))
-        self.compare_engines_button.setText(self._t("compare_engines", "Compare Engines"))
-        self.compare_engines_button.setToolTip(
-            self._t(
-                "compare_engines_tip",
-                "Run every engine on this integral and check each answer the same way",
-            )
-        )
+        self._show_way()
         self.cancel_button.setText(self._t("cancel_calculation", "Cancel calculation"))
         self._update_animation_text()
         self.speed_label.setText(self._t("animation_speed", "Speed:"))

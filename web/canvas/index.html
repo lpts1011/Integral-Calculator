@@ -35,7 +35,7 @@
   <span class="groove"></span>
   <button type="button" class="button" id="undo" title="Undo the last change" disabled>Undo</button>
   <button type="button" class="button" id="redo" title="Make the change again" disabled>Redo</button>
-  <button type="button" class="button" id="new" title="Start an empty sheet">New</button>
+  <button type="button" class="button" id="new" title="Remove all lines of this sheet">Clear</button>
   <span class="groove"></span>
   <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
   <button type="button" class="button" id="open-history">History</button>
@@ -58,7 +58,7 @@
   <section id="graph" aria-labelledby="graph-title">
     <div class="titlebar">
       <h2 id="graph-title">Function Graph</h2>
-      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ <span class="long">Animation</span><span class="short">Play</span></button>
+      <button type="button" class="button caption wide" id="animate" title="Show how the area adds up" disabled>▶ Animate</button>
       <input type="range" id="speed" min="0" step="1" aria-label="Animation speed" title="Animation speed, from 0.2× to 10×">
       <span id="speed-text"></span>
       <button type="button" class="button caption" id="back" aria-label="Previous view" title="Previous view">←</button>
@@ -67,8 +67,8 @@
       <button type="button" class="button caption wide" id="fit" title="Fit the selected integral or curve">Fit</button>
       <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-      <button type="button" class="button caption wide" id="home" aria-label="Starting view" title="Starting view">Reset<span class="long"> view</span></button>
-      <button type="button" class="button caption wide" id="save-graph" title="Save the graph as a picture">Save</button>
+      <button type="button" class="button caption wide" id="home" aria-label="Reset view" title="Reset view"><span class="long">Reset view</span><span class="short">↺</span></button>
+      <button type="button" class="button caption wide" id="save-graph" aria-label="Save graph" title="Save the graph as a picture (PNG)">Save<span class="long"> graph</span></button>
     </div>
     <div class="view"><canvas></canvas></div>
     <div id="legend" hidden></div>
@@ -83,8 +83,8 @@
       <label>Method: <select data-part="method"><option>Auto</option></select></label>
       <label data-part="symbolic">Engine: <select data-part="engine"><option value="">Auto</option></select></label>
       <label data-part="step" hidden>Step Δx: <input type="text" data-part="delta" placeholder="Default" autocomplete="off"></label>
-      <button type="button" class="button" data-part="methods" aria-label="Compare Methods">Compare</button>
-      <button type="button" class="button" data-part="engines" aria-label="Compare Engines" title="Compare the engines">Compare</button>
+      <button type="button" class="button" data-part="methods">Compare methods</button>
+      <button type="button" class="button" data-part="engines" title="Compare the engines">Compare engines</button>
     </div>
     <div id="steps" aria-live="polite" tabindex="0" role="region" aria-labelledby="steps-title"></div>
   </section>
@@ -92,7 +92,6 @@
 <footer class="statusbar">
   <span class="status-panel" id="status" role="status">Loading...</span>
   <span class="status-panel" id="tip">Type int for an integral. Drag its limits on the graph. Click a curve to see its zeros, turning points and intersections.</span>
-  <span class="status-panel" id="engine"></span>
   <span class="status-panel" id="pointer"></span>
 </footer>
 <dialog class="window" id="keyboard" aria-label="Math Keyboard">
@@ -122,14 +121,14 @@
       <li><b>dy/dx = x − y</b> or <b>y' = x − y</b> – a slope field. The boxes under the line set its domain and range; empty ones mean the whole graph.</li>
       <li><b>a = 2</b> – a value with a slider, for use in other lines.</li>
       <li>sqrt, ln, log10, exp, sin … atanh, abs or |x|, floor, gamma, erf; pi, e and inf.</li>
-      <li><b>⌘Z</b> or <b>Undo</b> takes back the last change, whatever it was; <b>⇧⌘Z</b> or <b>Redo</b> makes it again.</li>
+      <li><b>⌘Z</b> or <b>Undo</b> takes back the last change of the lines; <b>⇧⌘Z</b> or <b>Redo</b> makes it again.</li>
       <li>After a fraction, a power or a root, the right arrow key leads out of it.</li>
     </ul>
     <h3>Integrals</h3>
     <ul>
       <li><b>Method</b> chooses Auto or one of ten numerical methods, with a step size Δx for the fixed rules.</li>
       <li><b>Engine</b> lets one engine answer alone: SymPy, the Rubi rules, FriCAS or Giac. Answers that fail the numerical check are not shown.</li>
-      <li><b>Compare</b> beside Method or Engine runs them all.</li>
+      <li><b>Compare methods</b> and <b>Compare engines</b> run them all.</li>
       <li>The arrow above the steps folds them away and leaves the room to the graph. Drag the lines between the columns to change their widths.</li>
       <li><b>Copy</b> above the steps takes the answer along: as plain text, as LaTeX or as a number.</li>
       <li>FriCAS checks each definite integral on its own and says whether it agrees.</li>
@@ -137,12 +136,12 @@
     <h3>Graph</h3>
     <ul>
       <li>Drag a line number to move the formula. You can also focus the number and use the up and down arrows. Undo reverses a move.</li>
-      <li>Use + below the lines to add a sheet. Select a name to switch sheets. New clears only the current sheet.</li>
+      <li>Use + below the lines to add a sheet. Select a name to switch sheets. <b>Clear</b> empties only the current sheet.</li>
       <li>The coloured square of a line hides its graph. An integral without limits has two: f is the function, F its dashed antiderivative.</li>
       <li><b>Fit</b> shows the selected integral or curve, however large its values are.</li>
-      <li><b>▶ Animation</b> (<b>Play</b> where there is little room) shows how the area adds up. Afterwards, move the mouse over the graph.</li>
+      <li><b>▶ Animate</b> shows how the area adds up. Afterwards, move the mouse over the graph.</li>
       <li>Drag the dashed limits. Click a curve for its zeros, turning points and intersections.</li>
-      <li>← and → go through earlier views, ⬚ zooms to a rectangle, and Save keeps a picture.</li>
+      <li>← and → go through earlier views, ⬚ zooms to a rectangle, <b>Reset view</b> goes back to the start, and <b>Save graph</b> keeps a picture.</li>
     </ul>
     <h3>About</h3>
     <p id="where">Integral Studio runs SymPy, the Rubi rules, FriCAS and Giac in your browser. Your sheet and calculations stay on this device.</p>
@@ -161,10 +160,10 @@
 </dialog>
 <dialog id="new-question" aria-labelledby="new-title">
   <form method="dialog">
-    <h2 class="titlebar" id="new-title">New Sheet</h2>
-    <p>Remove all lines and start an empty sheet?<br>Undo brings them back, until this window is closed.</p>
+    <h2 class="titlebar" id="new-title">Clear Sheet</h2>
+    <p>Remove all lines of this sheet?<br>Undo brings them back, until this window is closed.</p>
     <div class="choices">
-      <button class="button" value="new">New sheet</button>
+      <button class="button" value="new">Clear sheet</button>
       <button class="button" value="cancel" autofocus>Cancel</button>
     </div>
   </form>

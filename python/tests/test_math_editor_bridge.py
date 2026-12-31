@@ -639,9 +639,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             "JSON.stringify({"
             " exactLabel: document.getElementById('exact-label').textContent,"
             " resultLabel: document.getElementById('result-label').textContent,"
-            " timeLabel: document.getElementById('time-label').textContent,"
             " stepsLabel: document.getElementById('steps-label').textContent,"
-            " elapsed: document.getElementById('elapsed').textContent,"
             " summaryShown: getComputedStyle(document.querySelector('.summary')).display !== 'none',"
             " stepsShown: getComputedStyle(document.getElementById('steps')).display !== 'none',"
             " steps: document.querySelectorAll('.step').length,"
@@ -657,10 +655,9 @@ class MathEditorBridgeTests(unittest.TestCase):
         summary, steps = rendered(workspace), rendered(steps_view)
         # The values stay beside the calculator ...
         self.assertEqual(
-            [summary["exactLabel"], summary["resultLabel"], summary["timeLabel"]],
-            ["Exact Result", "Integral Result", "Total Time"],
+            [summary["exactLabel"], summary["resultLabel"]],
+            ["Exact Result", "Integral Result"],
         )
-        self.assertEqual(summary["elapsed"], "0.125 s")
         self.assertTrue(summary["summaryShown"])
         self.assertFalse(summary["stepsShown"])
         # ... and Integration Steps go to the view under the graph.
@@ -680,7 +677,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             "getComputedStyle(document.querySelector('.summary'))"
             ".gridTemplateColumns.split(' ').length"
         )
-        for width, columns in ((480, 1), (900, 3)):
+        for width, columns in ((480, 1), (900, 2)):
             with self.subTest(width=width):
                 workspace.resize(width, workspace.height())
                 self.assertTrue(

@@ -500,7 +500,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
     def test_change_language_applies_text_to_window_and_calculator(self):
         self.window.change_language("English")
         self.assertEqual(self.window.windowTitle(), self.window.text["title"])
-        self.assertEqual(self.window.usage_action.text(), self.window.text["usage"])
+        self.assertEqual(self.window.help_action.text(), self.window.text["usage"])
         self.assertEqual(self.window.math_keyboard_action.text(), self.window.text["math_keyboard"])
         self.assertEqual(self.calculator.language_text["title"], self.window.text["title"])
         self.assertEqual(self.window.result_workspace.text["exact_result"], "Exact Result")
@@ -517,11 +517,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [w.history_action, w.math_keyboard_action, w.mode_action],
+            [w.history_action, w.math_keyboard_action, w.options_action],
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
-        self.assertEqual(w.help_menu.actions(), [w.examples_action, w.usage_action, w.about_action])
+        self.assertEqual(w.help_menu.actions(), [w.examples_action, w.help_action, w.about_action])
 
     def test_view_menu_has_no_language_menu(self):
         w = self.window
@@ -529,7 +529,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(w, "language_actions"))
         self.assertEqual(
             [a.text().replace("&", "") for a in w.view_menu.actions()],
-            ["History", "Math Keyboard", "", "Complex Mode"],
+            ["History", "Math Keyboard", "", "More options"],
         )
 
     def test_toolbar_shows_the_common_actions(self):
@@ -543,7 +543,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
                 w.math_keyboard_action,
                 w.history_action,
                 w.examples_action,
-                w.mode_action,
                 w.help_action,
             ],
         )
@@ -689,7 +688,10 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.window.history_action.text(), "History")
         self.assertEqual(self.window.history_list.item(0).text(), "row")
 
+        # A click only marks the row; a double-click opens and calculates it.
         self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
+        self.assertEqual(self.calculator.get_function_text(), "")
+        self.window.history_list.itemDoubleClicked.emit(self.window.history_list.item(0))
         self.assertEqual(self.calculator.get_function_text(), "x^3")
 
         self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])

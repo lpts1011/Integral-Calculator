@@ -307,8 +307,9 @@ window.studio = (() => {
       const request = child().chosenIntegral?.();
       if (!request) return notice("Select a valid integral on the Canvas sheet first.");
       const fields = child().integralFields(child().adjustableIntegral());
+      const way = child().chosenWay();
       mode(false);
-      replace({fields, shown: true}, true);
+      replace({fields, shown: true, ...way}, true);
       roundTrip = {signature: editor.signature(), line: child().sheet.selected, request: JSON.stringify(request)};
       return;
     }
@@ -332,7 +333,8 @@ window.studio = (() => {
       const started = await editor.prepare();
       if (canvas || before !== editor.signature()) return;
       if (started.error) return notice(started.error);
-      pending = started.transfer;
+      const {method, engine, delta} = input;
+      pending = {...started.transfer, method, engine, delta};
       mode(true);
     } catch (error) {
       notice("Could not open the integral. " + error.message);
@@ -356,8 +358,8 @@ window.studio = (() => {
   function commands() {
     return [
       canvas ? [["New Sheet", "add-sheet", "N"], ["Rename Sheet…", "rename-sheet"],
-        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph…", "save-graph", "S"]]
-        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save…", "save", "S"], ["Copy Result…", "copy"]],
+        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph", "save-graph", "S"]]
+        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save Graph", "save", "S"], ["Copy Result…", "copy"]],
       [["Toggle Graph Only", canvas ? "focus-graph" : "expand", "Shift+G"],
         ...(canvas ? [["Show or Hide Steps", "fold-steps"]] : []),
         ["History", canvas ? "open-history" : "history", "Shift+H"],

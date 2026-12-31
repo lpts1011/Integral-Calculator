@@ -182,7 +182,7 @@ class StudioCalculator(IntegralCalculatorWindow):
         return {
             key: getattr(tab, key).get_text()
             for key in ("variable", "function", "parameters", "lower", "upper")
-        }
+        } | tab.way()
 
     def load_inputs(self, fields):
         tab = self.calculator
@@ -194,8 +194,8 @@ class StudioCalculator(IntegralCalculatorWindow):
         tab.set_parameter_text(fields.get("parameters") or "")
         tab.lower.set_text(fields.get("lower") or "")
         tab.upper.set_text(fields.get("upper") or "")
+        tab.set_method(fields.get("method"), fields.get("engine"), fields.get("delta"))
         self._show_record(None)
-        tab._update_step_preview()
 
     def _keep(self, *, calculated: bool = False) -> None:
         """Before other inputs take the place of these. What was calculated is in the
@@ -374,6 +374,7 @@ class StudioCalculator(IntegralCalculatorWindow):
             "upper": tab.upper.get_text(),
             "variable": context["variable"],
             "values": assignment_texts(tab.parameters.get_text()),
+            **tab.way(),
         }
 
     def open_integral(self, request: dict[str, Any]) -> None:
