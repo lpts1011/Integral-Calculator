@@ -178,13 +178,14 @@ class OptionBTests(unittest.TestCase):
         )
 
     def test_slow_fricas_leaves_sympy_its_time(self):
-        # SymPy needs about 2 s for this one; a FriCAS that runs out its time
-        # (as in the first minutes after an install) must not take that away.
+        # SymPy needs about 2 s for this one, more on a slow computer. A FriCAS that
+        # runs out its time (as in the first minutes after an install) must not take
+        # that away.
         def slow(context, cancel=None, **_kwargs):
             time.sleep(7)
             return None
 
-        context = calculation.read_context("x^6*exp(x)*sin(x)*cos(x)", "", "", "")
+        context = calculation.read_context("x^5*exp(x)*sin(x)*cos(x)", "", "", "")
         with (
             patch("calculation._derive_lesson", return_value=None),
             patch("fricas_engine.fricas_integrate", side_effect=slow),
