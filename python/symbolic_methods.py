@@ -296,6 +296,7 @@ def tanh_sinh(expr, lower, upper):
     import time
 
     import mpmath
+    from landmarks import divisions
     from special_points import kinks, split_points
 
     from solving import lambdify
@@ -305,9 +306,9 @@ def tanh_sinh(expr, lower, upper):
         return None
     window = max(lo, -_WINDOW), min(hi, _WINDOW)
     try:
-        cuts = {*split_points(expr, *window), *kinks(expr, *window)}
+        cuts = {*split_points(expr, *window), *kinks(expr, *window), *divisions(expr, lo, hi)}
         cuts = sorted(point for point in cuts if lo < point < hi)
-        if len(cuts) > 32:
+        if len(cuts) > 80:
             return None
         if lo == -math.inf and hi == math.inf and not cuts:
             cuts = [0.0]
@@ -351,7 +352,7 @@ _TANH_SINH_SECONDS = 2.5
 _WINDOW = 100.0
 
 
-def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None):
+def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None, ends=None):
     """A checked (value, error estimate) that contradicts ``exact_value``, or None.
 
     The symbolic engine can return a wrong closed form. For |sin(x)| on [0, 10]
@@ -365,7 +366,8 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
     sqrt(1 + 1/x^4) on [0, 1]. When the first rule does not converge, the
     integral is checked for growing without bound near the limits, and
     DivergenceSuspected is raised if it does. Otherwise, if either rule fails,
-    the exact value stands.
+    the exact value stands. ``ends`` are the limits as SymPy numbers: sqrt(2) as a float is
+    not where 1/|x - sqrt(2)|^0.99 is infinite.
     """
     if not all(math.isfinite(value) for value in (lower, upper, exact_value)) or lower == upper:
         return None
@@ -400,17 +402,18 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None)
         if abs(exact_value) >= 1e-9:
             return None
         # Both rules can miss a narrow peak, and then a wrong 0 looks confirmed.
-        careful = _careful(expr, lower, upper)
+        careful = _careful(expr, *(ends or _exact_ends(lower, upper)))
         return None if careful is None or _agree(careful[0], exact_value) else careful
     second = _second_opinion(expr, f_num, lower, upper, cancel)
     return first if second is not None and _agree(first[0], second[0]) else None
 
 
 def _careful(expr, lower, upper):
-    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None."""
+    """(value, error) by the rule for difficult ends (endpoint_quadrature), or None.
+    The limits are SymPy numbers."""
     import endpoint_quadrature
 
-    return endpoint_quadrature.number(expr, *_exact_ends(lower, upper))
+    return endpoint_quadrature.number(expr, lower, upper)
 
 
 def _exact_ends(lower, upper):
@@ -420,7 +423,7 @@ def _exact_ends(lower, upper):
     ]
 
 
-def _was_checked(expr, lower, upper, value):
+def _was_checked(expr, lower, upper, value, ends=None):
     """Whether a number confirms the value that ``contradicting_numeric_value`` let pass."""
     if lower == upper or expr.is_polynomial(x_sym):
         return True
@@ -430,8 +433,8 @@ def _was_checked(expr, lower, upper, value):
         found = None
     if found is not None and _agree(found[0], value):
         return True
-    for rule in (tanh_sinh, _careful):
-        second = rule(expr, lower, upper)
+    for rule, limits in ((tanh_sinh, (lower, upper)), (_careful, ends)):
+        second = rule(expr, *(limits or _exact_ends(lower, upper)))
         if second is not None and _agree(second[0], value):
             return True
     return False
@@ -557,15 +560,18 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                     parse_input_to_float(lower_text),
                     parse_input_to_float(upper_text),
                     numeric_value,
+                    ends=(lower, upper),
                 )
             except DivergenceSuspected:
                 return divergent(sstr(Integral(expr, (x_sym, lower, upper))))
             ends = [parse_input_to_float(end) for end in (lower_text, upper_text)]
-            unchecked = checked is None and not _was_checked(expr, *ends, numeric_value)
+            unchecked = checked is None and not _was_checked(
+                expr, *ends, numeric_value, (lower, upper)
+            )
             if unchecked or checked is not None:
                 # Two of the ordinary rules can miss the same peak, and none of them takes
                 # sin(1/x)/x. This one decides when it has an answer.
-                careful = _careful(expr, *ends)
+                careful = _careful(expr, lower, upper)
                 if careful is not None:
                     right = _agree(careful[0], numeric_value)
                     checked, unchecked = (None if right else careful), False
@@ -862,6 +868,19 @@ def _high_precision_number(func_str, lower_text, upper_text):
 
 
 def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
+    """(value, error) in ordinary floating point. The tolerance follows the size of the
+    value: 1e-8 says nothing about an integral of 1e-6."""
+    found = _floating_point_estimate(func_str, lower_text, upper_text, cancel=cancel)
+    if 0 < abs(found[0]) < 1e-2:
+        tolerance = max(1e-300, 1e-10 * abs(found[0]))
+        with contextlib.suppress(ValueError, ArithmeticError):
+            return _floating_point_estimate(
+                func_str, lower_text, upper_text, cancel=cancel, epsabs=tolerance
+            )
+    return found
+
+
+def _floating_point_estimate(func_str, lower_text, upper_text, *, cancel=None, epsabs=1e-8):
     from integration_engine import (
         EvaluationBudget,
         NumericalConvergenceError,
@@ -884,13 +903,13 @@ def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
                 f_num,
                 lower,
                 upper,
-                options={"cancel": cancel},
+                options={"cancel": cancel, "epsabs": epsabs},
             )
         except NumericalConvergenceError as exc:
             raise ValueError(NOT_CONVERGED_MESSAGE) from exc
         return value, error
 
-    budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel))
+    budget = EvaluationBudget(f_num, NumericalOptions(cancel=cancel, epsabs=epsabs))
     budget.check()
     validate_numeric_integrand(expr, f_num, lower, upper, allow_endpoint_singularities=True)
     from special_points import split_points
@@ -903,6 +922,6 @@ def _floating_point_number(func_str, lower_text, upper_text, *, cancel=None):
             return quad_with_breakpoints(budget, lower, upper, points)
         with warnings.catch_warnings():
             warnings.simplefilter("error", IntegrationWarning)
-            return numeric_integrate_with_error(budget.scalar, lower, upper)
+            return numeric_integrate_with_error(budget.scalar, lower, upper, epsabs)
     except (IntegrationWarning, NumericalConvergenceError) as exc:
         raise ValueError(NOT_CONVERGED_MESSAGE) from exc

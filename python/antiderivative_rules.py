@@ -75,6 +75,13 @@ def _derivative(function, point):
     return (values[0] - 8 * values[1] + 8 * values[2] - values[3]) / (12 * step)
 
 
+def _narrow(*exprs) -> list[str]:
+    """Points at narrow peaks, which the usual points miss (landmarks)."""
+    from landmarks import probes
+
+    return [repr(point) for point in probes(*exprs)]
+
+
 def differentiates_back(form, expr, needed=4) -> bool:
     """Whether the derivative of ``form`` is ``expr``, compared relative to its size."""
     import mpmath
@@ -85,7 +92,7 @@ def differentiates_back(form, expr, needed=4) -> bool:
         except Exception:
             return False
         agreed = 0
-        for text in _POINTS:
+        for text in (*_narrow(expr), *_POINTS):
             point = mpmath.mpf(text)
             value = wanted(point)
             if value is None or value == 0:
@@ -111,7 +118,7 @@ def constant_ratio(expr, other):
         except Exception:
             return None
         ratios = []
-        for text in _POINTS:
+        for text in (*_narrow(expr, other), *_POINTS):
             point = mpmath.mpf(text)
             a, b = top(point), bottom(point)
             if a is None or b is None or b == 0:

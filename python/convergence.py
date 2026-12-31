@@ -10,6 +10,11 @@ The integrand is given in the distance ``h`` from the end, with ``dx`` already t
    waves: it diverges. If it does, w without its mean converges (Dirichlet), and the mean
    leaves the integral of phi.
 3. A sum converges when its parts do, and diverges when exactly one part does.
+4. Waves inside a formula, as in 1/(x^2 + sin(x)), lie between -1 and 1. Where the formula is
+   monotonic in each of them it lies between its values for those ends, which have no waves
+   and are decided by 1.
+5. A small wave, as in ln(1 + sin(x)/sqrt(x)), is expanded in its powers. The terms are
+   decided by 2 and the remainder by 4.
 
 Where none of these applies the answer is None. It is never a guess.
 """
@@ -46,6 +51,8 @@ def _decide(f, h, depth):
     if not _endless_waves(f, h) and not _steps(f):
         return _smooth(f, h)
     found = _wave(f, h)
+    if found is None:
+        found = _between(f, h)
     if found is not None or depth > 1:
         return found
     for form in (f, factor_terms(f), f.expand()):
@@ -57,7 +64,167 @@ def _decide(f, h, depth):
                 return WAVES if WAVES in parts else CONVERGES
             if parts.count(DIVERGES) == 1:
                 return DIVERGES
+    return _expanded(f, h) if depth == 0 else None
+
+
+# Case 4: a formula between its values for the ends of its waves.
+
+MOST_WAVES = 5
+
+
+def _with_marks(f, h, share=None):
+    """f with each wave, wherever it stands, as a mark of its own, and the ends of each mark.
+    That every place has its own mark only widens the bounds, and a formula made of monotonic
+    parts is monotonic in a mark that stands once. ``share`` is a number between 0 and 1.
+    None for a wave that has no bounds."""
+    from solving import Abs, Dummy, Pow, cos, sin
+
+    ends = {}
+
+    def wave(part):
+        return isinstance(part, (sin, cos)) and part.has(h)
+
+    def mark(low):
+        found = Dummy("w", real=True)
+        ends[found] = (low, 1)
+        return found
+
+    def walk(part):
+        if part == share:
+            return mark(0)
+        if not part.has(h) and (share is None or not part.has(share)):
+            return part
+        if isinstance(part, Pow) and part.exp.is_Integer and part.exp > 0 and wave(part.base):
+            return mark(0 if part.exp % 2 == 0 else -1)
+        if isinstance(part, Pow) and part.exp.is_number and part.exp.is_positive:
+            if isinstance(part.base, Abs) and wave(part.base.args[0]):
+                return mark(0)
+        if isinstance(part, Abs) and wave(part.args[0]):
+            return mark(0)
+        if wave(part):
+            return mark(-1)
+        if not part.args:
+            return part
+        return part.func(*(walk(arg) for arg in part.args))
+
+    marked = walk(f)
+    if _endless_waves(marked, h) or _steps(marked) or not 0 < len(ends) <= MOST_WAVES:
+        return None
+    return marked, ends
+
+
+def _corners(ends):
+    from itertools import product
+
+    marks = list(ends)
+    return [dict(zip(marks, chosen, strict=True)) for chosen in product(*ends.values())]
+
+
+def _monotonic(part, ends, h) -> bool:
+    """Whether ``part`` rises or falls all the way in each mark, close enough to h = 0."""
+    from solving import Add, Mul, Pow, asinh, atan, exp, log, sinh, tanh
+
+    if not any(part.has(mark) for mark in ends) or part in ends:
+        return True
+    if not all(_monotonic(arg, ends, h) for arg in part.args):
+        return False
+    if isinstance(part, (Add, Mul, exp, atan, tanh, sinh, asinh)):
+        return True
+    if isinstance(part, Pow) and not any(part.exp.has(mark) for mark in ends):
+        whole = part.exp.is_Integer and part.exp > 0 and part.exp % 2 == 1
+        return whole or _one_sign(part.base, ends, h) is not None
+    if isinstance(part, log):
+        return _one_sign(part.args[0], ends, h) == 1
+    return False
+
+
+def _one_sign(part, ends, h):
+    """1 or -1 when ``part`` has that sign near h = 0 whatever the waves are."""
+    used = {mark: values for mark, values in ends.items() if part.has(mark)}
+    signs = {_sign_near(part.xreplace(corner), h) for corner in _corners(used)}
+    return signs.pop() if len(signs) == 1 else None
+
+
+def _between(f, h):
+    """Case 4. It converges when all its bounds do, and diverges when all of them do on the
+    same side of 0."""
+    found = _with_marks(f, h)
+    if found is None:
+        return None
+    marked, ends = found
+    if not _monotonic(marked, ends, h):
+        return None
+    verdicts, signs = set(), set()
+    for corner in _corners(ends):
+        bound = marked.xreplace(corner)
+        verdicts.add(CONVERGES if bound == 0 else _smooth(bound, h))
+        if len(verdicts) > 1 or None in verdicts:
+            return None
+        signs.add(_sign_near(bound, h))
+    if verdicts == {CONVERGES}:
+        return CONVERGES
+    return DIVERGES if signs in ({1}, {-1}) else None
+
+
+def _sign_near(f, h):
+    """The sign that a formula without waves has from some point on."""
+    from solving import sign
+
+    end = _limit(f, h)
+    if end is not None and (end.is_extended_positive or end.is_extended_negative):
+        return 1 if end.is_extended_positive else -1
+    for power in (1, 2, 4):
+        # f tends to 0, or the limit is unknown: f times a large power does not.
+        end = _limit(f / h**power, h)
+        if end is not None and (end.is_extended_positive or end.is_extended_negative):
+            return int(sign(end))
     return None
+
+
+# Case 5: powers of a small wave.
+
+MOST_POWERS = 4
+
+
+def _expanded(f, h):
+    from solving import Dummy, cos, factorial, sin
+
+    small = Dummy("e", real=True)
+    waves = [wave for wave in f.atoms(sin, cos) if wave.has(h)]
+    if not waves or _steps(f):
+        return None
+    scaled = f.xreplace({wave: small * wave for wave in waves})
+    parts, order = [], scaled
+    for power in range(MOST_POWERS):
+        term = order.subs(small, 0) / factorial(power)
+        if term != 0:
+            verdict = _decide(term, h, 2)
+            if verdict is None:
+                return None
+            parts.append(verdict)
+        order = order.diff(small)
+        # The remainder: this derivative somewhere between no wave and the whole one.
+        if parts and _remainder_converges(order, small, h):
+            if DIVERGES not in parts:
+                return WAVES if WAVES in parts else CONVERGES
+            return DIVERGES if parts.count(DIVERGES) == 1 else None
+    return None
+
+
+def _remainder_converges(order, small, h) -> bool:
+    from solving import factor_terms, together
+
+    for form in (order, factor_terms(together(order))):
+        found = _with_marks(form, h, small)
+        if found is None:
+            continue
+        marked, ends = found
+        if _monotonic(marked, ends, h) and all(
+            bound == 0 or _smooth(bound, h) == CONVERGES
+            for bound in (marked.xreplace(corner) for corner in _corners(ends))
+        ):
+            return True
+    return False
 
 
 def _limit(f, h):
@@ -232,7 +399,12 @@ def _shape(w, u, ratios, steps):
         mean = mpmath.quad(function, breaks) / period
     except Exception:
         return None
-    return abs(mean) > 1e-6 * size
+    if abs(mean) > 1e-6 * size:
+        return True
+    if abs(mean) < 1e-15 * size:
+        return False
+    # Between them is a small mean, as in sin(u) + 10^-7, or the error at an unseen corner.
+    return True if w.is_polynomial(*w.atoms(*_trigonometric())) else None
 
 
 def _step_as_factor(f, h):

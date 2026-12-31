@@ -78,10 +78,10 @@ def build_numeric_callable(expr: Expr):
     return _build_numeric_callable_cached(expr)
 
 
-def numeric_integrate_with_error(func, a, b):
+def numeric_integrate_with_error(func, a, b, epsabs=1.49e-8):
     from scipy.integrate import quad
 
-    val, err = quad(func, a, b)
+    val, err = quad(func, a, b, epsabs=epsabs)
     return val, err
 
 

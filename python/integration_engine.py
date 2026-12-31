@@ -173,7 +173,7 @@ def _oscillatory_factor_cached(expr):
 
 
 def structural_points(expr, a, b):
-    """Resolve centers and widths of quadratic exponential peaks analytically."""
+    """Where narrow peaks and steps need divisions of their own (landmarks)."""
     if expr is None:
         return []
     return list(_structural_points_cached(expr, float(a), float(b)))
@@ -181,31 +181,12 @@ def structural_points(expr, a, b):
 
 @lru_cache(maxsize=512)
 def _structural_points_cached(expr, a, b):
-    from parser_utils import x_sym
+    from landmarks import divisions
 
-    from solving import exp
-
-    lo, hi = sorted((a, b))
-    points = []
-    for term in expr.atoms(exp):
-        exponent = term.args[0]
-        if not exponent.is_polynomial(x_sym) or exponent.as_poly(x_sym).degree() != 2:
-            continue
-        try:
-            coeff = float(exponent.diff(x_sym, 2) / 2)
-            if coeff >= 0:
-                continue
-            center = float(-exponent.diff(x_sym).subs(x_sym, 0) / (2 * coeff))
-            width = 1 / math.sqrt(-coeff)
-            if width < (hi - lo) / 8:
-                points.extend(
-                    center + k * width
-                    for k in (-6, -3, -1, -0.25, 0, 0.25, 1, 3, 6)
-                    if lo < center + k * width < hi
-                )
-        except (ValueError, TypeError, OverflowError):
-            continue
-    return tuple(sorted(set(points)))
+    try:
+        return tuple(divisions(expr, a, b))
+    except (ValueError, TypeError, ArithmeticError):
+        return ()
 
 
 def _quad_checked(f, a, b, options, **kwargs):
@@ -231,6 +212,20 @@ def _quad_checked(f, a, b, options, **kwargs):
     return value, error
 
 
+def _starts_far_out(left, right) -> bool:
+    return (right == math.inf and left > 10) or (left == -math.inf and right < -10)
+
+
+def _far_piece(budget, left, right, options):
+    """From a point far out to infinity, on the scale of that point: x = start/u."""
+    start = left if right == math.inf else right
+
+    def function(u):
+        return budget.scalar(start / u) * abs(start) / (u * u)
+
+    return _quad_checked(function, 0.0, 1.0, options)
+
+
 def quad_with_breakpoints(budget, a, b, points, **weights):
     """Split explicitly where SciPy cannot accept points (weights or infinity).
 
@@ -245,7 +240,10 @@ def quad_with_breakpoints(budget, a, b, points, **weights):
     panel_opts = replace(opts, epsabs=opts.epsabs / (len(points) + 1))
     values, errors = [], []
     for left, right in pairwise([lo, *points, hi]):
-        value, error = _quad_checked(budget.scalar, left, right, panel_opts, **weights)
+        if not weights and _starts_far_out(left, right):
+            value, error = _far_piece(budget, left, right, panel_opts)
+        else:
+            value, error = _quad_checked(budget.scalar, left, right, panel_opts, **weights)
         values.append(value)
         errors.append(error)
     total, error = math.fsum(values), math.fsum(errors)

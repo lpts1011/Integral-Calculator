@@ -38,8 +38,11 @@ def derivative_check(expr, form):
     symbolically, so the answer is differentiated numerically at 30 digits at
     points on both sides of 0. At least three points must be usable; any point
     that cannot be evaluated (including functions mpmath lacks) is skipped, and
-    any other failure means "not verified".
+    any other failure means "not verified". Where the formula has something narrow, as
+    exp(-(x - 30)^2) has at 30, it is checked there as well: log(exp(x)) differentiates to
+    1 + exp(-(x - 30)^2) at every other point.
     """
+    from landmarks import probes
     from mpmath import mp
     from parser_utils import x_sym
     from real_roots import real_odd_roots
@@ -61,8 +64,9 @@ def derivative_check(expr, form):
     except Exception:
         return "unchecked"
     checked = 0
+    narrow = probes(expr)
     for points in (SAMPLE_POINTS, EXTRA_POINTS):
-        for point in points:
+        for point in (*narrow, *points):
             try:
                 with mp.workdps(30):
                     wanted = complex(function(mp.mpf(point)))
@@ -79,6 +83,7 @@ def derivative_check(expr, form):
             if abs(got - wanted) > 1e-8 * (1 + abs(wanted)):
                 return "failed"
             checked += 1
+        narrow = []
         if checked >= 3:
             return "passed"
     return "unchecked"
