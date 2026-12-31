@@ -58,7 +58,7 @@ class Readout(QWidget):
             left = self.place.x() - 12 - box.width()
         box.moveTo(max(0, left), max(0, self.place.y() - 12 - box.height()))
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        painter.setPen(QColor("#65645e"))
+        painter.setPen(QColor("#808080"))
         painter.setBrush(QColor("#ffffe1"))
         painter.drawRect(box)
         painter.setPen(QColor("black"))

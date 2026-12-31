@@ -51,12 +51,12 @@ VERSION = app_version()
 INTEGRAL, CANVAS = 0, 1
 KEEP_EVERY_MS = 2000
 MODES = ("Integral", "Canvas")
-# Warm gray, as on old workstations. Both programs have a silver gray of their own.
-DESKTOP_GRAY = "#b8b6ad"
-HIGHLIGHT = "#f5f2e6"
-SHADOW = "#65645e"
+# The silver gray of Integral Calculator.
+DESKTOP_GRAY = "#c0c0c0"
+HIGHLIGHT = "#ffffff"
+SHADOW = "#808080"
 TITLE_BLUE = "#000066"
-PRESSED_GRAY = "#a4a299"
+PRESSED_GRAY = "#a8a8a8"
 
 CANVAS_STYLE = f"""
 html body.in-app {{
@@ -64,12 +64,9 @@ html body.in-app {{
     --soft: {PRESSED_GRAY};
     --navy: {TITLE_BLUE};
     --raised: inset 1px 1px {HIGHLIGHT}, inset -1px -1px #000,
-              inset 2px 2px #d8d5ca, inset -2px -2px {SHADOW};
+              inset 2px 2px #dfdfdf, inset -2px -2px {SHADOW};
     --sunken: inset 1px 1px #000, inset -1px -1px {HIGHLIGHT},
-              inset 2px 2px {SHADOW}, inset -2px -2px #d8d5ca;
-    background-image: conic-gradient(#aaa89f 25%, transparent 0 50%,
-                                    #aaa89f 0 75%, transparent 0);
-    background-size: 2px 2px;
+              inset 2px 2px {SHADOW}, inset -2px -2px #dfdfdf;
 }}
 .in-app .toolbar {{ background: var(--bg); }}
 .in-app .titlebar {{

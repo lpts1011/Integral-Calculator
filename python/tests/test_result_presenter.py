@@ -1,10 +1,15 @@
 import unittest
 
+from formatting import EXPLAINED_FUNCTIONS, EXPLAINED_NUMBERS, tidy_result, without_polar
+from i18n import ui_text
 from result_presenter import (
     build_result_summary,
     build_symbolic_steps,
     supports_symbolic_steps,
 )
+
+from solving import Ei, I, exp_polar, log, pi, sstr
+from solving.parsing.solving_parser import parse_expr
 
 
 class ResultPresenterTests(unittest.TestCase):
@@ -280,13 +285,74 @@ class ResultPresenterTests(unittest.TestCase):
         summary = build_result_summary(
             {
                 "type": "definite",
-                "raw": "sqrt(2)*sqrt(pi)*fresnels(sqrt(2)/sqrt(pi))/2",
+                "raw": "hyper((1/3, 1/2), (4/3,), -1)",
                 "raw_type": "exact",
-                "numeric_value": 0.3102683017233811,
+                "numeric_value": 0.9,
             }
         )
         self.assertEqual(summary["exact"], {"text_key": "exact_too_complex"})
-        self.assertIn("0.310268301723", summary["result"]["latex"])
+        self.assertIn("0.9", summary["result"]["latex"])
+
+    def test_named_functions_are_shown_and_explained(self):
+        words = ui_text("English")
+        for raw, value, latex, names in (
+            ("Si(pi)", 1.85193705198, r"\operatorname{Si}{\left(\pi \right)}", ["Si"]),
+            ("sqrt(pi)*erf(1)/2", 0.746824132812, r"\frac{\sqrt{\pi} \operatorname{erf}", ["erf"]),
+            ("-Ei(1) + Ei(2)", 3.05911653964, r"\operatorname{Ei}", ["Ei"]),
+            ("Ci(1)*Si(1)", 0.319, r"\operatorname{Ci}", ["Si", "Ci"]),
+            ("sqrt(2)*sqrt(pi)*fresnels(sqrt(2)/sqrt(pi))/2", 0.310268301723, "S", ["fresnels"]),
+        ):
+            with self.subTest(raw=raw):
+                exact = build_result_summary(
+                    {"type": "definite", "raw": raw, "raw_type": "exact", "numeric_value": value}
+                )["exact"]
+                self.assertIn(latex, exact["latex"])
+                self.assertEqual(exact["explained"], [f"function_{name}" for name in names])
+                for key in exact["explained"]:
+                    self.assertIsInstance(words[key], str)
+
+    def test_every_function_on_the_list_has_an_explanation(self):
+        words = ui_text("English")
+        for name in (*EXPLAINED_FUNCTIONS, *map(sstr, EXPLAINED_NUMBERS)):
+            self.assertIn(f"function_{name}", words)
+
+    def test_an_antiderivative_explains_its_functions(self):
+        exact = build_result_summary({"type": "indefinite", "raw": "Si(x)", "raw_type": "exact"})[
+            "exact"
+        ]
+        self.assertTrue(exact["latex"].endswith("+ C"))
+        self.assertEqual(exact["explained"], ["function_Si"])
+
+    def test_tidying_keeps_the_value(self):
+        # simplify turned the first one into a form that differs by 2*pi*i.
+        half_turn = exp_polar(I * pi)
+        for form, plain in (
+            (log(-half_turn) - Ei(half_turn) + I * pi, -Ei(-1)),
+            (
+                -log(2) / 2 + log(-2 * half_turn) / 2 - Ei(2 * half_turn) / 2 + I * pi / 2,
+                -Ei(-2) / 2,
+            ),
+        ):
+            with self.subTest(form=form):
+                self.assertEqual(tidy_result(form), plain)
+                self.assertFalse(without_polar(form).has(exp_polar))
+
+    def test_a_real_value_is_written_without_i(self):
+        form = parse_expr("((-1 - 2*I)*exp(I) + (-1 + 2*I)*exp(-I))*exp(-2)/10")
+        tidy = tidy_result(form)
+        self.assertFalse(tidy.has(I))
+        self.assertAlmostEqual(float(tidy.evalf()), complex(form.evalf()).real, 14)
+
+    def test_named_functions_of_i_stay_numbers(self):
+        summary = build_result_summary(
+            {
+                "type": "definite",
+                "raw": "2*I*(polylog(3, -I) - polylog(3, I))",
+                "raw_type": "exact",
+                "numeric_value": 3.87578458503748,
+            }
+        )
+        self.assertEqual(summary["exact"], {"text_key": "exact_too_complex"})
 
     def test_simple_definite_value_keeps_its_exact_form(self):
         summary = build_result_summary(

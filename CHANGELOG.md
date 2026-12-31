@@ -24,6 +24,21 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-31
+
+### Changed
+
+- The background is the silver gray of Integral Calculator again, instead of a yellowish gray. The dotted pattern in the app is gone.
+
+### Answers with names
+
+- Exact values such as Si(π), erf(1) and Ei(2) are shown instead of "too complex to read". A line under the answer says what the function is.
+
+### Fixed
+
+- Integrals of e^(−ax) with 1/x, ln(x) or 1/(x + 1) to infinity, such as e^(−x)/x on [1, ∞), were shown as −Ei(e^(iπ)) + 3iπ, which differs from the value by 2πi. They are −Ei(−1) ≈ 0.2194 now. The form was changed after it had been checked; now a simplified form must keep its value.
+- Real answers are not written with i, also when the limits are reversed.
+
 ## [2.0.0] - 2026-12-31
 
 Integral Calculator, IntegralCanvas, Integral Studio and their two websites are one program now: **Integral Studio**, as a Mac app and as a website, with one engine and one number. It follows Integral Calculator 10.6, Integral Studio 1.6 and Integral Studio Web 10.7.

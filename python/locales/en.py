@@ -117,6 +117,51 @@ UI = {
     "integration_steps": "Integration Steps",
     "no_result": "Run a calculation to see the result.",
     "exact_too_complex": "The exact form is too complex to read; the numerical value is shown below.",
+    # Under an answer with one of these functions. (formatting.EXPLAINED_FUNCTIONS)
+    "function_Si": "Si(x) is the sine integral: the integral of sin(t)/t from 0 to x.",
+    "function_Ci": "Ci(x) is the cosine integral: minus the integral of cos(t)/t from x to ∞.",
+    "function_Shi": (
+        "Shi(x) is the hyperbolic sine integral: the integral of sinh(t)/t from 0 to x."
+    ),
+    "function_Chi": (
+        "Chi(x) is the hyperbolic cosine integral: γ + ln(x) + the integral of (cosh(t) − 1)/t "
+        "from 0 to x, with Euler's constant γ ≈ 0.5772."
+    ),
+    "function_Ei": (
+        "Ei(x) is the exponential integral: the integral of e^t/t from −∞ to x, as a principal "
+        "value when x > 0."
+    ),
+    "function_li": (
+        "li(x) is the logarithmic integral: the integral of 1/ln(t) from 0 to x, as a principal "
+        "value when x > 1."
+    ),
+    "function_erf": "erf(x) is the error function: 2/√π times the integral of e^(−t²) from 0 to x.",
+    "function_erfc": (
+        "erfc(x) is the complementary error function: 2/√π times the integral of e^(−t²) from x to ∞."
+    ),
+    "function_erfi": (
+        "erfi(x) is the imaginary error function, which is real for real x: 2/√π times the "
+        "integral of e^(t²) from 0 to x."
+    ),
+    "function_fresnels": (
+        "S(x) is the Fresnel sine integral: the integral of sin(πt²/2) from 0 to x."
+    ),
+    "function_fresnelc": (
+        "C(x) is the Fresnel cosine integral: the integral of cos(πt²/2) from 0 to x."
+    ),
+    "function_gamma": (
+        "Γ(x) is the gamma function, which continues the factorials: Γ(n) = (n − 1)! for n = 1, 2, 3, …"
+    ),
+    "function_zeta": "ζ(s) is the Riemann zeta function: 1 + 1/2^s + 1/3^s + … for s > 1.",
+    "function_polylog": (
+        "Li with the index s is the polylogarithm: z + z²/2^s + z³/3^s + … for |z| < 1, "
+        "and its continuation elsewhere."
+    ),
+    "function_EulerGamma": (
+        "γ ≈ 0.5772 is Euler's constant: what 1 + 1/2 + 1/3 + … + 1/n − ln(n) tends to."
+    ),
+    "function_Catalan": "G ≈ 0.9160 is Catalan's constant: 1 − 1/3² + 1/5² − 1/7² + …",
+    "function_LambertW": "W(x) is the Lambert W function: the number w with w·e^w = x.",
     "not_available": "Not available",
     "divergent": "Divergent integral",
     "principal_value_label": "Cauchy principal value",
