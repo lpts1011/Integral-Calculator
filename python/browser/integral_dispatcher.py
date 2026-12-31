@@ -24,6 +24,7 @@ STEP_SHARE = 0.4
 LESSON_SECONDS = 1.5
 # SymPy gets this long for a definite integral; then the number is shown and recognised.
 SYMPY_SECONDS = 2.0
+SUBSTITUTION_SECONDS = 10.0
 RULE_SECONDS = 5.0
 # FriCAS is asked last for an antiderivative, within what is left of the page's limit.
 FRICAS_SECONDS = 4.0
@@ -60,20 +61,25 @@ def _with_principal_value(result, context):
     return result
 
 
+def _nested_roots(context):
+    """A root within a root: one substitution leaves a rational function."""
+    from parser_utils import evaluate_symbolic_function
+    from root_substitution import nested_roots
+
+    with contextlib.suppress(Exception):
+        return nested_roots(evaluate_symbolic_function(context["resolved_func"]))
+    return False
+
+
 def _without_steps(context):
     """A definite integral whose integrand no textbook rule integrates.
 
     SymPy can take all its time on such an integral, so the calculator's own
     rules are asked first. Not for nested roots, where a substitution answers at once.
     """
-    from parser_utils import evaluate_symbolic_function
-    from root_substitution import nested_roots
-
-    if not context["lower"]:
+    if not context["lower"] or _nested_roots(context):
         return False
     try:
-        if nested_roots(evaluate_symbolic_function(context["resolved_func"])):
-            return False
         with time_limit(LESSON_SECONDS):
             return calculation._derive_lesson(context["resolved_func"]) is None
     except Exception:
@@ -246,7 +252,9 @@ def _definite(path, context, timeout, cancel, asked, analysis):
         return calculation.finish_exact(path, context, out, cancel=cancel), out.get("unchecked")
 
     failure, result, unchecked = None, None, False
-    with time_limit(SYMPY_SECONDS):
+    # The substitution is sure to answer, and no other engine does. On a slow phone it
+    # takes more than SymPy's first turn.
+    with time_limit(SUBSTITUTION_SECONDS if _nested_roots(context) else SYMPY_SECONDS):
         try:
             result, unchecked = exact_or_number()
         except ValueError as error:
