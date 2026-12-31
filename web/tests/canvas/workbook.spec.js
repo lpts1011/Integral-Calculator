@@ -57,6 +57,8 @@ test("move a formula by its number and undo, redo or move by keyboard", async ({
   await page.locator("#undo").click();
   await expect.poll(() => lines(page)).toEqual(["x","y=2","y=3"]);
   await page.locator("#redo").click();
+  // In the first 15 ms after it got the focus MathLive takes it back. No hand is that fast.
+  await page.waitForTimeout(100);
   await handles.last().press("ArrowUp");
   await expect.poll(() => lines(page)).toEqual(["y=2","x","y=3"]);
 });

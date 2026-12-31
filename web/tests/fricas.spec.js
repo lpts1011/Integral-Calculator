@@ -1,5 +1,5 @@
 // FriCAS in the browser: its check of definite integrals, alone, compared, when it cannot
-// be loaded, on a phone and offline.
+// be loaded, on a touch device and offline.
 const {test, expect} = require("@playwright/test");
 const {calculate, exactLatex, fill, snapshot, waitReady} = require("./helpers");
 
@@ -249,9 +249,9 @@ test("Canvas has the check and the engine, and both modes have them offline", as
   }
 });
 
-test("a phone loads FriCAS only when it is needed", async ({browser, baseURL}) => {
+test("a touch device loads FriCAS only when it is needed", async ({browser, baseURL}) => {
   const context = await browser.newContext(
-    {baseURL, viewport: {width: 375, height: 812}, hasTouch: true, isMobile: true});
+    {baseURL, viewport: {width: 1024, height: 768}, hasTouch: true, isMobile: true});
   try {
     const page = await context.newPage();
     const loaded = [];

@@ -87,8 +87,8 @@ test("desktop shortcuts and copy formats keep exact, decimal and LaTeX separate"
   await expect(dialog.getByRole("button", {name:"Decimal"})).toHaveCount(0);
 });
 
-test("narrow graph, symbolic bound, and copying when clipboard access is denied", async ({page}) => {
-  await page.setViewportSize({width:375, height:812});
+test("narrow window, symbolic bound, and copying when clipboard access is denied", async ({page}) => {
+  await page.setViewportSize({width:640, height:812});
   await fill(page, {func:"x", lower:"0", upper:"b", parameters:"b=2"});
   await calculate(page);
   await page.locator("#drag-lower").press("ArrowRight");
@@ -101,5 +101,5 @@ test("narrow graph, symbolic bound, and copying when clipboard access is denied"
   await page.getByRole("button", {name:"Decimal"}).click();
   await expect(page.locator("#copy-tip")).toBeVisible();
   expect(Number(await page.locator("#copy-value").inputValue())).toBeCloseTo(1.9998, 7);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
 });

@@ -237,7 +237,6 @@ function showSlider(id) {
 
 // Studio supplies the mode bar and a shared offline cache.
 document.body.classList.add("in-app");
-document.body.classList.toggle("has-menus", window.parent !== window);
 
 const solver = new Solver({
   // ?exact=1000 in the address, for the tests.

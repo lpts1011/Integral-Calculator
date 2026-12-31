@@ -301,33 +301,6 @@ dialog form { text-align: center; padding: 4px 0 10px; }
   .toolbar { flex-wrap: wrap; gap: 5px; }
   .toolbar::before, .keys::after { display: none; }
 }
-@media (max-width: 590px) {
-  body { padding: 0; }
-  .window { min-height: 100dvh; box-shadow: none; }
-  .layout { padding: 10px 5px; gap: 10px; }
-  .column { gap: 10px; }
-  .toolbar { padding: 5px 2px; }
-  .keys { width: 100%; }
-  .keys .button { flex: 1; min-width: 0; padding: 2px; min-height: 36px; }
-  .caption { width: 30px; min-height: 28px; }
-  #expand { display: none; }
-  #examples { max-width: 100%; min-height: 34px; }
-  .panel { padding: 4px 8px 8px; }
-  .integral {
-    grid-template-columns: 42px minmax(0, 1fr) 60px;
-    grid-template-areas: "sign upper upper" "sign lower lower" "function function dx";
-    column-gap: 6px;
-  }
-  .actions { gap: 5px; }
-  .actions .button { min-width: 0; padding: 5px 7px; font-size: 13px; min-height: 36px; }
-  /* 16px keeps iPhones from zooming in on a tapped box. */
-  .parameter-row input[type="text"] { font-size: 16px; min-height: 36px; }
-  .parameter-row .value { width: 78px; }
-  .parameter-row .limit { width: 44px; }
-  .statusbar { font-size: 12px; flex-wrap: wrap; }
-  .status-detail { max-width: 100%; }
-  .status-panel { flex: 1 0 auto; }
-}
 
 #symbolic-options, #step-options {
   display: flex;

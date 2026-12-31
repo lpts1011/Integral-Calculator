@@ -352,7 +352,7 @@ window.studio = (() => {
   };
   const bar = $("menubar"), popup = $("commands");
   const tabs = [...bar.querySelectorAll("button")];
-  const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+  const modifier = /Mac|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
   let opened = null;
 
   function commands() {
