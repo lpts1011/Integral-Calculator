@@ -18,6 +18,7 @@ from time_limits import time_limit
 from solving.core.numbers import Float, Rational, oo
 from solving.core.singleton import S
 from solving.functions.elementary.exponential import log
+from solving.functions.elementary.integers import ceiling
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
@@ -232,8 +233,9 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     return summary
 
 
-# Between these limits an antiderivative is searched for jumps.
+# Between these limits an antiderivative is searched for jumps, and farther for slow waves.
 _JUMP_WINDOW = 7
+_MOST_WINDOW = 400
 
 
 def _where_it_holds(record, primitive) -> list[dict[str, str]]:
@@ -244,9 +246,8 @@ def _where_it_holds(record, primitive) -> list[dict[str, str]]:
         integrand = evaluate_symbolic_function(str(_integrand(record)))
         places = [
             point
-            for point in jumps_of(primitive, x_sym, -_JUMP_WINDOW, _JUMP_WINDOW) or []
-            if integrand.subs(x_sym, point).is_finite is not False
-            and _side(primitive, point, "-") != _side(primitive, point, "+")
+            for point in _breaks(primitive, integrand)
+            if integrand.subs(x_sym, point).is_finite is not False and _jumps_at(primitive, point)
         ]
         if places:
             shown = ", ".join(f"x = {_pretty(sstr(point))}" for point in places[:3])
@@ -259,10 +260,41 @@ def _where_it_holds(record, primitive) -> list[dict[str, str]]:
     return [{"text": text, "class": "plain"} for text in lines]
 
 
-def _side(primitive, point, side):
-    from solving import limit
+def _breaks(primitive, integrand) -> list:
+    """Points where F may jump: poles of tan and the like, zeros of g in sign(g) and |g|,
+    and zeros of the denominators inside an arctangent."""
+    from integral_analysis import common_period
+    from numeric_methods import find_symbolic_singularities
 
-    return limit(primitive, x_sym, point, side)
+    from solving import Abs, atan
+
+    period = common_period(integrand)
+    reach = _JUMP_WINDOW if period is None else max(_JUMP_WINDOW, 1.1 * float(period))
+    reach = min(reach, _MOST_WINDOW)
+    end = ceiling(reach)
+    found = list(jumps_of(primitive, x_sym, -end, end) or [])
+    inner = [part.args[0] for part in primitive.atoms(atan)]
+    inner += [1 / part.args[0] for part in primitive.atoms(Abs)]
+    for part in inner:
+        found += find_symbolic_singularities(part, -reach, reach, symbolic=True)
+    places: dict = {}
+    for point in found:
+        places.setdefault(round(float(point), 9), point)
+    return [places[key] for key in sorted(places, key=lambda x: (abs(x), x))][:12]
+
+
+def _jumps_at(primitive, point) -> bool:
+    """Whether F has two different values beside the point, from 60 digits."""
+    import own_precision
+
+    mpmath = own_precision.context(60)
+    try:
+        function = own_precision.function(x_sym, primitive, 60)
+        place = mpmath.mpf(str(point.evalf(60)))
+        left, right = (function(place + side * mpmath.mpf(10) ** -25) for side in (-1, 1))
+        return bool(abs(right - left) > mpmath.mpf(10) ** -9 * (1 + abs(left)))
+    except Exception:
+        return False
 
 
 def _negative_somewhere(argument, integrand) -> bool:

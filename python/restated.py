@@ -24,14 +24,14 @@ def restated(context: dict) -> tuple[dict, dict | None]:
     """(context to calculate with, how to go back); (context, None) when nothing changes."""
     if not str(context.get("lower") or "").strip() or not str(context.get("upper") or "").strip():
         return context, None
-    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+    from parser_utils import as_fractions, evaluate_symbolic_function, parse_input_to_solving
 
-    from solving import Float, nsimplify, sstr
+    from solving import sstr
 
     try:
         expr = evaluate_symbolic_function(context["resolved_func"])
         ends = [parse_input_to_solving(context[key]) for key in ("lower", "upper")]
-        exact = [nsimplify(e, rational=True) if e.has(Float) else e for e in (expr, *ends)]
+        exact = [as_fractions(e) for e in (expr, *ends)]
         exact[1:] = [_shortest(end) for end in exact[1:]]
         plain = _without_holes(exact[0])
         move = _move(*exact[1:])

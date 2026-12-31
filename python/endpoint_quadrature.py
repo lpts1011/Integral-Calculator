@@ -39,13 +39,14 @@ def number(expr, lower, upper, seconds: float = SECONDS):
     numbers, also infinite), or None."""
     mpmath = own_precision.context(DIGITS)
     from integral_analysis import analyze_points
+    from parser_utils import as_fractions
 
-    from solving import Float, nsimplify, oo
+    from solving import Float, oo
 
     if lower == upper:
         return 0.0, 0.0
     if expr.has(Float):
-        expr = nsimplify(expr, rational=True)
+        expr = as_fractions(expr)
     expr = _exponentials(expr)
     sign = 1
     if bool(lower > upper):

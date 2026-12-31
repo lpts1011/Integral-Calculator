@@ -886,7 +886,7 @@ def _is_very_narrow(func_str) -> bool:
     from landmarks import landmarks
 
     return any(
-        width < 1e-7 * max(1.0, abs(centre))
+        width < 1e-3 * max(1.0, abs(centre))
         for centre, width in landmarks(evaluate_symbolic_function(func_str))
     )
 

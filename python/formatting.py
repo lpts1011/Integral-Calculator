@@ -196,6 +196,16 @@ def without_i(expr):
     return real
 
 
+def _has_huge_logarithm(expr) -> bool:
+    """10^9*log(10^9), which simplify writes as the logarithm of a number with 10^10 digits."""
+    return any(
+        isinstance(term, Mul)
+        and term.has(log)
+        and any(part.is_Rational and abs(part) > 1000 for part in term.args)
+        for term in expr.atoms(Mul)
+    )
+
+
 def tidy_result(expr):
     """Simplify an integration result, e.g. gamma(3/4)/gamma(7/4) to 4/3.
 
@@ -205,7 +215,7 @@ def tidy_result(expr):
     if constant:
         expr = without_polar(expr)
     try:
-        if count_ops(expr) <= SIMPLIFY_MAX_OPS:
+        if count_ops(expr) <= SIMPLIFY_MAX_OPS and not _has_huge_logarithm(expr):
             simple = simplify(expr)
             if not constant:
                 return simple

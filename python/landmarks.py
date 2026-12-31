@@ -39,13 +39,13 @@ def landmarks(expr, lower=None, upper=None) -> tuple[tuple[float, float], ...]:
 
 @lru_cache(maxsize=512)
 def _landmarks(expr, lo, hi):
-    from parser_utils import x_sym
+    from parser_utils import as_fractions, x_sym
 
-    from solving import Dummy, Float, nsimplify
+    from solving import Dummy, Float
 
     if expr.has(Float):
         # 0.878 has to be the same place wherever it stands.
-        expr = nsimplify(expr, rational=True)
+        expr = as_fractions(expr)
     found: dict = {}
 
     def add(centre, width):

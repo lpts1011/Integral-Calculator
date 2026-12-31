@@ -1037,6 +1037,8 @@ def logcombine(expr, force=False):
         def gooda(a):
             # bool to tell whether the leading ``a`` in ``a*log(x)``
             # could appear as log(x**a)
+            if a.is_Rational and (abs(a.p) > 1000 or a.q > 1000):
+                return False  # 10**9*log(10**9) would be written out with 10**10 digits.
             return (a is not S.NegativeOne and  # -1 *could* go, but we disallow
                 (a.is_extended_real or force and a.is_extended_real is not False))
 

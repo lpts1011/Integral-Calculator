@@ -542,13 +542,23 @@ def _divide(top, bottom):
 # Symmetries of the interval.
 
 
+def _hides_big_powers(expr) -> bool:
+    """exp(-10^8*(log(x) - 1)^2) holds the factor x^(2*10^8), which cancel would expand."""
+    from solving import Integer, exp, log
+
+    return any(
+        part.has(log) and any(abs(number) > 1000 for number in part.atoms(Integer))
+        for part in expr.atoms(exp)
+    )
+
+
 def _simpler(expr):
     """Cancel what a reflection produces, with roots and huge powers as plain letters."""
     from solving import Dummy, Pow, cancel, cot, factor_terms, floor, tan
 
     x = _x()
     expr = _floor_pairs(expr)
-    if not expr.has(x):
+    if not expr.has(x) or _hides_big_powers(expr):
         return expr
     letters = {}
 

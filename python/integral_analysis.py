@@ -48,19 +48,41 @@ def analyze(context: dict[str, str], *, cancel=None, timeout: float = ANALYSIS_S
 
         if isinstance(exc, CalculationCancelled):
             raise
+    # Out of time. A pole must not be overlooked for that: tan(10x) has 16 on [0, 5], and
+    # the first one is enough.
+    try:
+        return run_isolated(first_pole, args, timeout=max(timeout, ANALYSIS_SECONDS), cancel=cancel)
+    except Exception as exc:
+        if isinstance(exc, CalculationCancelled):
+            raise
         return None
 
 
-def analyze_bounds(func: str, lower: str, upper: str) -> dict:
-    """The report for ``func`` on [lower, upper]; both limits empty for an antiderivative."""
+def first_pole(func: str, lower: str, upper: str) -> dict | None:
+    """A report with the first pole that is found by numbers alone, or None."""
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+
+    from solving import oo
 
     expr = evaluate_symbolic_function(func)
     if not str(lower).strip() or not str(upper).strip():
-        return {"kind": "indefinite", "domain": _domain(expr)}
-    a, b = parse_input_to_solving(lower), parse_input_to_solving(upper)
-    lo, hi = sorted((a, b), key=_sort_key)
-    report = {
+        return None
+    lo, hi = sorted((parse_input_to_solving(end) for end in (lower, upper)), key=_sort_key)
+    report = {**_empty_report(), "undetermined": True}
+    function = _numeric(expr)
+    for point in _numeric_points(expr, lo, hi, []):
+        found = _classify(expr, function, point, lo, hi)
+        if found["kind"] == "pole":
+            return {**report, "points": [found], "pole_inside": True, "convergence": "divergent"}
+    for end, sign in ((hi, 1), (lo, -1)):
+        if end in (oo, -oo) and _tail_kind(expr, function, end, sign) == "divergent":
+            tail = {"end": "∞" if sign > 0 else "-∞", "kind": "divergent"}
+            return {**report, "tails": [tail], "convergence": "divergent"}
+    return report
+
+
+def _empty_report() -> dict:
+    return {
         "kind": "definite",
         "points": [],
         "gaps": [],
@@ -72,6 +94,18 @@ def analyze_bounds(func: str, lower: str, upper: str) -> dict:
         "period": None,
         "periods": None,
     }
+
+
+def analyze_bounds(func: str, lower: str, upper: str) -> dict:
+    """The report for ``func`` on [lower, upper]; both limits empty for an antiderivative."""
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+
+    expr = evaluate_symbolic_function(func)
+    if not str(lower).strip() or not str(upper).strip():
+        return {"kind": "indefinite", "domain": _domain(expr)}
+    a, b = parse_input_to_solving(lower), parse_input_to_solving(upper)
+    lo, hi = sorted((a, b), key=_sort_key)
+    report = _empty_report()
     if lo == hi:
         report["convergence"] = "convergent"
         return report
@@ -131,10 +165,11 @@ def _peaks(expr) -> list:
 def _centres(expr) -> list:
     """The centres of what is narrow (landmarks); its width shows from there by itself."""
     from landmarks import landmarks
+    from parser_utils import as_fractions
 
-    from solving import nsimplify
+    from solving import Float
 
-    return [nsimplify(centre, rational=True) for centre, width in landmarks(expr) if width < 0.1]
+    return [as_fractions(Float(centre)) for centre, width in landmarks(expr) if width < 0.1]
 
 
 def _is_less(first, second) -> bool:
