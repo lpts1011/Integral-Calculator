@@ -80,3 +80,15 @@ export function valueLatex(value) {
   }
   return `${same ? "=" : "\\approx"}${text}`;
 }
+
+// "= √2/2 ≈ 0.7071067812" from the page's number and what exact_values.py says about it.
+export function exactLatex(value, exact) {
+  if (!exact) return null;
+  if (exact.value === null) return exact.latex;
+  // Both work out the same formula. If they differ, something is wrong with one of them.
+  if (Math.abs(exact.value - value) > 1e-9 * Math.max(Math.abs(exact.value), 1e-3)) return null;
+  const whole = `=${exact.latex}`;
+  const number = valueLatex(exact.value);
+  if (number === whole) return whole;
+  return `${whole}${exact.decimal && number.startsWith("=") ? number : number.replace(/^=/, "\\approx")}`;
+}

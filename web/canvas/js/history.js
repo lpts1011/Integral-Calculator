@@ -28,7 +28,7 @@ export class History {
   // {latex: to solve it again, shown: with its answer, note, method, delta, engine}.
   // The same integral solved again moves to the top.
   add(entry) {
-    const same = ({latex, method, delta, engine}) => latex === entry.latex
+    const same = ({latex, method, delta, engine, degrees}) => latex === entry.latex && degrees === entry.degrees
       && method === entry.method && delta === entry.delta && engine === entry.engine;
     this.entries = [entry, ...this.entries.filter((old) => !same(old))].slice(0, MOST);
     this.#save();
@@ -36,7 +36,7 @@ export class History {
 
   restore(entries) {
     for (const entry of this.entries.slice().reverse()) entries = entries.filter(
-      (old) => old.latex !== entry.latex || old.method !== entry.method
+      (old) => old.latex !== entry.latex || old.degrees !== entry.degrees || old.method !== entry.method
         || old.delta !== entry.delta || old.engine !== entry.engine);
     this.entries = this.entries.concat(entries).slice(0, MOST);
     this.#save();

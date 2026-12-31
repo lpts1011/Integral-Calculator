@@ -1,7 +1,7 @@
 import {Workbook} from "./workbook.js";
 import {loadNumerics} from "./numerics.js";
 import {answerParts, liveParts, numberOf, titleLatex} from "./answers.js";
-import {compile, compileAlone, valueLatex} from "./compile.js";
+import {compile, compileAlone, exactLatex, valueLatex} from "./compile.js";
 import {GraphView, stepLabel} from "./graph.js";
 import {domainOf} from "./domain.js";
 import {ExactPoints} from "./exact.js";
@@ -44,6 +44,8 @@ loadNumerics().then(loaded => { if (loaded) graph.resetSamples(); });
 const READ_AFTER_MS = 120;
 // A message about the line being typed waits until the typing stops.
 const COMPLAIN_AFTER_MS = 700;
+// Whether sin(30) means 30 degrees. It belongs to all sheets, as on a calculator.
+let degrees = saved?.degrees === true;
 let results = new Map();
 let compiled = compile([]);
 let labels = {};
@@ -218,8 +220,8 @@ function showAnswer(id) {
   else if (moving.has(id) && Number.isFinite(value)) {
     list.setAnswer(id, [{number: `= ${numberText(value, 6)}`}], true);
   } else {
-    const number = valueLatex(value);
-    const both = derived && derived !== number && Number.isFinite(value);
+    const number = exactLatex(value, reader.exact(results.get(id)?.formula)) ?? valueLatex(value);
+    const both = derived && !number.startsWith(derived) && Number.isFinite(value);
     list.setAnswer(id, [...(both ? [{latex: derived}] : []), {latex: number}]);
   }
 }
@@ -372,6 +374,7 @@ function showResults(found) {
     // The line that is being typed is left in peace until the typing stops.
     if (id !== sheet.selected || !complainTimer) showMessage(id);
   }
+  reader.want([...results.values()].map(({formula}) => formula).filter(Boolean));
   showSteps();
   drawCurves();
   while (!reading && imports.length) window.openIntegral(imports.shift());
@@ -388,6 +391,9 @@ const reader = new Reader({
     if (state === "ready") readerIsReady();
   },
   onResults: showResults,
+  onExact(formula) {
+    for (const [id, line] of results) if (line.formula === formula && sheet.line(id)) showAnswer(id);
+  },
 });
 
 function readSoon(delay = READ_AFTER_MS) {
@@ -396,7 +402,7 @@ function readSoon(delay = READ_AFTER_MS) {
   window.studioChosen?.(false);
   readTimer = setTimeout(() => {
     readTimer = 0;
-    reader.read(list.texts());
+    reader.read(list.texts().map((line) => ({...line, degrees})));
   }, delay);
   clearTimeout(complainTimer);
   complainTimer = setTimeout(() => {
@@ -414,7 +420,7 @@ function say(text) {
   tipTimer = setTimeout(() => { $("tip").textContent = TIP; }, 6000);
 }
 const book = new Workbook(saved, sheet, graph, list, () => saver.later());
-const saver = new Saver(() => ({...book.contents(), layout}), (worked) => {
+const saver = new Saver(() => ({...book.contents(), layout, degrees}), (worked) => {
   $("tip").textContent = worked ? TIP
     : "Your lines cannot be saved: this browser's storage is full or switched off.";
 });
@@ -588,7 +594,32 @@ function row(latex, note, action) {
 }
 
 $("examples").querySelector(".rows").append(...EXAMPLES.map(({lines, note, ...choice}) =>
-  row(lines.join(",\\quad "), note ?? choice.method, () => addLines(lines, choice))));
+  row(lines.join(",\\quad "), note ?? choice.method, () => {
+    meanAngles(false, lines);
+    addLines(lines, choice);
+  })));
+
+// Angles in radians or degrees, for every line.
+const showAngle = () => {
+  $("angle").textContent = degrees ? "DEG" : "RAD";
+  $("angle").setAttribute("aria-label", `Angles in ${degrees ? "degrees" : "radians"}`);
+  $("angle").title = `Angles are in ${degrees ? "degrees: sin(30) = 1/2" : "radians: sin(π/6) = 1/2"}. `
+    + `Click for ${degrees ? "radians" : "degrees"}.`;
+};
+function setDegrees(on) {
+  degrees = on;
+  showAngle();
+  saver.later();
+  readSoon(0);
+}
+$("angle").addEventListener("click", () => setDegrees(!degrees));
+showAngle();
+// What comes from elsewhere keeps its meaning: the examples and the calculator use radians.
+function meanAngles(inDegrees, texts) {
+  if (degrees === inDegrees || !texts.some((text) => /sin|cos|tan|sec|csc|cot/.test(text ?? ""))) return;
+  setDegrees(inDegrees);
+  say(`Angles are in ${inDegrees ? "degrees" : "radians"} now, as in this formula.`);
+}
 
 const focusGraph = $("focus-graph");
 function focusView(on) {
@@ -626,7 +657,10 @@ function showHistory() {
     [shown, latex, note].join(" ").toLowerCase().includes(query));
   $("history").querySelector(".rows").replaceChildren(...rows.map((entry) =>
     row(entry.shown, [entry.time && new Date(entry.time).toLocaleString(), entry.note].filter(Boolean).join(" · "),
-      () => addLines([entry.latex], entry))));
+      () => {
+        meanAngles(entry.degrees === true, [entry.latex]);
+        addLines([entry.latex], entry);
+      })));
   $("clear-history").disabled = !history.entries.length || !!query;
 }
 $("open-history").addEventListener("click", () => {
@@ -668,9 +702,11 @@ function record(id) {
   const {method, delta, engine} = sheet.line(id);
   const divergent = state.result.model.result.text_key === "divergent";
   const numerical = method && method !== AUTO ? {method, delta} : {engine};
+  // With other lines filled in, the factor pi/180 stands in the formula itself.
+  const inDegrees = degrees && !line.uses.length && /pi\/180|180\/pi/.test([body, lower, upper].join());
   const entry = {time: Date.now(),
-    latex, shown: titleLatex(latex, state), ...numerical,
-    note: [divergent && "Divergent", numerical.method, numerical.engine].filter(Boolean).join(" · ")};
+    latex, shown: titleLatex(latex, state), ...numerical, ...(inDegrees && {degrees: true}),
+    note: [divergent && "Divergent", inDegrees && "Degrees", numerical.method, numerical.engine].filter(Boolean).join(" · ")};
   updateHistory(() => history.add(entry));
 }
 
@@ -756,6 +792,7 @@ window.openIntegral = (request) => {
     return;
   }
   let {function: body, filled, lower, upper, resolvedLimits, variable, values} = request;
+  meanAngles(false, [body, lower, upper]);
   const {method = "", engine = "", delta = ""} = request;
   const way = {method: method === AUTO ? "" : method, engine: engine === "auto" ? "" : engine, delta};
   if (document.body.classList.contains("graph-only")) focusView(false);

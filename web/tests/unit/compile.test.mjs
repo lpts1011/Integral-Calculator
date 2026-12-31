@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {compile, valueLatex} from "../../canvas/js/compile.js";
+import {compile, exactLatex, valueLatex} from "../../canvas/js/compile.js";
 
 const line = (id, kind, js, more = {}) => ({id, kind, js, uses: [], ...more});
 
@@ -33,4 +33,16 @@ test("values are written shortly", () => {
   assert.equal(valueLatex(1e-9 / 3), "\\approx3.333333333\\times10^{-10}");
   assert.equal(valueLatex(NaN), "\\text{no real value}");
   assert.equal(valueLatex(Infinity), "\\text{no real value}");
+});
+
+test("the exact value stands before the decimal", () => {
+  const half = {latex: "\\frac{\\sqrt{2}}{2}", value: Math.SQRT1_2, decimal: false};
+  assert.equal(exactLatex(Math.sin(Math.PI / 4), half), "=\\frac{\\sqrt{2}}{2}\\approx0.7071067812");
+  assert.equal(exactLatex(0.25, {latex: "\\frac{1}{4}", value: 0.25, decimal: true}), "=\\frac{1}{4}=0.25");
+  assert.equal(exactLatex(1, {latex: "1", value: 1, decimal: true}), "=1");
+  assert.equal(exactLatex(1.2e-16, {latex: "0", value: 0, decimal: true}), "=0");
+  assert.equal(exactLatex(1.6e16, {latex: "\\text{undefined}", value: null}), "\\text{undefined}");
+  assert.equal(exactLatex(2, null), null);
+  // Never two numbers that contradict each other.
+  assert.equal(exactLatex(0.8, half), null);
 });
