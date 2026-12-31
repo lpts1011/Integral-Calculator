@@ -87,7 +87,8 @@ export function exactLatex(value, exact) {
   if (exact.value === null) return exact.latex;
   // Both work out the same formula. If they differ, something is wrong with one of them, or
   // the exact value belongs to where a slider was before. NaN is always different.
-  const rounding = Math.max(1e-9 * Math.max(Math.abs(exact.value), 1e-3), 1e-14 * (exact.size ?? 1));
+  // A root makes the rounding of a 0 larger: sqrt(cos(pi/2)) is 8e-9 for the page.
+  const rounding = Math.max(1e-9 * Math.abs(exact.value), exact.value ? 1e-12 : 1e-7, 1e-14 * (exact.size ?? 1));
   if (!(Math.abs(exact.value - value) <= rounding)) return null;
   const whole = `=${exact.latex}`;
   const number = valueLatex(exact.value);

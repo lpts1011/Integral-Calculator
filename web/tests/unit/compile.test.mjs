@@ -48,8 +48,10 @@ test("the exact value stands before the decimal", () => {
   assert.equal(exactLatex(NaN, half), null);
   // The page's rounding depends on the numbers in the formula: 10^6 cos(90 degrees).
   const zero = {latex: "0", value: 0, decimal: true};
-  assert.equal(exactLatex(6.1e-11, zero), null);
+  assert.equal(exactLatex(1e-5, zero), null);
+  assert.equal(exactLatex(7.8e-9, zero), "=0");
   assert.equal(exactLatex(6.1e-11, {...zero, size: 1e6}), "=0");
+  assert.equal(exactLatex(-2.3e-7, {...zero, size: 1e9}), "=0");
   assert.equal(exactLatex(1e15 + 1, {latex: "1000000000000001", value: 1e15 + 1, decimal: false}),
     "=1000000000000001\\approx1\\times10^{15}");
 });
