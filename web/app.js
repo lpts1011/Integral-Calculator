@@ -31,8 +31,8 @@
     return seconds > 0 ? seconds * 1000 : desktop;
   })();
   const TIMED_OUT = Symbol("timed out");
-  // Phones and small-memory devices keep one Pyodide worker, not a warm spare:
-  // two full instances can get the tab killed (iOS Safari in particular).
+  // Tablets and computers with little memory keep one Pyodide worker, not a warm spare:
+  // two full instances can get the tab killed.
   const LEAN =
     window.matchMedia("(pointer: coarse)").matches || (navigator.deviceMemory || 8) <= 4;
   const FIELD_IDS = ["upper", "lower", "function", "variable", "parameters"];
@@ -555,7 +555,7 @@
     }
     let result;
     if (started.needs_exact) {
-      // Use an idle spare for a provisional value. A phone keeps one worker.
+      // Use an idle spare for a provisional value. With little memory there is one worker.
       let searching = true;
       const timer = setTimeout(async () => {
         const spare = pool.spare;

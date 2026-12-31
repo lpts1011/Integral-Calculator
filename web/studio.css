@@ -9,7 +9,7 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 #modes { background: var(--bg); padding: 4px 6px; box-shadow: var(--raised); flex-wrap: wrap; }
 #modes h1 { order: 3; margin: 0 2px 0 8px; background: var(--accent); color: white; padding: 4px 12px; font: bold 14px var(--font); }
 #modes nav { margin-right: auto; }
-#modes nav .button { width: clamp(95px, 9vw, 148px); font-weight: bold; }
+#modes nav .button { width: clamp(118px, 9vw, 148px); font-weight: bold; }
 #modes [aria-pressed=true], #expand[aria-pressed=true] { box-shadow: var(--sunken); background: #a8a8a8; color: var(--accent); }
 #tools .button, .toolbar .button, #graph-tools .button { padding: 4px 10px; }
 #integral-view, #canvas-host { flex: 1; min-height: 0; max-width: none; margin: 0; padding: 0 4px 3px; border: none; box-shadow: none; }
@@ -52,6 +52,8 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 #entries button:hover { background: #e7e8f2; }
 #entries small { display: block; font: 12px var(--font); color: #444; margin-top: 3px; }
 #copy-value { width: 100%; margin-top: 8px; }
+/* The site is made for computers. A narrower window scrolls sideways. */
+body { min-width: 640px; }
 @media (min-width:941px) {
   .layout { grid-template-columns: max(390px, var(--left)) 7px minmax(0, 1fr); grid-template-rows: 100%; }
   .column-output { display: grid; grid-template-rows: var(--top) 7px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
@@ -65,17 +67,6 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
   #modes h1 { display: none; }
   .layout { gap: 4px; }
   #tools { margin-left: auto; flex-wrap: wrap; }
-}
-@media (max-width:640px) {
-  #modes nav, #tools { width: 100%; }
-  #modes h1 { display: block; position: absolute; top: 7px; right: 5px; font-size: 12px; padding: 4px; }
-  #modes nav .button { width: 26%; }
-  #tools .button, .toolbar .button, #graph-tools .button, #graph-tools select { font-size: 12px; flex: 1; padding: 4px; }
-  #keyboard { white-space: nowrap; }
-  .keys { order: 3; width: 100%; }
-  #examples { flex: 1 1 65px; width: 60px; }
-  #graph-tools { gap: 2px; }
-  #graph-tools .button { white-space: nowrap; }
 }
 .graph-only #integral-view .toolbar, .graph-only .column-input, .graph-only .grip, .graph-only .steps { display: none; }
 .graph-only #integral-view { min-height: 0; }
@@ -117,12 +108,6 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 #plot-area .outside { top: auto !important; height: 24px !important; bottom: 8px; cursor: pointer; }
 .limit.outside::before { display: none; }
 .limit.outside::after { width: 23px; }
-@media (max-width: 640px) {
-  #graph-tools .button, #graph-tools select { min-width: 36px; }
-  #graph-tools :is(#home, #save, #box-zoom, #expand, #play) { flex: 1 0 auto; }
-  #graph-tools select { min-width: 52px; }
-  .graph { height: clamp(325px, 72vw, 470px); }
-}
 
 /* Keep the classic command strip outside both workspaces. */
 #modes { position: relative; }

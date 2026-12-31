@@ -1,5 +1,5 @@
-// Broken workers are replaced, failed loads are retried, and phones keep one
-// worker only.
+// Broken workers are replaced, failed loads are retried, and touch devices
+// keep one worker only.
 const {test, expect} = require("@playwright/test");
 
 const {
@@ -138,7 +138,7 @@ test.describe("desktop", () => {
 });
 
 test.describe("touch device", () => {
-  test.use({viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true});
+  test.use({viewport: {width: 1024, height: 768}, isMobile: true, hasTouch: true});
 
   test("one worker only, and Cancel and the time limit still recover", async ({page}) => {
     await trackWorkers(page);

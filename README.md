@@ -8,7 +8,7 @@
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v2.0.2 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
+**v2.0.3 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
 
 ![Calculator mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 
@@ -38,7 +38,7 @@
 ## Download
 
 - **Mac** (Apple silicon, made for macOS 14 or later; it can start on macOS 13, which is not tested): [the latest release](https://github.com/lpts1011/Integral-Calculator/releases/latest), the ZIP with `macOS-arm64` in its name. Unzip it and open the app with right-click → **Open** the first time. It is signed ad hoc and not notarized by Apple.
-- **Any other computer, tablet or phone**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
+- **Any other computer**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
 - **Windows**: the last desktop version is [v10.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v10.0). The Windows build has no Giac or FriCAS; it uses SymPy and the Rubi rules. The website has all four.
 
 The Mac app saves sheets and history in `~/Library/Application Support/Peichi Li/Integral Studio`, and takes over what Integral Studio 1.x saved there. **Help > Check for Updates** asks GitHub, only when you choose it.
