@@ -332,7 +332,7 @@ class _Search:
         function = _function(base, self.x)
         for centre in self._zeros(base.diff(self.x)):
             depth = _size(function, centre)
-            if depth:
+            if depth > 1e-30:  # Less is 0, with the rounding of its place.
                 width = _reach(lambda place, d=depth: _size(function, place) >= 2 * d, centre)
                 if width:
                     add(float(centre), width)
@@ -394,14 +394,15 @@ def divisions(expr, lower, upper) -> list[float]:
 
 
 def probes(*exprs) -> list:
-    """Points at which a wrong formula shows: at each centre and on both sides of it. Only for
+    """Points at which a wrong formula shows: beside each centre, on both sides. Only for
     what is narrow or far away, because ordinary points see the rest."""
     found: list[float] = []
     for expr in exprs:
         for centre, width in landmarks(expr):
             if width > 0.05 and abs(centre) < 8:
                 continue
-            found += [centre, centre - 0.7 * width, centre + 0.6 * width, centre + 1.7 * width]
+            # Not the centre itself, where an antiderivative such as atan(tan(x/2)/3) may jump.
+            found += [centre + share * width for share in (0.03, -0.7, 0.6, 1.7)]
     return found[:48]
 
 

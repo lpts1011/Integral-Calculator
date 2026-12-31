@@ -378,12 +378,16 @@ def _sampled_power(expr, point, side) -> float | None:
 
     rounded = point.has(_float_type())
     digits = ROOT_DIGITS if rounded else 1000
+    if not _is_elementary(expr):
+        digits = 100  # The gamma function at 1000 digits takes seconds.
     mpmath = own_precision.context(digits)
     try:
         function = own_precision.function(x_sym, expr, digits)
         c = mpmath.mpf(str(point.evalf(digits)))
         # Very close, where 1/h is larger than any other term, however small its factor.
         steps = (100, 130, 160) if rounded else (240, 320, 400, 480)
+        if digits == 100:
+            steps = (12, 22, 32, 42)
         sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in steps]
         if not all(size and mpmath.isfinite(size) for size in sizes):
             return None
@@ -447,6 +451,14 @@ def _side_kind(expr, function, point, side):
     return kind, order
 
 
+def _is_elementary(expr) -> bool:
+    from formatting import ELEMENTARY_FUNCTIONS
+
+    from solving import Function
+
+    return all(type(part).__name__ in ELEMENTARY_FUNCTIONS for part in expr.atoms(Function))
+
+
 def _ordinary(expr) -> bool:
     """Whether samples at ordinary distances can show how the formula behaves."""
     sizes = [abs(number) for number in expr.atoms(_number_type()) if number != 0]
@@ -506,10 +518,13 @@ def _steady(expr, point, side) -> bool:
     if point.is_Float:
         return False
     try:
-        mpmath = own_precision.context(1000)
-        function = own_precision.function(x_sym, expr, 1000)
-        c = mpmath.mpf(str(point.evalf(1000)))
-        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in (6, 24, 160, 480)]
+        digits, places = (
+            (1000, (6, 24, 160, 480)) if _is_elementary(expr) else (100, (6, 12, 24, 40))
+        )
+        mpmath = own_precision.context(digits)
+        function = own_precision.function(x_sym, expr, digits)
+        c = mpmath.mpf(str(point.evalf(digits)))
+        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in places]
         if not all(mpmath.isfinite(size) for size in sizes):
             return False
         return max(sizes) - min(sizes) <= mpmath.mpf("1e-2") * max(sizes)

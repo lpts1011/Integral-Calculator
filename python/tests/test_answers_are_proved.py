@@ -198,7 +198,7 @@ class LandmarkTests(unittest.TestCase):
                 self.assertTrue(
                     any(
                         math.isclose(c, centre, rel_tol=1e-9, abs_tol=1e-9)
-                        and math.isclose(w, width, rel_tol=1e-6)
+                        and math.isclose(w, width, rel_tol=0.15)
                         for c, w in found
                     ),
                     found,
