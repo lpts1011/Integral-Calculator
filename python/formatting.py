@@ -91,21 +91,28 @@ def sure_value(expr, digits=17):
 
     Where large terms cancel, as in cosh(245) - sinh(245) or log(1 + exp(-120)), ordinary
     evaluation gives what rounding left: 1e-16 or 0 for 1e-104. So it is worked out twice, with
-    more digits the second time, until both agree. Special functions, which are slow at many
-    digits, get 400 at most."""
+    more digits the second time, until both agree. That is not enough where a function is so
+    close to 1 that both times it is 1, as erf(25) is, so every function is also moved by its
+    last digits, and the value has to stay. Special functions, which are slow at many digits,
+    get 400 at most."""
     import own_precision
 
     if expr.is_Rational:
         return expr.evalf(digits)
     names = {type(func).__name__ for func in expr.atoms(Function)}
     before = None
+    shift, moved = _movable(expr)
     for most in (
         (40, 90, 200, 400, 1500, 5000) if names <= ELEMENTARY_FUNCTIONS else (40, 90, 200, 400)
     ):
         try:
-            value = own_precision.function((), expr, most)()
             mpmath = own_precision.context(most)
-            value = mpmath.mpmathify(value)
+            function = own_precision.function(shift, moved, most)
+            value = mpmath.mpmathify(function(mpmath.mpf(0)))
+            other = mpmath.mpmathify(function(mpmath.mpf(10) ** (8 - most)))
+            if abs(value - other) > mpmath.mpf(10) ** -(digits + 2) * abs(value):
+                before = None
+                continue
             if mpmath.im(value) == 0:
                 value = mpmath.re(value)
         except Exception:
@@ -117,6 +124,23 @@ def sure_value(expr, digits=17):
             return expr.evalf(digits)  # A function that mpmath does not have.
         before = value
     return None
+
+
+def _movable(expr):
+    """(shift, the constant with each of its functions times 1 + k*shift)."""
+    from solving import Dummy, Pow
+
+    shift, moved = Dummy("shift", real=True), {}
+
+    def walk(part):
+        if not part.args:
+            return part
+        found = part.func(*(walk(arg) for arg in part.args))
+        if isinstance(part, Function) or (isinstance(part, Pow) and not part.exp.is_Integer):
+            found = found * (1 + moved.setdefault(part, len(moved) + 1) * shift)
+        return found
+
+    return shift, walk(expr)
 
 
 def _as_number(value, digits):

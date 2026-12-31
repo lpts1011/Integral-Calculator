@@ -447,7 +447,8 @@ def _float_type():
 
 def _side_kind(expr, function, point, side):
     """(kind, order) on one side of a point."""
-    from convergence import CONVERGES, DIVERGES, WAVES, decide
+    from convergence import CONVERGES, DIVERGES, WAVES, _endless_waves, decide
+    from parser_utils import x_sym
 
     from solving import Dummy
 
@@ -465,6 +466,11 @@ def _side_kind(expr, function, point, side):
     # First the theorems: beside x = 12, exp(-x^2)/(x - 12) is 10^-63/h, which no sample shows.
     verdict = decide(_near(expr, point, side, h), h) if exact else None
     power = _sampled_power(expr, point, side)
+    if verdict is None and _endless_waves(_near(expr, point, side, h), h):
+        # Samples of a wave are chance: atan(x^(1/3)*sin(1/x))/x^2 has areas that cancel. The
+        # areas are looked at instead, as at infinity, where dx is du/u^2.
+        tail = _tail_by_periods(_near(expr, point, side, 1 / x_sym) / x_sym**2, 1)
+        return {"divergent": "pole", "convergent": "integrable"}.get(tail, "unclear"), None
     if verdict is None and power is not None:
         if power <= -1:
             return "pole", -power
@@ -642,6 +648,7 @@ def _tail_by_periods(expr, sign):
     keeps its sign. For what no theorem in ``convergence`` covers, and only where the areas
     are clearly on one side."""
     import own_precision
+    from landmarks import divisions
     from parser_utils import x_sym
 
     from solving import pi
@@ -660,15 +667,25 @@ def _tail_by_periods(expr, sign):
         mpmath = own_precision.context(20)
         period = 2 * mpmath.pi * count / mpmath.mpf(str(slowest.evalf(30)))
         for turns in (64, 256, 1024):
-            pieces = [sign * period * (turns + mpmath.mpf(k) / 8) for k in range(9)]
-            values = [
-                mpmath.quad(function, pair, maxdegree=8)
-                for pair in zip(pieces, pieces[1:], strict=False)
-            ]
-            signs = {bool(value > 0) for value in values if value}
-            if len(signs) > 1:
+            ends = sorted(sign * period * (turns + k) for k in (0, 1))
+            # The peaks of 1/cosh(x*sin(x)) become ever narrower.
+            inner = [mpmath.mpf(place) for place in divisions(expr, *map(float, ends))]
+            found = []
+            for parts in (8, 11):
+                even = [ends[0] + period * mpmath.mpf(k) / parts for k in range(parts + 1)]
+                pieces = sorted({*even, *inner})
+                values = [
+                    mpmath.quad(function, pair, maxdegree=8)
+                    for pair in zip(pieces, pieces[1:], strict=False)
+                ]
+                signs = {bool(value > 0) for value in values if value}
+                if len(signs) > 1:
+                    return "unclear"
+                found.append(abs(sum(values)))
+            # A peak that is still unseen changes one of them, or both alike with luck only.
+            if abs(found[0] - found[1]) > 1e-3 * max(found):
                 return "unclear"
-            areas.append(abs(sum(values)))
+            areas.append(found[0])
         if not all(areas):
             return "convergent" if areas[-1] == 0 else "unclear"
         orders = [float(mpmath.log(areas[i] / areas[i + 1]) / mpmath.log(4)) for i in range(2)]

@@ -876,7 +876,11 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if _confirmed(func_str, lower_text, upper_text, found[0]):
             return found
         # A peak between the samples makes this rule report a wrong number as converged.
-        return _careful_number(func_str, lower_text, upper_text) or found
+        careful = _careful_number(func_str, lower_text, upper_text)
+        if careful is None and _has_endless_waves_inside(func_str, lower_text, upper_text):
+            # The sum over the periods had no time, and this rule sees the first few only.
+            raise ValueError(NOT_CONVERGED_MESSAGE)
+        return careful or found
     except CalculationCancelled:
         raise
     except Exception:
@@ -886,6 +890,13 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if found is None:
             raise
         return found
+
+
+def _has_endless_waves_inside(func_str, lower_text, upper_text) -> bool:
+    import wave_sums
+
+    ends = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    return any(map(math.isinf, ends)) and wave_sums.wanted(evaluate_symbolic_function(func_str))
 
 
 def _waves_added_up(func_str, lower_text, upper_text):

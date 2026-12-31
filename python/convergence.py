@@ -13,6 +13,7 @@ The integrand is given in the distance ``h`` from the end, with ``dx`` already t
 4. Waves inside a formula, as in 1/(x^2 + sin(x)), lie between -1 and 1. Where the formula is
    monotonic in each of them it lies between its values for those ends, which have no waves
    and are decided by 1.
+   With a square of a wave as a factor the bounds are taken for the rest only.
 5. A small wave, as in ln(1 + sin(x)/sqrt(x)), is expanded in its powers. The terms are
    decided by 2 and the remainder by 4.
 
@@ -53,6 +54,8 @@ def _decide(f, h, depth):
     found = _wave(f, h)
     if found is None:
         found = _between(f, h)
+    if found is None and depth <= 1:
+        found = _squeezed(f, h, depth)
     if found is not None or depth > 1:
         return found
     for form in (f, factor_terms(f), f.expand()):
@@ -171,6 +174,25 @@ def _between(f, h):
     return DIVERGES if signs in ({1}, {-1}) else None
 
 
+def _squeezed(f, h, depth):
+    """sin(u)^2 / (u^(1/4) + sin(u) + 4) lies between sin(u)^2 / (u^(1/4) + 5) and
+    sin(u)^2 / (u^(1/4) + 3), which case 2 decides."""
+    from solving import Mul, Pow, cos, sin
+
+    square, rest = [], []
+    for factor in Mul.make_args(f):
+        even = isinstance(factor, Pow) and factor.exp.is_Integer and factor.exp % 2 == 0
+        even = even and factor.exp > 0 and isinstance(factor.base, (sin, cos))
+        (square if even and factor.has(h) else rest).append(factor)
+    if not square or (found := _with_marks(Mul(*rest), h)) is None:
+        return None
+    marked, ends = found
+    if not _monotonic(marked, ends, h) or _one_sign(marked, ends, h) is None:
+        return None
+    verdicts = {_decide(Mul(*square, marked.xreplace(end)), h, depth + 1) for end in _corners(ends)}
+    return verdicts.pop() if len(verdicts) == 1 else None
+
+
 def _sign_near(f, h):
     """The sign that a formula without waves has from some point on."""
     from solving import sign
@@ -188,7 +210,7 @@ def _sign_near(f, h):
 
 # Case 5: powers of a small wave.
 
-MOST_POWERS = 4
+MOST_POWERS = 7
 
 
 def _expanded(f, h):

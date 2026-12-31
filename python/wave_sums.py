@@ -17,7 +17,7 @@ import own_precision
 
 DIGITS = 34
 AGREES = 1e-11
-SECONDS = 4.0
+SECONDS = 8.0
 
 
 def number(expr, lower, upper, seconds: float = SECONDS):

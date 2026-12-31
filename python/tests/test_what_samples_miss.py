@@ -3,10 +3,13 @@ far out, waves that hide between samples and tails below the range of floats. Th
 come from Fourier series, substitutions and special functions, not from this program."""
 
 import unittest
+from unittest import mock
 
 import calculation
 import web_api
+from integral_analysis import analyze_bounds
 from result_presenter import build_result_summary
+from symbolic_methods import numerical_fallback
 
 DIVERGENT = "divergent"
 
@@ -102,11 +105,38 @@ class WhatSamplesMissTests(unittest.TestCase):
             }
         )
 
+    def test_no_number_when_the_sum_over_the_periods_has_no_time(self):
+        with mock.patch("wave_sums.number", return_value=None), self.assertRaises(ValueError):
+            numerical_fallback("exp(1000*(cos(x-1/3)-1))/x^2", "1", "inf")
+
+    def test_squares_of_waves_beside_a_point(self):
+        report = analyze_bounds("sin(4/x+4)^2/((1/x)^(1/4)+sin(4/x+4)+4)/x^2", "0", "1/25")
+        self.assertEqual(report["convergence"], "divergent")
+
+    def test_peaks_that_become_ever_narrower(self):
+        for function, expected in {
+            "1/cosh(x*sin(x))": "divergent",
+            "1/cosh((x/3+1/7)*sin(x/3+1/7))": "divergent",
+            "exp(-(5-2*x)^2*cos(5-2*x)^2)": "divergent",
+            "exp(-x^4*cos(x)^2)": "convergent",
+        }.items():
+            report = analyze_bounds(function, "1", "inf")
+            self.assertEqual(report["convergence"], expected, function)
+
+    def test_waves_that_cancel_at_a_point_are_no_pole(self):
+        for function in (
+            "atan(x^(1/3)*sin(2/x+5))/x^2",
+            "(sin(2/x+1)^3/((1/x)^(11/20)+sin(2/x+1)+4))/x^2",
+        ):
+            report = analyze_bounds(function, "0", "1/31")
+            self.assertNotEqual(report["convergence"], "divergent", function)
+
     def test_tiny_tails(self):
         self.check(
             {
                 ("exp(-x^2)", "25", "inf"): 7.35583641849880758e-274,
                 ("exp(-x^4)", "5", "inf"): 7.35290228271597078e-275,
+                ("x^2*exp(-x^2)", "25", "inf"): 4.6047477367115001573e-271,
                 ("1-tanh(x)", "50", "inf"): 3.72007597602083596e-44,
                 ("1/(x^3+x)", "10^20", "inf"): 5e-41,
                 ("exp(-x^2)/(1+x)", "9", "inf"): 3.64644049262525519e-38,
