@@ -547,7 +547,7 @@ def _hides_big_powers(expr) -> bool:
     from solving import Integer, exp, log
 
     return any(
-        part.has(log) and any(abs(number) > 1000 for number in part.atoms(Integer))
+        part.has(log) and any(abs(number) >= 100 for number in part.atoms(Integer))
         for part in expr.atoms(exp)
     )
 

@@ -23,7 +23,7 @@ from parser_utils import (
 )
 
 from solving.calculus.accumulationbounds import AccumBounds
-from solving.core.numbers import Integer, nan, oo, zoo
+from solving.core.numbers import Float, Integer, nan, oo, zoo
 from solving.core.power import Pow
 from solving.integrals.integrals import Integral, integrate
 from solving.printing.str import sstr
@@ -415,34 +415,52 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None,
 
 
 def corrected_small_part(expr, lower, upper, form):
-    """The right (value, error) when an exact ``form`` misses what is small beside a
-    polynomial, else None.
+    """The right (value, error) when an exact ``form`` misses what is small in a sum, else None.
 
     The integral of 1 + exp(-(10^7 x - 1)^6) over [0, 1] is 1.0000001855, and 1 agrees with
-    that to six digits. So the polynomial is integrated by itself, and what the form has
-    beyond it is compared with a number for the other terms.
+    that to six digits. So the terms with a narrow peak are calculated by themselves, and so
+    are all that are no polynomials, and compared with what the form has beyond the others.
     """
+    from landmarks import landmarks
+
     from solving import Add, sympify
 
     lower, upper = sympify(lower), sympify(upper)
     if not (lower.is_finite and upper.is_finite) or lower == upper:
         return None
     parts = Add.make_args(expr)
-    plain = Add(*(part for part in parts if part.is_polynomial(x_sym)))
-    rest = Add(*(part for part in parts if not part.is_polynomial(x_sym)))
-    if plain == 0 or rest == 0:
+    length = abs(float(upper - lower))
+
+    def is_narrow(part):
+        marks = landmarks(part, float(lower), float(upper))
+        return any(width < length / 100 for _centre, width in marks)
+
+    peaks = [part for part in parts if part.has(x_sym) and is_narrow(part)]
+    others = [part for part in parts if not part.is_polynomial(x_sym)]
+    for small in (peaks, others):
+        plain = Add(*(part for part in parts if part not in small))
+        if not small or plain == 0:
+            continue
+        try:
+            if plain.is_polynomial(x_sym):
+                whole = integrate(plain, (x_sym, lower, upper))
+                left, base = float((form - whole).evalf(30, maxn=300)), float(whole)
+                rounding = 0.0
+            else:
+                found = _careful(plain, lower, upper)
+                if found is None:
+                    continue
+                left, base = float((form - Float(found[0], 30)).evalf(30, maxn=300)), found[0]
+                rounding = 4e-16 * abs(base) + found[1]
+            number = _careful(Add(*small), lower, upper)
+        except Exception:
+            continue
+        if number is None or abs(number[0]) > 1e-3 * abs(base):
+            continue
+        if abs(left - number[0]) > 1e-7 * abs(number[0]) + 10 * number[1] + 10 * rounding:
+            return base + number[0], number[1] + rounding
         return None
-    try:
-        whole = integrate(plain, (x_sym, lower, upper))
-        left = float((form - whole).evalf(30, maxn=300))
-        number = _careful(rest, lower, upper)
-        if number is None or abs(number[0]) > 1e-3 * abs(float(whole)):
-            return None
-    except Exception:
-        return None
-    if abs(left - number[0]) <= 1e-7 * abs(number[0]) + 10 * number[1]:
-        return None
-    return float(whole) + number[0], number[1]
+    return None
 
 
 def _careful(expr, lower, upper):

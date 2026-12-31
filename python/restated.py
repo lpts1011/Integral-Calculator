@@ -65,8 +65,8 @@ def _shortest(end):
     nested = any(part.base.has(Pow) for part in end.atoms(Pow) if not part.exp.is_Integer)
     if not nested and end.count_ops() < 4:
         return end
-    form = sqrtdenest(simplify(end))
-    return form if form.count_ops() < end.count_ops() or nested else end
+    forms = [simplify(end), sqrtdenest(end).expand(), simplify(sqrtdenest(end)), end]
+    return min(forms, key=lambda form: form.count_ops())
 
 
 def _move(a, b):
