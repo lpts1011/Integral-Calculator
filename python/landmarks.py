@@ -50,7 +50,7 @@ def crowded(expr, lower, upper) -> bool:
 def _landmarks(expr, lo, hi):
     from parser_utils import as_fractions, x_sym
 
-    from solving import Dummy, Float
+    from solving import Float
 
     if expr.has(Float):
         # 0.878 has to be the same place wherever it stands.
@@ -61,7 +61,7 @@ def _landmarks(expr, lo, hi):
         if math.isfinite(centre) and math.isfinite(width) and width > 0:
             found.setdefault((float(f"{centre:.12g}"), float(f"{width:.2g}")), (centre, width))
 
-    x = Dummy("x", real=True)  # Otherwise the slope of |x| is written with re and im.
+    x = _real()
     search = _Search(x, lo, hi)
     for kind, inside in _insides(expr.xreplace({x_sym: x}), x):
         with contextlib.suppress(Exception):
@@ -271,6 +271,66 @@ def _ten(power):
 # As numbers: everything else.
 
 
+def _crossing(mpmath, function, left, right, sign):
+    """Where a function changes its sign between two places, to about 40 digits. The secant
+    takes ten values for a zero, or for a pole with 1/f. Halving takes 130 and finds a jump."""
+
+    def straight(place):
+        value = function(place)
+        return mpmath.sign(value) / mpmath.cbrt(abs(value))  # tan(x)^3 at its poles
+
+    for form in (function, lambda place: 1 / function(place), straight):
+        with contextlib.suppress(Exception):
+            found = _by_secants(mpmath, form, left, right, sign)
+            if found is not None:
+                return found
+    for _ in range(130):
+        middle = (left + right) / 2
+        if mpmath.sign(function(middle)) == sign:
+            left = middle
+        else:
+            right = middle
+    return right
+
+
+def _by_secants(mpmath, function, left, right, sign):
+    # A few halvings first, so that the function is nearly straight.
+    for _ in range(3):
+        middle = (left + right) / 2
+        if mpmath.sign(function(middle)) == sign:
+            left = middle
+        else:
+            right = middle
+    one, other = left, right
+    first, second = function(one), function(other)
+    tiny = mpmath.mpf(10) ** -42 * (1 + abs(left))
+    for _ in range(12):
+        if first == second:
+            return None
+        place = other - second * (other - one) / (second - first)
+        if not left <= place <= right:
+            return None
+        one, first, other, second = other, second, place, function(place)
+        if second == 0 or abs(other - one) < tiny:
+            sides = (mpmath.sign(function(other + k * 100 * tiny)) for k in (-1, 1))
+            return other if tuple(sides) == (sign, -sign) else None
+    return None
+
+
+@lru_cache(maxsize=1)
+def _real():
+    """One variable for all, so that what is known about a formula is found again. It is real:
+    otherwise the slope of |x| is written with re and im."""
+    from solving import Dummy
+
+    return Dummy("x", real=True)
+
+
+# The candidates for one antiderivative share most of their parts.
+_KNOWN_ZEROS: dict = {}
+_MOST_KNOWN = 256
+
+
 class _Search:
     """Places in the interval where an ordinary function g is largest, smallest or 0."""
 
@@ -300,7 +360,17 @@ class _Search:
         return np.where(np.abs(values.imag) <= 1e-9 * np.abs(values), values.real, np.nan)
 
     def _zeros(self, expr):
-        """Where a function changes its sign, by bisection with 60 digits."""
+        """Where a function changes its sign, to about 40 digits."""
+        key = expr, self.left, self.right
+        if key not in _KNOWN_ZEROS:
+            if len(_KNOWN_ZEROS) >= _MOST_KNOWN:
+                _KNOWN_ZEROS.clear()
+            _KNOWN_ZEROS[key] = self._found_zeros(expr)
+        places, cut = _KNOWN_ZEROS[key]
+        self.cut |= cut
+        return places
+
+    def _found_zeros(self, expr):
         import own_precision
 
         import calengine as np
@@ -310,25 +380,19 @@ class _Search:
             values = self._values(expr)
             function = _function(expr, self.x)
         except Exception:
-            return []
+            return [], False
         signs = np.sign(values)
         changes = np.flatnonzero(signs[:-1] * signs[1:] < 0)
-        self.cut |= len(changes) > 2 * MOST or self._too_fast(expr)
+        cut = len(changes) > 2 * MOST or self._too_fast(expr)
         places = [mpmath.mpf(float(x)) for x in self.nodes[np.flatnonzero(signs == 0)][:MOST]]
         for i in changes[: 2 * MOST]:
             left, right = mpmath.mpf(float(self.nodes[i])), mpmath.mpf(float(self.nodes[i + 1]))
-            sign = signs[i]
             try:
-                for _ in range(130):
-                    middle = (left + right) / 2
-                    if mpmath.sign(function(middle)) == sign:
-                        left = middle
-                    else:
-                        right = middle
+                right = _crossing(mpmath, function, left, right, signs[i])
             except Exception:
                 continue
             places.append(right)
-        return places
+        return places, cut
 
     def _too_fast(self, expr) -> bool:
         """Whether a wave turns too often for the nodes to follow it."""
@@ -406,9 +470,9 @@ def corners(expr, lower, upper) -> list:
     """Points between the limits where a formula is not smooth, with 60 digits."""
     from parser_utils import x_sym
 
-    from solving import Abs, Dummy, Pow, log, sign
+    from solving import Abs, Pow, log, sign
 
-    x = Dummy("x", real=True)
+    x = _real()
     search = _Search(x, float(lower), float(upper))
     found = []
     for part in expr.xreplace({x_sym: x}).atoms(Abs, sign, Pow, log):
