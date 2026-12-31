@@ -24,7 +24,6 @@ UI = {
     "examples": "Examples",
     "use_example": "Use Example",
     "math_keyboard": "Math Keyboard",
-    "show_steps": "Show Steps",
     "copy": "Copy",
     "menu_file": "&File",
     "menu_view": "&View",

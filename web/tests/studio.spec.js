@@ -155,13 +155,12 @@ test("desktop menus follow the workspace and defer Integral startup", async ({pa
   expect(workers).not.toContain("/worker.js");
   await c.locator(".line math-field").first().click();
   await page.keyboard.press("F10");
-  await page.keyboard.press("ArrowRight");
   const menu = page.locator("#commands");
   await expect(menu).toContainText("New Sheet");
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
-  await page.locator("#menubar").getByText("Mode", {exact:true}).click();
-  await menu.getByText(/^Integral/).click();
+  await page.keyboard.press("Alt+1");
+  await expect(page.locator("#integral-mode")).toHaveText("Calculator");
   await waitReady(page);
   expect(workers).toContain("/worker.js");
   await page.setViewportSize({width:320, height:640});

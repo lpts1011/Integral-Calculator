@@ -9,7 +9,7 @@ from examples import EXAMPLES
 from i18n import INSTRUCTIONS, ui_text
 from interactive_values import numeric_parameters, plain_text, replace_parameter, snap_text
 from parameter_utils import assignment_texts
-from PySide6.QtCore import QSettings, QSize, Qt, QThreadPool
+from PySide6.QtCore import QSettings, QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -27,9 +27,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qt_async import run_in_background
 from qt_dialogs import (
-    show_steps_dialog,
     show_usage_dialog,
 )
 from qt_history_dialog import HistoryDialog
@@ -40,18 +38,8 @@ from qt_plot import QtPlotWidget
 from qt_result_workspace import ResultWorkspace
 from qt_style import apply_palette, stylesheet
 from theme_utils import CLASSIC, THEMES
-from variable_names import swap_prose
 
 HISTORY_LIMIT = 500
-
-
-def build_steps_for_record(
-    record: dict[str, Any] | None, table: dict[str, str] | None = None
-) -> str:
-    """Load the optional textual step builder only when it is requested."""
-    from step_explainer import build_steps_for_record as build_steps
-
-    return build_steps(record, table)
 
 
 class ExampleDialog(QDialog):
@@ -155,7 +143,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.quit_action = self._new_action(
             shortcuts=(keyStd.Quit,), role=QAction.MenuRole.QuitRole
         )
-        self.steps_action = self._new_action()
         self.history_action = self._new_action(shortcuts=("Ctrl+Shift+H",))
         self.math_keyboard_action = self._new_action(checkable=True, shortcuts=("Ctrl+K",))
         self.examples_action = self._new_action()
@@ -176,9 +163,7 @@ class IntegralCalculatorWindow(QMainWindow):
         self.file_menu.addAction(self.quit_action)
 
         self.view_menu = mnuBar.addMenu("")
-        self.view_menu.addActions(
-            [self.steps_action, self.history_action, self.math_keyboard_action]
-        )
+        self.view_menu.addActions([self.history_action, self.math_keyboard_action])
         self.view_menu.addSeparator()
         self.view_menu.addAction(self.mode_action)
 
@@ -213,7 +198,6 @@ class IntegralCalculatorWindow(QMainWindow):
                 btnTool.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._icon_actions = {
             "keyboard": self.math_keyboard_action,
-            "steps": self.steps_action,
             "history": self.history_action,
             "examples": self.examples_action,
             "help": self.help_action,
@@ -335,7 +319,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.help_action.triggered.connect(self.show_usage_instructions)
         self.examples_action.triggered.connect(self.show_examples)
         self.math_keyboard_action.toggled.connect(self.set_math_keyboard_visible)
-        self.steps_action.triggered.connect(self.show_steps)
         self.history_action.triggered.connect(self.show_history)
         self.mode_action.toggled.connect(self.set_complex_mode)
         self.calculate_action.triggered.connect(lambda: self.calculator.calculate())
@@ -568,32 +551,6 @@ class IntegralCalculatorWindow(QMainWindow):
     def dispatch_math_command(self, command: str) -> None:
         self.calculator.dispatch_editor_command(str(command))
 
-    def show_steps(self):
-        """Build the steps in the background (symbolic work can take a while)
-        and open them in a dialog when they are ready."""
-        record = self.last_record
-        table = self.text.get("message_text")
-        title = str(self.text.get("show_steps", "Show Steps"))
-        copy_label = str(self.text.get("copy", "Copy"))
-        self.result_workspace.scroll_to_steps()
-
-        def present(content: object) -> None:
-            show_steps_dialog(self, title, str(content), copy_label)
-
-        def failed(error: Exception) -> None:
-            from error_utils import translate_message
-
-            present(translate_message(str(error), table))
-
-        variable = str((record or {}).get("variable") or "x")
-
-        return run_in_background(
-            QThreadPool.globalInstance(),
-            lambda: swap_prose(build_steps_for_record(record, table), variable),
-            on_result=present,
-            on_error=failed,
-        )
-
     def show_examples(self) -> ExampleDialog:
         dialog = ExampleDialog(
             self,
@@ -661,7 +618,6 @@ class IntegralCalculatorWindow(QMainWindow):
         self.math_keyboard_action.setText(keyboard_text)
         if self.math_keyboard is not None:
             self.math_keyboard.set_title(keyboard_text)
-        self.steps_action.setText(label("show_steps", "Show Steps"))
         self.history_action.setText(label("history", "History"))
         self.mode_action.setText(label("complex_mode", "Complex Mode"))
         self.mode_action.setToolTip(

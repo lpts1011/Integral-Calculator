@@ -50,7 +50,7 @@ NAME = "Integral Studio"
 VERSION = app_version()
 INTEGRAL, CANVAS = 0, 1
 KEEP_EVERY_MS = 2000
-MODES = ("Integral", "Canvas")
+MODES = ("Calculator", "Canvas")
 # The silver gray of Integral Calculator.
 DESKTOP_GRAY = "#c0c0c0"
 HIGHLIGHT = "#ffffff"
@@ -110,12 +110,12 @@ CANVAS_ACTIONS = (
     ("help", "Examples", "", "open-examples"),
     ("help", "Canvas Help", "F1", "open-help"),
 )
-OPEN_IN = ("Open in Canvas", "Open in Integral")
+OPEN_IN = ("Open in Canvas", "Open in Calculator")
 
 ABOUT = f"""{NAME}
 Version {VERSION}
 
-Integral: one integral at a time, with exact answers, steps and a graph.
+Calculator: one integral at a time, with exact answers, steps and a graph.
 Canvas: sheets with functions, equations, sliders and integrals.
 
 Both modes use the same engines: SymPy, the Rubi rules, FriCAS and Giac.
@@ -417,6 +417,10 @@ QPushButton:checked {{
         for label, value in values.items():
             action = self.copy_menu.addAction(label)
             action.triggered.connect(lambda checked=False, text=value: self._copy(text))
+        if self.calculator.has_steps():
+            action = self.copy_menu.addAction("All steps")
+            action.setToolTip("The explanations, and the formulas in LaTeX")
+            action.triggered.connect(lambda: self.calculator.copy_steps(self._copy))
 
     def _copy(self, text):
         QGuiApplication.clipboard().setText(text)
@@ -428,21 +432,21 @@ QPushButton:checked {{
         menus = calculator.menuBar()
         menus.setParent(self)
         self.setMenuBar(menus)
-        mode_menu = QMenu("&Mode", menus)
-        menus.insertMenu(calculator.file_menu.menuAction(), mode_menu)
+        # The buttons at the top show the modes; these are their shortcuts.
         self.mode_actions = []
         for index, name in enumerate(MODES):
             action = QAction(name, self)
             action.setCheckable(True)
             action.setShortcut(QKeySequence(f"Ctrl+{index + 1}"))
             action.triggered.connect(lambda _checked=False, mode=index: self.set_mode(mode))
-            mode_menu.addAction(action)
+            self.addAction(action)
             self.mode_actions.append(action)
-        mode_menu.addSeparator()
+            shortcut = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+            self.mode_buttons.button(index).setToolTip(f"{name} ({shortcut})")
         self.open_action = QAction(self)
         self.open_action.setShortcut(QKeySequence("Ctrl+Shift+O"))
         self.open_action.triggered.connect(self.open_in_other_mode)
-        mode_menu.addAction(self.open_action)
+        self.addAction(self.open_action)
         about = QAction(f"About {NAME}", self)
         about.setMenuRole(QAction.MenuRole.AboutRole)
         about.triggered.connect(lambda: QMessageBox.about(self, NAME, ABOUT))
@@ -527,7 +531,7 @@ QPushButton:checked {{
         possible = self.mode == INTEGRAL or self.canvas_chosen
         tip = {
             INTEGRAL: "Put this integral on the sheet",
-            CANVAS: "Solve the selected integral in Integral mode"
+            CANVAS: "Solve the selected integral in the calculator"
             if possible
             else "Select an integral on the sheet first",
         }[self.mode]

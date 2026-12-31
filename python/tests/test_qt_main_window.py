@@ -21,7 +21,6 @@ from qt_dialogs import (
     build_text_dialog,
     show_error_dialog,
     show_information_dialog,
-    show_steps_dialog,
     show_usage_dialog,
 )
 from qt_plot import QtPlotWidget
@@ -365,11 +364,9 @@ class QtPrimitiveTests(unittest.TestCase):
         self.assertEqual(direct_dialog.copy_button.text(), "Duplicate")
         direct_dialog.close()
 
-        for helper in (show_steps_dialog, show_usage_dialog):
-            with self.subTest(helper=helper.__name__):
-                dialog = helper(None, "Title", "content", copy_label="Duplicate")
-                self.assertEqual(dialog.copy_button.text(), "Duplicate")
-                dialog.close()
+        dialog = show_usage_dialog(None, "Title", "content", copy_label="Duplicate")
+        self.assertEqual(dialog.copy_button.text(), "Duplicate")
+        dialog.close()
 
     def test_shown_dialog_deletes_on_close_and_leaves_open_registry(self):
         dialog = qt_dialogs.show_text_dialog(None, "Details", "content")
@@ -401,13 +398,10 @@ class QtPrimitiveTests(unittest.TestCase):
                 self.assertEqual(qt_dialogs._OPEN_DIALOGS, set())
 
     def test_text_dialog_helpers_create_read_only_surfaces(self):
-        helpers = (show_steps_dialog, show_usage_dialog)
-        for helper in helpers:
-            with self.subTest(helper=helper.__name__):
-                dialog = helper(None, "Title", "content")
-                self.assertEqual(dialog.editor.toPlainText(), "content")
-                self.assertTrue(dialog.editor.isReadOnly())
-                dialog.close()
+        dialog = show_usage_dialog(None, "Title", "content")
+        self.assertEqual(dialog.editor.toPlainText(), "content")
+        self.assertTrue(dialog.editor.isReadOnly())
+        dialog.close()
 
 
 class QtMainWindowWorkflowTests(unittest.TestCase):
@@ -523,7 +517,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [w.steps_action, w.history_action, w.math_keyboard_action, w.mode_action],
+            [w.history_action, w.math_keyboard_action, w.mode_action],
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
@@ -535,7 +529,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(w, "language_actions"))
         self.assertEqual(
             [a.text().replace("&", "") for a in w.view_menu.actions()],
-            ["Show Steps", "History", "Math Keyboard", "", "Complex Mode"],
+            ["History", "Math Keyboard", "", "Complex Mode"],
         )
 
     def test_toolbar_shows_the_common_actions(self):
@@ -556,11 +550,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(
             w.findChildren(QComboBox, options=Qt.FindChildOption.FindDirectChildrenOnly)
         )
-
-    def test_steps_are_in_the_menu_only(self):
-        # The steps are always under the graph; the menu opens them as text to copy.
-        self.assertIn(self.window.steps_action, self.window.view_menu.actions())
-        self.assertNotIn(self.window.steps_action, self.window.toolbar.actions())
 
     def test_status_bar_shows_ready_method_and_time(self):
         w = self.window
@@ -681,22 +670,11 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertGreaterEqual(self.window.result_workspace.clear_calls, 1)
         self.assertEqual(self.calculator.reset_calls, 1)
 
-    def test_usage_and_steps_reuse_existing_content_generators(self):
+    def test_usage_reuses_the_existing_content(self):
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()
         self.assertIn("sin(x)", usage)
         usage_dialog.assert_called_once()
-
-        self.window.last_record = {"type": "definite", "display": "row"}
-        with (
-            patch("qt_main_window.build_steps_for_record", return_value="steps") as builder,
-            patch("qt_main_window.show_steps_dialog") as steps_dialog,
-        ):
-            self.window.show_steps()
-            _wait_for_workers()
-        builder.assert_called_once_with(self.window.last_record, self.window.text["message_text"])
-        steps_dialog.assert_called_once()
-        self.assertEqual(self.window.result_workspace.scroll_calls, 1)
 
     def test_history_action_opens_the_history_window(self):
         self.assertIsNone(self.window.findChild(QLabel, "historyLabel"))
@@ -742,19 +720,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
         copy_label = self.window.text["copy"]
-        with (
-            patch("qt_main_window.build_steps_for_record", return_value="steps"),
-            patch("qt_main_window.show_steps_dialog") as steps_dialog,
-        ):
-            self.window.show_steps()
-            _wait_for_workers()
-        steps_dialog.assert_called_once_with(
-            self.window,
-            self.window.text["show_steps"],
-            "steps",
-            copy_label,
-        )
-
         with patch("qt_main_window.show_usage_dialog") as usage_dialog:
             usage = self.window.show_usage_instructions()
         usage_dialog.assert_called_once_with(

@@ -47,37 +47,33 @@ test("leaving an unchanged tab cannot erase another tab's unfinished input", asy
   expect(await fieldValue(old, "function")).toBe("x+7");
 });
 
-test("the steps window wraps a long lesson, copies its selected method and closes without losing the graph", async ({page,context}) => {
+test("a long lesson fits a phone, and all steps of the chosen method can be copied", async ({page,context}) => {
   await context.grantPermissions(["clipboard-read","clipboard-write"]);
   await page.setViewportSize({width:375,height:812});
   await open(page);
-  const show = page.locator("#show-steps");
-  await expect(show).toBeDisabled();
+  await expect(page.locator("#copy")).toBeDisabled();
   await example(page,"exp(-x)*sin(3*x)","pi");
   const graph = await page.locator("#graph").getAttribute("src");
-  await show.click();
-  const reader = page.frameLocator("#steps-reader");
-  const rows = reader.locator(".step");
-  await expect(rows).toHaveCount(17);
-  await expect(reader.locator(".formula-lines").first()).toBeVisible();
-  const overflowing = frame => frame.locator(".step > div + div").evaluateAll(
-    cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth).length);
-  await expect.poll(() => overflowing(reader)).toBe(0);
-  await expect.poll(() => overflowing(page.frameLocator("#steps"))).toBe(0);
-  await page.locator("#maximize-steps").click();
-  await expect(page.locator("#steps-dialog")).toHaveClass(/maximized/);
-  await page.locator("#copy-steps").click();
+  const steps = page.frameLocator("#steps");
+  await expect(steps.locator(".step")).toHaveCount(17);
+  await expect(steps.locator(".formula-lines").first()).toBeVisible();
+  await expect.poll(() => steps.locator(".step > div + div").evaluateAll(
+    cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth).length)).toBe(0);
   const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  const copy = async () => {
+    await page.locator("#copy").click();
+    await page.locator("#copy-options").getByText("All steps").click();
+    await expect(page.locator("#copy-dialog")).toBeHidden();
+  };
+  await copy();
   await expect.poll(copied).toContain("17. Simplify the result");
   expect(await copied()).toContain("\\int");
-  await reader.getByRole("tab").last().click();
-  await page.locator("#copy-steps").click();
+  await steps.getByRole("tab").last().click();
+  await copy();
   await expect.poll(copied).toContain("Numerical approximation");
-  await page.keyboard.press("Escape");
-  await expect(page.locator("#steps-dialog")).toBeHidden();
   expect(await page.locator("#graph").getAttribute("src") === graph).toBe(true);
   await page.locator("#reset").click();
-  await expect(show).toBeDisabled();
+  await expect(page.locator("#copy")).toBeDisabled();
 });
 
 test("point zoom, view history, box selection and double-click use the drawn axes", async ({page}) => {
@@ -160,15 +156,15 @@ test("copying steps without clipboard permission and changing the input", async 
   await open(page);
   await example(page);
   await page.evaluate(() => Object.defineProperty(navigator,"clipboard",{value:undefined}));
-  await page.locator("#show-steps").click();
-  await page.locator("#copy-steps").click();
-  const text = page.locator("#steps-manual textarea");
+  await page.locator("#copy").click();
+  await page.locator("#copy-options").getByText("All steps").click();
+  const text = page.locator("#copy-value");
   await expect(text).toBeVisible();
   await expect(text).toHaveValue(/\\int/);
   expect(await text.evaluate(el => el.selectionEnd - el.selectionStart === el.value.length)).toBe(true);
-  await page.locator("#steps-dialog .primary").click();
+  await page.keyboard.press("Escape");
   await setField(page,"function","x+5");
-  await expect(page.locator("#show-steps")).toBeDisabled();
+  await expect(page.locator("#copy")).toBeDisabled();
 });
 
 test("Canvas history merges across tabs, including a clear and undo", async ({page,context}) => {

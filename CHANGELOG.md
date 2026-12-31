@@ -24,6 +24,14 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.2] - unreleased
+
+### Changed
+
+- The mode for one integral is called **Calculator** again, beside **Canvas**.
+- The menu Mode is gone: the two buttons at the top do the same. Their shortcuts stay.
+- Show Steps is gone: the steps are always under the graph. **Copy result** has **All steps** now.
+
 ## [2.0.1] - 2026-12-31
 
 ### Changed

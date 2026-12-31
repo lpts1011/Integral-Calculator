@@ -239,7 +239,7 @@ class Check:
 
         calculator = self.window.calculator
         titles = [action.text().replace("&", "") for action in self.window.menuBar().actions()]
-        if titles != ["Mode", "File", "View", "Help"] or calculator.menuWidget() is not None:
+        if titles != ["File", "View", "Help"] or calculator.menuWidget() is not None:
             raise AssertionError(f"menus: {titles}")
         if calculator.calculate_action.isEnabled():
             raise AssertionError("the calculator's shortcuts are awake in Canvas")
