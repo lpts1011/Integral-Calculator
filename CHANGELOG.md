@@ -24,7 +24,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
-## [2.0.3] - unreleased
+## [2.0.3] - 2026-12-31
 
 ### Removed
 
