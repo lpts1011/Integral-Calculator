@@ -12,6 +12,7 @@ from parser_utils import evaluate_symbolic_function, x_sym
 from result_presenter import _breaks, _jumps_at, build_result_summary
 from symbolic_methods import numerical_fallback
 from value_recognition import _identify
+from verification import settle
 
 DIVERGENT = "divergent"
 
@@ -150,6 +151,16 @@ class WhatSamplesMissTests(unittest.TestCase):
         self.assertAlmostEqual(
             numerical_fallback("exp(cos(x))", "0", "100")[0], 125.8996953323925, 8
         )
+
+    def test_poles_on_both_sides_of_0_do_not_cancel(self):
+        function = "x/(x^6-3*x^2-1)"
+        report = analyze_bounds(function, "-2", "2")
+        self.assertEqual([point["kind"] for point in report["points"]], ["pole", "pole"])
+        # Nor when the analysis could not judge them.
+        context = {"resolved_func": function, "lower": "-2", "upper": "2"}
+        unclear = {"points": [{"kind": "unclear", "x": -1.3709067224183478, "text": "-1.37"}]}
+        with self.assertRaises(ValueError):
+            settle("exact", context, {"type": "exact", "raw": "0"}, unclear)
 
     def test_an_exact_zero_needs_a_reason(self):
         self.assertNotEqual(_identify("exp(cos(x))*cos(23*x)", "0", "2*pi", 0.0), "0")

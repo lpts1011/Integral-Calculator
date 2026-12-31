@@ -263,7 +263,15 @@ def _points_and_gaps(expr, function, lo, hi, report, named=None):
         if lo.is_finite and hi.is_finite:
             points = _candidates(expr, lo, hi)
     report["gaps"].extend(gaps)
+    # A place with 28 digits says nothing about distances of 1e-100, so it is found again.
+    rounded = [point for point in points if point.has(_float_type())]
+    points = [point for point in points if point not in rounded]
     points += _numeric_points(expr, lo, hi, points)
+    exact = [float(point) for point in points]
+    for point in rounded:
+        near = 1e-9 * max(1.0, abs(float(point)))
+        if all(abs(float(point) - place) > near for place in exact):
+            points.append(point)
     if len(points) > MAX_POINTS:
         report["undetermined"] = True
     points = sorted(set(points), key=_sort_key)
