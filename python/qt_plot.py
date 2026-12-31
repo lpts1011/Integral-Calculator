@@ -72,6 +72,17 @@ def _defined_somewhere(function: str, lower: float, upper: float) -> bool:
     return bool(np.isfinite(values).any())
 
 
+class _GraphToolbar(NavigationToolbar2QT):
+    """matplotlib's toolbar without its forms for margins and line styles, whose changes
+    the next zoom would undo."""
+
+    toolitems = tuple(
+        (name, {"Home": "Reset view", "Save": "Save graph"}.get(name, tip), icon, method)
+        for name, tip, icon, method in NavigationToolbar2QT.toolitems
+        if name not in ("Subplots", "Customize")
+    )
+
+
 class QtPlotWidget(QWidget):
     """Embed the existing calculator plot in a Qt widget."""
 
@@ -86,7 +97,7 @@ class QtPlotWidget(QWidget):
         self.axes = self.figure.add_subplot(111)
         self.ax = self.axes
         self.canvas = _PlotCanvas(self.figure)
-        self.toolbar = NavigationToolbar2QT(self.canvas, self)
+        self.toolbar = _GraphToolbar(self.canvas, self)
         self.theme = theme
         self.labels: dict[str, object] | None = None
         self._last_plot = None

@@ -20,7 +20,8 @@ export class MethodBar {
     this.select.addEventListener("change", change);
     this.delta.addEventListener("change", change);
     this.compareMethods.addEventListener("click", () => onCompare("methods"));
-    part("engines").addEventListener("click", () => onCompare("engines"));
+    this.compareEngines = part("engines");
+    this.compareEngines.addEventListener("click", () => onCompare("engines"));
   }
 
   // What the engine offers: {names, fixed, descriptions}.
@@ -65,7 +66,7 @@ export class MethodBar {
     const needs = "The numerical methods need two finite limits.";
     this.select.title = finite ? "" : needs;
     this.compareMethods.title = finite ? "Compare the methods" : needs;
-    this.symbolic.hidden = method !== AUTO;
+    this.symbolic.hidden = this.compareEngines.hidden = method !== AUTO;
     const engine = this.has(line.engine) ? line.engine : "";
     if (!this.#engines) this.engine.replaceChildren(new Option(engine || "Auto", engine));
     this.engine.value = engine;

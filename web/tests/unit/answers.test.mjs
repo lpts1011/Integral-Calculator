@@ -11,6 +11,7 @@ test("an exact form comes with its number, unless that says nothing new", () => 
   assert.deepEqual(latex(done({latex: "\\frac{1}{3}"}, {latex: "\\approx 0.333333333333"})),
     ["=\\frac{1}{3}", "\\approx 0.333333333333"]);
   assert.deepEqual(latex(done({latex: "-2"}, {latex: "\\approx -2"})), ["=-2"]);
+  assert.deepEqual(latex(done({latex: "\\frac{1}{4}"}, {latex: "= 0.25"})), ["=\\frac{1}{4}", "= 0.25"]);
   assert.deepEqual(latex(done({latex: "5.0"}, {latex: "\\approx 5"})), ["=5"]);
   assert.deepEqual(latex(done({latex: "2.35"}, {latex: "\\approx 2.35"})), ["=2.35"]);
 });

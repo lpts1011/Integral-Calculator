@@ -8,13 +8,13 @@
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v2.0.1 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
+**v2.0.2 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
 
-![Integral mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
+![Calculator mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 
 ## Two modes
 
-**Integral** is for one integral at a time.
+**Calculator** is for one integral at a time.
 
 - Exact answers where there are any, otherwise a number with an error estimate.
 - Worked steps with the reason for each, often with several methods to choose from.
@@ -27,7 +27,7 @@
 
 - Click a curve for its zeros, turning points and intersections, with exact coordinates where there are any.
 - Several sheets with views of their own, undo and redo, and a searchable history.
-- **Open in Canvas** and **Open in Integral** take an integral from one mode to the other.
+- **Open in Canvas** and **Open in Calculator** take an integral from one mode to the other.
 
 ![Canvas mode in three columns: a slider for a, a circle, a line and a cosine; the circle's special points with exact coordinates such as (3√2/2, 3√2/2); and an integral with its exact value, shaded area and steps](docs/images/canvas-mode.png)
 
@@ -61,7 +61,7 @@ The Mac app saves sheets and history in `~/Library/Application Support/Peichi Li
 
 | Folder | What is in it |
 |---|---|
-| `python/` | The engine, used by the app and the website, and the windows of Integral mode |
+| `python/` | The engine, used by the app and the website, and the windows of the calculator |
 | `python/browser/` | The four modules the browser needs instead: how Giac and FriCAS run, and the order of the engines |
 | `desktop/` | Integral Studio for Mac |
 | `web/` | The website. The Mac app shows its Canvas page too |

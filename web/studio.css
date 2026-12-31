@@ -107,20 +107,6 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 #copy-options button { min-width: 0; text-align: left; padding: 7px 10px; }
 #copy-options span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
 
-#steps-dialog[open] {
-  display: flex; flex-direction: column; gap: 5px; width: min(920px, 96vw);
-  height: min(800px, 90dvh); max-width: 100vw; max-height: 100dvh;
-}
-#steps-dialog.maximized { width: 100vw; height: 100dvh; }
-#steps-title { margin: 0; font-size: 14px; }
-#steps-reader { flex: 1; min-height: 0; background: white; }
-#steps-dialog form { display: flex; gap: 4px; padding: 2px; flex-wrap: wrap; }
-#steps-dialog form .primary { margin-left: auto; }
-#steps-manual textarea { display: block; width: 100%; height: min(14dvh, 120px); }
-@media (max-width: 640px) {
-  #steps-dialog .button { font-size: 12px; padding: 5px 8px; }
-}
-
 #box-zoom[aria-pressed=true] { box-shadow: var(--sunken); color: var(--accent); background: #a8a8a8; }
 #plot-area.boxing, #plot-area.boxing .limit { cursor: crosshair; touch-action: none; }
 #zoom-selection { position: absolute; pointer-events: none; border: 1px dashed navy; background: #00008018; }
@@ -133,7 +119,7 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 .limit.outside::after { width: 23px; }
 @media (max-width: 640px) {
   #graph-tools .button, #graph-tools select { min-width: 36px; }
-  #graph-tools #box-zoom, #graph-tools #expand, #graph-tools #play { flex: 1 0 auto; }
+  #graph-tools :is(#home, #save, #box-zoom, #expand, #play) { flex: 1 0 auto; }
   #graph-tools select { min-width: 52px; }
   .graph { height: clamp(325px, 72vw, 470px); }
 }

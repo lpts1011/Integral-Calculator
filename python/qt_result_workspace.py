@@ -114,9 +114,6 @@ class ResultStepsView(_MathPage):
         self._payload = dict(payload, part="steps")
         self._render()
 
-    def scroll_to_steps(self) -> None:
-        self._queue_script("window.resultWorkspace.scrollToSteps();")
-
     def _render(self) -> None:
         if self._payload is None:
             return
@@ -265,9 +262,6 @@ class ResultWorkspace(_MathPage):
         self._text = dict(text)
         self._render()
 
-    def scroll_to_steps(self) -> None:
-        self.steps_view.scroll_to_steps()
-
     def _finish_steps(self, generation: int, steps: object) -> None:
         if generation != self._generation:
             return
@@ -294,7 +288,6 @@ class ResultWorkspace(_MathPage):
         keys = (
             "exact_result",
             "integral_result",
-            "total_time",
             "integration_steps",
             "no_result",
             "not_available",

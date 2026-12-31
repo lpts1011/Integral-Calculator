@@ -314,16 +314,10 @@ class IntegralTabTests(unittest.TestCase):
         self.fill("abs(sin(x))", "0", "10")
         with self.exact("compute_tab1_result"):
             self.tab.calculate()
-        from giac_engine import giac_available
-
-        if giac_available():
-            # SymPy's cos(10) + 3 is rejected. Giac and the calculator's own rules both find
-            # the right closed form, and either can be the first.
-            self.assertIn("cos(10) + 7", self.records[-1]["display"])
-            self.assertIn(self.records[-1]["exact_source"], ("giac", "rules"))
-        else:
-            self.assertIn("dx ≈ 6.160928474", self.records[-1]["display"])
-            self.assertEqual(self.records[-1]["raw_type"], "unevaluated")
+        # SymPy's cos(10) + 3 is rejected. Giac and the calculator's own rules both find
+        # the right closed form, and either can be the first. Windows has only the rules.
+        self.assertIn("cos(10) + 7", self.records[-1]["display"])
+        self.assertIn(self.records[-1]["exact_source"], ("giac", "rules"))
 
     def test_auto_simplifies_special_function_results(self):
         self.fill("sin(x^2)")

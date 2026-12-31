@@ -344,6 +344,7 @@ dialog form { text-align: center; padding: 4px 0 10px; }
 #method-info, #preview { width: 100%; line-height: 1.45; }
 #preview { color: var(--accent); }
 #comparison {
+  flex: none;
   overflow: auto;
   background: white;
   border: 2px inset var(--bg);

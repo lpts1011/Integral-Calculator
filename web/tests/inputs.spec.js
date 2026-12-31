@@ -159,6 +159,57 @@ test("a result says when the inputs have changed", async ({page}) => {
   expect(await exactLatex(page)).toBe("\\frac{8}{3}");
 });
 
+test("another way to solve makes the result old, and a comparison keeps it", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const note = page.frameLocator("#summary").locator("#stale-note");
+  await fill(page, {lower: "0", upper: "3", func: "sin(x)"});
+  await calculate(page);
+  await page.locator("#more-options").click();
+  const graph = await page.locator("#graph").getAttribute("src");
+  await page.locator("#compare").click();
+  await expect(page.locator("#comparison tr")).toHaveCount(5, {timeout: 60_000});
+  await waitReady(page);
+  expect(await exactLatex(page)).toContain("cos");
+  expect(await page.locator("#graph").getAttribute("src") === graph).toBe(true);
+  await page.selectOption("#method", "Simpson");
+  await expect(note).toBeVisible();
+  await page.selectOption("#method", "Auto");
+  await expect(note).toBeHidden();
+  await page.selectOption("#engine", "rubi");
+  await expect(note).toBeVisible();
+});
+
+test("the method goes along to Canvas and back", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  await fill(page, {lower: "0", upper: "3", func: "sin(x)"});
+  await page.locator("#more-options").click();
+  await page.selectOption("#method", "Simpson");
+  await page.locator("#transfer").click();
+  const canvas = page.frameLocator("#canvas-view");
+  await expect(canvas.locator("[data-part=method]")).toHaveValue("Simpson", {timeout: 60_000});
+  await expect(canvas.locator("[data-part=engines]")).toBeHidden();
+  await canvas.locator("[data-part=method]").selectOption("Romberg");
+  await expect(canvas.locator(".answer")).toContainText("Method: Romberg", {timeout: 60_000});
+  await page.locator("#transfer").click();
+  await expect(page.locator("#method")).toHaveValue("Romberg");
+});
+
+test("the table shows only rows that say something of their own", async ({page}) => {
+  await page.goto("./");
+  await waitReady(page);
+  const rows = page.frameLocator("#summary");
+  for (const [upper, func, exact, result] of [
+    ["3", "x^2", true, false], ["1", "x^3", true, true], ["1", "1/x", false, true], ["", "x^2", true, false],
+  ]) {
+    await fill(page, {lower: upper && "0", upper, func});
+    await calculate(page);
+    await expect(rows.locator("#exact")).toBeVisible({visible: exact});
+    await expect(rows.locator("#result")).toBeVisible({visible: result});
+  }
+});
+
 test.describe("phone width", () => {
   test.use({viewport: {width: 375, height: 812}});
 

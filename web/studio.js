@@ -188,13 +188,15 @@ window.studio = (() => {
   };
   $("search").oninput = $("favorites").onchange = showHistory;
   $("clear-records").onclick = () => {
-    if (!confirm("Clear the entire Integral history, including favorites?")) return;
+    if (!confirm("Clear the entire Calculator history, including favorites?")) return;
     editHistory(() => { records = []; });
   };
   $("copy").onclick = () => {
     const dialog = $("copy-dialog");
     $("copy-tip").hidden = $("copy-value").hidden = true;
-    $("copy-options").replaceChildren(...formats.map(([label, value]) => {
+    const steps = stepsText();
+    const choices = steps ? [...formats, ["All steps", steps]] : formats;
+    $("copy-options").replaceChildren(...choices.map(([label, value]) => {
       const button = document.createElement("button");
       button.className = "button";
       const title = document.createElement("strong");
@@ -220,70 +222,21 @@ window.studio = (() => {
     dialog.showModal();
   };
 
-  // Keep the split view mounted, including its scroll position and chosen method.
-  const reader = $("steps-reader"), dialog = $("steps-dialog");
-  const workspace = frame => frame.contentWindow.resultWorkspace;
-  function updateSteps() {
-    const data = workspace($("steps"))?.snapshot();
-    const model = data?.model;
-    const available = model?.methods?.some(m => m.steps?.length) || model?.steps?.length;
-    $("show-steps").disabled = document.body.dataset.busy === "true" ||
-      !available ||
-      $("steps").contentDocument.body.classList.contains("stale");
-  }
-  function showReader() {
-    if (!dialog.open || !workspace(reader)) return;
-    workspace(reader).setData(structuredClone(workspace($("steps")).snapshot()));
-    reader.contentDocument.getElementById("steps-label").hidden = true;
-    reader.contentWindow.scrollTo(0, 0);
-    $("copy-steps").disabled = false;
-  }
-  reader.onload = () => {
-    reader.contentWindow.addEventListener("keydown", e => {
-      if (e.key === "Escape") dialog.close();
-    });
-    reader.contentDocument.addEventListener("click", () => {
-      $("copy-steps").textContent = "Copy steps";
-      $("steps-manual").hidden = true;
-    });
-    showReader();
-  };
-  $("show-steps").onclick = () => {
-    dialog.showModal();
-    if (!reader.src) reader.src = "results.html";
-    else showReader();
-  };
-  dialog.onclose = () => {
-    $("steps-manual").hidden = true;
-    $("copy-steps").disabled = true;
-    $("copy-steps").textContent = "Copy steps";
-  };
-  $("maximize-steps").onclick = e => {
-    const full = dialog.classList.toggle("maximized");
-    e.currentTarget.textContent = full ? "Restore" : "Maximize";
-    e.currentTarget.setAttribute("aria-pressed", String(full));
-  };
-  $("copy-steps").onclick = async () => {
-    const {model, labels} = workspace(reader).snapshot();
+  // All the steps of the method that is chosen under the graph, as text with LaTeX.
+  function stepsText() {
+    const frame = $("steps");
+    const data = frame.contentWindow.resultWorkspace?.snapshot();
+    if (!data || frame.contentDocument.body.classList.contains("stale")) return "";
+    const {model, labels} = data;
     const method = model.methods?.[model.method_index || 0];
     const steps = method?.steps || model.steps;
-    const text = [executed, method?.label, ...steps.map((step, i) => [
+    if (!steps?.length) return "";
+    return [executed, method?.label, ...steps.map((step, i) => [
       (i + 1) + ". " + (labels[step.key] || step.key),
       step.latex || labels[step.text_key] || step.text,
       step.why, step.detail, labels[step.note_key], labels[step.detail_key],
     ].filter(Boolean).join("\n"))].filter(Boolean).join("\n\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      $("copy-steps").textContent = "Copied";
-      setTimeout(() => $("copy-steps").textContent = "Copy steps", 1600);
-    } catch {
-      $("steps-manual").hidden = false;
-      const field = $("steps-manual").querySelector("textarea");
-      field.value = text;
-      field.focus();
-      field.select();
-    }
-  };
+  }
 
   function loading(text, failed = false) {
     $("canvas-loading").hidden = false;
@@ -326,8 +279,8 @@ window.studio = (() => {
     $("canvas-host").hidden = !next;
     $("integral-mode").setAttribute("aria-pressed", String(!next));
     $("canvas-mode").setAttribute("aria-pressed", String(next));
-    $("transfer").textContent = next ? "Open in Integral" : "Open in Canvas";
-    $("copy").hidden = $("show-steps").hidden = next;
+    $("transfer").textContent = next ? "Open in Calculator" : "Open in Canvas";
+    $("copy").hidden = next;
     $("restore").hidden = next || !previous;
     if (next) {
       window.mathVirtualKeyboard?.hide();
@@ -354,8 +307,9 @@ window.studio = (() => {
       const request = child().chosenIntegral?.();
       if (!request) return notice("Select a valid integral on the Canvas sheet first.");
       const fields = child().integralFields(child().adjustableIntegral());
+      const way = child().chosenWay();
       mode(false);
-      replace({fields, shown: true}, true);
+      replace({fields, shown: true, ...way}, true);
       roundTrip = {signature: editor.signature(), line: child().sheet.selected, request: JSON.stringify(request)};
       return;
     }
@@ -379,7 +333,8 @@ window.studio = (() => {
       const started = await editor.prepare();
       if (canvas || before !== editor.signature()) return;
       if (started.error) return notice(started.error);
-      pending = started.transfer;
+      const {method, engine, delta} = input;
+      pending = {...started.transfer, method, engine, delta};
       mode(true);
     } catch (error) {
       notice("Could not open the integral. " + error.message);
@@ -402,19 +357,20 @@ window.studio = (() => {
 
   function commands() {
     return [
-      [["Integral", "integral-mode", "1"], ["Canvas", "canvas-mode", "2"],
-        [$("transfer").textContent, "transfer", "Shift+O"]],
       canvas ? [["New Sheet", "add-sheet", "N"], ["Rename Sheet…", "rename-sheet"],
-        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph…", "save-graph", "S"]]
-        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save…", "save", "S"], ["Copy Result…", "copy"]],
+        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph", "save-graph", "S"]]
+        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save Graph", "save", "S"], ["Copy Result…", "copy"]],
       [["Toggle Graph Only", canvas ? "focus-graph" : "expand", "Shift+G"],
-        [canvas ? "Show or Hide Steps" : "Show Steps", canvas ? "fold-steps" : "show-steps"],
+        ...(canvas ? [["Show or Hide Steps", "fold-steps"]] : []),
         ["History", canvas ? "open-history" : "history", "Shift+H"],
         ["Math Keyboard", canvas ? "open-keyboard" : "keyboard", "K"],
         ...(canvas ? [] : [["More Options", "more-options", "Shift+M"]])],
-      [["Examples", canvas ? "open-examples" : "examples"], [canvas ? "Canvas Help" : "Integral Help", canvas ? "open-help" : "help", "F1"]],
+      [["Examples", canvas ? "open-examples" : "examples"], [canvas ? "Canvas Help" : "Calculator Help", canvas ? "open-help" : "help", "F1"]],
     ];
   }
+  // These have buttons at the top and no menu.
+  const switches = [["Calculator", "integral-mode", "1"], ["Canvas", "canvas-mode", "2"],
+    ["Open in the other mode", "transfer", "Shift+O"]];
   function control(id) {
     return $(id) || (canvas && frame.contentDocument?.getElementById(id));
   }
@@ -490,7 +446,7 @@ window.studio = (() => {
         const shortcut = key === "F1" ? key : mod ? (e.shiftKey ? "Shift+" : "") + letter
           : e.altKey && ["Digit1", "Digit2"].includes(key) ? letter : null;
         if (!shortcut) return;
-        const action = commands().flat().find(row => row[2] === shortcut);
+        const action = [...switches, ...commands().flat()].find(row => row[2] === shortcut);
         if (!action) return;
         closeMenu();
         control(action[1])?.click();
@@ -520,9 +476,9 @@ window.studio = (() => {
     if (new URLSearchParams(location.search).get("mode") === "canvas") mode(true);
     else $("restore").hidden = !previous;
   }
-  return {connect, snapshot, backup, result, label, notice, get, put, updateSteps,
+  return {connect, snapshot, backup, result, label, notice, get, put,
     canvasBusy() { return frame.contentDocument?.body?.dataset.busy === "true"; },
     stale(value) { $("copy").disabled = !answer || value; },
-    clear() { $("show-steps").disabled = true; answer = ""; $("copy").disabled = true; },
+    clear() { answer = ""; $("copy").disabled = true; },
   };
 })();

@@ -230,11 +230,25 @@ window.plotView = (() => {
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? area.clientHeight : 1);
     resizeView(Math.exp(-pixels * (e.ctrlKey ? 0.01 : 0.0015)), ...point);
   }, {passive:false});
-  $("save").onclick = () => {
-    const link = document.createElement("a");
-    link.href = graph.src;
-    link.download = "Integral.svg";
-    link.click();
+  // As in Canvas, a PNG: it opens everywhere. At twice the size, so that it stays sharp.
+  $("save").onclick = async () => {
+    const picture = new Image();
+    picture.src = graph.src;
+    await picture.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 2 * picture.naturalWidth;
+    canvas.height = 2 * picture.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "Integral graph.png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    });
   };
   $("expand").onclick = () => {
     const full = document.body.classList.toggle("graph-only");

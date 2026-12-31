@@ -71,17 +71,17 @@ test("the method is kept with the line", async ({page}) => {
 test("the methods and the engines are compared", async ({page}) => {
   await integral(page, "0", "3", "sin(x)");
   await expect.poll(async () => (await state(page)).status, SOLVED).toBe("done");
-  await page.getByRole("button", {name: "Compare Methods"}).click();
+  await page.getByRole("button", {name: "Compare methods"}).click();
   const rows = page.locator(".comparison tr");
   await expect(rows).toHaveCount(11, SOLVED);
   await expect(page.locator(".comparison")).toContainText("Most accurate");
   await expect(page.locator(".comparison")).toContainText("Monte Carlo");
-  await page.getByRole("button", {name: "Compare Engines"}).click();
+  await page.getByRole("button", {name: "Compare engines"}).click();
   await expect(page.locator(".comparison th").first()).toHaveText("Engine", SOLVED);
   await page.getByLabel("Close the comparison").click();
   await expect(page.locator(".comparison")).toHaveCount(0);
   // Another integral does not keep the old table.
-  await page.getByRole("button", {name: "Compare Methods"}).click();
+  await page.getByRole("button", {name: "Compare methods"}).click();
   await expect(rows).toHaveCount(11);
   await page.evaluate(() => {
     const field = document.querySelector("#lines math-field");
@@ -95,8 +95,8 @@ test("without two finite limits only Auto is left", async ({page}) => {
   await integral(page, "0", "inf", "e^-x");
   await expect.poll(async () => (await state(page)).exact, SOLVED).toBe("1");
   await expect(chooser(page)).toBeDisabled();
-  await expect(page.getByRole("button", {name: "Compare Methods"})).toBeDisabled();
-  await expect(page.getByRole("button", {name: "Compare Engines"})).toBeEnabled();
+  await expect(page.getByRole("button", {name: "Compare methods"})).toBeDisabled();
+  await expect(page.getByRole("button", {name: "Compare engines"})).toBeEnabled();
 });
 
 test("a method that does not fit says why", async ({page}) => {

@@ -91,7 +91,7 @@ test("the animation adds up the area, ends with the value and follows the pointe
 test("Save gives a picture", async ({page}) => {
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.locator("#save-graph").click()]);
-  expect(download.suggestedFilename()).toBe("Integral Studio graph.png");
+  expect(download.suggestedFilename()).toBe("Integral graph.png");
 });
 
 test("examples and history put integrals on the sheet", async ({page}) => {
@@ -101,8 +101,8 @@ test("examples and history put integrals on the sheet", async ({page}) => {
   await page.locator("#examples .titlebar button").click();
   await expect(page.locator("#examples")).toBeHidden();
   await expect(page.locator(".answer").nth(1)).toContainText("FriCAS agrees", SOLVED);
-  await page.getByRole("button", {name: "New", exact: true}).click();
-  await page.getByRole("button", {name: "New sheet"}).click();
+  await page.getByRole("button", {name: "Clear", exact: true}).click();
+  await page.getByRole("button", {name: "Clear sheet"}).click();
   await page.locator("#open-history").click();
   await expect(page.locator("#history .rows button")).toHaveCount(1);
   await page.locator("#history .rows button").click();

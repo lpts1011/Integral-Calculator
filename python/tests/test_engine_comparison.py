@@ -1,4 +1,4 @@
-"""Compare Engines: every engine on one integral, every answer checked by verification.verify."""
+"""Compare engines: every engine on one integral, every answer checked by verification.verify."""
 
 import unittest
 from unittest.mock import patch

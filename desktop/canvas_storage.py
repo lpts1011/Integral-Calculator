@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 PREFIX = "studio-storage:"
-# Whether an integral is selected on the sheet, for the button that opens it in Integral.
+# Whether an integral is selected on the sheet, for the button that opens it in the calculator.
 CHOSEN = "studio-chosen:"
 # Text for the clipboard, from a Copy button.
 COPY = "studio-copy:"
