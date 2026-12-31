@@ -7,6 +7,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from itertools import pairwise
 
+import own_precision
 from formatting import format_result_for_display, pretty_math_str, tidy_result
 from numeric_methods import (
     build_numeric_callable,
@@ -22,7 +23,7 @@ from parser_utils import (
 )
 
 from solving.calculus.accumulationbounds import AccumBounds
-from solving.core.numbers import Integer, nan, oo, zoo
+from solving.core.numbers import Float, Integer, nan, oo, zoo
 from solving.core.power import Pow
 from solving.integrals.integrals import Integral, integrate
 from solving.printing.str import sstr
@@ -322,7 +323,9 @@ def tanh_sinh(expr, lower, upper):
             return plain(x)
 
         with mpmath.mp.workdps(20):
-            value, error = mpmath.quad(function, [lo, *cuts, hi], error=True, maxdegree=7)
+            value, error = own_precision.quad(
+                mpmath.mp, function, [lo, *cuts, hi], error=True, maxdegree=7
+            )
             if mpmath.im(value) or not (mpmath.isfinite(value) and mpmath.isfinite(error)):
                 return None
             value, error = float(value), float(error)
@@ -412,34 +415,52 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None,
 
 
 def corrected_small_part(expr, lower, upper, form):
-    """The right (value, error) when an exact ``form`` misses what is small beside a
-    polynomial, else None.
+    """The right (value, error) when an exact ``form`` misses what is small in a sum, else None.
 
     The integral of 1 + exp(-(10^7 x - 1)^6) over [0, 1] is 1.0000001855, and 1 agrees with
-    that to six digits. So the polynomial is integrated by itself, and what the form has
-    beyond it is compared with a number for the other terms.
+    that to six digits. So the terms with a narrow peak are calculated by themselves, and so
+    are all that are no polynomials, and compared with what the form has beyond the others.
     """
+    from landmarks import landmarks
+
     from solving import Add, sympify
 
     lower, upper = sympify(lower), sympify(upper)
     if not (lower.is_finite and upper.is_finite) or lower == upper:
         return None
     parts = Add.make_args(expr)
-    plain = Add(*(part for part in parts if part.is_polynomial(x_sym)))
-    rest = Add(*(part for part in parts if not part.is_polynomial(x_sym)))
-    if plain == 0 or rest == 0:
+    length = abs(float(upper - lower))
+
+    def is_narrow(part):
+        marks = landmarks(part, float(lower), float(upper))
+        return any(width < length / 100 for _centre, width in marks)
+
+    peaks = [part for part in parts if part.has(x_sym) and is_narrow(part)]
+    others = [part for part in parts if not part.is_polynomial(x_sym)]
+    for small in (peaks, others):
+        plain = Add(*(part for part in parts if part not in small))
+        if not small or plain == 0:
+            continue
+        try:
+            if plain.is_polynomial(x_sym):
+                whole = integrate(plain, (x_sym, lower, upper))
+                left, base = float((form - whole).evalf(30, maxn=300)), float(whole)
+                rounding = 0.0
+            else:
+                found = _careful(plain, lower, upper)
+                if found is None:
+                    continue
+                left, base = float((form - Float(found[0], 30)).evalf(30, maxn=300)), found[0]
+                rounding = 4e-16 * abs(base) + found[1]
+            number = _careful(Add(*small), lower, upper)
+        except Exception:
+            continue
+        if number is None or abs(number[0]) > 1e-3 * abs(base):
+            continue
+        if abs(left - number[0]) > 1e-7 * abs(number[0]) + 10 * number[1] + 10 * rounding:
+            return base + number[0], number[1] + rounding
         return None
-    try:
-        whole = integrate(plain, (x_sym, lower, upper))
-        left = float((form - whole).evalf(30, maxn=300))
-        number = _careful(rest, lower, upper)
-        if number is None or abs(number[0]) > 1e-3 * abs(float(whole)):
-            return None
-    except Exception:
-        return None
-    if abs(left - number[0]) <= 1e-7 * abs(number[0]) + 10 * number[1]:
-        return None
-    return float(whole) + number[0], number[1]
+    return None
 
 
 def _careful(expr, lower, upper):
@@ -834,6 +855,8 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     try:
         if cancel is not None and cancel.is_set():
             raise CalculationCancelled("Calculation cancelled.")
+        if _is_crowded(func_str, lower_text, upper_text):
+            raise _TooManyPeaks(NOT_CONVERGED_MESSAGE)
         if any(name in func_str for name in ("sin(", "cos(", "exp(")):
             transformed = transformed_number(
                 evaluate_symbolic_function(func_str),
@@ -855,8 +878,12 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if _confirmed(func_str, lower_text, upper_text, found[0]):
             return found
         # A peak between the samples makes this rule report a wrong number as converged.
-        return _careful_number(func_str, lower_text, upper_text) or found
-    except CalculationCancelled:
+        careful = _careful_number(func_str, lower_text, upper_text)
+        if careful is None and _has_endless_waves_inside(func_str, lower_text, upper_text):
+            # The sum over the periods had no time, and this rule sees the first few only.
+            raise ValueError(NOT_CONVERGED_MESSAGE)
+        return careful or found
+    except (CalculationCancelled, _TooManyPeaks):
         raise
     except Exception:
         found = _careful_number(func_str, lower_text, upper_text) or _high_precision_number(
@@ -865,6 +892,24 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if found is None:
             raise
         return found
+
+
+class _TooManyPeaks(ValueError):
+    """Every rule divides at the same narrow places, so all would miss the same others."""
+
+
+def _is_crowded(func_str, lower_text, upper_text) -> bool:
+    from landmarks import crowded
+
+    ends = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    return all(map(math.isfinite, ends)) and crowded(evaluate_symbolic_function(func_str), *ends)
+
+
+def _has_endless_waves_inside(func_str, lower_text, upper_text) -> bool:
+    import wave_sums
+
+    ends = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    return any(map(math.isinf, ends)) and wave_sums.wanted(evaluate_symbolic_function(func_str))
 
 
 def _waves_added_up(func_str, lower_text, upper_text):
@@ -883,7 +928,7 @@ def _is_very_narrow(func_str) -> bool:
     from landmarks import landmarks
 
     return any(
-        width < 1e-7 * max(1.0, abs(centre))
+        width < 1e-3 * max(1.0, abs(centre))
         for centre, width in landmarks(evaluate_symbolic_function(func_str))
     )
 

@@ -283,3 +283,12 @@ def has_complete_limits(lower_text: str, upper_text: str) -> bool:
             "or leave both empty for an indefinite integral."
         )
     return has_lower
+
+
+def as_fractions(expr):
+    """The decimals of a formula as fractions: 0.878 is 439/500. (nsimplify first looks for
+    a formula with roots and logarithms, which can take seconds for each number.)"""
+    from solving import Float, Rational
+
+    decimals = {number: Rational(str(number)) for number in expr.atoms(Float) if number.is_finite}
+    return expr.xreplace(decimals) if decimals else expr

@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 import time
 
+import own_precision
 from integral_analysis import MAX_POINTS
 from integration_engine import CalculationCancelled
 
@@ -105,11 +106,13 @@ def compute_pv(
             total = mp.mpf(0)
             for start, end in pieces:
                 inner = [start, *(p for p in breaks if start < p < end), end]
-                total += mp.quad(function, inner, method=method, maxdegree=degree)
+                total += own_precision.quad(mp, function, inner, method=method, maxdegree=degree)
             for (pair, delta), pole in zip(symmetric, pole_exprs, strict=True):
                 centre = float(pole)
                 inner = sorted({abs(p - centre) for p in narrow if abs(p - centre) < delta} - {0.0})
-                total += mp.quad(pair, [0, *inner, delta], method=method, maxdegree=degree)
+                total += own_precision.quad(
+                    mp, pair, [mp.mpf(0), *inner, delta], method=method, maxdegree=degree
+                )
             if not mp.isfinite(total) or abs(mp.im(total)) > abs(total) * mp.mpf("1e-20") + mp.mpf(
                 ZERO
             ):

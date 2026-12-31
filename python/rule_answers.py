@@ -72,13 +72,13 @@ METHODS = {
 
 def find(func: str, lower: str = "", upper: str = "") -> dict | None:
     """{"form", "number", "rule"} from the rules, with texts, or None."""
-    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+    from parser_utils import as_fractions, evaluate_symbolic_function, parse_input_to_solving
 
     from solving import Float, nsimplify, sstr
 
     expr = evaluate_symbolic_function(func)
     if expr.has(Float):
-        expr = nsimplify(expr, rational=True)
+        expr = as_fractions(expr)
     if not lower:
         import antiderivative_rules
 

@@ -35,3 +35,30 @@ def function(variable, expr, digits: int, special=None):
     }
     names |= {name: getattr(own, name) for name in ("pi", "e", "euler", "catalan", "inf", "nan")}
     return lambdify(variable, expr, [{**names, **(special or {})}, "mpmath"])
+
+
+def quad(mpmath, integrand, places, *, error=False, **options):
+    """mpmath.quad for values of any size. It stops at an absolute error, so that an integral
+    of 1e-22 at 25 digits had three right ones. Here the function is brought to size 1."""
+    size = mpmath.mpf(0)
+    for left, right in zip(places, places[1:], strict=False):
+        for share in ("0.03", "0.3", "0.5", "0.8", "0.98"):
+            try:
+                size = max(size, abs(integrand(_between(mpmath, left, right, share))))
+            except (ZeroDivisionError, OverflowError, ValueError):
+                continue
+    if not size or not mpmath.isfinite(size) or 0.01 < size < 100:
+        size = mpmath.mpf(1)
+    found = mpmath.quad(lambda x: integrand(x) / size, places, error=error, **options)
+    return (found[0] * size, found[1] * size) if error else found * size
+
+
+def _between(mpmath, left, right, share):
+    share = mpmath.mpf(share)
+    if mpmath.isinf(left) and mpmath.isinf(right):
+        return mpmath.tan((share - 0.5) * 3)
+    if mpmath.isinf(right) or mpmath.isinf(left):
+        end, way = (left, right) if mpmath.isinf(right) else (right, left)
+        step = share / (1 - share)
+        return end + step if way > 0 else end - step
+    return left + (right - left) * share

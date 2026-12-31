@@ -1,7 +1,6 @@
 import math
 import re
 
-from solving.core.evalf import PrecisionExhausted
 from solving.core.exprtools import factor_terms
 from solving.core.function import Function, count_ops
 from solving.core.mul import Mul
@@ -11,7 +10,8 @@ from solving.functions.elementary.complexes import arg, im, unpolarify
 from solving.functions.elementary.complexes import re as real_part
 from solving.functions.elementary.exponential import exp, exp_polar, log
 from solving.functions.elementary.hyperbolic import cosh, sinh
-from solving.functions.special.error_functions import Ei, expint
+from solving.functions.special.error_functions import Ei, erf, erfc, expint
+from solving.functions.special.gamma_functions import gamma, lowergamma, uppergamma
 from solving.functions.special.zeta_functions import polylog
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
@@ -86,25 +86,80 @@ _PI_NAME = re.compile(r"\bpi\b")
 
 
 def sure_value(expr, digits=17):
-    """expr.evalf(), with digits that are right. Where large terms cancel, as in
-    cosh(245) - sinh(245), ordinary evaluation gives what rounding left: 1e-16 for 1e-104.
-    None when even 4000 digits do not tell the value from 0; special functions, which are slow
-    at many digits, get 200."""
-    plain = all(type(func).__name__ in ELEMENTARY_FUNCTIONS for func in expr.atoms(Function))
-    for most in (100, 500, 4000) if plain else (100, 200):
+    """The value of a constant with digits that are right, or None when it cannot be told
+    from 0.
+
+    Where large terms cancel, as in cosh(245) - sinh(245) or log(1 + exp(-120)), ordinary
+    evaluation gives what rounding left: 1e-16 or 0 for 1e-104. So it is worked out twice, with
+    more digits the second time, until both agree. That is not enough where a function is so
+    close to 1 that both times it is 1, as erf(25) is, so every function is also moved by its
+    last digits, and the value has to stay. Special functions, which are slow at many digits,
+    get 400 at most."""
+    import own_precision
+
+    if expr.is_Rational:
+        return expr.evalf(digits)
+    names = {type(func).__name__ for func in expr.atoms(Function)}
+    before = None
+    shift, moved = _movable(expr)
+    for most in (
+        (40, 90, 200, 400, 1500, 5000) if names <= ELEMENTARY_FUNCTIONS else (40, 90, 200, 400)
+    ):
         try:
-            return expr.evalf(digits, maxn=most, strict=True)
-        except PrecisionExhausted:
-            continue
-        except (NotImplementedError, ValueError, TypeError, AttributeError):
-            return expr.evalf(digits)
+            mpmath = own_precision.context(most)
+            function = own_precision.function(shift, moved, most)
+            value = mpmath.mpmathify(function(mpmath.mpf(0)))
+            other = mpmath.mpmathify(function(mpmath.mpf(10) ** (8 - most)))
+            if abs(value - other) > mpmath.mpf(10) ** -(digits + 2) * abs(value):
+                before = None
+                continue
+            if mpmath.im(value) == 0:
+                value = mpmath.re(value)
+        except Exception:
+            value = None
+        if value is not None and before is not None and value != 0:
+            if abs(value - before) <= mpmath.mpf(10) ** -(digits + 2) * abs(value):
+                return _as_number(value, digits)
+        elif value is None:
+            return expr.evalf(digits)  # A function that mpmath does not have.
+        before = value
     return None
+
+
+def _movable(expr):
+    """(shift, the constant with each of its functions times 1 + k*shift)."""
+    from solving import Dummy, Pow
+
+    shift, moved = Dummy("shift", real=True), {}
+
+    def walk(part):
+        if not part.args:
+            return part
+        found = part.func(*(walk(arg) for arg in part.args))
+        if isinstance(part, Function) or (isinstance(part, Pow) and not part.exp.is_Integer):
+            found = found * (1 + moved.setdefault(part, len(moved) + 1) * shift)
+        return found
+
+    return shift, walk(expr)
+
+
+def _as_number(value, digits):
+    from mpmath import nstr
+
+    from solving import Float
+
+    real, imaginary = (value.real, value.imag) if hasattr(value, "imag") else (value, 0)
+    number = Float(nstr(real, digits + 3), digits)
+    return number + I * Float(nstr(imaginary, digits + 3), digits) if imaginary else number
 
 
 def _value(expr):
     """The number that a constant stands for, or None."""
     try:
-        value = complex(expr.evalf(25) if expr.has(I) else sure_value(expr, 25) or 0)
+        found = expr.evalf(25) if expr.has(I) else sure_value(expr, 25)
+        if found is None:
+            return None
+        value = complex(found)
     except (TypeError, ValueError, OverflowError, AttributeError):
         return None
     return value if math.isfinite(value.real) and math.isfinite(value.imag) else None
@@ -165,6 +220,16 @@ def without_i(expr):
     return real
 
 
+def _has_huge_logarithm(expr) -> bool:
+    """10^9*log(10^9), which simplify writes as the logarithm of a number with 10^10 digits."""
+    return any(
+        isinstance(term, Mul)
+        and term.has(log)
+        and any(part.is_Rational and abs(part) > 1000 for part in term.args)
+        for term in expr.atoms(Mul)
+    )
+
+
 def tidy_result(expr):
     """Simplify an integration result, e.g. gamma(3/4)/gamma(7/4) to 4/3.
 
@@ -174,7 +239,7 @@ def tidy_result(expr):
     if constant:
         expr = without_polar(expr)
     try:
-        if count_ops(expr) <= SIMPLIFY_MAX_OPS:
+        if count_ops(expr) <= SIMPLIFY_MAX_OPS and not _has_huge_logarithm(expr):
             simple = simplify(expr)
             if not constant:
                 return simple
@@ -182,10 +247,34 @@ def tidy_result(expr):
                 expr = simple
             if expr.has(I):
                 return without_i(expr)
+            if expr.has(erf, lowergamma) and sure_value(expr) is None:
+                # What is left of 1 - erf(25) is erfc(25), whose digits can be worked out.
+                return _complement(expr)
             return _shorter(expr)
     except Exception:
         pass
     return expr
+
+
+def _gamma_from_0_to_1(s):
+    """gamma(-1/4) as -4*gamma(3/4), so that equal terms can cancel."""
+    if not s.is_Rational or s.is_Integer or abs(s) > 20:
+        return gamma(s)
+    factor = Integer(1)
+    while s > 1:
+        s -= 1
+        factor *= s
+    while s < 0:
+        factor /= s
+        s += 1
+    return factor * gamma(s)
+
+
+def _complement(expr):
+    """erf(a) as 1 - erfc(a) and the lower incomplete gamma function as gamma less the upper."""
+    changed = expr.replace(erf, lambda a: 1 - erfc(a))
+    changed = changed.replace(lowergamma, lambda s, a: gamma(s) - uppergamma(s, a))
+    return simplify(changed.replace(gamma, _gamma_from_0_to_1).expand())
 
 
 def _shorter(expr):
@@ -297,14 +386,22 @@ def display_number(expr):
     """Retain a real value's exponent when conversion to float loses it."""
     value = expr.evalf()
     if not value.has(I) and not expr.is_Rational:
-        value = sure_value(expr) or value
+        sure = sure_value(expr)
+        if sure is None:
+            sure = sure_value(_complement(expr))
+        if sure is None:
+            if simplify(expr) != 0:
+                raise ValueError("The digits of this value are not known.")
+            sure = Integer(0)
+        value = sure
     if value.has(I):
         # Rounding leaves 1e-36*i in the value of a Meijer function.
         real, imaginary = expr.evalf(30).as_real_imag()
         if abs(imaginary) <= 1e-20 * abs(real):
             value = real.evalf()
     number = float(value)
-    if (not math.isfinite(number) or (number == 0 and value.is_zero is False)) and (
+    # Below 1e-300 a float has fewer and fewer digits.
+    if (not math.isfinite(number) or (abs(number) < 1e-300 and value.is_zero is False)) and (
         value.is_real is True and value.is_finite is True
     ):
         return value
@@ -357,6 +454,6 @@ def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50
         return {
             "display": raw_str,
             "raw": raw_str,
-            "type": "unevaluated",
+            "type": "unevaluated" if expr.free_symbols else "exact",
             "numeric": None,
         }

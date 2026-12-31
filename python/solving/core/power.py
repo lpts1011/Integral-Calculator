@@ -1014,6 +1014,8 @@ class Pow(Expr):
     def _eval_expand_multinomial(self, **hints):
         """(a + b + ..)**n -> a**n + n*a**(n-1)*b + .., n is nonzero integer"""
 
+        if self.exp.is_Integer and self.exp > 2000 and self.base.is_Add:
+            return self  # (x + 1)**(2*10**8) has too many terms to write down.
         base, exp = self.args
         result = self
 

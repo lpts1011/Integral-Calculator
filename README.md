@@ -8,7 +8,7 @@
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v2.0.5 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
+**v2.0.6 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
 
 ![Calculator mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 

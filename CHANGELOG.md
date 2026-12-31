@@ -24,6 +24,25 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.6] - 2027-01-01
+
+Two more reviews of the mathematics found about 30 kinds of errors and gaps, most of them older than 2.0.4. Each one was reproduced and has a test. The Mac app also gets what 2.0.5 brought to the website.
+
+### Fixed
+
+- Narrow peaks inside any function: exp(−10^6(sin(x) − 1/3)²), 1/(1 + (10^5(x − 1/3))^10), cos(x − 1/3)^(10^8), tents written with max, and peaks repeated by floor. The integral of 2 + 1000·max(0, 1 − 10^6|x − 1/3|) over [0, 1] was shown as exactly 2.
+- Where there are more narrow peaks than can be looked at one by one, no number is shown. Before, the first 40 were added up.
+- Verdicts on convergence: faint poles such as 1 + e^(−x²)/(x − 12), poles far out, signs that change only beyond 10^24, waves with a tiny mean, and areas that fall almost like 1/n. Where nothing is proved, no verdict is given.
+- Sums over periods of integrands such as 1/(x²(1.0001 + cos(x))) had wrong digits.
+- Tails below 10^−200 and values next to 1, such as erf(25), keep their digits. The decimal belongs to the formula beside it.
+- A small value is no longer called exactly 0 without a reason: e^cos(x)·cos(23x) over [0, 2π] is 2.9·10^−29.
+- Antiderivatives that jump where the integrand is continuous say so in more cases, such as √(x² + x⁴) and |sin(x)|.
+- Limits that equal a singular point but are written differently, and decimal coefficients, are treated exactly.
+
+### Changed
+
+- Some integrals that had an answer by samples only have none now.
+
 ## [2.0.5] - 2026-12-31
 
 ### Added
