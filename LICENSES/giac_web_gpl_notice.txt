@@ -1,0 +1,11 @@
+Giac 2.1.0 (web/giac/, giac/ on the site)
+
+Giac is (c) Bernard Parisse and Renée De Graeve, Institut Fourier, Université Grenoble
+Alpes, and is distributed under the GNU General Public License, version 3 or later. The
+text of the licence is in giac/LICENSE.
+
+The site uses giac-wasm 200.100.0, unchanged, which also contains GMP and MPFR (GNU Lesser
+General Public License, version 3 or later). The corresponding source and the build scripts:
+
+https://github.com/JuliaGiac/giac/tree/49fbe17611482a3d813c88d7ac36c477004db764
+https://github.com/JuliaGiac/giac/releases/tag/giac-wasm-v200.100.0

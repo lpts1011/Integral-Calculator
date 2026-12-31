@@ -20,6 +20,7 @@ class MathEditorSyntaxTests(unittest.TestCase):
             "-oo": "-inf",
             "|x|": "Abs(x)",
             "2 x": "2*x",
+            "Gamma(x)": "gamma(x)",
         }
         for source, expected in fixtures.items():
             with self.subTest(source=source):

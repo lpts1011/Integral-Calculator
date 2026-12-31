@@ -611,7 +611,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         with patch("qt_main_window.QMessageBox.about") as about:
             text = self.window.show_about()
             self.window.about_action.trigger()
-        self.assertIn(f"Version {app_version()} · Milestone Edition", text)
+        self.assertIn(f"Version {app_version()} · Studio Edition", text)
         self.assertIn("GNU General Public License v3", text)
         self.assertNotIn("MIT", text)
         self.assertEqual(about.call_args.args[2], text)

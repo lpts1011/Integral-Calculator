@@ -65,7 +65,7 @@ def _examine(expr, lo, hi):
     evaluate = _real_function(expr)
     found, poles = [], []
     for point in ordered[:MAX_POINTS]:
-        kind, left, right = _judge(evaluate, point, lo, hi)
+        kind, left, right = _judge(evaluate, point, lo, hi, expr)
         x = float(point)
         if kind == "pole":
             if x not in (lo, hi):
@@ -149,10 +149,10 @@ def _real_function(expr):
     return evaluate
 
 
-def _judge(evaluate, point, lo, hi):
+def _judge(evaluate, point, lo, hi, expr):
     """(kind, left limit, right limit) at one point; kind "pole" when it cannot be crossed."""
     import mpmath
-    from integral_analysis import growth
+    from integral_analysis import _side_kind, growth
 
     x = float(point)
     limits = {-1: None, 1: None}
@@ -164,7 +164,11 @@ def _judge(evaluate, point, lo, hi):
                 continue
             behaviour, _order = growth(evaluate, center, side)
             if behaviour not in ("bounded", "integrable"):
-                return "pole", None, None
+                # exp(-1e-9/x)/x^2 grows like a pole until very close to 0.
+                behaviour, _order = _side_kind(expr, evaluate, point, side)
+                if behaviour not in ("bounded", "integrable"):
+                    return "pole", None, None
+                behaviour = "integrable"
             if behaviour == "integrable":
                 kind = "integrable"
                 continue
@@ -195,6 +199,7 @@ def kinks(expr, lower, upper, *, symbolic=False) -> list:
     """Where |…|, sign(…), Min or Max changes its formula inside (lower, upper)."""
     from numeric_methods import find_symbolic_singularities
     from parser_utils import x_sym
+    from root_substitution import signed_root_zeros
 
     from solving import Abs, Max, Min, sign
 
@@ -206,7 +211,10 @@ def kinks(expr, lower, upper, *, symbolic=False) -> list:
     found = {}
     for difference in differences:
         if difference.has(x_sym):
-            for point in find_symbolic_singularities(1 / difference, lo, hi, symbolic=True):
+            points = list(find_symbolic_singularities(1 / difference, lo, hi, symbolic=True))
+            with contextlib.suppress(Exception):
+                points += signed_root_zeros(difference)
+            for point in points:
                 found.setdefault(float(point), point)
     return [found[x] if symbolic else x for x in sorted(found) if lo < x < hi]
 

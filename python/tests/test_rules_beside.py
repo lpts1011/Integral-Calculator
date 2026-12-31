@@ -47,7 +47,10 @@ class RulesBesideTests(unittest.TestCase):
     def test_the_answer_is_waited_for_and_made_once(self):
         with patch("rule_answers.ask", side_effect=slow(ANSWER, 0.3)) as ask:
             rules = _RulesBeside(PLAN, context(), 8, None)
-            time.sleep(integral_dispatcher.RULES_START + 0.1)
+            # A busy computer can start the timer's thread late.
+            end = time.monotonic() + 10
+            while not ask.called and time.monotonic() < end:
+                time.sleep(0.01)
             self.assertEqual(rules.get(), ANSWER)
             self.assertTrue(rules.answered.is_set())
         ask.assert_called_once()

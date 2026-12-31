@@ -1,0 +1,692 @@
+/* The look of Integral Calculator: grey bevelled panels, navy title bars and
+   Courier New. */
+:root {
+  --bar: 27%;
+  --steps: 34%;
+  --bg: #b8b6ad;
+  --soft: #d9d7ce;
+  --navy: #000066;
+  --muted: #404040;
+  --grid: #c8c8c8;
+  --font: "Courier New", Courier, monospace;
+  --raised: inset 1px 1px #fff, inset -1px -1px #000, inset -2px -2px #65645e;
+  --sunken: inset 1px 1px #65645e, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 3px;
+  background: var(--bg);
+  box-shadow: inset 1px 1px #fff, inset -1px -1px #65645e;
+  color: #000;
+  font: 14px/1.4 var(--font);
+}
+
+.titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  margin: 0;
+  padding: 3px 4px 3px 7px;
+  background: var(--navy);
+  color: #fff;
+  font: bold 14px/20px var(--font);
+}
+
+.titlebar h1, .titlebar h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+header.titlebar { padding-left: 4px; }
+.in-app header.titlebar { display: none; }
+.titlebar h1 { margin-left: 3px; font-size: 16px; }
+
+/* ---- buttons ---- */
+
+.button {
+  min-height: 30px;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: var(--raised);
+  color: #000;
+  font: 14px var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button:hover:not(:disabled) { color: var(--navy); }
+.button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+.button:active:not(:disabled) { background: var(--soft); box-shadow: var(--sunken); }
+.button:disabled { color: #65645e; text-shadow: 1px 1px #fff; cursor: default; }
+
+.key { min-width: 40px; padding: 3px 6px; font-weight: bold; }
+.key.sign { color: var(--navy); font-size: 17px; }
+
+.caption {
+  display: grid;
+  width: 24px;
+  min-height: 20px;
+  padding: 0 1px 1px 0;
+  font: bold 15px/1 var(--font);
+  place-items: center;
+}
+
+.caption.wide { display: block; width: auto; padding: 0 8px 1px; font-size: 13px; white-space: nowrap; }
+.caption:focus-visible { outline-offset: -4px; }
+.caption[aria-pressed="true"] { background: var(--soft); box-shadow: var(--sunken); }
+
+#speed { flex: 0 1 90px; height: 20px; }
+#speed-text { min-width: 42px; font-weight: normal; }
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  padding: 5px 6px;
+  border-top: 1px solid #fff;
+  border-bottom: 1px solid #65645e;
+  box-shadow: 0 1px #fff;
+}
+
+.groove {
+  width: 2px;
+  height: 24px;
+  margin: 0 8px;
+  border-right: 1px solid #fff;
+  border-left: 1px solid #65645e;
+}
+
+/* ---- panels ---- */
+
+#app {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  margin: 7px 4px 5px;
+  grid-template: minmax(0, 1fr) / var(--bar) minmax(0, 1fr) var(--steps);
+  grid-template-areas: "bar graph steps";
+}
+
+#bar, #graph, #steps-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px;
+  background: #fff;
+  box-shadow: var(--sunken);
+}
+
+/* The dividers lie in these gaps. */
+#bar { grid-area: bar; border-right: 4px solid var(--bg); }
+#graph { grid-area: graph; border-right: 4px solid var(--bg); border-left: 4px solid var(--bg); container: graph / inline-size; }
+#steps-panel { grid-area: steps; border-left: 4px solid var(--bg); container: steps / inline-size; }
+
+/* The steps folded away: a strip that opens them again. */
+.steps-closed { --steps: 34px !important; }
+.steps-closed #method-bar, .steps-closed #steps, .steps-closed #split-steps { display: none; }
+.steps-closed #steps-panel .titlebar { flex: 1; flex-direction: column-reverse; justify-content: flex-end; gap: 8px; padding: 4px 2px; cursor: pointer; }
+.steps-closed #steps-title { flex: none; writing-mode: vertical-rl; }
+
+.split { position: absolute; z-index: 2; touch-action: none; }
+.split:hover, .split.dragging, .split:focus-visible { background: var(--navy); outline: none; }
+.split-x { top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+#split-bar { left: calc(var(--bar) - 3px); }
+#split-steps { right: calc(var(--steps) - 3px); }
+
+/* ---- the lines ---- */
+
+#lines {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.line {
+  display: grid;
+  min-height: 54px;
+  border-bottom: 1px solid var(--grid);
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
+}
+
+.line .gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid;
+  border-color: #fff #65645e #65645e #fff;
+  background: var(--bg);
+  font-weight: bold;
+  line-height: 16px;
+}
+
+.line.selected .gutter { background: var(--navy); color: #fff; }
+
+/* A square of the curve's colour, sunken like a check box. */
+.dot { width: 24px; height: 22px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+
+.dot::before {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 2px 3px;
+  border: 3px solid #fff;
+  background: var(--color);
+  box-shadow: inset 0 0 0 1px var(--color), 0 0 0 1px #000;
+  content: "";
+}
+
+.line.hidden-graph .dot:not(.second)::before,
+.line.hidden-primitive .dot.second::before { background: #fff; box-shadow: 0 0 0 1px #000; }
+
+/* The function and its antiderivative: f with a full square, F with a dashed one. */
+.dot.second { display: none; }
+.line.has-primitive .gutter { gap: 5px; }
+.line.has-primitive .dot { position: relative; margin-left: 5px; }
+.line.has-primitive .dot.second { display: block; }
+.line.has-primitive .dot::after {
+  position: absolute;
+  top: 2px;
+  right: 100%;
+  width: 12px;
+  color: #000;
+  content: "f";
+  font: italic 17px/18px KaTeX_Math, serif;
+  text-align: center;
+}
+.line.has-primitive .dot.second::after { content: "F"; }
+.line.has-primitive.selected .dot::after { color: #fff; }
+.dot.second::before {
+  background: repeating-linear-gradient(90deg, var(--color) 0 3px, #fff 3px 5px);
+  box-shadow: 0 0 0 1px #000;
+}
+.dot:focus-visible { outline: 1px dotted #000; }
+.line.selected .dot:focus-visible { outline-color: #fff; }
+.line.no-graph .dot { display: none; }
+
+.line .content { min-width: 0; padding: 5px 4px 5px 8px; align-self: center; }
+
+math-field {
+  /* Keeps the field's hidden input here, or typing scrolls the list to it. */
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #000;
+  font-size: 20px;
+  outline: none;
+  --caret-color: #000;
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: #65645e;
+  --selection-background-color: var(--navy);
+  --selection-color: #fff;
+}
+
+math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { display: none; }
+
+.answer {
+  overflow: auto hidden;
+  padding: 2px 0 2px 5px;
+  color: var(--navy);
+  font-size: 18px;
+}
+
+/* A number that changes while something is dragged, in the formulas' own font. */
+.live { font: 19px/24px KaTeX_Main, serif; white-space: pre; }
+
+.note { color: var(--muted); font-size: 13px; line-height: 22px; }
+.note.bad { color: #800000; }
+.button.small { min-height: 20px; margin-left: 8px; padding: 1px 8px 2px; font-size: 13px; }
+.line.stale .answer { opacity: .4; }
+.message { padding: 1px 0 3px 5px; color: #800000; font-size: 13px; line-height: 17px; }
+.answer:empty, .message:empty { display: none; }
+
+.remove {
+  align-self: center;
+  width: 22px;
+  height: 20px;
+  padding: 3px 4px;
+  border: 0;
+  background: var(--bg);
+  box-shadow: var(--raised);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.remove svg { display: block; width: 13px; height: 13px; }
+.remove path { fill: none; stroke: #000; stroke-width: 3; }
+.line:hover .remove, .line.selected .remove, .line:focus-within .remove { visibility: visible; }
+.remove:active { box-shadow: var(--sunken); }
+.remove:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+
+.slider { display: flex; align-items: center; gap: 7px; max-width: 420px; padding: 1px 0 4px 4px; }
+.slider[hidden], .slider span[hidden] { display: none; }
+.slider span { min-width: 66px; font: italic 18px/24px KaTeX_Math, serif; }
+
+.slider input[type="text"], #method-bar input {
+  flex: none;
+  width: 58px;
+  height: 22px;
+  padding: 1px 5px 2px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+
+.slider input[type="text"]:first-child { text-align: right; }
+.slider input[type="text"]:focus, #method-bar input:focus { outline: 1px dotted #000; outline-offset: 1px; }
+
+/* Where a slope field is drawn. */
+.domain { padding: 1px 0 4px 5px; font-size: 13px; }
+.domain[hidden] { display: none; }
+.domain > div:not(.problem) { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.domain .problem { padding: 1px 0 3px; color: #800000; line-height: 17px; }
+.domain .problem:empty { display: none; }
+.domain .axis { min-width: 12px; font: italic 18px/22px KaTeX_Math, serif; }
+.domain input {
+  width: 58px;
+  height: 22px;
+  padding: 1px 5px 2px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+.domain input::placeholder { color: #65645e; }
+.domain input:focus { outline: 1px dotted #000; outline-offset: 1px; }
+
+#add-line { margin: 8px 0 10px 52px; }
+
+input[type="range"] {
+  flex: 1;
+  min-width: 40px;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input::-webkit-slider-runnable-track { height: 4px; background: #fff; box-shadow: var(--sunken); }
+input::-moz-range-track { height: 4px; background: #fff; box-shadow: var(--sunken); }
+
+input::-webkit-slider-thumb {
+  width: 12px;
+  height: 22px;
+  margin-top: -9px;
+  appearance: none;
+  background: var(--bg);
+  box-shadow: var(--raised);
+}
+
+input::-moz-range-thumb {
+  width: 12px;
+  height: 22px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: var(--raised);
+}
+
+input[type="range"]:focus-visible { outline: 1px dotted #000; }
+
+/* ---- the graph ---- */
+
+#graph .short { display: none; }
+
+@container graph (max-width: 720px) {
+  #graph .long { display: none; }
+  #graph .short { display: inline; }
+}
+
+@container graph (max-width: 620px) {
+  #graph-title, #speed-text { display: none; }
+  .titlebar { flex-wrap: wrap; }
+  .caption.wide { padding: 0 4px 1px; }
+  #speed { flex: 1 1 32px; min-width: 32px; max-width: 140px; margin: 0 auto 0 4px; }
+}
+
+.view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.view canvas { position: absolute; display: block; cursor: grab; inset: 0; touch-action: none; }
+#legend { display: flex; flex: none; flex-wrap: wrap; gap: 2px 14px; padding: 4px 6px; background: var(--bg); font-size: 12px; }
+#legend[hidden] { display: none; }
+#legend span::before {
+  content: "";
+  display: inline-block;
+  width: 15px;
+  height: 11px;
+  margin-right: 6px;
+  background: linear-gradient(color-mix(in srgb, var(--ink) 40%, #fff) 0 0);
+}
+.view canvas.moving { cursor: grabbing; }
+.view canvas.box { cursor: crosshair; }
+.view canvas.on-curve { cursor: pointer; }
+.view canvas.on-limit { cursor: col-resize; }
+
+/* ---- the steps ---- */
+
+#method-bar {
+  display: grid;
+  flex: none;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 5px 6px;
+  border-bottom: 1px solid #65645e;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  background: var(--bg);
+}
+
+#method-bar label { display: grid; align-items: center; grid-column: 1; grid-template-columns: 60px minmax(0, 1fr); }
+/* A step size and an engine are never chosen together. */
+#method-bar [data-part="symbolic"], #method-bar [data-part="step"] { grid-row: 2; }
+#method-bar [data-part="step"] { grid-template-columns: 60px 90px; }
+#method-bar [data-part="methods"] { grid-area: 1 / 2; }
+#method-bar [data-part="engines"] { grid-area: 2 / 2; }
+#method-bar[hidden], #method-bar label[hidden] { display: none; }
+#method-bar .button { min-height: 24px; padding: 2px 8px 3px; font-size: 13px; }
+#method-bar input { width: 100%; }
+
+#method-bar select {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: var(--sunken);
+  color: #000;
+  font: 13px var(--font);
+}
+
+#method-bar select:disabled { background: var(--bg); color: #65645e; }
+#method-bar select:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
+
+.comparison { margin: 8px; padding: 2px; background: var(--bg); box-shadow: var(--raised); }
+.comparison h3 { flex: 1; margin: 0; font: inherit; }
+.comparison > p { background: #fff; }
+.comparison .table { overflow-x: auto; background: #fff; }
+.comparison table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.comparison td { padding: 4px 8px; border: 1px solid var(--grid); white-space: nowrap; }
+.comparison td:last-child { overflow-wrap: anywhere; white-space: normal; }
+
+.comparison th {
+  padding: 4px 8px;
+  border: 1px solid;
+  border-color: #fff #65645e #65645e #fff;
+  background: var(--bg);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.about {
+  display: grid;
+  margin: 0;
+  border-bottom: 1px solid var(--grid);
+  font-size: 13px;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.about dt { padding: 4px 10px; font-weight: bold; }
+.about dd { margin: 0; padding: 4px 10px; }
+
+#steps { flex: 1; min-height: 0; overflow: auto; }
+#steps:focus-visible { outline: 1px dotted #000; outline-offset: -3px; }
+#steps.stale { opacity: .4; }
+.steps-empty { margin: 0; padding: 12px; color: var(--muted); }
+
+.steps-title {
+  margin: 0;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--grid);
+  font-size: 19px;
+  font-weight: normal;
+}
+
+.steps-list { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+
+.step {
+  position: relative;
+  padding: 5px 10px 6px 43px;
+  border-bottom: 1px solid var(--grid);
+  counter-increment: step;
+}
+
+.step::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 32px;
+  padding-top: 6px;
+  border: 1px solid;
+  border-color: #fff #65645e #65645e #fff;
+  background: var(--bg);
+  content: counter(step);
+  font-weight: bold;
+  text-align: center;
+}
+
+.step h4 { margin: 0; color: var(--navy); font: bold 14px/20px var(--font); }
+.step p { margin: 0; color: var(--muted); font-size: 13px; font-style: italic; }
+.step .formula { overflow: auto hidden; padding: 6px 0; font-size: 18px; }
+/* u, dv, du and v: as many in a row as there is room for. */
+.step .formula math-span { display: inline-block; margin-right: 14px; vertical-align: middle; white-space: nowrap; }
+
+.analysis { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.analysis.ok { color: #006400; }
+.analysis.warning { color: #800000; font-weight: bold; }
+
+.methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--grid);
+}
+
+.methods .button { min-height: 22px; padding: 2px 9px 3px; font-size: 13px; }
+.methods .button[aria-pressed="true"] {
+  background: var(--soft);
+  box-shadow: var(--sunken);
+  font-weight: bold;
+}
+
+.copies { padding: 4px 8px; }
+
+@container steps (max-width: 440px) {
+  .step { padding: 5px 6px 6px 32px; }
+  .step::before { width: 24px; }
+  .step .formula { font-size: 16px; }
+}
+
+/* ---- questions ---- */
+
+dialog {
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  padding: 3px;
+  border: 0;
+  background: var(--bg);
+  box-shadow: var(--raised);
+  color: #000;
+  font: 14px/1.5 var(--font);
+}
+
+dialog::backdrop { background: rgb(0 0 0 / 30%); }
+dialog p { margin: 18px 16px; }
+.choices { display: flex; justify-content: center; gap: 10px; padding-bottom: 14px; }
+.choices .button { min-width: 110px; }
+
+/* ---- windows beside the page ---- */
+
+.window {
+  position: fixed;
+  z-index: 5;
+  right: auto;
+  bottom: auto;
+  width: 470px;
+  margin: 0;
+  box-shadow: var(--raised), 3px 3px 0 rgb(0 0 0 / 25%);
+}
+
+.window .titlebar { cursor: move; touch-action: none; user-select: none; }
+.window > p { margin: 8px 10px; font-size: 13px; }
+.window .choices { padding: 8px; }
+.window .rows, .window .text { max-height: 56vh; margin: 6px; overflow: auto; background: #fff; box-shadow: var(--sunken); }
+.window .rows { padding: 3px; }
+.window .rows:empty::before { display: block; padding: 10px; color: var(--muted); content: "Nothing yet."; }
+
+.window .rows button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--grid);
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+  font: 17px var(--font);
+  text-align: left;
+}
+
+.window .rows button:hover, .window .rows button:focus-visible { background: var(--soft); outline: none; }
+.window .rows small { display: block; color: var(--muted); font-size: 12px; }
+.window .text { padding: 4px 14px 10px; font-size: 13px; }
+.window .text h3 { margin: 10px 0 2px; color: var(--navy); font-size: 14px; }
+.window .text ul { margin: 0; padding-left: 20px; }
+.window .text p { margin: 2px 0; }
+
+.tabs { display: flex; gap: 2px; padding: 6px 6px 0; }
+.tabs .button { min-height: 26px; padding: 3px 9px; font-size: 13px; }
+.tabs .button[aria-selected="true"] { background: var(--soft); box-shadow: var(--sunken); font-weight: bold; }
+.keys { display: grid; gap: 3px; padding: 8px 6px; grid-template-columns: repeat(8, 1fr); }
+.keys .button { padding: 5px 2px; }
+
+/* ---- the status bar ---- */
+
+.statusbar { display: flex; flex: none; gap: 3px; font-size: 13px; }
+
+.status-panel {
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid;
+  border-color: #65645e #fff #fff #65645e;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#status { flex: 0 1 auto; min-width: 90px; }
+#tip { flex: 1; }
+#engine:empty { display: none; }
+#engine { flex: none; }
+#pointer { width: 270px; white-space: pre; }
+
+/* ---- narrow windows ---- */
+
+@media (max-width: 799px) {
+  html, body { height: auto; min-height: 100%; }
+  body { overflow: auto; }
+  #app {
+    grid-template: 38vh 46vh minmax(40vh, auto) / minmax(0, 1fr);
+    grid-template-areas: "bar" "graph" "steps";
+    row-gap: 8px;
+  }
+  #bar, #graph, #steps-panel { border: 0; }
+  .split, #fold-steps { display: none; }
+  .steps-closed #steps { display: block; }
+  .steps-closed #method-bar:not([hidden]) { display: grid; }
+  .steps-closed #steps-panel .titlebar { flex: none; flex-direction: row; padding: 3px 4px 3px 7px; cursor: default; }
+  .steps-closed #steps-title { flex: 1; writing-mode: horizontal-tb; }
+  .groove { margin: 0 3px; }
+  #pointer { width: auto; }
+  #pointer:empty { display: none; }
+}
+
+/* A phone: two rows of tools. What is left out is in the menus above the sheet. */
+@media (max-width: 640px) {
+  .has-menus .toolbar { gap: 3px; }
+  .has-menus .toolbar .groove { display: none; }
+  .has-menus .toolbar .key { flex: 1 1 9%; min-width: 0; padding-left: 0; padding-right: 0; }
+  .has-menus .toolbar :is(#undo, #redo, #open-keyboard) { flex: 1 1 auto; }
+  .has-menus:not(.graph-only) .toolbar :is(#new, #open-history, #open-examples, #focus-graph, #open-help) { display: none; }
+}
+
+/* Keep the original divider positions while the graph occupies the sheet. */
+.split-x::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 22px) 1px;
+  border-left: 1px solid #65645e;
+  border-right: 1px solid #fff;
+  background: repeating-linear-gradient(#777 0 1px, transparent 1px 4px);
+}
+.graph-only #app { display: flex; min-height: 65vh; }
+.graph-only #app > :not(#graph), .graph-only .toolbar > :not(#focus-graph) { display: none; }
+.graph-only #graph { flex: 1; border: 0; }
+.graph-only #focus-graph { box-shadow: var(--sunken); color: var(--navy); }
+#search-history { margin: 6px; padding: 4px; font: inherit; }
+#undo-clear[hidden] { display: none; }
+/* Sheet controls and line handles */
+#sheets {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-top: 1px solid #808080;
+  background: var(--bg);
+}
+#sheet-list, #sheet-name {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--sunken);
+  background: white;
+  color: black;
+  font: 13px var(--font);
+  padding: 3px 5px;
+}
+#sheet-list { flex: 1; width: 0; }
+#sheet-name { margin: 0 16px 16px; width: calc(100% - 32px); }
+#sheet-dialog p { margin: 12px 16px; overflow-wrap: anywhere; }
+#sheets .button { min-height: 24px; padding: 2px 7px; font-size: 13px; }
+#add-sheet, #delete-sheet { min-width: 25px; font-weight: bold; }
+.line-number { width: 100%; text-align: center; cursor: grab; touch-action: none; user-select: none; }
+.line-number:focus-visible { outline: 1px dotted currentColor; outline-offset: -2px; }
+.line.moving .line-number { cursor: grabbing; }
+.line.drop-before { box-shadow: inset 0 3px var(--navy); }
+.line.drop-after { box-shadow: inset 0 -3px var(--navy); }

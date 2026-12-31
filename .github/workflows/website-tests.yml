@@ -1,0 +1,99 @@
+name: Website tests
+
+# Called by the tests of every change and by the publication of the site.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Python runtime dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r web/requirements-ci.txt -c web/tests/parity-constraints.txt
+      - name: Run the engine as the browser has it
+        run: python3 python/browser/run_tests.py
+
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # One after the other they take more than half an hour.
+        part: [site 1/3, site 2/3, site 3/3, canvas 1/2, canvas 2/2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Python runtime dependencies
+        # Match the local reference calculation to the Pyodide wheels.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r web/requirements-ci.txt -c web/tests/parity-constraints.txt
+      - name: Python of the browser, to compile the engine for it
+        id: engine-python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          update-environment: false
+      - name: Cache the Pyodide files
+        uses: actions/cache@v4
+        with:
+          path: web/.pyodide-cache
+          key: pyodide-${{ hashFiles('web/pyodide.lock.json') }}
+      - name: Build the site
+        # Also warms the Pyodide cache before the tests start.
+        run: '"${{ steps.engine-python.outputs.python-path }}" web/build.py --compiled --out web/dist --pyodide-cache web/.pyodide-cache'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/tests/package-lock.json
+      - name: Install the test tools
+        working-directory: web/tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Check Canvas modules
+        run: node --test web/tests/unit/*.mjs desktop/tests/*.mjs
+      - name: Run the browser tests
+        if: startsWith(matrix.part, 'site')
+        working-directory: web/tests
+        env:
+          # global-setup.js runs parity_expected.py with PARITY_PYTHON, and rebuilds
+          # web/dist with PYTHON, which also runs serve.py.
+          PARITY_PYTHON: python3
+          PYTHON: ${{ steps.engine-python.outputs.python-path }}
+          PYODIDE_CACHE: ${{ github.workspace }}/web/.pyodide-cache
+        run: |
+          part="${{ matrix.part }}"
+          npx playwright test --shard="${part#site }"
+      - name: Run the Canvas page tests
+        if: startsWith(matrix.part, 'canvas')
+        # Those with the engine of the Mac app need its packages, and run on a Mac only.
+        working-directory: web/tests
+        env:
+          PYTHON: ${{ steps.engine-python.outputs.python-path }}
+          CANVAS_BROWSER_ONLY: '1'
+        run: |
+          part="${{ matrix.part }}"
+          npx playwright test -c canvas --shard="${part#canvas }"
+      - name: Keep the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ strategy.job-index }}
+          path: web/tests/test-results/
+          if-no-files-found: ignore

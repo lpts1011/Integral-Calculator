@@ -31,7 +31,7 @@ class EngineListTests(unittest.TestCase):
         self.assertEqual(engine_choice.SYMBOLIC_ENGINES, ("sympy", "rubi", "fricas", "giac"))
         self.assertEqual(
             [engine_choice.ENGINE_NAMES[e] for e in engine_choice.SYMBOLIC_ENGINES],
-            ["SymPy", "Rubi rules", "FriCAS", "Giac (KhiCAS)"],
+            ["SymPy", "Rubi rules", "FriCAS", "Giac"],
         )
 
     def test_sympy_and_rubi_are_always_available(self):

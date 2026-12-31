@@ -7,15 +7,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fricas_session
-import giac_engine  # noqa: F401  Loads its dependencies before sys.platform is patched.
+import giac_process  # noqa: F401  Loads its dependencies before sys.platform is patched.
 
 PROJECT = Path(__file__).resolve().parents[1]
 
 
-def _fresh_giac_engine():
-    """Import giac_engine again as a separate module, as a Windows Python would."""
+def _fresh_giac_process():
+    """Import giac_process again as a separate module, as a Windows Python would."""
     spec = importlib.util.spec_from_file_location(
-        "giac_engine_on_windows", PROJECT / "giac_engine.py"
+        "giac_process_on_windows", PROJECT / "giac_process.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -23,10 +23,10 @@ def _fresh_giac_engine():
 
 
 class WindowsEnginesTests(unittest.TestCase):
-    def test_giac_engine_imports_without_the_resource_module(self):
+    def test_giac_imports_without_the_resource_module(self):
         # Windows Python has no resource module; None makes "import resource" fail.
         with patch.dict(sys.modules, {"resource": None}), patch.object(sys, "platform", "win32"):
-            module = _fresh_giac_engine()
+            module = _fresh_giac_process()
             self.assertFalse(module.giac_available())
             self.assertIsNone(module.run_giac("1"))
 

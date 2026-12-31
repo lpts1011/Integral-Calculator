@@ -20,10 +20,13 @@ from __future__ import annotations
 import math
 import time
 
+from integral_analysis import MAX_POINTS
 from integration_engine import CalculationCancelled
 
 PV_SECONDS = 3.0
 DIGITS = 42
+# For telling a value of 0 from a very small one.
+SURE_DIGITS = 90
 # The two quadratures must agree this closely for the value to be shown.
 SHOW_TOLERANCE = 1e-10
 # ...and this closely for the value to be recognised as a closed form.
@@ -38,6 +41,8 @@ def pv_poles(analysis: dict | None) -> list[str] | None:
     if analysis.get("gaps") or analysis.get("tails") or analysis.get("undetermined"):
         return None
     points = analysis.get("points") or []
+    if len(points) >= MAX_POINTS:  # The analysis may have truncated the pole list.
+        return None
     if any(point["kind"] not in ("pole", "bounded", "integrable") for point in points):
         return None
     poles = [point["text"] for point in points if point["kind"] == "pole"]
@@ -49,14 +54,20 @@ def _others(analysis: dict) -> list[str]:
 
 
 def compute_pv(
-    func: str, lower: str, upper: str, poles: list[str], others: list[str] | tuple = ()
+    func: str,
+    lower: str,
+    upper: str,
+    poles: list[str],
+    others: list[str] | tuple = (),
+    digits: int = DIGITS,
 ) -> dict | None:
     """Run in the worker: {"raw", "value", "source"}, or None when there is no principal value."""
     from mpmath import mp
     from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 
-    from solving import Float, lambdify
+    from solving import Float, lambdify, simplify
 
+    degree = 6 if digits == DIGITS else 8
     expr = evaluate_symbolic_function(func)
     a, b = parse_input_to_solving(lower), parse_input_to_solving(upper)
     if not (a.is_finite and b.is_finite) or a == b:
@@ -67,15 +78,15 @@ def compute_pv(
     if not pole_exprs or any(not (float(lo) < float(c) < float(hi)) for c in pole_exprs):
         return None
     other_exprs = [parse_input_to_solving(text) for text in others]
-    with mp.workdps(DIGITS):
+    with mp.workdps(digits):
         function = lambdify(x_sym, expr, "mpmath")
-        lo_f, hi_f = _mpf(lo, DIGITS), _mpf(hi, DIGITS)
+        lo_f, hi_f = _mpf(lo, digits), _mpf(hi, digits)
         marks = sorted({float(p) for p in (lo, hi, *pole_exprs, *other_exprs) if lo <= p <= hi})
         pieces = []
         symmetric = []
         left = lo_f
         for pole in pole_exprs:
-            c = _mpf(pole, DIGITS)
+            c = _mpf(pole, digits)
             gap = min(abs(float(c) - m) for m in marks if m != float(c)) / 2
             delta = mp.mpf(gap)
             pair = _pair(function, pole)
@@ -85,16 +96,16 @@ def compute_pv(
             symmetric.append((pair, delta))
             left = c + delta
         pieces.append((left, hi_f))
-        breaks = sorted(_mpf(p, DIGITS) for p in other_exprs if lo < p < hi)
+        breaks = sorted(_mpf(p, digits) for p in other_exprs if lo < p < hi)
 
         values = []
         for method in ("tanh-sinh", "gauss-legendre"):
             total = mp.mpf(0)
             for start, end in pieces:
                 inner = [start, *(p for p in breaks if start < p < end), end]
-                total += mp.quad(function, inner, method=method, maxdegree=6)
+                total += mp.quad(function, inner, method=method, maxdegree=degree)
             for pair, delta in symmetric:
-                total += mp.quad(pair, [0, delta], method=method, maxdegree=6)
+                total += mp.quad(pair, [0, delta], method=method, maxdegree=degree)
             if not mp.isfinite(total) or abs(mp.im(total)) > abs(total) * mp.mpf("1e-20") + mp.mpf(
                 ZERO
             ):
@@ -103,10 +114,20 @@ def compute_pv(
         first, second = values
         scale = max(abs(first), abs(second))
         if scale < mp.mpf(ZERO):
-            return {"raw": "0", "value": 0.0, "source": "exact"}
+            # A small residual is not proof of cancellation. Verify odd symmetry
+            # about the midpoint, including shifted poles such as tan on [0, pi].
+            if simplify(expr + expr.subs(x_sym, a + b - x_sym)) == 0:
+                return {"raw": "0", "value": 0.0, "source": "exact"}
+            if digits < SURE_DIGITS:
+                # Another cancellation: what is left at many more digits tells.
+                return compute_pv(func, lower, upper, poles, others, digits=SURE_DIGITS)
+            if scale < mp.mpf(10) ** (30 - digits):
+                return {"raw": "0", "value": 0.0, "source": "exact"}
         if abs(first - second) > scale * SHOW_TOLERANCE:
             return None
         value = float(first) * sign
+        if not math.isfinite(value) or value == 0:
+            return None
         raw = None
         exact_input = not any(item.has(Float) for item in (expr, a, b))
         if exact_input and abs(first - second) <= scale * mp.mpf(IDENTIFY_TOLERANCE):
@@ -246,7 +267,7 @@ def principal_value(
     from symbolic_service import run_isolated
 
     poles = pv_poles(analysis)
-    if poles is None:
+    if not poles:
         return None
     func, lower, upper = context["resolved_func"], context["lower"], context["upper"]
     deadline = time.monotonic() + timeout

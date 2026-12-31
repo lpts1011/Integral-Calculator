@@ -59,6 +59,7 @@ def plot_embedded(
     split_points=None,
     visible_limits=None,
     labels=None,
+    points=257,
 ):
     """Draw the function and its signed area; True when the graph was drawn."""
     labels = {**PLOT_LABELS, **(labels or {})}
@@ -80,7 +81,7 @@ def plot_embedded(
         )
         factor = oscillatory_factor(expr)
         cycles = abs(factor[2] * (plot_upper - plot_lower)) / (2 * np.pi) if factor else 0
-        count = min(20001, max(257, int(np.ceil(cycles * 12)) + 1))
+        count = min(20001, max(points, int(np.ceil(cycles * 12)) + 1))
         breaks = sorted(
             set(
                 find_symbolic_singularities(expr, plot_lower, plot_upper)

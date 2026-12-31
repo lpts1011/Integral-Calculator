@@ -19,7 +19,7 @@ ENGINE_NAMES = {
     "sympy": "SymPy",
     "rubi": "Rubi rules",
     "fricas": "FriCAS",
-    "giac": "Giac (KhiCAS)",
+    "giac": "Giac",
 }
 
 
@@ -45,7 +45,7 @@ def engine_result(engine: str, path: str, context: dict[str, str], *, timeout, c
     )
 
 
-def _engine_answer(engine, path, context, *, timeout, cancel):
+def _engine_answer(engine, path, context, *, timeout, cancel, analysis=None):
     try:
         if engine == "sympy":
             result = _sympy_result(path, context, timeout, cancel)
@@ -70,6 +70,18 @@ def _engine_answer(engine, path, context, *, timeout, cancel):
     if result is None:
         return _failure(engine, path, context, "not_covered" if engine == "rubi" else "no_form")
     check = _check(path, context, result, cancel)
+    unclear = [p for p in (analysis or {}).get("points") or [] if p["kind"] == "unclear"]
+    if (
+        check != "passed"
+        and context["lower"]
+        and unclear
+        and verification.runs_away(context, unclear, cancel)
+    ):
+        return {
+            **calculation.divergent_result(path, context),
+            "engine": engine,
+            "engine_check": "unchecked",
+        }
     if check == "failed":
         # Withheld from the result; the engine comparison still lists it.
         withheld = str(result["expr"] if path == "improper" else result.get("raw_result", ""))
@@ -198,7 +210,7 @@ def _rubi_form(path, context, timeout, cancel):
     started = time.monotonic()
     # Before the real-root rewrite: the rules see the integrand as typed, and
     # the difference below reads odd roots on the interval's real branch.
-    func = context["giac_func"]
+    func = context["original_func"]
     lesson = run_isolated(calculation._derive_lesson, (func,), timeout, cancel)
     if lesson is None:
         return None
@@ -207,8 +219,8 @@ def _rubi_form(path, context, timeout, cancel):
         form = _Lesson(text)
         form.steps = steps
         return form
-    remaining = timeout - (time.monotonic() - started)
-    if remaining <= 0:
+    remaining = None if timeout is None else timeout - (time.monotonic() - started)
+    if remaining is not None and remaining <= 0:
         raise TimeoutError("The Rubi rules did not finish in time.")
     args = (text, context["lower"], context["upper"])
     value = run_isolated(antiderivative_difference, args, remaining, cancel)
@@ -220,9 +232,11 @@ def _rubi_form(path, context, timeout, cancel):
 
 
 def _fricas_form(path, context, timeout, cancel):
-    from fricas_engine import fricas_antiderivative, fricas_definite
+    from fricas_engine import BUDGET_SECONDS, fricas_antiderivative, fricas_definite
 
     func = context["resolved_func"]
+    if timeout is None:
+        timeout = BUDGET_SECONDS
     if context["lower"]:
         return fricas_definite(func, context["lower"], context["upper"], cancel, timeout)
     return fricas_antiderivative(func, cancel, timeout, checked=False)
@@ -232,7 +246,7 @@ def _giac_form(path, context, timeout, cancel):
     from giac_engine import giac_integral
     from symbolic_service import run_isolated
 
-    args = (context["giac_func"], context["lower"], context["upper"], False)
+    args = (context["original_func"], context["lower"], context["upper"], False)
     return run_isolated(giac_integral, args, timeout=timeout, cancel=cancel)
 
 

@@ -33,7 +33,7 @@ class EngineSummaryTests(unittest.TestCase):
     def test_a_failed_check_is_a_warning(self):
         exact = build_result_summary(definite(engine="giac", engine_check="failed"))["exact"]
         self.assertEqual(exact["note_key"], "engine_check_failed")
-        self.assertEqual((exact["engine"], exact["note_class"]), ("Giac (KhiCAS)", "warning"))
+        self.assertEqual((exact["engine"], exact["note_class"]), ("Giac", "warning"))
         self.assertNotIn("latex", exact)
 
     def test_a_complicated_value_keeps_its_warning(self):

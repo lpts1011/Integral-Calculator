@@ -32,6 +32,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - uses: actions/setup-node@v4
+        # The formulas for Canvas are checked as the JavaScript they become.
+        with:
+          node-version: '20'
       - name: Install Python runtime dependencies
         run: |
           python3 -m pip install --upgrade pip
@@ -54,3 +58,6 @@ jobs:
       - name: Run Python tests
         working-directory: python
         run: python3 run_tests.py
+
+  website:
+    uses: ./.github/workflows/website-tests.yml

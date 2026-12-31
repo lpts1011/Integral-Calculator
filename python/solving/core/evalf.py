@@ -440,7 +440,7 @@ def get_integer_part(expr: Expr, no: int, options: OPT_DICT, return_ints=False) 
                         return True
                     except ValueError:
                         try:
-                            [as_int(i, strict=False) for i in x.as_real_imag()]
+                            [as_int(i, strict=False) for i in sympify(x).as_real_imag()]
                             return True
                         except ValueError:
                             return False

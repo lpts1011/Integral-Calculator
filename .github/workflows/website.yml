@@ -1,0 +1,41 @@
+name: Website
+
+# Publishes the site. Started by hand, on main, when a version is released.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/website-tests.yml
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # The Python of the browser, to compile the engine for it.
+          python-version: '3.14'
+      - name: Build the site
+        # Not the folder that was tested: the offline test rewrites sw.js while it runs.
+        run: python3 web/build.py --compiled --out web/dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

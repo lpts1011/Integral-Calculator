@@ -255,6 +255,12 @@ def _auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=N
                 result = _definite(plan, path, context, timeout, cancel, route, rules, analysis)
         finally:
             rules.close()
+        import verification
+
+        settled = verification.settle(path, context, result, analysis, cancel)
+        if settled is not result:
+            route.append("settled")
+            result = settled
     result = {**result, "route": route}
     if route == ["analysis"]:
         _attach_principal_value(result, path, context, analysis, cancel)
@@ -338,6 +344,17 @@ def _own_antiderivative(rules, unevaluated):
         return None
     answer = calculation._with_external_answer("exact", unevaluated, found["form"], RULES)
     return {**answer, "rule": found["rule"]}
+
+
+def own_answer(path, context):
+    """An answer from the calculator's own rules, or None: what the Canvas page asks for on
+    a spare worker when the exact attempt took too long."""
+    import rule_answers
+
+    rules = _RulesBeside([], context, rule_answers.SECONDS, None)
+    if not context["lower"]:
+        return _own_antiderivative(rules, calculation.no_closed_form(context))
+    return _own_value(path, context, rules)
 
 
 def _own_value(path, context, rules):
@@ -595,7 +612,9 @@ def run_single(
         if principal:
             _attach_principal_value(result, path, context, analysis, cancel)
     else:
-        result = engine_choice._engine_answer(engine, path, context, timeout=timeout, cancel=cancel)
+        result = engine_choice._engine_answer(
+            engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
+        )
     if analysis is not None:
         result["analysis"] = analysis
     return result
@@ -655,6 +674,7 @@ __all__ = [
     "Stage",
     "auto_plan",
     "features",
+    "own_answer",
     "run_auto",
     "run_compare",
     "run_single",

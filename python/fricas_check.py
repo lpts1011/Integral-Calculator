@@ -90,7 +90,7 @@ def compare(answer, record):
         return {"state": "no_finite"}
     if "state" in answer:
         return {"state": answer["state"]}
-    from calculation import _matches_the_number
+    from verification import agrees_with_number
 
     from solving import latex, sstr
 
@@ -115,7 +115,7 @@ def compare(answer, record):
         value = _value(form)
     except Exception:
         return {"state": "no_form"}
-    if not _matches_the_number(path, result, answer["form"]):
+    if not agrees_with_number(path, result, answer["form"]):
         return {"state": "no_form"}
     if shown is None:
         return {"state": "found", "latex": latex(form), "text": sstr(form)}
