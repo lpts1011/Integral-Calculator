@@ -38,6 +38,7 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 - Integrals of e^(−ax) with 1/x, ln(x) or 1/(x + 1) to infinity, such as e^(−x)/x on [1, ∞), were shown as −Ei(e^(iπ)) + 3iπ, which differs from the value by 2πi. They are −Ei(−1) ≈ 0.2194 now. The form was changed after it had been checked; now a simplified form must keep its value.
 - Real answers are not written with i, also when the limits are reversed.
+- On a slow phone the website gives SymPy a second turn before it settles for a number.
 
 ## [2.0.0] - 2026-12-31
 
