@@ -80,3 +80,18 @@ export function valueLatex(value) {
   }
   return `${same ? "=" : "\\approx"}${text}`;
 }
+
+// "= √2/2 ≈ 0.7071067812" from the page's number and what exact_values.py says about it.
+export function exactLatex(value, exact) {
+  if (!exact) return null;
+  if (exact.value === null) return exact.latex;
+  // Both work out the same formula. If they differ, something is wrong with one of them, or
+  // the exact value belongs to where a slider was before. NaN is always different.
+  // A root makes the rounding of a 0 larger: sqrt(cos(pi/2)) is 8e-9 for the page.
+  const rounding = Math.max(1e-9 * Math.abs(exact.value), exact.value ? 1e-12 : 1e-7, 1e-14 * (exact.size ?? 1));
+  if (!(Math.abs(exact.value - value) <= rounding)) return null;
+  const whole = `=${exact.latex}`;
+  const number = valueLatex(exact.value);
+  if (number === whole) return whole;
+  return `${whole}${exact.decimal && number.startsWith("=") ? number : number.replace(/^=/, "\\approx")}`;
+}
