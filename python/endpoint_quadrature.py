@@ -217,30 +217,88 @@ def _wave_from_end(expr, point, side, length, middle, end):
     return total
 
 
-# Digits in which sin(x) - x + x^3/6 is still right at a distance of 1e-8.
-MANY_DIGITS = 130
+# With so many digits a formula is tried when 25 do not agree with them.
+DIGIT_STEPS = (DIGITS, 70, 150, 400)
 CLOSEST = 8
 
 
-def _cancels(local, h, size) -> bool:
-    """Whether large terms cancel near the end, as in (sin(x) - x + x^3/6)/x^5."""
-    few, many = own_precision.context(DIGITS), own_precision.context(MANY_DIGITS)
-    try:
-        for distance in ("1e-2", "1e-4"):
-            place = size * few.mpf(distance)
-            rough = own_precision.function(h, local, DIGITS)(place)
-            exact = own_precision.function(h, local, MANY_DIGITS)(many.mpf(place))
-            if abs(rough - exact) > 1e-14 * abs(exact) + many.mpf(10) ** -200:
-                return True
-    except Exception:
-        return False
-    return False
+def _digits_needed(function_of, places) -> int:
+    """How many digits it takes to know the formula at some places. log(1 + exp(-100)) needs
+    more than 60, and sin(x) - x + x^3/6 at 10^-4 more than 35."""
+    for few, more in zip(DIGIT_STEPS, DIGIT_STEPS[1:], strict=False):
+        mpmath = own_precision.context(more)
+        rough, exact = function_of(few), function_of(more)
+        good = True
+        for place in places:
+            try:
+                first, second = (
+                    rough(own_precision.context(few).mpf(place)),
+                    exact(mpmath.mpf(place)),
+                )
+                good = abs(first - second) <= 1e-14 * abs(second)
+            except Exception:
+                continue
+            if not good:
+                break
+        if good:
+            return few
+    return DIGIT_STEPS[-1]
 
 
-def _with_enough_digits(local, h, size):
-    """The function with more digits, and still closer to the end as the power it follows."""
-    few, many = own_precision.context(DIGITS), own_precision.context(MANY_DIGITS)
-    exact = own_precision.function(h, local, MANY_DIGITS)
+def _evaluator(local, h, size):
+    """The formula in the distance h from an end, with digits to spare for what cancels."""
+    mpmath = own_precision.context(DIGITS)
+
+    def function_of(digits):
+        return own_precision.function(h, local, digits, _guards() if digits == DIGITS else None)
+
+    needed = _digits_needed(function_of, [size * mpmath.mpf(s) for s in ("0.9", "0.37", "1e-2")])
+    near = _digits_needed(function_of, [size * mpmath.mpf(10) ** -CLOSEST])
+    if near > needed:
+        return _with_the_power(local, h, size, near)
+    if needed > DIGITS:
+        exact, more = function_of(needed), own_precision.context(needed)
+
+        def precise(place):
+            return mpmath.mpmathify(exact(more.mpf(place)))
+
+        return precise
+    ordinary = function_of(DIGITS)
+    closer = own_precision.function(h, local, 90)
+    ninety = own_precision.context(90)
+
+    def function(place):
+        # 1 + h loses h itself below 1e-25.
+        if place < 1e-10 and place > 1e-60:
+            return mpmath.mpmathify(closer(ninety.mpf(place)))
+        return ordinary(place)
+
+    return function
+
+
+def _far_evaluator(local, h):
+    """The formula towards infinity: ln(1 + exp(-x)) needs 45 digits at 100."""
+    mpmath = own_precision.context(DIGITS)
+
+    def function_of(digits):
+        return own_precision.function(h, local, digits, _guards() if digits == DIGITS else None)
+
+    needed = _digits_needed(function_of, [mpmath.mpf(s) for s in ("0.1", "1", "7", "40")])
+    if needed == DIGITS:
+        return function_of(DIGITS)
+    exact, more = function_of(needed), own_precision.context(needed)
+
+    def precise(place):
+        return mpmath.mpmathify(exact(more.mpf(place))) if place < 1e4 else mpmath.mpf(0)
+
+    return precise
+
+
+def _with_the_power(local, h, size, needed):
+    """Where terms cancel ever more towards the end, as in (sin(x) - x + x^3/6)/x^5: many
+    digits, and still closer to the end the power that the formula follows."""
+    few, many = own_precision.context(DIGITS), own_precision.context(max(needed, 150))
+    exact = own_precision.function(h, local, max(needed, 150))
     last = many.mpf(size) / 10**CLOSEST
     value, half = exact(last), exact(last / 2)
     if not value or not half or value / half <= 0:
@@ -258,21 +316,26 @@ def _with_enough_digits(local, h, size):
 
 
 def loses_digits(expr, lower, upper) -> bool:
-    """Whether ordinary numbers cannot follow the formula near a finite limit."""
+    """Whether ordinary numbers cannot follow the formula near a finite limit or between."""
 
     from solving import Dummy, oo
 
-    if not all(end in (oo, -oo) or end.is_finite for end in (lower, upper)) or lower == upper:
+    if lower == upper:
         return False
     h = Dummy("h", positive=True)
     way = 1 if bool(lower < upper) else -1
-    size = 1.0 if oo in (abs(lower), abs(upper)) else min(1.0, abs(float(upper - lower)))
-    few = own_precision.context(DIGITS)
-    return any(
-        _cancels(_beside(expr, end + side * h), h, few.mpf(size))
-        for end, side in ((lower, way), (upper, -way))
-        if end not in (oo, -oo)
-    )
+    size = 1.0 if oo in (abs(lower), abs(upper)) else abs(float(upper - lower))
+    shares = ("0.9", "0.37", "1e-2", "1e-4")
+    if oo in (abs(lower), abs(upper)):
+        shares += ("7", "40")
+    for end, side in ((lower, way), (upper, -way)):
+        if end in (oo, -oo):
+            continue
+        local = _beside(expr, end + side * h)
+        places = [own_precision.context(DIGITS).mpf(size) * float(share) for share in shares]
+        if _digits_needed(lambda d, f=local: own_precision.function(h, f, d), places) > DIGITS:
+            return True
+    return False
 
 
 def _beside(expr, place):
@@ -313,7 +376,6 @@ def _guards() -> dict:
 def _from_end(expr, point, side, length, middle, end):
     mpmath = own_precision.context(DIGITS)
     from landmarks import landmarks
-    from parser_utils import x_sym
 
     from solving import Dummy, oo
 
@@ -321,17 +383,16 @@ def _from_end(expr, point, side, length, middle, end):
     if point in (oo, -oo):
         # x = middle ± (e^t - 1): powers and logarithms far out are smooth in t.
         way = 1 if point == oo else -1
-        function = own_precision.function(h, expr.subs(x_sym, middle + way * h), DIGITS, _guards())
+        local = _beside(expr, middle + way * h)
+        function = _far_evaluator(local, h)
 
         def inner(t):
             grown = mpmath.expm1(t)
             return function(grown) * (grown + 1)
     else:
         local = _beside(expr, point + side * h)
-        function = own_precision.function(h, local, DIGITS, _guards())
         size = mpmath.mpf(str(length.evalf(DIGITS + 10)))
-        if _cancels(local, h, size):
-            function = _with_enough_digits(local, h, size)
+        function = _evaluator(local, h, size)
 
         def inner(t):
             h_value = size * mpmath.exp(-t)
@@ -361,8 +422,10 @@ def _from_end(expr, point, side, length, middle, end):
                 marks.update(edge + k for k in (-1.6, -0.8, -0.3, 0, 0.3, 0.8, 1.6, 3))
     # Then t = 64 e^s, because the tail
     # of 1/(x ln(x)^(11/10)) is t^(-11/10).
-    first = mpmath.quad(guarded, sorted(t for t in marks if 0 <= t <= 64), maxdegree=6)
-    total = first + mpmath.quad(late, [0, 2, 8, 32, 128, FARTHEST], maxdegree=6)
+    first = own_precision.quad(
+        mpmath, guarded, sorted(t for t in marks if 0 <= t <= 64), maxdegree=6
+    )
+    total = first + own_precision.quad(mpmath, late, [0, 2, 8, 32, 128, FARTHEST], maxdegree=6)
     # 1/(x ln(x) ln(ln x)^2) is not done by then, and e^(-t) farther out has too many digits.
     if abs(late(mpmath.mpf(FARTHEST))) * FARTHEST > mpmath.mpf("1e-14") * abs(total):
         raise ValueError("the tail is too slow")

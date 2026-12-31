@@ -366,7 +366,8 @@ def display_number(expr):
         if abs(imaginary) <= 1e-20 * abs(real):
             value = real.evalf()
     number = float(value)
-    if (not math.isfinite(number) or (number == 0 and value.is_zero is False)) and (
+    # Below 1e-300 a float has fewer and fewer digits.
+    if (not math.isfinite(number) or (abs(number) < 1e-300 and value.is_zero is False)) and (
         value.is_real is True and value.is_finite is True
     ):
         return value

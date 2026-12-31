@@ -5,6 +5,7 @@ import re
 import time
 from fractions import Fraction
 
+import own_precision
 from integration_engine import CalculationCancelled, check_cancelled
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from symbolic_service import run_isolated
@@ -253,8 +254,12 @@ def _two_sums(func, lo, hi, cuts):
     cuts = sorted(cuts, reverse=lo > hi)
     with mp.workdps(75):
         for degree in (6, 8):
-            first, err1 = mp.quad(func, [lo, *cuts, hi], error=True, maxdegree=degree)
-            second, err2 = mp.quad(func, [lo, *other, hi], error=True, maxdegree=degree)
+            first, err1 = own_precision.quad(
+                mp, func, [lo, *cuts, hi], error=True, maxdegree=degree
+            )
+            second, err2 = own_precision.quad(
+                mp, func, [lo, *other, hi], error=True, maxdegree=degree
+            )
             if max(err1, err2, abs(first - second)) < abs(first) * mp.mpf("1e-30"):
                 break
     return first, second, err1, err2
@@ -270,7 +275,7 @@ def _area(func, lo, hi, cuts):
     places = sorted({lo, *cuts, *middle, hi}, reverse=lo > hi)
     with mp.workdps(20):
         try:
-            return abs(mp.quad(lambda x: abs(func(x)), places, maxdegree=5))
+            return abs(own_precision.quad(mp, lambda x: abs(func(x)), places, maxdegree=5))
         except Exception:
             return None
 

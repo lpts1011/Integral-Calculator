@@ -7,6 +7,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from itertools import pairwise
 
+import own_precision
 from formatting import format_result_for_display, pretty_math_str, tidy_result
 from numeric_methods import (
     build_numeric_callable,
@@ -322,7 +323,9 @@ def tanh_sinh(expr, lower, upper):
             return plain(x)
 
         with mpmath.mp.workdps(20):
-            value, error = mpmath.quad(function, [lo, *cuts, hi], error=True, maxdegree=7)
+            value, error = own_precision.quad(
+                mpmath.mp, function, [lo, *cuts, hi], error=True, maxdegree=7
+            )
             if mpmath.im(value) or not (mpmath.isfinite(value) and mpmath.isfinite(error)):
                 return None
             value, error = float(value), float(error)

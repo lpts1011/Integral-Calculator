@@ -139,8 +139,8 @@ def _sum(expr, lower, end):
     for turn in range(_NODES[-1] + 1):
         begin = start + turn * period
         sums.append((begin, total))
-        area, error = mpmath.quad(
-            function, [begin + piece for piece in pieces], maxdegree=6, error=True
+        area, error = own_precision.quad(
+            mpmath, function, [begin + piece for piece in pieces], maxdegree=6, error=True
         )
         total, doubt = total + area, doubt + error
         # An error that is alike in every period would follow the series as well.
