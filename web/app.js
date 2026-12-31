@@ -1265,7 +1265,7 @@
     $("symbolic-options").hidden = method !== AUTO;
     $("step-options").hidden = !fixed;
     $("delta").disabled = !fixed;
-    $("compare").textContent = method === AUTO ? "Compare Engines" : "Compare Methods";
+    $("compare").textContent = method === AUTO ? "Compare engines" : "Compare methods";
     $("method-info").hidden = method === AUTO;
     $("method-info").textContent = (g_app.pInfo?.descriptions[method] || []).join(" · ");
     $("preview").hidden = true;

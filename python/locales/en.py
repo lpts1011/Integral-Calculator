@@ -72,7 +72,7 @@ UI = {
     "status_ready": "Ready",
     "status_calculating": "Calculating…",
     "status_seconds": "{seconds:.3f} s",
-    "compare_methods": "Compare Methods",
+    "compare_methods": "Compare methods",
     "comparison_title": "Numerical Method Comparison",
     "comparison_columns": (
         "Method",
@@ -222,7 +222,7 @@ UI = {
     "analysis_divergent_note": "The analysis shows that this integral diverges, so no value from {engine} is used.",
     "symmetry_note": "Exact by symmetry: an odd integrand on an interval symmetric about 0.",
     "analysis_title": "Analysis",
-    "compare_engines": "Compare Engines",
+    "compare_engines": "Compare engines",
     "compare_engines_tip": "Run every engine on this integral and check each answer the same way",
     "engine_comparison_title": "Engine Comparison",
     "engine_comparison_columns": ("Engine", "Result", "Time", "Check"),

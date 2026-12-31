@@ -53,7 +53,7 @@ Everything that was there twice, or said something else than it did.
 
 ### Fixed
 
-- Compare Engines and Compare Methods keep the answer, the steps and the graph on the website.
+- Compare engines and Compare methods keep the answer, the steps and the graph on the website.
 - Open in Canvas and Open in Calculator take the method, the engine and the step along.
 - A click in the app's history only marks a row. Before, it replaced the input, also when you wanted to delete the row. A double-click opens it.
 - The website's calculator saves the graph as a PNG, as Canvas does.

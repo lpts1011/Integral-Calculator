@@ -75,7 +75,7 @@ def _run_symbolic_cached(target, args, timeout, cancel=None):
     """Run a symbolic request once and reuse its answer.
 
     The answer does not depend on the time allowed or on who may cancel it, so
-    the cache key is the request alone. Show Steps and Compare Methods then
+    the cache key is the request alone. Show Steps and Compare methods then
     reuse what the calculator screen already worked out.
     """
     key = (target, args)

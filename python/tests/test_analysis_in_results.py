@@ -90,7 +90,7 @@ class PresentationTests(unittest.TestCase):
         ctx = context("1/x^2", "-1", "1")
         result = engine_choice.engine_result("rubi", "exact", ctx, timeout=8)
         record = calculation.build_record("exact", result, ctx)
-        note = build_result_summary(record)["exact"]["note_key"]
+        note = build_result_summary(record)["result"]["note_key"]
         self.assertEqual(note, "analysis_divergent_note")
 
 

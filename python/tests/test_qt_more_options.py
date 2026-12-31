@@ -53,9 +53,9 @@ class MoreOptionsTests(unittest.TestCase):
     def test_only_what_belongs_to_the_method_is_shown(self):
         tab = self.tab
         for method, engine, step, compare in (
-            ("Auto", True, False, "Compare Engines"),
-            ("Simpson", False, True, "Compare Methods"),
-            ("Romberg", False, False, "Compare Methods"),
+            ("Auto", True, False, "Compare engines"),
+            ("Simpson", False, True, "Compare methods"),
+            ("Romberg", False, False, "Compare methods"),
         ):
             with self.subTest(method=method):
                 tab.set_method(method)
@@ -331,7 +331,7 @@ class MoreOptionsTests(unittest.TestCase):
         self.assertEqual(table.item(0, len(headers) - 1).text(), "★ Most accurate")
         self.assertEqual(table.item(1, len(headers) - 1).text(), "⚡ Fastest")
 
-    # Compare Engines.
+    # Compare engines.
 
     def test_compare_engines_runs_every_engine_and_shows_the_table(self):
         from PySide6.QtWidgets import QLabel, QTableWidget

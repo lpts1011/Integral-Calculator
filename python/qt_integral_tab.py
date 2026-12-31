@@ -242,11 +242,6 @@ class IntegralTab(QWidget):
         self.method_label = QLabel(self.options_panel)
         self.method_combo = QComboBox(self.options_panel)
         self.method_combo.addItems((AUTO_METHOD, *NUMERICAL_METHODS))
-        # A long name must not make the column wider than the window gives it.
-        self.method_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.method_combo.setMinimumContentsLength(8)
         self.compare_button = QPushButton(self.options_panel)
         self.compare_button.setObjectName("compareButton")
         self.compare_button.clicked.connect(self._compare)
@@ -258,6 +253,12 @@ class IntegralTab(QWidget):
             # Engines without a runtime (Giac and FriCAS on Windows) stay, greyed out.
             item = self.engine_combo.model().item(index)
             item.setEnabled(engine_choice.engine_available(engine))
+        for combo in (self.method_combo, self.engine_combo):
+            # A long name must not make the column wider than the window gives it.
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            combo.setMinimumContentsLength(8)
         self.engine_note = QLabel(self.options_panel)
         self.engine_note.setObjectName("engineNote")
         self.engine_note.setWordWrap(True)
@@ -285,9 +286,12 @@ class IntegralTab(QWidget):
         grid.addWidget(self.method_combo, 0, 1)
         grid.addWidget(self.compare_button, 0, 2)
         grid.addWidget(self.engine_label, 1, 0)
-        grid.addWidget(self.engine_combo, 1, 1)
-        grid.addWidget(self.step_label, 2, 0)
-        grid.addWidget(self.step_edit, 2, 1)
+        grid.addWidget(self.engine_combo, 1, 1, 1, 2)
+        step_row = QHBoxLayout()
+        step_row.addWidget(self.step_label)
+        step_row.addWidget(self.step_edit)
+        step_row.addStretch(1)
+        grid.addLayout(step_row, 2, 0, 1, 3)
         for row, note in enumerate(
             (self.engine_note, self.step_preview, self.method_formula, self.method_error), 3
         ):
@@ -568,9 +572,9 @@ class IntegralTab(QWidget):
             self.method_formula.setText(formula)
             self.method_error.setText(error)
         self.compare_button.setText(
-            self._t("compare_engines", "Compare Engines")
+            self._t("compare_engines", "Compare engines")
             if auto
-            else self._t("compare_methods", "Compare Methods")
+            else self._t("compare_methods", "Compare methods")
         )
         self._update_step_preview()
 
