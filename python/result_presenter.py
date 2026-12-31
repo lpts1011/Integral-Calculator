@@ -6,9 +6,9 @@ import contextlib
 import math
 from typing import Any
 
-from definite_lessons import divergence, evaluated, split_at_signs
+from definite_lessons import divergence, evaluated, jumps_of, split_at_signs
 from formatting import display_number, explained_functions, is_unreadable
-from integral_analysis import analysis_lines
+from integral_analysis import _pretty, analysis_lines
 from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
 from real_roots import power_form, real_odd_roots
@@ -17,9 +17,11 @@ from time_limits import time_limit
 
 from solving.core.numbers import Float, Rational, oo
 from solving.core.singleton import S
+from solving.functions.elementary.exponential import log
 from solving.integrals.integrals import Integral
 from solving.parsing.solving_parser import parse_expr
 from solving.printing.latex import latex
+from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
 
 SYMBOLIC_RECORD_TYPES = {
@@ -218,6 +220,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             else "hidden"
         ),
     }
+    if record_type == "indefinite" and exact_expr is not None and "latex" in exact:
+        summary["analysis"] = [*summary["analysis"], *_where_it_holds(record, exact_expr)]
     if _has_principal_value(record):
         # Beside Divergent, never in place of it.
         summary["principal_value"] = {
@@ -225,6 +229,47 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
             "note_key": "principal_value_note",
         }
     return summary
+
+
+# Between these limits an antiderivative is searched for jumps.
+_JUMP_WINDOW = 7
+
+
+def _where_it_holds(record, primitive) -> list[dict[str, str]]:
+    """What a reader has to know before F(b) − F(a) is used: jumps of F where the integrand
+    is continuous, and logarithms of negative numbers."""
+    lines = []
+    with time_limit(0.6), contextlib.suppress(Exception):
+        integrand = evaluate_symbolic_function(str(_integrand(record)))
+        places = [
+            point
+            for point in jumps_of(primitive, x_sym, -_JUMP_WINDOW, _JUMP_WINDOW) or []
+            if integrand.subs(x_sym, point).is_finite is not False
+            and _side(primitive, point, "-") != _side(primitive, point, "+")
+        ]
+        if places:
+            shown = ", ".join(f"x = {_pretty(sstr(point))}" for point in places[:3])
+            lines.append(
+                f"This formula jumps at {shown}, where the integrand is continuous. It holds between "
+                "two jumps. Across one, add the parts: F(b) − F(a) alone is wrong there."
+            )
+        if any(_negative_somewhere(part.args[0], integrand) for part in primitive.atoms(log)):
+            lines.append("Where the argument of a logarithm is negative, read ln(u) as ln|u|.")
+    return [{"text": text, "class": "plain"} for text in lines]
+
+
+def _side(primitive, point, side):
+    from solving import limit
+
+    return limit(primitive, x_sym, point, side)
+
+
+def _negative_somewhere(argument, integrand) -> bool:
+    for place in ("-7.3", "-3.1", "-1.2", "-0.4", "0.3", "0.8", "1.7", "3.6", "8.2"):
+        values = [form.subs(x_sym, Float(place)).evalf() for form in (argument, integrand)]
+        if values[0].is_negative and values[1].is_real:
+            return True
+    return False
 
 
 def _hidden_rows(record, exact, result, exact_expr) -> list[str]:
@@ -346,10 +391,17 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
     teaching = []
     if lesson is not None:
         candidate, steps = lesson
+        candidate = _with_real_logarithms(candidate, lower, upper)
         real = real_odd_roots(candidate, lower, upper) if displayed_expr != expr else candidate
+        singular = _infinite_inside(record, lower, upper)
         hi = simplify(real.subs(x_sym, upper))
         lo = simplify(real.subs(x_sym, lower))
-        pieces = None if displayed_expr != expr else evaluated(candidate, expr, lower, upper, x_sym)
+        pieces = None
+        if displayed_expr == expr or singular:
+            low, high = sorted((lower, upper), key=_position)
+            pieces = evaluated(real, displayed_expr, low, high, x_sym, singular, candidate)
+            if pieces is not None and low != lower:
+                pieces = _turned_around(pieces, displayed_expr, lower, upper)
         if pieces is not None and _matches_exact_result(record, pieces[0]):
             return [_definite_setup(displayed_expr, lower, upper), *steps, *pieces[1]]
         if all(value.is_finite is True for value in (hi, lo)) and _matches_exact_result(
@@ -395,6 +447,43 @@ def _definite_steps(record, *, require_derivation=False, lesson=_DERIVE):
         _step("step_substitute", rf"{latex(upper_value)}-\left({latex(lower_value)}\right)"),
         _step("step_simplify", rf"= {latex(result)}"),
     ]
+
+
+def _position(end) -> float:
+    return float("inf") if end == oo else float("-inf") if end == -oo else float(end)
+
+
+def _turned_around(pieces, expr, lower, upper):
+    """The steps of the integral from the smaller to the larger limit, for the other one."""
+    value, lines = pieces
+    first = _step(
+        "step_setup",
+        rf"\int_{{{latex(lower)}}}^{{{latex(upper)}}} {latex(expr)}\,dx="
+        rf"-\int_{{{latex(upper)}}}^{{{latex(lower)}}} {latex(expr)}\,dx",
+    )
+    last = _step("step_simplify", rf"-\left({latex(value)}\right)={latex(-value)}")
+    return -value, [first, *lines, last]
+
+
+def _infinite_inside(record, lower, upper) -> list:
+    """The points inside the interval where the integrand is infinite and integrable."""
+    points = (record.get("analysis") or {}).get("points") or []
+    found = [parse_input_to_solving(p["text"]) for p in points if p.get("kind") == "integrable"]
+    low, high = sorted((float(lower), float(upper)))
+    return [point for point in found if low < float(point) < high]
+
+
+def _with_real_logarithms(primitive, lower, upper):
+    """log(x - 4) as log(4 - x) on [-3, 1]: the same slope, and no i*pi in both values."""
+    if not (lower.is_finite and upper.is_finite):
+        return primitive
+    ends = lower, (lower + upper) / 2, upper
+
+    def real(argument):
+        values = [argument.subs(x_sym, end).evalf() for end in ends]
+        return log(-argument if all(value.is_negative for value in values) else argument)
+
+    return primitive.replace(log, real) if primitive.has(log) else primitive
 
 
 def _definite_setup(expr, lower, upper):
