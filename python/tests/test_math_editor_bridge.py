@@ -23,7 +23,8 @@ class MathEditorBridgeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def _wait_until(self, predicate, timeout=8000):
+    # Half a second is usual, but GitHub's computers can stand still for ten.
+    def _wait_until(self, predicate, timeout=30000):
         deadline = time.monotonic() + timeout / 1000
         while time.monotonic() < deadline:
             self.app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
