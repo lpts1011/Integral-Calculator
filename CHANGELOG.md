@@ -58,6 +58,7 @@ Everything that was there twice, or said something else than it did.
 - A click in the app's history only marks a row. Before, it replaced the input, also when you wanted to delete the row. A double-click opens it.
 - The website's calculator saves the graph as a PNG, as Canvas does.
 - After Reset the app's status bar no longer shows the last method and time.
+- App: an integral opened from the history or from Canvas right after typing could be shown while the typed one was calculated.
 
 ## [2.0.1] - 2026-12-31
 

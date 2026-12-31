@@ -23,7 +23,7 @@ class MathEditorBridgeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    # Half a second is usual, but GitHub's computers can stand still for ten.
+    # Half a second is usual, but on GitHub an answer once took more than eight.
     def _wait_until(self, predicate, timeout=30000):
         deadline = time.monotonic() + timeout / 1000
         while time.monotonic() < deadline:
@@ -275,6 +275,28 @@ class MathEditorBridgeTests(unittest.TestCase):
         self._wait_until(lambda: field.get_text() == "x^2", 3000)
 
         self.assertEqual(field.get_text(), "x^2")
+
+    def test_a_late_report_does_not_undo_a_filled_field(self):
+        """The page reports what was typed after the app has filled the field anew."""
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        type_sine = (
+            "(() => {const f = document.querySelector('math-field');"
+            "f.setValue('\\\\sin(x)');"
+            "f.dispatchEvent(new InputEvent('input', {bubbles: true}));})()"
+        )
+
+        panel.web_view.page().runJavaScript(type_sine)
+        field.set_text("max(x,1)")
+        self._run_javascript(panel, "1")
+        self._wait_until(lambda: False, 100)
+        self.assertEqual(field.get_text(), "max(x,1)")
+
+        # What is typed after that counts again.
+        self._run_javascript(panel, type_sine)
+        self.assertTrue(self._wait_until(lambda: field.get_text() == "sin(x)"), field.get_text())
 
     def test_every_math_keyboard_function_key_gives_usable_input(self):
         # MathLive has no command for asin, sign, Min or an nth root, so it

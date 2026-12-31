@@ -153,9 +153,13 @@
     container.style.width = `${width}px`;
   }
 
+  // Which filling by the app a field shows. The app ignores what was typed before its last one.
+  const fillings = new WeakMap();
+
   function notifyInput(field) {
     updateAdaptiveWidth(field);
-    if (bridge) bridge.inputChanged(field.dataset.fieldId, FieldText.read(field));
+    if (!bridge) return;
+    bridge.inputChanged(field.dataset.fieldId, FieldText.read(field), fillings.get(field) || 0);
   }
 
   window.addEventListener('resize', () => {
@@ -301,9 +305,10 @@
 
   window.mathEditor = {
     createField,
-    setValue(id, value) {
+    setValue(id, value, filling) {
       const field = fields.get(id);
       if (field) {
+        fillings.set(field, filling);
         field.setValue(FieldText.show(value), {silenceNotifications: true});
         // MathLive remembers the last keys for its shortcuts: after sin(x)/x was
         // cleared, typing x read "xx" as a times sign and restored the old formula.

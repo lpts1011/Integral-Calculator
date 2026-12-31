@@ -105,9 +105,9 @@ class MathEditorPanel(QWidget):
     def has_plain_text_fallback(self):
         return False
 
-    def set_field_value(self, field_id, value):
+    def set_field_value(self, field_id, value, filling):
         self._queue_script(
-            f"window.mathEditor.setValue({json.dumps(field_id)}, {json.dumps(value)});"
+            f"window.mathEditor.setValue({json.dumps(field_id)}, {json.dumps(value)}, {filling});"
         )
 
     def focus_field(self, field_id):
@@ -199,11 +199,11 @@ class MathEditorPanel(QWidget):
         self._layout.addWidget(label)
         self.startup_failed.emit(reason)
 
-    @Slot(str, str)
-    def _input_received(self, field_id, ascii_math):
+    @Slot(str, str, int)
+    def _input_received(self, field_id, ascii_math, filling):
         field = self._fields.get(field_id)
         if field is not None:
-            field._receive_mathlive_text(ascii_math)
+            field._receive_mathlive_text(ascii_math, filling)
 
     @Slot(str)
     def _submit_received(self, field_id):

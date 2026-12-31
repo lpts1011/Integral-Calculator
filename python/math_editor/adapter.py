@@ -18,6 +18,9 @@ class MathFieldAdapter(QObject):
         self.field_id = field_id
         self.role = role
         self._text = str(initial)
+        # Counts how often the app has filled the field. The page sends the count it knows
+        # with what was typed, so a report from before the last filling is recognized.
+        self._filling = 0
         self._state = normalize_mathlive_text(self._text, role)
 
     @property
@@ -32,7 +35,10 @@ class MathFieldAdapter(QObject):
     def set_text(self, value):
         self._text = str(value)
         self._state = normalize_mathlive_text(self._text, self.role)
-        self._panel.set_field_value(self.field_id, calculator_to_asciimath(self._text))
+        self._filling += 1
+        self._panel.set_field_value(
+            self.field_id, calculator_to_asciimath(self._text), self._filling
+        )
 
     def clear(self):
         self.set_text("")
@@ -52,7 +58,9 @@ class MathFieldAdapter(QObject):
     def insert_latex(self, latex: str):
         self._panel.insert_latex(latex, self.field_id)
 
-    def _receive_mathlive_text(self, ascii_math):
+    def _receive_mathlive_text(self, ascii_math, filling):
+        if filling != self._filling:
+            return
         self._text = str(ascii_math)
         next_state = normalize_mathlive_text(self._text, self.role)
         previous_state = self._state
