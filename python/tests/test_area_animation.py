@@ -374,7 +374,7 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.calculate("x^2", "0", "1")
         self.assertFalse(self.tab.animation_button.isHidden())
         self.assertAlmostEqual(self.tab.animation_total, 1 / 3)
-        self.assertEqual(self.tab.animation_button.text(), "▶ Show Animation")
+        self.assertEqual(self.tab.animation_button.text(), "▶ Animate")
 
     def test_button_hides_for_results_without_a_value(self):
         self.calculate("x^2", "0", "1")
@@ -434,7 +434,7 @@ class CalculatorAnimationButtonTests(unittest.TestCase):
         self.tab.set_animation_state("finished")
         self.assertEqual(self.tab.animation_button.text(), "↻ Replay")
         self.tab.set_animation_state("idle")
-        self.assertEqual(self.tab.animation_button.text(), "▶ Show Animation")
+        self.assertEqual(self.tab.animation_button.text(), "▶ Animate")
         # A new calculation stops an animation that is still on the graph.
         self.tab.set_animation_state("finished")
         self.calculate("x", "0", "2")

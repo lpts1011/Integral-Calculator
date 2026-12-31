@@ -16,7 +16,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QSplitter
 from qt_main_window import IntegralCalculatorWindow
 from studio_plot import StudioPlot
-from studio_steps import StepsWindow, StudioResults
+from studio_steps import as_text
 from variable_names import swap_math
 
 VERSION = 1
@@ -68,15 +68,7 @@ class StudioCalculator(IntegralCalculatorWindow):
         self.draft: dict[str, str] | None = None
         # The fields as an example filled them: nothing of the user's own.
         self._example: tuple[str, ...] | None = None
-        self.steps_window: StepsWindow | None = None
-        super().__init__(
-            **{"plot_factory": StudioPlot, "result_workspace_factory": StudioResults, **options}
-        )
-        self.result_workspace.payload_changed.connect(self._show_in_steps_window)
-        self.result_workspace.stale_changed.connect(self._steps_are_stale)
-        # Beside History, not only in the menu.
-        self.toolbar.insertAction(self.examples_action, self.steps_action)
-        self.toolbar.widgetForAction(self.steps_action).setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        super().__init__(**{"plot_factory": StudioPlot, **options})
         self.panels = QSplitter(Qt.Orientation.Vertical)
         self.panels.addWidget(self.plot_widget)
         self.panels.addWidget(self.steps_view)
@@ -190,7 +182,7 @@ class StudioCalculator(IntegralCalculatorWindow):
         return {
             key: getattr(tab, key).get_text()
             for key in ("variable", "function", "parameters", "lower", "upper")
-        }
+        } | tab.way()
 
     def load_inputs(self, fields):
         tab = self.calculator
@@ -202,8 +194,8 @@ class StudioCalculator(IntegralCalculatorWindow):
         tab.set_parameter_text(fields.get("parameters") or "")
         tab.lower.set_text(fields.get("lower") or "")
         tab.upper.set_text(fields.get("upper") or "")
+        tab.set_method(fields.get("method"), fields.get("engine"), fields.get("delta"))
         self._show_record(None)
-        tab._update_step_preview()
 
     def _keep(self, *, calculated: bool = False) -> None:
         """Before other inputs take the place of these. What was calculated is in the
@@ -330,28 +322,21 @@ class StudioCalculator(IntegralCalculatorWindow):
 
     # ---- the steps in a window of their own ----
 
-    def show_steps(self):
-        """With typeset formulas; as text where there is only a summary."""
-        if self.result_workspace.model.get("steps_state") not in ("available", "loading"):
-            return super().show_steps()
-        if self.steps_window is None:
-            title = str(self.text.get("integration_steps", "Integration Steps"))
-            self.steps_window = StepsWindow(self, title)
-        self.steps_window.show()
-        self._show_in_steps_window(self.result_workspace._payload())
-        self.steps_window.raise_()
-        self.steps_window.activateWindow()
-        return self.steps_window
+    def copy_steps(self, done) -> None:
+        """All steps of the method that is chosen under the graph, as text for ``done``."""
+        heading = str((self.last_record or {}).get("display", ""))
 
-    def _show_in_steps_window(self, payload: dict[str, Any]) -> None:
-        window = self.steps_window
-        if window is not None and window.isVisible():
-            record = self.last_record or {}
-            window.set_payload(payload, str(record.get("display", "")))
+        def ready(text: str | None) -> None:
+            if data := json.loads(text or "null"):
+                done(as_text(heading, data))
 
-    def _steps_are_stale(self, stale: bool) -> None:
-        if self.steps_window is not None and self.steps_window.isVisible():
-            self.steps_window.set_stale(stale)
+        # The page knows which method is chosen.
+        self.steps_view.web_view.page().runJavaScript(
+            "JSON.stringify(window.resultWorkspace.snapshot())", ready
+        )
+
+    def has_steps(self) -> bool:
+        return self.result_workspace.model.get("steps_state") == "available"
 
     # ---- exchange with Canvas ----
 
@@ -389,6 +374,7 @@ class StudioCalculator(IntegralCalculatorWindow):
             "upper": tab.upper.get_text(),
             "variable": context["variable"],
             "values": assignment_texts(tab.parameters.get_text()),
+            **tab.way(),
         }
 
     def open_integral(self, request: dict[str, Any]) -> None:

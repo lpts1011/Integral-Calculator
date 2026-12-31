@@ -7,6 +7,8 @@ other step gets the sentence for its kind of step here.
 
 from __future__ import annotations
 
+import re
+
 WHY = {
     "step_setup": "Write down the integral to be evaluated.",
     "step_antiderivative": "An antiderivative F is a function whose derivative is the integrand: F′(x) = f(x).",
@@ -89,11 +91,13 @@ WHY = {
     "approximation is.",
 }
 
+LOG_POWER = re.compile(r"log\(x\)(?:\*\*\d+)?")
+
 # The first kind of step that names a derivation, in order of importance.
 METHOD_NAMES = (
     ("step_cycle_returns", "Integration by parts twice"),
     ("step_trig_substitution", "Trigonometric substitution"),
-    ("step_rubi_trig_substitution", "Trigonometric substitution"),
+    ("step_rubi_trig_substitution", "Substitution"),
     ("step_partial_fractions", "Partial fractions"),
     ("step_product_rule", "Product rule backwards"),
     ("step_parts", "Integration by parts"),
@@ -137,12 +141,18 @@ def method_label(steps: list[dict]) -> str:
                 "step_substitution",
                 "step_rubi_binomial",
                 "step_rubi_log_substitution",
+                "step_rubi_trig_substitution",
                 "step_parts",
             ):
                 text = str(steps[keys.index(key)].get("text", "")).split(",")[0].strip()
                 text = text.replace("**", "^").replace("*", "·").replace("_", "")
                 if text and len(text) <= 40:
                     return f"{name}, {text}"
+            if key == "step_rubi_reduce_log":
+                # By parts with the power of the logarithm as u, though the step skips it.
+                power = LOG_POWER.search(str(steps[keys.index(key)].get("text", "")))
+                if power:
+                    return f"{name}, u = {power[0].replace('**', '^')}"
             return name
     return "Direct integration"
 

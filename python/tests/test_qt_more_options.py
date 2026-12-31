@@ -1,4 +1,4 @@
-"""Complex mode: a Symbolic tab that runs one chosen engine and a Numerical tab with Δx."""
+"""More options: one chosen engine, or one numerical method with its step size Δx."""
 
 import os
 import unittest
@@ -8,12 +8,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import qt_integral_tab
 from PySide6.QtWidgets import QApplication
-from qt_integral_tab import AUTO_METHOD, IntegralTab
+from qt_integral_tab import IntegralTab
 
 from tests.test_qt_integral_tab import FakeMathEditorPanel, run_synchronously
 
 
-class ComplexModeTests(unittest.TestCase):
+class MoreOptionsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -41,58 +41,64 @@ class ComplexModeTests(unittest.TestCase):
         self.tab.lower.set_text(lower)
         self.tab.upper.set_text(upper)
 
-    def complex(self, tab_index=0):
-        self.tab.set_mode("complex")
-        self.tab.mode_tabs.setCurrentIndex(tab_index)
+    def engine(self, name):
+        self.tab.engine_combo.setCurrentIndex(self.tab.engine_combo.findData(name))
 
-    # The two modes.
+    # What is offered.
 
-    def test_simple_mode_is_the_default_and_unchanged(self):
-        self.assertEqual(self.tab.mode(), "simple")
-        self.assertTrue(self.tab.mode_tabs.isHidden())
-        self.assertFalse(self.tab.options_button.isHidden())
-
-    def test_complex_mode_replaces_the_options_with_two_tabs(self):
-        self.tab.options_button.setChecked(True)
-        self.complex()
-        self.assertFalse(self.tab.mode_tabs.isHidden())
-        self.assertTrue(self.tab.options_button.isHidden())
+    def test_it_starts_with_auto_and_closed_options(self):
+        self.assertEqual(self.tab.way(), {"method": "Auto", "engine": "auto", "delta": ""})
         self.assertTrue(self.tab.options_panel.isHidden())
-        self.assertEqual(
-            [self.tab.mode_tabs.tabText(i) for i in range(2)], ["Symbolic", "Numerical"]
-        )
-        self.tab.set_mode("simple")
-        self.assertTrue(self.tab.mode_tabs.isHidden())
-        # The Options row comes back as it was left.
-        self.assertFalse(self.tab.options_panel.isHidden())
 
-    # Symbolic tab.
+    def test_only_what_belongs_to_the_method_is_shown(self):
+        tab = self.tab
+        for method, engine, step, compare in (
+            ("Auto", True, False, "Compare engines"),
+            ("Simpson", False, True, "Compare methods"),
+            ("Romberg", False, False, "Compare methods"),
+        ):
+            with self.subTest(method=method):
+                tab.set_method(method)
+                self.assertEqual(not tab.engine_combo.isHidden(), engine)
+                self.assertEqual(not tab.step_edit.isHidden(), step)
+                self.assertEqual(not tab.method_formula.isHidden(), not engine)
+                self.assertEqual(tab.compare_button.text(), compare)
 
-    def test_engine_cards_name_each_strength_and_grey_out_missing_runtimes(self):
+    def test_engines_name_their_strength_and_grey_out_missing_runtimes(self):
         with (
             patch("giac_engine.giac_available", return_value=False),
             patch("fricas_session.fricas_command", return_value=None),
         ):
             tab = IntegralTab(panel_factory=FakeMathEditorPanel)
         self.addCleanup(tab.deleteLater)
-        cards = tab.engine_cards
-        self.assertEqual(list(cards), ["sympy", "rubi", "fricas", "giac"])
-        self.assertEqual(cards["sympy"].text(), "SymPy\nGeneral purpose · steps")
-        self.assertEqual(cards["fricas"].text(), "FriCAS\nNot available on this computer")
-        self.assertEqual([card.isEnabled() for card in cards.values()], [True, True, False, False])
-        self.assertIn("special functions", tab.engine_cards["fricas"].toolTip())
-        self.assertTrue(cards["sympy"].isChecked())
-        self.assertEqual(tab.selected_engine(), "sympy")
+        combo = tab.engine_combo
+        self.assertEqual(
+            [combo.itemData(i) for i in range(5)], ["auto", "sympy", "rubi", "fricas", "giac"]
+        )
+        self.assertEqual(combo.itemText(1), "SymPy · General purpose · steps")
+        self.assertEqual(combo.itemText(3), "FriCAS · Not available on this computer")
+        self.assertEqual(
+            [combo.model().item(i).isEnabled() for i in range(5)], [True, True, True, False, False]
+        )
+        # A history from another computer may ask for an engine that is not here.
+        tab.set_method("Auto", "giac")
+        self.assertEqual(tab.selected_engine(), "auto")
 
-    def test_choosing_a_card_selects_its_engine(self):
-        self.tab.engine_cards["rubi"].click()
-        self.assertEqual(self.tab.selected_engine(), "rubi")
-        self.assertFalse(self.tab.engine_cards["sympy"].isChecked())
+    def test_another_way_to_solve_makes_the_result_old(self):
+        changes = []
+        self.tab.stale_changed.connect(changes.append)
+        self.fill("x^2", "0", "1")
+        self.tab.calculate()
+        self.engine("rubi")
+        self.assertEqual(changes[-1:], [True])
+        self.engine("auto")
+        self.assertEqual(changes[-1:], [False])
 
-    def test_symbolic_tab_runs_only_the_chosen_engine(self):
+    # One engine.
+
+    def test_only_the_chosen_engine_runs(self):
         self.fill("x*exp(x)", "0", "1")
-        self.complex()
-        self.tab.engine_cards["rubi"].click()
+        self.engine("rubi")
         with (
             patch("calculation.auto_result") as auto,
             patch("fricas_check.definite_answer") as fricas_box,
@@ -109,8 +115,7 @@ class ComplexModeTests(unittest.TestCase):
 
     def test_an_engine_without_an_answer_says_so_in_history(self):
         self.fill("x^x")
-        self.complex()
-        self.tab.engine_cards["rubi"].click()
+        self.engine("rubi")
         self.tab.calculate()
         record = self.records[-1]
         self.assertEqual(record["engine_failure"], "not_covered")
@@ -130,16 +135,15 @@ class ComplexModeTests(unittest.TestCase):
             "engine_check": "failed",
         }
         self.fill("1/(1+x^2)", "0", "1")
-        self.complex()
+        self.engine("sympy")
         with patch("engine_choice.engine_result", return_value=failed):
             self.tab.calculate()
         self.assertIn("(did not pass the numerical check)", self.records[-1]["display"])
 
-    # Numerical tab.
+    # One numerical method.
 
     def test_step_size_is_offered_only_to_methods_that_use_it(self):
-        self.complex(1)
-        combo = self.tab.numerical_combo
+        combo = self.tab.method_combo
         for method, uses_step in (
             ("Trapezoidal", True),
             ("Simpson", True),
@@ -154,44 +158,39 @@ class ComplexModeTests(unittest.TestCase):
         ):
             with self.subTest(method=method):
                 combo.setCurrentText(method)
-                self.assertEqual(self.tab.step_edit.isEnabled(), uses_step)
-                self.assertEqual(self.tab.step_note.isHidden(), uses_step)
-        self.assertEqual(self.tab.step_note.text(), "This method chooses its own steps")
+                self.assertEqual(not self.tab.step_edit.isHidden(), uses_step)
 
     def test_the_method_shows_its_formula_and_error_behaviour(self):
         from complex_mode_info import METHOD_INFO
 
-        self.complex(1)
         for method in ("Simpson", "Romberg", "Monte Carlo"):
             with self.subTest(method=method):
-                self.tab.numerical_combo.setCurrentText(method)
+                self.tab.method_combo.setCurrentText(method)
                 self.assertEqual(self.tab.method_formula.text(), METHOD_INFO[method][0])
                 self.assertEqual(self.tab.method_error.text(), METHOD_INFO[method][1])
 
     def test_the_step_preview_follows_the_step_method_and_limits(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.1")
         self.assertEqual(self.tab.step_preview.text(), "n = 10 subintervals, Δx = 0.1")
         self.assertFalse(self.tab.step_preview.isHidden())
         self.tab.upper.set_text("2")
         self.tab.upper.changed.emit("2")
         self.assertEqual(self.tab.step_preview.text(), "n = 20 subintervals, Δx = 0.1")
-        self.tab.numerical_combo.setCurrentText("Simpson 3/8")
+        self.tab.method_combo.setCurrentText("Simpson 3/8")
         self.assertEqual(
             self.tab.step_preview.text(),
             "n = 21 subintervals (Simpson 3/8 needs a multiple of 3), Δx = 0.0952381",
         )
         self.tab.step_edit.setText("-1")
         self.assertEqual(self.tab.step_preview.text(), "Step size must be a positive number")
-        self.tab.numerical_combo.setCurrentText("Romberg")
+        self.tab.method_combo.setCurrentText("Romberg")
         self.assertTrue(self.tab.step_preview.isHidden())
 
     def test_the_preview_follows_refill_reset_and_the_function(self):
         # Real editor fields do not report programmatic changes (review finding 2).
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.1")
         self.tab.refill(
             {"func": "x", "lower": "0", "upper": "2", "method": "Trapezoidal", "delta": "0.1"}
@@ -204,20 +203,18 @@ class ComplexModeTests(unittest.TestCase):
         self.assertTrue(self.tab.step_preview.isHidden())
 
     def test_the_preview_follows_an_example(self):
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.5")
         # What the window's apply_example does.
         self.tab.set_function_text("x^2")
         self.tab.lower.set_text("0")
         self.tab.upper.set_text("3")
-        self.tab.set_method("Auto")
+        self.tab.set_method("Trapezoidal", delta="0.5")
         self.assertEqual(self.tab.step_preview.text(), "n = 6 subintervals, Δx = 0.5")
 
     def test_the_step_size_sets_the_number_of_subintervals(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.1")
         self.tab.calculate()
         record = self.records[-1]
@@ -226,19 +223,9 @@ class ComplexModeTests(unittest.TestCase):
         self.assertEqual(record["delta"], "0.1")
         self.assertIn("Numerical (Trapezoidal, Δx = 0.1)", record["display"])
 
-    def test_simple_mode_numerical_detail_is_unchanged(self):
-        self.fill("x^2", "0", "1")
-        self.tab.set_method("Trapezoidal")
-        self.tab.calculate()
-        from result_presenter import build_result_summary
-
-        detail = build_result_summary(self.records[-1])["result"]["detail"]
-        self.assertNotIn("n =", detail)
-
     def test_n_counts_every_piece_of_a_split_interval(self):
         self.fill("abs(x)", "-1", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.1")
         self.tab.calculate()
         from result_presenter import build_result_summary
@@ -250,44 +237,32 @@ class ComplexModeTests(unittest.TestCase):
         shapes = []
         self.tab.rule_shapes_requested.connect(shapes.append)
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.1")
         self.tab.calculate()
         self.assertEqual(len(shapes[-1].polygons), 10)
-        self.tab.numerical_combo.setCurrentText("Romberg")
+        self.tab.method_combo.setCurrentText("Romberg")
         self.tab.calculate()
         self.assertEqual(len(shapes), 1)  # Romberg has no fixed pieces.
 
-    def test_simple_mode_draws_no_pieces(self):
-        shapes = []
-        self.tab.rule_shapes_requested.connect(shapes.append)
-        self.fill("x^2", "0", "1")
-        self.tab.set_method("Trapezoidal")
-        self.tab.calculate()
-        self.assertEqual(shapes, [])
-
     def test_an_empty_step_keeps_the_method_default(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.calculate()
         self.assertEqual(self.records[-1]["diagnostics"]["parameters"]["intervals"], 2000)
         self.assertNotIn("delta", self.records[-1])
 
     def test_an_adaptive_method_ignores_a_leftover_step(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Trapezoidal")
+        self.tab.method_combo.setCurrentText("Trapezoidal")
         self.tab.step_edit.setText("0.5")
-        self.tab.numerical_combo.setCurrentText("Adaptive Gauss-Kronrod")
+        self.tab.method_combo.setCurrentText("Adaptive Gauss-Kronrod")
         self.tab.calculate()
         self.assertNotIn("delta", self.records[-1])
 
     def test_a_step_that_is_not_positive_is_an_error(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Simpson")
+        self.tab.method_combo.setCurrentText("Simpson")
         self.tab.step_edit.setText("-1")
         self.tab.calculate()
         self.assertEqual(self.records, [])
@@ -295,35 +270,33 @@ class ComplexModeTests(unittest.TestCase):
 
     def test_indefinite_input_is_refused(self):
         self.fill("x^2")
-        self.complex(1)
+        self.tab.set_method("Simpson")
         self.tab.calculate()
         self.assertEqual(self.records, [])
         self.assertIn("requires both lower and upper limits", self.errors[-1])
 
     def test_compare_ignores_disabled_step(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Simpson")
+        self.tab.method_combo.setCurrentText("Simpson")
         self.tab.step_edit.setText("abc")
-        self.tab.numerical_combo.setCurrentText("Gaussian Quadrature")
+        self.tab.method_combo.setCurrentText("Gaussian Quadrature")
         with (
             patch("qt_integral_tab.compare_numerical_methods", return_value=[]) as compare,
             patch.object(IntegralTab, "_show_comparison_dialog"),
         ):
-            self.tab.complex_compare_button.click()
+            self.tab.compare_button.click()
         compare.assert_called_once()
         self.assertFalse(self.errors)
 
     def test_compare_uses_the_step(self):
         self.fill("x^2", "0", "1")
-        self.complex(1)
-        self.tab.numerical_combo.setCurrentText("Simpson")
+        self.tab.method_combo.setCurrentText("Simpson")
         self.tab.step_edit.setText("0.25")
         with (
             patch("qt_integral_tab.compare_numerical_methods", return_value=[]) as compare,
             patch.object(IntegralTab, "_show_comparison_dialog"),
         ):
-            self.tab.complex_compare_button.click()
+            self.tab.compare_button.click()
         self.assertEqual(compare.call_args.args[0].delta, 0.25)
 
     def comparison_table(self, rows):
@@ -351,26 +324,19 @@ class ComplexModeTests(unittest.TestCase):
 
         return [row("Trapezoidal", 1e-4, 0.001), row("Simpson", 1e-9, 0.002)]
 
-    def test_complex_mode_compare_is_sorted_and_marked(self):
-        self.complex(1)
+    def test_the_comparison_is_sorted_and_marked(self):
         headers, methods, table = self.comparison_table(self.comparison_rows())
         self.assertEqual(headers[-1], "Note")
         self.assertEqual(methods, ["Simpson", "Trapezoidal"])
         self.assertEqual(table.item(0, len(headers) - 1).text(), "★ Most accurate")
         self.assertEqual(table.item(1, len(headers) - 1).text(), "⚡ Fastest")
 
-    def test_simple_mode_compare_is_unchanged(self):
-        headers, methods, _table = self.comparison_table(self.comparison_rows())
-        self.assertNotIn("Note", headers)
-        self.assertEqual(methods, ["Trapezoidal", "Simpson"])
-
-    # Compare Engines.
+    # Compare engines.
 
     def test_compare_engines_runs_every_engine_and_shows_the_table(self):
         from PySide6.QtWidgets import QLabel, QTableWidget
 
         self.fill("x^2", "0", "1")
-        self.complex(0)
         report = {
             "rows": [
                 {
@@ -399,7 +365,7 @@ class ComplexModeTests(unittest.TestCase):
             "analysis": None,
         }
         with patch("engine_choice.compare_engines", return_value=report) as compare:
-            self.tab.compare_engines_button.click()
+            self.tab.compare_button.click()
         compare.assert_called_once()
         self.assertEqual(compare.call_args.args[0], "exact")
         dialog = next(iter(self.tab.m_setComparisons))
@@ -414,36 +380,28 @@ class ComplexModeTests(unittest.TestCase):
         self.assertEqual(self.records, [])
 
     def test_compare_engines_needs_a_function(self):
-        self.complex(0)
         with patch("engine_choice.compare_engines") as compare:
-            self.tab.compare_engines_button.click()
+            self.tab.compare_button.click()
         compare.assert_not_called()
 
     # History.
 
     def test_refill_brings_back_the_engine_or_the_method_and_step(self):
-        self.complex()
         # The Rubi rules exist everywhere; Giac is greyed out on Windows.
         self.tab.refill({"func": "x", "lower": "0", "upper": "1", "engine": "rubi"})
-        self.assertEqual(self.tab.mode_tabs.currentIndex(), 0)
-        self.assertEqual(self.tab.selected_engine(), "rubi")
+        self.assertEqual(self.tab.way(), {"method": "Auto", "engine": "rubi", "delta": ""})
+        self.assertFalse(self.tab.options_panel.isHidden())
         self.tab.refill(
             {"func": "x", "lower": "0", "upper": "1", "method": "Simpson", "delta": "0.2"}
         )
-        self.assertEqual(self.tab.mode_tabs.currentIndex(), 1)
-        self.assertEqual(self.tab.numerical_combo.currentText(), "Simpson")
-        self.assertEqual(self.tab.step_edit.text(), "0.2")
+        self.assertEqual(self.tab.way(), {"method": "Simpson", "engine": "auto", "delta": "0.2"})
 
-    def test_simple_mode_refill_ignores_the_engine(self):
-        self.tab.refill({"func": "x", "lower": "0", "upper": "1", "engine": "giac"})
-        self.assertEqual(self.tab.selected_method(), AUTO_METHOD)
-
-    def test_reset_clears_the_step(self):
-        self.complex(1)
-        self.tab.step_edit.setText("0.1")
+    def test_reset_goes_back_to_auto(self):
+        self.tab.set_method("Simpson", delta="0.1")
         self.tab.reset()
+        self.assertEqual(self.tab.way(), {"method": "Auto", "engine": "auto", "delta": ""})
         self.assertEqual(self.tab.step_edit.text(), "")
-        self.assertEqual(self.tab.mode(), "complex")
+        self.assertTrue(self.tab.options_panel.isHidden())
 
 
 class EngineTimeTests(unittest.TestCase):
@@ -451,64 +409,24 @@ class EngineTimeTests(unittest.TestCase):
         self.assertEqual(qt_integral_tab.SYMBOLIC_TIMEOUT_SECONDS, 8)
 
 
-class WindowModeTests(unittest.TestCase):
-    """The Simple/Complex switch sits in the View menu and on the toolbar, and is remembered."""
-
+class WindowOptionsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def setUp(self):
-        import tempfile
-
-        from PySide6.QtCore import QSettings
-
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.settings_path = os.path.join(folder.name, "settings.ini")
-        self.settings = QSettings(self.settings_path, QSettings.Format.IniFormat)
-
-    def window(self, settings=None):
+    def test_the_menu_and_the_button_open_the_same_options(self):
         from qt_main_window import IntegralCalculatorWindow
 
-        window = IntegralCalculatorWindow(panel_factory=FakeMathEditorPanel, settings=settings)
+        window = IntegralCalculatorWindow(panel_factory=FakeMathEditorPanel)
         self.addCleanup(window.deleteLater)
         self.addCleanup(window.close)
-        return window
-
-    def test_switch_is_in_the_view_menu_and_on_the_toolbar(self):
-        window = self.window(self.settings)
-        action = window.mode_action
+        action, tab = window.options_action, window.calculator
         self.assertIn(action, window.view_menu.actions())
-        self.assertIn(action, window.toolbar.actions())
-        self.assertEqual(action.text(), "Complex Mode")
-        self.assertTrue(action.isCheckable())
+        self.assertNotIn(action, window.toolbar.actions())
+        action.trigger()
+        self.assertFalse(tab.options_panel.isHidden())
+        tab.options_button.click()
         self.assertFalse(action.isChecked())
-        self.assertEqual(window.calculator.mode(), "simple")
-
-    def test_switching_changes_the_calculator_and_is_remembered(self):
-        window = self.window(self.settings)
-        window.mode_action.trigger()
-        self.assertEqual(window.calculator.mode(), "complex")
-        self.settings.sync()
-        again = self.window(self.settings)
-        self.assertTrue(again.mode_action.isChecked())
-        self.assertEqual(again.calculator.mode(), "complex")
-        again.mode_action.trigger()
-        self.assertEqual(self.settings.value("mode"), "simple")
-
-    def test_without_settings_the_window_starts_simple_and_stores_nothing(self):
-        window = self.window()
-        window.mode_action.trigger()
-        self.assertEqual(window.calculator.mode(), "complex")
-        self.assertFalse(os.path.exists(self.settings_path))
-
-    def test_the_app_remembers_the_mode_in_its_own_settings(self):
-        from pathlib import Path
-
-        source = (Path(__file__).resolve().parents[1] / "qt_app.py").read_text(encoding="utf-8")
-        self.assertIn('QSettings("Peichi Li", "Integral Calculator")', source)
-        self.assertIn("settings=", source)
 
 
 class RuleOverlayTests(unittest.TestCase):

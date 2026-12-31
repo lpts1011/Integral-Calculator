@@ -85,8 +85,8 @@ test("a new sheet and an example can both be taken back", async ({page}) => {
   await page.keyboard.type("y=x");
   await page.keyboard.press("Enter");
   await page.keyboard.type("y=2");
-  await page.getByRole("button", {name: "New", exact: true}).click();
-  await page.getByRole("button", {name: "New sheet"}).click();
+  await page.getByRole("button", {name: "Clear", exact: true}).click();
+  await page.getByRole("button", {name: "Clear sheet"}).click();
   await both(page, [""]);
   await page.keyboard.press("Meta+z");
   await both(page, ["y=x", "y=2"]);

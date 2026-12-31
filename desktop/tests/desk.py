@@ -197,41 +197,12 @@ if __name__ == "__main__":
     # ---- the steps ----
     solve("x*exp(x)")
     wait(lambda: calculator.result_workspace.model["steps_state"] == "available", "steps")
-    calculator.steps_action.trigger()
-    steps = calculator.steps_window
-    assert steps.isVisible() and steps.copy_button.isEnabled()
-
-    def page(code):
-        got = []
-        steps.view.web_view.page().runJavaScript(code, got.append)
-        wait(lambda: got, code)
-        return got[0]
-
-    wait(lambda: page("document.querySelectorAll('.step math-field').length") > 1, "formulas")
-    pump(0.8)
-    steps.grab().save(str(folder / "steps.png"))
-    steps.copy_button.click()
-    wait(lambda: steps.told.text() == "Steps copied.", "the copy")
-    found["steps"] = app.clipboard().text()
-    pale = "document.body.classList.contains('stale')"
-    enter("x*exp(2*x)")
-    tab._check_stale()  # As typing does.
-    wait(lambda: page(pale), "the open window says that the input has changed")
-    enter("x*exp(x)")
-    tab._check_stale()  # As typing does.
-    wait(lambda: not page(pale), "and that it is the same again")
-    solve("x^2", "0", "1")  # The open window follows the next result.
-    wait(
-        lambda: (
-            "x^{2}"
-            in page(
-                "document.body.innerHTML + JSON.stringify("
-                "window.resultWorkspace.snapshot().model.steps)"
-            )
-        ),
-        "next steps",
-    )
-    steps.close()
+    copied = []
+    calculator.copy_steps(copied.append)
+    wait(lambda: copied, "the steps as text")
+    found["steps"] = copied[0]
+    window._copy_options()
+    found["copies"] = [action.text() for action in window.copy_menu.actions()]
 
     print(json.dumps(found), flush=True)
     window.server.stop()

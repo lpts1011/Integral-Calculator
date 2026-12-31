@@ -24,7 +24,9 @@ const named = (name) => `\\operatorname{${name}}\\left(#0\\right)`;
 // [label, LaTeX, what it does, "command" for a key that is not inserted].
 export const KEYS = {
   Common: [
-    ...["sin", "cos", "tan", "ln", "log", "exp"].map((name) => [name, call(name), `Insert ${name}`]),
+    ...["sin", "cos", "tan", "exp"].map((name) => [name, call(name), `Insert ${name}`]),
+    ["ln", call("ln"), "Insert the natural logarithm"],
+    ["log₁₀", "\\log_{10}\\left(#0\\right)", "Insert the logarithm to base 10"],
     ["a/b", "\\frac{#@}{#?}", "Insert a fraction"],
     ["√x", "\\sqrt{#0}", "Insert a square root"],
     ["xⁿ", "#@^{#?}", "Insert a power"],

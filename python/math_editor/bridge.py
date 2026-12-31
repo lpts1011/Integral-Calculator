@@ -2,16 +2,16 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 
 class MathEditorBridge(QObject):
-    input_received = Signal(str, str)
+    input_received = Signal(str, str, int)
     submit_received = Signal(str)
     focus_received = Signal(str)
     focus_next_received = Signal(str, bool)
     content_height_received = Signal(int)
     ready = Signal()
 
-    @Slot(str, str)
-    def inputChanged(self, field_id, ascii_math):
-        self.input_received.emit(field_id, ascii_math)
+    @Slot(str, str, int)
+    def inputChanged(self, field_id, ascii_math, filling):
+        self.input_received.emit(field_id, ascii_math, filling)
 
     @Slot(str)
     def submitted(self, field_id):

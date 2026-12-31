@@ -155,7 +155,7 @@ class WebApiTests(unittest.TestCase):
     def test_result_labels(self):
         labels = web_api.labels()
         self.assertEqual(tuple(labels), web_api.LABEL_KEYS)
-        for key in ("exact_result", "integral_result", "total_time", "integration_steps"):
+        for key in ("exact_result", "integral_result", "integration_steps"):
             self.assertEqual(labels[key], ui_text("English")[key])
         self.assertTrue(all(label.strip() for label in labels.values()))
 

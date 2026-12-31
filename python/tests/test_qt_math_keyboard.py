@@ -32,7 +32,7 @@ class QtMathKeyboardTests(unittest.TestCase):
             "asin",
             "sinh",
             "ln",
-            "log",
+            "log₁₀",
             "exp",
             "a/b",
             "√x",

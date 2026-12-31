@@ -21,7 +21,7 @@
    must agree with an independent numerical value. Auto takes the first answer
    that passes and goes on to the next stage otherwise.
 4. Complex Mode runs a plan of one stage, the engine the user chose
-   (``run_single``), and reports why it gave nothing; Compare Engines runs every
+   (``run_single``), and reports why it gave nothing; Compare engines runs every
    engine after one shared analysis (``run_compare``).
 
 The engines themselves live elsewhere: SymPy's attempt and the numerical value
@@ -583,7 +583,7 @@ def _unevaluated(result) -> bool:
     return result.get("raw_type", result.get("type")) == "unevaluated"
 
 
-# Complex Mode and Compare Engines.
+# Complex Mode and Compare engines.
 
 _ANALYZE = object()
 

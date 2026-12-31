@@ -120,7 +120,6 @@ const canSweep = () => {
   return isSolved(id) && !moving.has(id) && !sheet.line(id).hidden && hasFiniteLimits(id);
 };
 
-// "Animation", or "Play" where there is little room (style.css).
 const idle = [...$("animate").childNodes];
 
 function showSweepButton() {
@@ -146,7 +145,7 @@ function playSweep() {
   }
   const model = solver.state(id)?.result?.model;
   // The solver's number is more exact than the page's own.
-  const found = Number(/^\\approx (-?[\d.]+)(?: |$)/.exec(model?.result.latex ?? "")?.[1] ?? NaN);
+  const found = Number(/^(?:\\approx|=) (-?[\d.]+)(?: |$)/.exec(model?.result.latex ?? "")?.[1] ?? NaN);
   swept = `${id} ${compiled.limits.get(id)} ${results.get(id)?.js}`;
   graph.marked = null;
   const started = sweep.start(compiled.curves.get(id), ...compiled.limits.get(id),
@@ -255,18 +254,16 @@ const solver = new Solver({
     if (document.body.dataset.engine === "ready") $("status").textContent = busy ? "Calculating..." : "Ready";
     document.body.dataset.busy = String(busy);
   },
-  onEngine({desktop, reason, engines}) {
+  onEngine({desktop, engines}) {
     methodBar.offerEngines(engines);
-    $("engine").textContent = desktop ? "Engine: Integral Calculator" : "Engine: browser";
+    document.body.dataset.runs = desktop ? "app" : "browser";
     // The Mac app carries only SymPy and the Rubi rules for the page itself.
     const instead = window.compute.remote;
     if (desktop || instead) {
       $("where").textContent = `${desktop ? "SymPy, the Rubi rules, FriCAS and Giac"
         : "SymPy and the Rubi rules"} run on this computer. Your sheet and calculations stay on it.`;
     }
-    $("engine").title = desktop ? engines.map(({name}) => name).join(", ")
-      : instead ? "The app's engine did not start. SymPy and the Rubi rules are used instead."
-        : `${reason} SymPy, the Rubi rules, FriCAS and Giac run in the browser.`;
+    if (instead && !desktop) say("The app's engine did not start. SymPy and the Rubi rules are used instead.");
   },
   onLabels(found, methods) {
 
@@ -549,7 +546,7 @@ $("save-graph").addEventListener("click", () => {
   graph.canvas.toBlob((blob) => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "Integral Studio graph.png";
+    link.download = "Integral graph.png";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   });
@@ -735,6 +732,11 @@ window.integralFields = ({function: body, variable, lower, upper, values = {}}) 
 });
 // The selected integral with its sliders as letters and their values, or without any.
 window.adjustableIntegral = () => results.get(sheet.selected).adjustable ?? window.chosenIntegral();
+// How it is solved: {method, engine, delta}, for the calculator.
+window.chosenWay = () => {
+  const {method, engine, delta} = sheet.line(sheet.selected);
+  return {method: method || AUTO, engine: engine || "auto", delta: delta || ""};
+};
 // The selected integral with what other lines define filled in, as the engine reads
 // it: {function, lower, upper, variable}. Null when no integral is selected.
 window.chosenIntegral = () => (!reading && isSolved(sheet.selected) ? results.get(sheet.selected).request : null);
@@ -755,6 +757,8 @@ window.openIntegral = (request) => {
     return;
   }
   let {function: body, filled, lower, upper, resolvedLimits, variable, values} = request;
+  const {method = "", engine = "", delta = ""} = request;
+  const way = {method: method === AUTO ? "" : method, engine: engine === "auto" ? "" : engine, delta};
   if (document.body.classList.contains("graph-only")) focusView(false);
   const box = "\\placeholder{}";
   const integral = (inside) =>
@@ -777,9 +781,13 @@ window.openIntegral = (request) => {
   }
   const wanted = integral(clash ? filled : body);
   const there = !Object.keys(constants).length && find(wanted);
-  if (there && (clash || !missing.length)) sheet.select(there.id);
-  else if (clash) addLines([wanted]);
-  else addLines([...missing.map(line), wanted], {constants});
+  if (there && (clash || !missing.length)) {
+    sheet.select(there.id);
+    // Solved in the same way as where it comes from.
+    const now = [there.method, there.engine, there.delta].map((value) => value || "");
+    if (String(now) !== String([way.method, way.engine, way.delta])) sheet.setMethod(there.id, way);
+  } else if (clash) addLines([wanted], way);
+  else addLines([...missing.map(line), wanted], {constants, ...way});
   list.focus(sheet.selected);
 };
 

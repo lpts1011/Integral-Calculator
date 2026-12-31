@@ -138,6 +138,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["saved"], 2)
         self.assertEqual(found["restored"], ["x^7", "0", "3"])
         self.assertRegex(found["steps"], r"(?s)^Indefinite: .*1\. Set up the integral\n.*\\int")
+        self.assertEqual(found["copies"], ["Exact answer", "LaTeX", "All steps"])
 
     def test_no_engine_is_left_behind(self):
         found = subprocess.run(["pgrep", "-f", "integral_studio.py --engine-worker"])

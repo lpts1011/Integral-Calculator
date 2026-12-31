@@ -414,7 +414,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 #method-bar [data-part="step"] { grid-template-columns: 60px 90px; }
 #method-bar [data-part="methods"] { grid-area: 1 / 2; }
 #method-bar [data-part="engines"] { grid-area: 2 / 2; }
-#method-bar[hidden], #method-bar label[hidden] { display: none; }
+#method-bar[hidden], #method-bar [hidden] { display: none; }
 #method-bar .button { min-height: 24px; padding: 2px 8px 3px; font-size: 13px; }
 #method-bar input { width: 100%; }
 
@@ -613,8 +613,6 @@ dialog p { margin: 18px 16px; }
 
 #status { flex: 0 1 auto; min-width: 90px; }
 #tip { flex: 1; }
-#engine:empty { display: none; }
-#engine { flex: none; }
 #pointer { width: 270px; white-space: pre; }
 
 /* ---- narrow windows ---- */

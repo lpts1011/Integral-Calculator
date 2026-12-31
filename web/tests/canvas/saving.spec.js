@@ -107,14 +107,14 @@ test("New asks first, and starts an empty sheet", async ({page}) => {
   await type(page, "a=2", "y=a x");
   await page.getByRole("button", {name: "Zoom in"}).click();
   await expect.poll(() => page.evaluate(() => window.graph.curves.length)).toBe(1);
-  await page.getByRole("button", {name: "New", exact: true}).click();
+  await page.getByRole("button", {name: "Clear", exact: true}).click();
   await page.getByRole("button", {name: "Cancel"}).click();
   expect((await sheet(page)).lines).toHaveLength(2);
-  await page.getByRole("button", {name: "New", exact: true}).click();
+  await page.getByRole("button", {name: "Clear", exact: true}).click();
   await page.keyboard.press("Escape");
   expect((await sheet(page)).lines).toHaveLength(2);
-  await page.getByRole("button", {name: "New", exact: true}).click();
-  await page.getByRole("button", {name: "New sheet"}).click();
+  await page.getByRole("button", {name: "Clear", exact: true}).click();
+  await page.getByRole("button", {name: "Clear sheet"}).click();
   await expect(page.locator(".line")).toHaveCount(1);
   expect(await page.evaluate(() => window.graph.curves.length)).toBe(0);
   expect(await view(page)).toEqual({x: 0, y: 0, scale: 45, stretch: 1});

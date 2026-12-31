@@ -23,7 +23,8 @@ class MathEditorBridgeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def _wait_until(self, predicate, timeout=8000):
+    # Half a second is usual, but on GitHub an answer once took more than eight.
+    def _wait_until(self, predicate, timeout=30000):
         deadline = time.monotonic() + timeout / 1000
         while time.monotonic() < deadline:
             self.app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 50)
@@ -274,6 +275,28 @@ class MathEditorBridgeTests(unittest.TestCase):
         self._wait_until(lambda: field.get_text() == "x^2", 3000)
 
         self.assertEqual(field.get_text(), "x^2")
+
+    def test_a_late_report_does_not_undo_a_filled_field(self):
+        """The page reports what was typed after the app has filled the field anew."""
+        panel = MathEditorPanel()
+        field = panel.create_field("function", FieldRole.EXPRESSION)
+        self.addCleanup(self._delete_panel, panel)
+        self.assertTrue(self._wait_until(panel.is_ready))
+        type_sine = (
+            "(() => {const f = document.querySelector('math-field');"
+            "f.setValue('\\\\sin(x)');"
+            "f.dispatchEvent(new InputEvent('input', {bubbles: true}));})()"
+        )
+
+        panel.web_view.page().runJavaScript(type_sine)
+        field.set_text("max(x,1)")
+        self._run_javascript(panel, "1")
+        self._wait_until(lambda: False, 100)
+        self.assertEqual(field.get_text(), "max(x,1)")
+
+        # What is typed after that counts again.
+        self._run_javascript(panel, type_sine)
+        self.assertTrue(self._wait_until(lambda: field.get_text() == "sin(x)"), field.get_text())
 
     def test_every_math_keyboard_function_key_gives_usable_input(self):
         # MathLive has no command for asin, sign, Min or an nth root, so it
@@ -639,9 +662,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             "JSON.stringify({"
             " exactLabel: document.getElementById('exact-label').textContent,"
             " resultLabel: document.getElementById('result-label').textContent,"
-            " timeLabel: document.getElementById('time-label').textContent,"
             " stepsLabel: document.getElementById('steps-label').textContent,"
-            " elapsed: document.getElementById('elapsed').textContent,"
             " summaryShown: getComputedStyle(document.querySelector('.summary')).display !== 'none',"
             " stepsShown: getComputedStyle(document.getElementById('steps')).display !== 'none',"
             " steps: document.querySelectorAll('.step').length,"
@@ -657,10 +678,9 @@ class MathEditorBridgeTests(unittest.TestCase):
         summary, steps = rendered(workspace), rendered(steps_view)
         # The values stay beside the calculator ...
         self.assertEqual(
-            [summary["exactLabel"], summary["resultLabel"], summary["timeLabel"]],
-            ["Exact Result", "Integral Result", "Total Time"],
+            [summary["exactLabel"], summary["resultLabel"]],
+            ["Exact Result", "Integral Result"],
         )
-        self.assertEqual(summary["elapsed"], "0.125 s")
         self.assertTrue(summary["summaryShown"])
         self.assertFalse(summary["stepsShown"])
         # ... and Integration Steps go to the view under the graph.
@@ -680,7 +700,7 @@ class MathEditorBridgeTests(unittest.TestCase):
             "getComputedStyle(document.querySelector('.summary'))"
             ".gridTemplateColumns.split(' ').length"
         )
-        for width, columns in ((480, 1), (900, 3)):
+        for width, columns in ((480, 1), (900, 2)):
             with self.subTest(width=width):
                 workspace.resize(width, workspace.height())
                 self.assertTrue(

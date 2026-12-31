@@ -301,7 +301,6 @@
     g_app.bBusy = busy;
     $("compare").disabled = busy || !g_app.pInfo;
     document.body.dataset.busy = String(busy);
-    studio.updateSteps();
     g_ctl.cmdCalculate.disabled = busy;
     g_ctl.cmdCancel.hidden = !busy;
     if (busy) return;
@@ -373,17 +372,19 @@
         // No height check here: the maths renders a moment later, and the
         // page's ResizeObserver reports the final size.
         workspace.setData({...data, part});
-        if (part === "steps") studio.updateSteps();
       })
     );
   }
 
   // ---- an outdated result -------------------------------------------------
 
-  // The inputs as one text, without spaces, to compare with the shown result's.
+  // The inputs and the way to solve as one text, to compare with the shown result's.
   function InputsText() {
-    return FIELD_IDS.map((id) => FieldText.read(g_mapFields[id]).replace(/\s+/g, ""))
-      .join("\n");
+    const {method, engine, delta} = ReadRequest();
+    const fields = FIELD_IDS.map((id) => FieldText.read(g_mapFields[id]).replace(/\s+/g, ""));
+    // An engine counts only for Auto, and a step only for the rules that have one.
+    const way = method === AUTO ? engine : g_app.pInfo?.fixed.includes(method) ? delta : "";
+    return [...fields, method, way].join("\n");
   }
 
   function CheckStale() {
@@ -394,7 +395,6 @@
       const workspace = frame.contentWindow && frame.contentWindow.resultWorkspace;
       if (workspace) workspace.setStale(stale);
     }
-    studio.updateSteps();
   }
 
   function ClearOutput() {
@@ -841,11 +841,6 @@
     if (AnswerIsThere()) StopExtra();
     if (g_app.bBusy) return;
     $("comparison").hidden = true;
-    if (compare) {
-      g_ctl.lblDetail.textContent = "";
-      HideGraph();
-      ClearOutput();
-    }
     const request = ReadRequest();
     const token = ++g_app.nToken;
     // A check that is still running would hold up the new calculation.
@@ -1270,7 +1265,7 @@
     $("symbolic-options").hidden = method !== AUTO;
     $("step-options").hidden = !fixed;
     $("delta").disabled = !fixed;
-    $("compare").textContent = method === AUTO ? "Compare Engines" : "Compare Methods";
+    $("compare").textContent = method === AUTO ? "Compare engines" : "Compare methods";
     $("method-info").hidden = method === AUTO;
     $("method-info").textContent = (g_app.pInfo?.descriptions[method] || []).join(" · ");
     $("preview").hidden = true;
@@ -1413,8 +1408,9 @@
 
   InitFields();
   $("compare").addEventListener("click", () => StartCalculation(true));
-  g_ctl.cboMethod.addEventListener("change", UpdateOptions);
-  $("delta").addEventListener("input", UpdateOptions);
+  g_ctl.cboMethod.addEventListener("change", () => { UpdateOptions(); CheckStale(); });
+  $("engine").addEventListener("change", CheckStale);
+  $("delta").addEventListener("input", () => { UpdateOptions(); CheckStale(); });
   for (const id of FIELD_IDS) {
     g_mapFields[id].addEventListener("input", () => {
       plotView.endPreview();
