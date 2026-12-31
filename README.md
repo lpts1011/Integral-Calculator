@@ -4,7 +4,7 @@
 
 **[Open in the browser](https://lpts1011.github.io/Integral-Calculator/)** · **[Open Canvas](https://lpts1011.github.io/Integral-Calculator/?mode=canvas)** · **[Download for Mac](#download)**
 
-[![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/test.yml)
+[![Tests](https://github.com/lpts1011/Integral-Calculator/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/lpts1011/Integral-Calculator/actions/workflows/main.yml)
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 

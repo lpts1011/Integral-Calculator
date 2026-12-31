@@ -1,0 +1,44 @@
+name: Already tested
+
+# Says whether exactly these files have passed all tests before. A pull request is merged as one
+# commit with the same files, so main and the website need not test them again. When nothing is
+# found, or GitHub does not answer, the answer is "false" and everything is tested.
+on:
+  workflow_call:
+    outputs:
+      passed:
+        description: '"true" when a complete run of the tests succeeded with the same files'
+        value: ${{ jobs.look.outputs.passed }}
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - name: Look for a successful run with the same files
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=false
+          TREE=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || TREE=
+          export TREE
+          if [ -n "$TREE" ]; then
+            for workflow in test.yml main.yml; do
+              found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?status=success&per_page=100" \
+                --jq '[.workflow_runs[] | select(.head_commit.tree_id == env.TREE) | .html_url][0] // empty') || found=
+              if [ -n "$found" ]; then
+                passed=true
+                echo "These files passed in $found" | tee -a "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+            done
+          fi
+          [ "$passed" = true ] || echo "Not tested before, so everything is tested now." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"

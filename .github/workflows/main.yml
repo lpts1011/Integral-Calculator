@@ -1,0 +1,19 @@
+name: Main
+
+# The state of main. What came through a pull request has been tested there already.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  known:
+    uses: ./.github/workflows/already-tested.yml
+
+  tests:
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.passed != 'true' }}
+    uses: ./.github/workflows/test.yml
