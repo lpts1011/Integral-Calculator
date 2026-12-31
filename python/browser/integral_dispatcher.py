@@ -244,7 +244,7 @@ def _giac_value(path, context, result):
     form = giac_engine.giac_integrate(context)
     if not form or is_complicated(calculation._parse_answer(form), KNOWN_VALUES):
         return None  # The page may still recognise the number as something shorter.
-    if verification.agrees_with_number(path, result, form):
+    if verification.agrees_with_number(path, result, form, context):
         return calculation._with_external_answer(path, result, form, "giac")
     return None
 

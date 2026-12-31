@@ -119,7 +119,11 @@ def agrees(form, expr, a, b):
         value = complex(form.evalf(25))
     except Exception:
         return False
-    return abs(value - number[0]) <= 1e-8 * max(1e-3, abs(number[0]))
+    if abs(value - number[0]) > 1e-8 * max(1e-3, abs(number[0])):
+        return False
+    from symbolic_methods import corrected_small_part
+
+    return corrected_small_part(expr, a, b, form) is None
 
 
 def exact_value(expr, a, b, seconds=SECONDS):

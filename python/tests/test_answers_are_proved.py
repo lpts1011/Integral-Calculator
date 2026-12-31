@@ -62,6 +62,14 @@ class NumberTests(unittest.TestCase):
         self.check("divergent", "x/(x^6-3*x^2-1)", "-2", "2")
         self.check("divergent", "1/(x^2-cos(x))", "0", "1")
 
+    def test_a_peak_that_is_a_small_part_of_the_whole(self):
+        area = 2 * math.gamma(7 / 6)  # exp(-t^6) over the whole line
+        for k in (7, 9):
+            question = f"1+exp(-(10^{k}*(x-116458/10^6))^6)", "0", "1"
+            record = self.check(1 + area * 10.0**-k, *question, digits=14)
+            self.assertNotEqual(str(record["raw"]), "1")
+        self.check(area * 1e-9, "exp(-(10^9*(x-405585/10^6))^6)", "0", "1", digits=11)
+
     def test_a_singular_exponent_close_to_one(self):
         self.check(1e7 * 2 ** (1 / 2e7), "1/abs(x-sqrt(2))^(9999999/10000000)", "0", "sqrt(2)")
         self.check("divergent", "1/abs(x-sqrt(2))", "0", "sqrt(2)")

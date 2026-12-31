@@ -338,10 +338,10 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
     return integral_dispatcher.run_auto(path, context, timeout=timeout, cancel=cancel)
 
 
-def _matches_the_number(path: str, result: dict, form: str) -> bool:
+def _matches_the_number(path: str, result: dict, form: str, context=None) -> bool:
     from verification import agrees_with_number
 
-    return agrees_with_number(path, result, form)
+    return agrees_with_number(path, result, form, context)
 
 
 def number_of(form) -> tuple[float | None, bool]:

@@ -18,7 +18,7 @@ def _parse_answer(text):
     return parse(text)
 
 
-def agrees_with_number(path: str, result: dict, form: str) -> bool:
+def agrees_with_number(path: str, result: dict, form: str, context=None) -> bool:
     """Whether a definite external value agrees with the converged numerical value.
 
     The numerical result is calculated independently of the external engine.
@@ -33,12 +33,15 @@ def agrees_with_number(path: str, result: dict, form: str) -> bool:
     from solving.parsing.solving_parser import parse_expr
 
     try:
-        value = complex(parse_expr(form).evalf(30))
+        expr = parse_expr(form)
+        value = complex(expr.evalf(30))
     except (TypeError, ValueError):
         return False
     if not math.isfinite(value.real) or abs(value.imag) > 1e-12 * (1 + abs(value.real)):
         return False
-    return _agree(value.real, float(number))
+    if not _agree(value.real, float(number)):
+        return False
+    return context is None or _has_small_part(context, expr)
 
 
 def real_number(expr) -> float | None:
@@ -89,7 +92,18 @@ def verify(path, context, result, cancel=None) -> str:
         return "failed"
     if value is None:
         return "failed"
-    return "passed" if symbolic_methods._agree(value, float(number)) else "failed"
+    if not symbolic_methods._agree(value, float(number)):
+        return "failed"
+    return "passed" if _has_small_part(context, exact) else "failed"
+
+
+def _has_small_part(context, form) -> bool:
+    from parser_utils import evaluate_symbolic_function, parse_input_to_solving
+    from symbolic_methods import corrected_small_part
+
+    ends = (parse_input_to_solving(context[key]) for key in ("lower", "upper"))
+    expr = evaluate_symbolic_function(context["resolved_func"])
+    return corrected_small_part(expr, *ends, form) is None
 
 
 def settle(path, context, result, analysis, cancel=None):

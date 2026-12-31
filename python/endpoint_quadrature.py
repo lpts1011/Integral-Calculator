@@ -230,7 +230,7 @@ def _cancels(local, h, size) -> bool:
             place = size * few.mpf(distance)
             rough = own_precision.function(h, local, DIGITS)(place)
             exact = own_precision.function(h, local, MANY_DIGITS)(many.mpf(place))
-            if abs(rough - exact) > 1e-14 * abs(exact):
+            if abs(rough - exact) > 1e-14 * abs(exact) + many.mpf(10) ** -200:
                 return True
     except Exception:
         return False
@@ -259,7 +259,6 @@ def _with_enough_digits(local, h, size):
 
 def loses_digits(expr, lower, upper) -> bool:
     """Whether ordinary numbers cannot follow the formula near a finite limit."""
-    from parser_utils import x_sym
 
     from solving import Dummy, oo
 
@@ -270,9 +269,18 @@ def loses_digits(expr, lower, upper) -> bool:
     size = 1.0 if oo in (abs(lower), abs(upper)) else min(1.0, abs(float(upper - lower)))
     few = own_precision.context(DIGITS)
     return any(
-        _cancels(expr.subs(x_sym, end + side * h), h, few.mpf(size))
+        _cancels(_beside(expr, end + side * h), h, few.mpf(size))
         for end, side in ((lower, way), (upper, -way))
         if end not in (oo, -oo)
+    )
+
+
+def _beside(expr, place):
+    """The formula at ``place``, with 10^9*(c + h) - 10^9*c worked out as 10^9*h."""
+    from parser_utils import x_sym
+
+    return expr.subs(x_sym, place).replace(
+        lambda part: part.is_Add and part.count_ops() < 40, lambda part: part.expand()
     )
 
 
@@ -304,6 +312,7 @@ def _guards() -> dict:
 
 def _from_end(expr, point, side, length, middle, end):
     mpmath = own_precision.context(DIGITS)
+    from landmarks import landmarks
     from parser_utils import x_sym
 
     from solving import Dummy, oo
@@ -318,7 +327,7 @@ def _from_end(expr, point, side, length, middle, end):
             grown = mpmath.expm1(t)
             return function(grown) * (grown + 1)
     else:
-        local = expr.subs(x_sym, point + side * h)
+        local = _beside(expr, point + side * h)
         function = own_precision.function(h, local, DIGITS, _guards())
         size = mpmath.mpf(str(length.evalf(DIGITS + 10)))
         if _cancels(local, h, size):
@@ -343,9 +352,16 @@ def _from_end(expr, point, side, length, middle, end):
         t = 64 * mpmath.exp(s)
         return guarded(t) * t
 
-    # The first scales one by one, where a peak can be. Then t = 64 e^s, because the tail
+    # The first scales one by one, where a peak can be, and around the width of a known one.
+    marks = {0, 1, 2, 4, 8, 16, 32, 64}
+    if point not in (oo, -oo):
+        for centre, width in landmarks(expr):
+            if abs(centre - float(point)) < width:
+                edge = float(mpmath.log(size / width))
+                marks.update(edge + k for k in (-1.6, -0.8, -0.3, 0, 0.3, 0.8, 1.6, 3))
+    # Then t = 64 e^s, because the tail
     # of 1/(x ln(x)^(11/10)) is t^(-11/10).
-    first = mpmath.quad(guarded, [0, 1, 2, 4, 8, 16, 32, 64], maxdegree=6)
+    first = mpmath.quad(guarded, sorted(t for t in marks if 0 <= t <= 64), maxdegree=6)
     total = first + mpmath.quad(late, [0, 2, 8, 32, 128, FARTHEST], maxdegree=6)
     # 1/(x ln(x) ln(ln x)^2) is not done by then, and e^(-t) farther out has too many digits.
     if abs(late(mpmath.mpf(FARTHEST))) * FARTHEST > mpmath.mpf("1e-14") * abs(total):

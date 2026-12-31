@@ -411,6 +411,37 @@ def contradicting_numeric_value(expr, lower, upper, exact_value, *, cancel=None,
     return first if second is not None and _agree(first[0], second[0]) else None
 
 
+def corrected_small_part(expr, lower, upper, form):
+    """The right (value, error) when an exact ``form`` misses what is small beside a
+    polynomial, else None.
+
+    The integral of 1 + exp(-(10^7 x - 1)^6) over [0, 1] is 1.0000001855, and 1 agrees with
+    that to six digits. So the polynomial is integrated by itself, and what the form has
+    beyond it is compared with a number for the other terms.
+    """
+    from solving import Add, sympify
+
+    lower, upper = sympify(lower), sympify(upper)
+    if not (lower.is_finite and upper.is_finite) or lower == upper:
+        return None
+    parts = Add.make_args(expr)
+    plain = Add(*(part for part in parts if part.is_polynomial(x_sym)))
+    rest = Add(*(part for part in parts if not part.is_polynomial(x_sym)))
+    if plain == 0 or rest == 0:
+        return None
+    try:
+        whole = integrate(plain, (x_sym, lower, upper))
+        left = float((form - whole).evalf(30, maxn=300))
+        number = _careful(rest, lower, upper)
+        if number is None or abs(number[0]) > 1e-3 * abs(float(whole)):
+            return None
+    except Exception:
+        return None
+    if abs(left - number[0]) <= 1e-7 * abs(number[0]) + 10 * number[1]:
+        return None
+    return float(whole) + number[0], number[1]
+
+
 def _careful(expr, lower, upper):
     """(value, error) by the rule for difficult ends (endpoint_quadrature), or None.
     The limits are SymPy numbers."""
@@ -578,6 +609,8 @@ def _compute_tab1_result_direct(func_str, lower_text, upper_text):
                 if careful is not None:
                     right = _agree(careful[0], numeric_value)
                     checked, unchecked = (None if right else careful), False
+            if checked is None:
+                checked = corrected_small_part(expr, lower, upper, res)
             if checked is not None:
                 numeric_value, numeric_err = checked
                 raw_result = sstr(Integral(expr, (x_sym, lower, upper)))
@@ -812,7 +845,7 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         waves = _waves_added_up(func_str, lower_text, upper_text)
         if waves is not None:
             return waves
-        if _loses_digits(func_str, lower_text, upper_text) and (
+        if (_loses_digits(func_str, lower_text, upper_text) or _is_very_narrow(func_str)) and (
             found := _careful_number(func_str, lower_text, upper_text)
         ):
             return found
@@ -842,6 +875,16 @@ def _waves_added_up(func_str, lower_text, upper_text):
         evaluate_symbolic_function(func_str),
         parse_input_to_solving(lower_text),
         parse_input_to_solving(upper_text),
+    )
+
+
+def _is_very_narrow(func_str) -> bool:
+    """A peak in which ordinary numbers have only a few places: one of width 1e-9 at 0.4."""
+    from landmarks import landmarks
+
+    return any(
+        width < 1e-7 * max(1.0, abs(centre))
+        for centre, width in landmarks(evaluate_symbolic_function(func_str))
     )
 
 

@@ -88,8 +88,10 @@ _PI_NAME = re.compile(r"\bpi\b")
 def sure_value(expr, digits=17):
     """expr.evalf(), with digits that are right. Where large terms cancel, as in
     cosh(245) - sinh(245), ordinary evaluation gives what rounding left: 1e-16 for 1e-104.
-    None when even 4000 digits do not tell the value from 0."""
-    for most in (100, 500, 4000):
+    None when even 4000 digits do not tell the value from 0; special functions, which are slow
+    at many digits, get 200."""
+    plain = all(type(func).__name__ in ELEMENTARY_FUNCTIONS for func in expr.atoms(Function))
+    for most in (100, 500, 4000) if plain else (100, 200):
         try:
             return expr.evalf(digits, maxn=most, strict=True)
         except PrecisionExhausted:

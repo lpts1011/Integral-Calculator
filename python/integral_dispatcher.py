@@ -545,7 +545,7 @@ def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None)
                     return found
             if with_i is not None and form and "I" in re.findall(r"\w+", form):
                 form = None
-            if form and calculation._matches_the_number(path, result, form):
+            if form and calculation._matches_the_number(path, result, form, context):
                 route.append("giac:answer")
                 return calculation._with_external_answer(path, result, form, "giac")
             route.append("giac:none")
