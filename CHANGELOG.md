@@ -24,6 +24,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-31
+
+### Added
+
+- Canvas shows the exact value of a number beside its decimal: sin(π/4) is √2/2 ≈ 0.7071067812, and 1/3 + 1/4 is 7/12 ≈ 0.5833333333. A form that only repeats what was typed, such as ln(2), or that is too long to read is left out.
+- A button in Canvas switches between radians (RAD) and degrees (DEG), for numbers, curves, integrals and inverse functions. The choice is saved. Integrals from the calculator, examples and older history entries bring their own unit, and Canvas says so when it changes.
+
+### Changed
+
+- Canvas works out sums and differences of plain numbers such as 3 − 2, and writes "undefined" for 1/0 and tan(π/2).
+
 ## [2.0.4] - 2026-12-31
 
 A review of the mathematics found 23 kinds of errors and gaps in 2.0.3. All of them were confirmed. No wrong answer from it is left, in the app or on the website; one integral that is known to converge, 1/(√x + sin(x))³ from 4 to ∞, still has no number.
