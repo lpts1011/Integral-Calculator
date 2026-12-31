@@ -298,11 +298,12 @@ def tanh_sinh(expr, lower, upper):
     import mpmath
     from landmarks import divisions
     from special_points import kinks, split_points
+    from step_functions import has_unlisted_jumps
 
     from solving import lambdify
 
     lo, hi = sorted((lower, upper))
-    if _waves_run_away(expr, lo, hi):
+    if _waves_run_away(expr, lo, hi) or has_unlisted_jumps(expr, lo, hi):
         return None
     window = max(lo, -_WINDOW), min(hi, _WINDOW)
     try:
@@ -333,13 +334,15 @@ def tanh_sinh(expr, lower, upper):
 
 
 def _waves_run_away(expr, lo, hi):
-    """sin(2^x) towards infinity: one value far out would need millions of digits."""
+    """sin(2^x) towards infinity: one value near that end would need millions of digits."""
     from solving.functions.elementary.trigonometric import TrigonometricFunction
 
-    for end in (lo, hi):
+    for end, side in ((lo, 1), (hi, -1)):
         if math.isfinite(end):
-            continue
-        far = Integer(1000 if end > 0 else -1000)
+            # sin(exp(1/x)) towards 0
+            far = end + side * 1e-4 * min(1.0, abs(hi - lo))
+        else:
+            far = Integer(1000 if end > 0 else -1000)
         for wave in expr.atoms(TrigonometricFunction):
             size = abs(wave.args[0].subs(x_sym, far).evalf(5))
             if size.is_infinite or size > 10**60:
@@ -806,6 +809,13 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
             )
             if transformed is not None:
                 return transformed
+        waves = _waves_added_up(func_str, lower_text, upper_text)
+        if waves is not None:
+            return waves
+        if _loses_digits(func_str, lower_text, upper_text) and (
+            found := _careful_number(func_str, lower_text, upper_text)
+        ):
+            return found
         found = _floating_point_number(func_str, lower_text, upper_text, cancel=cancel)
         if math.isnan(found[0]) or math.isnan(found[1] or 0.0):
             raise ValueError(NOT_CONVERGED_MESSAGE)
@@ -822,6 +832,25 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if found is None:
             raise
         return found
+
+
+def _waves_added_up(func_str, lower_text, upper_text):
+    """(value, error) for waves inside a formula, up to infinity (wave_sums), or None."""
+    import wave_sums
+
+    return wave_sums.number(
+        evaluate_symbolic_function(func_str),
+        parse_input_to_solving(lower_text),
+        parse_input_to_solving(upper_text),
+    )
+
+
+def _loses_digits(func_str, lower_text, upper_text) -> bool:
+    import endpoint_quadrature
+
+    expr = evaluate_symbolic_function(func_str)
+    ends = parse_input_to_solving(lower_text), parse_input_to_solving(upper_text)
+    return endpoint_quadrature.loses_digits(expr, *ends)
 
 
 def _confirmed(func_str, lower_text, upper_text, value) -> bool:
@@ -889,9 +918,12 @@ def _floating_point_estimate(func_str, lower_text, upper_text, *, cancel=None, e
         structural_points,
     )
     from scipy.integrate import IntegrationWarning
+    from step_functions import has_unlisted_jumps
 
     expr = evaluate_symbolic_function(func_str)
     lower, upper = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    if has_unlisted_jumps(expr, lower, upper):
+        raise ValueError(NOT_CONVERGED_MESSAGE)
     f_num = build_numeric_callable(expr)
     if math.isfinite(lower) and math.isfinite(upper):
         from tab2_logic import compute_segmented_numerical_integral

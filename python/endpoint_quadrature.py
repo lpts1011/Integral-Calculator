@@ -217,6 +217,65 @@ def _wave_from_end(expr, point, side, length, middle, end):
     return total
 
 
+# Digits in which sin(x) - x + x^3/6 is still right at a distance of 1e-8.
+MANY_DIGITS = 130
+CLOSEST = 8
+
+
+def _cancels(local, h, size) -> bool:
+    """Whether large terms cancel near the end, as in (sin(x) - x + x^3/6)/x^5."""
+    few, many = own_precision.context(DIGITS), own_precision.context(MANY_DIGITS)
+    try:
+        for distance in ("1e-2", "1e-4"):
+            place = size * few.mpf(distance)
+            rough = own_precision.function(h, local, DIGITS)(place)
+            exact = own_precision.function(h, local, MANY_DIGITS)(many.mpf(place))
+            if abs(rough - exact) > 1e-14 * abs(exact):
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _with_enough_digits(local, h, size):
+    """The function with more digits, and still closer to the end as the power it follows."""
+    few, many = own_precision.context(DIGITS), own_precision.context(MANY_DIGITS)
+    exact = own_precision.function(h, local, MANY_DIGITS)
+    last = many.mpf(size) / 10**CLOSEST
+    value, half = exact(last), exact(last / 2)
+    if not value or not half or value / half <= 0:
+        raise ValueError("not a power near the end")
+    power = many.log(value / half, 2)
+    if power < -0.5:
+        raise ValueError("too large near the end")
+
+    def function(place):
+        place = many.mpf(place)
+        found = value * (place / last) ** power if place < last else exact(place)
+        return few.mpf(found.real) if many.im(found) == 0 else few.mpc(found)
+
+    return function
+
+
+def loses_digits(expr, lower, upper) -> bool:
+    """Whether ordinary numbers cannot follow the formula near a finite limit."""
+    from parser_utils import x_sym
+
+    from solving import Dummy, oo
+
+    if not all(end in (oo, -oo) or end.is_finite for end in (lower, upper)) or lower == upper:
+        return False
+    h = Dummy("h", positive=True)
+    way = 1 if bool(lower < upper) else -1
+    size = 1.0 if oo in (abs(lower), abs(upper)) else min(1.0, abs(float(upper - lower)))
+    few = own_precision.context(DIGITS)
+    return any(
+        _cancels(expr.subs(x_sym, end + side * h), h, few.mpf(size))
+        for end, side in ((lower, way), (upper, -way))
+        if end not in (oo, -oo)
+    )
+
+
 def _guards() -> dict:
     """For exp(-e^30), which is 0 at once. Its digits would take minutes."""
     mpmath = own_precision.context(DIGITS)
@@ -259,8 +318,11 @@ def _from_end(expr, point, side, length, middle, end):
             grown = mpmath.expm1(t)
             return function(grown) * (grown + 1)
     else:
-        function = own_precision.function(h, expr.subs(x_sym, point + side * h), DIGITS, _guards())
+        local = expr.subs(x_sym, point + side * h)
+        function = own_precision.function(h, local, DIGITS, _guards())
         size = mpmath.mpf(str(length.evalf(DIGITS + 10)))
+        if _cancels(local, h, size):
+            function = _with_enough_digits(local, h, size)
 
         def inner(t):
             h_value = size * mpmath.exp(-t)

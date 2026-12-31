@@ -96,9 +96,14 @@ def _with_marks(f, h, share=None):
             return part
         if isinstance(part, Pow) and part.exp.is_Integer and part.exp > 0 and wave(part.base):
             return mark(0 if part.exp % 2 == 0 else -1)
-        if isinstance(part, Pow) and part.exp.is_number and part.exp.is_positive:
-            if isinstance(part.base, Abs) and wave(part.base.args[0]):
-                return mark(0)
+        if (
+            isinstance(part, Pow)
+            and part.exp.is_number
+            and part.exp.is_positive
+            and isinstance(part.base, Abs)
+            and wave(part.base.args[0])
+        ):
+            return mark(0)
         if isinstance(part, Abs) and wave(part.args[0]):
             return mark(0)
         if wave(part):

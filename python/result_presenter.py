@@ -7,7 +7,7 @@ import math
 from typing import Any
 
 from definite_lessons import divergence, evaluated, split_at_signs
-from formatting import display_number, explained_functions, is_hard_to_read
+from formatting import display_number, explained_functions, is_unreadable
 from integral_analysis import analysis_lines
 from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -134,7 +134,7 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 record.get("raw_type") != "recognized"
                 and numeric is not None
                 and record.get("rule") != "_reciprocal_wave"
-                and is_hard_to_read(exact_expr)
+                and is_unreadable(exact_expr)
             ):
                 exact = {"text_key": "exact_too_complex"}
             else:

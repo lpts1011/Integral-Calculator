@@ -173,6 +173,9 @@ def _scanned_zeros(denominator, lo, hi, samples=4001):
     return exact
 
 
+SOLVE_SECONDS = 1.5
+
+
 def _find_symbolic_singularities_uncached(expr, a, b):
     if not (np.isfinite(a) and np.isfinite(b)):
         return []
@@ -185,10 +188,17 @@ def _find_symbolic_singularities_uncached(expr, a, b):
         return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
     if expr.count_ops() >= 18 and expr.is_rational_function(x_sym):
         return _rational_poles(expr, lo, hi)
-    try:
-        singular = singularities(expr, x_sym)
-    except Exception:
-        singular = S.EmptySet
+    from time_limits import time_limit
+
+    singular = None
+    with time_limit(SOLVE_SECONDS, nested=True) as limit:
+        try:
+            singular = singularities(expr, x_sym)
+        except Exception:
+            singular = S.EmptySet
+    if limit.reached or singular is None:
+        # The roots of x^(1001/1000) + sin(x), as a polynomial in the 1000th root of x.
+        return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
 
     def bounded_points(values):
         if isinstance(values, FiniteSet):

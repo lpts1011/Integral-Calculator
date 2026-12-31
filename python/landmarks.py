@@ -24,8 +24,22 @@ def landmarks(expr) -> tuple[tuple[float, float], ...]:
     """(centre, width) of what is narrow in ``expr``, in x."""
     from parser_utils import x_sym
 
-    from solving import Function, Pow, asinh, atan, cosh, coth, csch, erf, erfc, exp, log, sech
-    from solving import sinh, tanh
+    from solving import (
+        Function,
+        Pow,
+        asinh,
+        atan,
+        cosh,
+        coth,
+        csch,
+        erf,
+        erfc,
+        exp,
+        log,
+        sech,
+        sinh,
+        tanh,
+    )
 
     found: dict = {}
 
