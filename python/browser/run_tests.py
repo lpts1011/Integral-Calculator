@@ -19,7 +19,7 @@ SHARED = """
     integral_line integration_reliability lesson_steps line_reader math_editor_syntax
     math_features parser_numeric plot_sampling plot_utils principal_value real_roots
     named_functions result_presenter rubi_teaching solve_api special_points step_functions symbolic_tab2
-    variable_names
+    variable_names exact_values what_samples_miss
 """.split()
 
 

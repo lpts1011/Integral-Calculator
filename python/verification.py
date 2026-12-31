@@ -148,8 +148,12 @@ def _looks_like_a_pole(context, place) -> bool:
     )
     for side in (-1, 1):
         try:
+            # Several places for each distance, because floor(1/x) hides at 1/1000.
             far, middle, near = (
-                h * abs(function(mpmath.mpf(place) + side * h))
+                max(
+                    share * h * abs(function(mpmath.mpf(place) + side * share * h))
+                    for share in (mpmath.mpf("0.531"), mpmath.mpf("0.877"), mpmath.mpf("1.273"))
+                )
                 for h in (mpmath.mpf(10) ** -k for k in (3, 6, 9))
             )
             if near and near >= far / 2 and middle >= far / 2:
