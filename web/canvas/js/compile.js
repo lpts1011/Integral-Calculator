@@ -85,8 +85,10 @@ export function valueLatex(value) {
 export function exactLatex(value, exact) {
   if (!exact) return null;
   if (exact.value === null) return exact.latex;
-  // Both work out the same formula. If they differ, something is wrong with one of them.
-  if (Math.abs(exact.value - value) > 1e-9 * Math.max(Math.abs(exact.value), 1e-3)) return null;
+  // Both work out the same formula. If they differ, something is wrong with one of them, or
+  // the exact value belongs to where a slider was before. NaN is always different.
+  const rounding = Math.max(1e-9 * Math.max(Math.abs(exact.value), 1e-3), 1e-14 * (exact.size ?? 1));
+  if (!(Math.abs(exact.value - value) <= rounding)) return null;
   const whole = `=${exact.latex}`;
   const number = valueLatex(exact.value);
   if (number === whole) return whole;

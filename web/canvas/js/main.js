@@ -392,6 +392,8 @@ const reader = new Reader({
   },
   onResults: showResults,
   onExact(formula) {
+    // What is being typed or dragged is read again, and shown then.
+    if (reading || sheet.dragging) return;
     for (const [id, line] of results) if (line.formula === formula && sheet.line(id)) showAnswer(id);
   },
 });
@@ -412,6 +414,7 @@ function readSoon(delay = READ_AFTER_MS) {
 }
 
 const TIP = $("tip").textContent;
+const NOT_SAVED = "Your lines cannot be saved: this browser's storage is full or switched off.";
 let tipTimer = 0;
 // A message in the status bar, for a few seconds.
 function say(text) {
@@ -421,8 +424,8 @@ function say(text) {
 }
 const book = new Workbook(saved, sheet, graph, list, () => saver.later());
 const saver = new Saver(() => ({...book.contents(), layout, degrees}), (worked) => {
-  $("tip").textContent = worked ? TIP
-    : "Your lines cannot be saved: this browser's storage is full or switched off.";
+  if (!worked) $("tip").textContent = NOT_SAVED;
+  else if ($("tip").textContent === NOT_SAVED) $("tip").textContent = TIP;
 });
 graph.onView = () => saver.later();
 addEventListener("pagehide", () => saver.now());
@@ -616,7 +619,7 @@ $("angle").addEventListener("click", () => setDegrees(!degrees));
 showAngle();
 // What comes from elsewhere keeps its meaning: the examples and the calculator use radians.
 function meanAngles(inDegrees, texts) {
-  if (degrees === inDegrees || !texts.some((text) => /sin|cos|tan|sec|csc|cot/.test(text ?? ""))) return;
+  if (degrees === inDegrees || !texts.some((text) => /(sin|cos|tan|sec|csc|cot)(?!h)/.test(text ?? ""))) return;
   setDegrees(inDegrees);
   say(`Angles are in ${inDegrees ? "degrees" : "radians"} now, as in this formula.`);
 }
@@ -703,7 +706,7 @@ function record(id) {
   const divergent = state.result.model.result.text_key === "divergent";
   const numerical = method && method !== AUTO ? {method, delta} : {engine};
   // With other lines filled in, the factor pi/180 stands in the formula itself.
-  const inDegrees = degrees && !line.uses.length && /pi\/180|180\/pi/.test([body, lower, upper].join());
+  const inDegrees = degrees && !line.uses.length && line.angles;
   const entry = {time: Date.now(),
     latex, shown: titleLatex(latex, state), ...numerical, ...(inDegrees && {degrees: true}),
     note: [divergent && "Divergent", inDegrees && "Degrees", numerical.method, numerical.engine].filter(Boolean).join(" · ")};
@@ -792,7 +795,7 @@ window.openIntegral = (request) => {
     return;
   }
   let {function: body, filled, lower, upper, resolvedLimits, variable, values} = request;
-  meanAngles(false, [body, lower, upper]);
+  meanAngles(false, [body, filled, lower, upper, ...Object.values(values)]);
   const {method = "", engine = "", delta = ""} = request;
   const way = {method: method === AUTO ? "" : method, engine: engine === "auto" ? "" : engine, delta};
   if (document.body.classList.contains("graph-only")) focusView(false);

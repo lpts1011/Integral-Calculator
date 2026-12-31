@@ -23,6 +23,7 @@ from derivatives import (
     has_mark,
     shown,
 )
+from exact_values import AS_WRITTEN, DEGREES, in_degrees
 from grid_program import grid_program
 from integral_line import IntegralError, split_integral
 from js_printer import NotDrawable, to_js
@@ -347,8 +348,15 @@ def _with_brackets(tokens: list) -> list:
                 *_with_brackets(power),
                 _token("delimiter", ")"),
             ]
-        result.extend(call)
+        result.extend(_times(result, call) if power else call)
     return result
+
+
+def _times(before: list, bracket: list) -> list:
+    """A bracket after the letter gamma, which is no argument of the function gamma."""
+    if before and before[-1].text in FUNCTIONS:
+        return [_token("operator", "*"), *bracket]
+    return bracket
 
 
 _OF_AN_ANGLE = {"sin", "cos", "tan", "sec", "csc", "cot"}
@@ -377,7 +385,7 @@ def _in_degrees(tokens: list) -> list:
             result += [tokens[i], opening, *_bracketed(argument), *factor("pi", "180"), closing]
         else:
             call = [tokens[i], opening, *argument, closing]
-            result += _bracketed([*call, *factor("180", "pi")])
+            result += _times(result, _bracketed([*call, *factor("180", "pi")]))
         i = end + 1
     return result
 
@@ -536,6 +544,7 @@ def _parsed(tokens: list, functions: set[str]):
         text.replace("^", "**"),
         local_dict={
             **SAFE_LOCALS,
+            **AS_WRITTEN,
             **{name: Symbol(name) for name in letters if not name.startswith("_")},
             **{name: UndefinedFunction(name) for name in functions},
             "lambda_": Symbol("lambda"),
@@ -565,6 +574,8 @@ class _Line:
     def __init__(self, item: dict):
         self.id = item["id"]
         self.degrees = bool(item.get("degrees"))
+        # Whether the unit makes a difference.
+        self.angles = False
         self.kind = "empty"
         self.name = self.variable = self.body = None
         # An integral's two limits as tokens; none when they are blank.
@@ -707,6 +718,7 @@ class _Line:
     def parse(self, functions: set[str]) -> None:
         def prepared(tokens: list) -> list:
             tokens = _prepared(tokens)
+            self.angles |= any(t.text in _OF_AN_ANGLE | _GIVES_AN_ANGLE for t in tokens)
             if self.degrees:
                 tokens = _in_degrees(tokens)
             return _with_derivatives(tokens, functions)
@@ -776,7 +788,8 @@ class _Line:
             self.js = js(self.expr, self.variable)
             self.limits_js = [js(limit, None) for limit in self.limit_exprs]
             if self.kind != "integral" and has_mark(self.expr):
-                self.derived = shown(functions.plain(self.expr))
+                plain = functions.plain(self.expr)
+                self.derived = shown(in_degrees(plain) if self.degrees else plain)
 
     def _use(self, letters: set[str], calls: list, lines: dict[str, _Line]) -> None:
         """Note what the line needs from others, which must have a value for it."""
@@ -909,7 +922,8 @@ class _Line:
 
     def number_text(self, lines: dict[str, _Line]) -> str:
         """A value without other lines' names, for exact_values."""
-        return _formula(_with_fractions(self.expanded(self.body, lines, {})), set())
+        text = _formula(_with_fractions(self.expanded(self.body, lines, {})), set())
+        return f"{DEGREES}{text}" if self.degrees else text
 
     body_is_height = False
 
@@ -928,6 +942,7 @@ class _Line:
                 found["derived"] = self.derived
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked, "adjustable": self.open}
+            found["angles"] = self.angles
             found["limits"] = self.limits_js or None
         if self.kind in _DRAWN and (program := grid_program(self.js)):
             found["grid"] = list(program)

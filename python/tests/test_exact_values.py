@@ -76,9 +76,69 @@ class ExactValues(unittest.TestCase):
         self.assertIn("pi/180", integral["request"]["function"])
         self.assertEqual(integral["request"]["upper"], "90")
 
+    def test_answers_in_degrees_are_written_in_degrees(self):
+        for text, latex in {
+            "2sin(20)cos(20)": r"\sin{\left(40 \right)}",
+            "sin(20)/cos(20)": r"\tan{\left(20 \right)}",
+        }.items():
+            self.assertEqual(shown(text, degrees=True), latex, text)
+        lines = [
+            {"id": i, "latex": text, "ascii": text, "degrees": True}
+            for i, text in enumerate(["y=f'(x)", "f(x)=sin(x)"])
+        ]
+        self.assertEqual(read_lines(lines)[0]["derived"], r"\frac{\pi \cos{\left(x \right)}}{180}")
+
+    def test_inverse_functions_of_exact_angles(self):
+        for text, latex in {
+            "arccos(cos(180))": "180",
+            "arcsin(sin(90))": "90",
+            "arcsin(-sin(90))": "-90",
+            "arctan(tan(90))": r"\text{undefined}",
+        }.items():
+            self.assertEqual(shown(text, degrees=True), latex, text)
+        self.assertEqual(shown("arcsin(sin(pi/2))"), r"\frac{\pi}{2}")
+
+    def test_a_greek_letter_before_a_function(self):
+        for degrees in (False, True):
+            for text in ("gamma arcsin(1)", "gamma sin^2(1)"):
+                items = [text, "gamma=3"]
+                lines = [
+                    {"id": i, "latex": t, "ascii": t, "degrees": degrees}
+                    for i, t in enumerate(items)
+                ]
+                self.assertIn("U.gamma*", read_lines(lines)[0]["js"].replace(" ", ""))
+
+    def test_floor_of_a_fraction(self):
+        for text, latex in {
+            "ceil(8*8/12)": "6",
+            "floor(3+(-8/10))": "2",
+            "floor(0/4)": "0",
+        }.items():
+            self.assertEqual(shown(text), latex, text)
+            line = read_lines([{"id": 1, "latex": text, "ascii": text}])[0]
+            self.assertRegex(line["js"], "floor|ceil")
+
+    def test_the_decimal_is_called_equal_only_if_it_is(self):
+        found = {t: exact_value(t) for t in ["10^15+1", "10^20", "1/4", "1/3", "erf(60)-1"]}
+        self.assertFalse(found["10^15+1"]["decimal"])
+        self.assertTrue(found["10^20"]["decimal"])
+        self.assertTrue(found["1/4"]["decimal"])
+        self.assertFalse(found["1/3"]["decimal"])
+        self.assertIsNone(found["erf(60)-1"])
+        self.assertGreater(exact_value("degrees:10^6*cos(90*pi/180)")["size"], 1e5)
+
     def test_huge_numbers_take_no_time(self):
         start = time.monotonic()
-        for text in ["9^(9^9)", "gamma(10^8)", "exp(10^9)", "exp(-10^9)"]:
+        for text in [
+            "9^(9^9)",
+            "gamma(10^8)",
+            "exp(10^9)",
+            "exp(-10^9)",
+            "(1+1/10000)^10000",
+            "1.0001^10000",
+            "(1+1/1000000)^1000000",
+            "(10^(-2000))^(10^6)",
+        ]:
             self.assertIsNone(shown(text), text)
         self.assertLess(time.monotonic() - start, 5)
 
