@@ -238,6 +238,9 @@ def run_auto(path, context, *, timeout, cancel=None):
 def _auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=None) -> dict:
     """Auto's answer: the analysis, then the plan's first verified answer, else the number."""
     import integral_analysis
+    import restated
+
+    context, back = restated.restated(context)
 
     progress = context.get("_progress")
     if progress:
@@ -265,8 +268,8 @@ def _auto(path: str, context: dict[str, str], *, timeout: float | None, cancel=N
     if route == ["analysis"]:
         _attach_principal_value(result, path, context, analysis, cancel)
     if analysis is not None:
-        result["analysis"] = analysis
-    return result
+        result["analysis"] = restated.in_x(analysis, back)
+    return restated.for_the_question(result, back)
 
 
 def _attach_principal_value(result, path, context, analysis, cancel):
@@ -542,7 +545,7 @@ def _definite(plan, path, context, timeout, cancel, route, rules, analysis=None)
                     return found
             if with_i is not None and form and "I" in re.findall(r"\w+", form):
                 form = None
-            if form and calculation._matches_the_number(path, result, form):
+            if form and calculation._matches_the_number(path, result, form, context):
                 route.append("giac:answer")
                 return calculation._with_external_answer(path, result, form, "giac")
             route.append("giac:none")
@@ -596,6 +599,9 @@ def run_single(
 
     if not engine_choice.engine_available(engine):
         return engine_choice._failure(engine, path, context, "unavailable")
+    import restated
+
+    context, back = restated.restated(context)
     if analysis is _ANALYZE:
         import integral_analysis
 
@@ -616,8 +622,8 @@ def run_single(
             engine, path, context, timeout=timeout, cancel=cancel, analysis=analysis
         )
     if analysis is not None:
-        result["analysis"] = analysis
-    return result
+        result["analysis"] = restated.in_x(analysis, back)
+    return restated.for_the_question(result, back)
 
 
 def _divergent(result) -> bool:
@@ -631,8 +637,10 @@ def run_compare(path, context, *, timeout, cancel=None, on_row=None):
 
     import engine_choice
     import integral_analysis
+    import restated
     import verification
 
+    context, back = restated.restated(context)
     budget = _Budget(cancel, 2 * timeout + integral_analysis.ANALYSIS_SECONDS)
     analysis = integral_analysis.analyze(context, cancel=cancel)
     reference = lru_cache(maxsize=1)(lambda: verification.reference_number(context, budget))
@@ -667,7 +675,9 @@ def run_compare(path, context, *, timeout, cancel=None, on_row=None):
             results[engine] = (engine, result, seconds)
             if on_row:
                 on_row(engine_choice._comparison_row(engine, path, result, seconds))
-    return analysis, [results[engine] for engine in engine_choice.SYMBOLIC_ENGINES]
+    return restated.in_x(analysis, back), [
+        results[engine] for engine in engine_choice.SYMBOLIC_ENGINES
+    ]
 
 
 __all__ = [

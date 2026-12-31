@@ -39,10 +39,14 @@ def definite_answer(context, cancel=None):
     # The shown result's own number is that result evaluated, so FriCAS is
     # judged against an independent quadrature; without it a wrong shown value
     # could never be reported.
+    import restated
     from symbolic_methods import numerical_fallback
 
+    plain, _back = restated.restated(context)
     try:
-        number, _error = numerical_fallback(func, lower, upper, cancel=cancel)
+        number, _error = numerical_fallback(
+            plain["resolved_func"], plain["lower"], plain["upper"], cancel=cancel
+        )
     except CalculationCancelled:
         raise
     except Exception:

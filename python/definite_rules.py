@@ -119,7 +119,11 @@ def agrees(form, expr, a, b):
         value = complex(form.evalf(25))
     except Exception:
         return False
-    return abs(value - number[0]) <= 1e-8 * max(1e-3, abs(number[0]))
+    if abs(value - number[0]) > 1e-8 * max(1e-3, abs(number[0])):
+        return False
+    from symbolic_methods import corrected_small_part
+
+    return corrected_small_part(expr, a, b, form) is None
 
 
 def exact_value(expr, a, b, seconds=SECONDS):
@@ -713,11 +717,20 @@ def _moves(u):
 
 def _steps(search, expr, a, b, depth):
     """Between two steps every floor is a constant; the pieces are added exactly."""
+    from step_sums import powers_and_floors, straight_floors
+
     from solving import ceiling, floor
 
     if not expr.has(floor, ceiling):
         return None
     x = _x()
+    for formula in (
+        lambda: straight_floors(expr, a, b, lambda f, *ends: search.value(f, *ends, depth + 1)),
+        lambda: powers_and_floors(expr, a, b),
+    ):
+        with contextlib.suppress(Exception):
+            if (found := formula()) is not None:
+                return found
     expr = _floors_only(expr)
     inner = [part for part in expr.atoms(floor) if part.has(x) and not part.args[0].has(floor)]
     if not inner:
@@ -728,7 +741,7 @@ def _steps(search, expr, a, b, depth):
             return found
     if len(inner) == 1:
         if not expr.atoms(floor) - set(inner):
-            return _endless_steps(expr, inner[0], a, b)
+            return _endless_steps(search, expr, inner[0], a, b)
         return _double_steps(expr, inner[0], a, b)
     return None
 
@@ -868,7 +881,7 @@ def _inverse(u, a, b, solve, Dummy):
     return None
 
 
-def _endless_steps(expr, part, a, b):
+def _endless_steps(search, expr, part, a, b):
     """One floor(u) with u monotone and endlessly many steps: a series in n."""
     from solving import Dummy, floor, limit, oo, solve
 
@@ -900,7 +913,7 @@ def _endless_steps(expr, part, a, b):
     term = primitive.subs(x, place.subs(n, n + 1)) - primitive.subs(x, place)
     if not rising:
         head, term = -head, -term
-    return _series(term, n, start + 1, head)
+    return _series(term, n, start + 1, head, search)
 
 
 def _double_steps(expr, outer, a, b):
@@ -981,8 +994,9 @@ def _inside(root, n, a, b):
     return all(v.is_real and low <= float(v) <= high for v in values)
 
 
-def _series(term, n, first, head):
-    """``head`` plus the sum from ``first`` to infinity, or None.
+def _series(term, n, first, head, search=None):
+    """``head`` plus the sum from ``first`` to infinity, or None. ``search`` keeps the number
+    of a sum that has no name.
 
     The sum is added up to 30 digits and recognised, which takes milliseconds.
     SymPy's own summation is slower and can be wrong, so its result counts only
@@ -1001,6 +1015,8 @@ def _series(term, n, first, head):
         text = closed_form(whole)
     if text is not None:
         return read_form(text)
+    if search is not None and mpmath.isfinite(whole) and not mpmath.im(whole):
+        search.number = float(mpmath.re(whole))
     plain = cancel(term) if term.is_rational_function(n) else simplify(term)
     if not term.is_rational_function(n) and plain.count_ops() >= 12:
         return None

@@ -460,7 +460,7 @@ def check_with_fricas(context: dict, shown: dict) -> dict | None:
     )
     if check["fills"]:
         text = fricas_check.compare(answer, record)["text"]
-        record.update(raw_type="exact", raw=text, exact_source="fricas", display_value=text)
+        record = calculation.with_exact_form(record, text, "fricas")
         # The page waits only so long, and the value must not be lost to its steps.
         steps = []
         with time_limit(FILL_STEPS_SECONDS):

@@ -78,6 +78,34 @@ def _integer_crossings(argument, lo, hi):
     return points
 
 
+def has_unlisted_jumps(expr, lower, upper) -> bool:
+    """Whether a floor or ceil jumps so often that ``jump_points`` leaves it out. A rule that
+    samples such a formula sees noise, and may call it converged."""
+    from numeric_methods import build_numeric_callable, numeric_values
+    from parser_utils import x_sym
+
+    import calengine as np
+    from solving import ceiling, floor
+
+    lo, hi = sorted((float(lower), float(upper)))
+    if not (math.isfinite(lo) and math.isfinite(hi)) or lo == hi:
+        return False
+    for part in expr.atoms(floor, ceiling):
+        argument = part.args[0]
+        if not argument.has(x_sym):
+            continue
+        slope = argument.diff(x_sym)
+        even = slope.is_number and slope.is_real
+        with np.errstate(all="ignore"):
+            values = numeric_values(build_numeric_callable(argument), np.linspace(lo, hi, 2001))
+        values = values[np.isfinite(values)]
+        if len(values) and np.max(values) - np.min(values) > (
+            MAX_EVEN_JUMPS if even else MAX_SOLVED_JUMPS
+        ):
+            return True
+    return False
+
+
 def integrate_steps(expr, lower, upper, integrate):
     """The exact ∫ of a formula with floor or ceil, piece by piece, or None.
 

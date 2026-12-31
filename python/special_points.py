@@ -152,8 +152,11 @@ def _real_function(expr):
 def _judge(evaluate, point, lo, hi, expr):
     """(kind, left limit, right limit) at one point; kind "pole" when it cannot be crossed."""
     import mpmath
-    from integral_analysis import _side_kind, growth
+    from integral_analysis import _near, _side_kind, _waves_too_fast, growth
 
+    from solving import Dummy
+
+    h = Dummy("h", positive=True)
     x = float(point)
     limits = {-1: None, 1: None}
     kind = "bounded"
@@ -162,7 +165,11 @@ def _judge(evaluate, point, lo, hi, expr):
         for side in (-1, 1):
             if (side < 0 and x <= lo) or (side > 0 and x >= hi):
                 continue
-            behaviour, _order = growth(evaluate, center, side)
+            if _waves_too_fast(_near(expr, point, side, h), h):
+                # One value of sin(exp(1/x)) near 0 takes minutes.
+                behaviour = "unclear"
+            else:
+                behaviour, _order = growth(evaluate, center, side)
             if behaviour not in ("bounded", "integrable"):
                 # exp(-1e-9/x)/x^2 grows like a pole until very close to 0.
                 behaviour, _order = _side_kind(expr, evaluate, point, side)

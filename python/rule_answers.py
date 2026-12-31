@@ -21,6 +21,10 @@ METHODS = {
     "solved for and the result is differentiated back.",
     "_hidden_square_root": "The expression under the root is a perfect square.",
     "_fractional_linear": "Substitute t = (x - a)/(x - b), which leaves the root of a binomial in t.",
+    "_even_exponentials": "Substitute the exponent, which gives the incomplete gamma function on "
+    "either side of its zero.",
+    "_inner_exponentials": "Substitute the exponential inside the wave, which leaves sin(t)/t or "
+    "cos(t)/t.",
     "_through_inner": "Substitute the inner function u: each term is u' times a power of u, or the "
     "derivative of an inverse function of u.",
     "_products": "Undo the product rule: the coefficients of a sum of products are solved for and "

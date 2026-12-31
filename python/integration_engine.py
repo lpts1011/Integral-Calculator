@@ -172,8 +172,33 @@ def _oscillatory_factor_cached(expr):
     return None
 
 
+def fastest_wave(expr) -> float:
+    """The highest frequency in a formula of waves: 128*pi for sin(64*pi*x)^2, whose squares
+    turn twice as fast. 0 when there is none that can be read."""
+    if expr is None:
+        return 0.0
+    return _fastest_wave_cached(expr)
+
+
+@lru_cache(maxsize=256)
+def _fastest_wave_cached(expr):
+    from parser_utils import x_sym
+
+    from solving import Pow, cos, sin
+
+    total = 0.0
+    for wave in expr.atoms(sin, cos):
+        rate = wave.args[0].diff(x_sym)
+        if not rate.is_number or not rate.is_real:
+            continue
+        powers = [p.exp for p in expr.atoms(Pow) if p.base == wave and p.exp.is_number]
+        most = max((abs(float(p)) for p in powers if p.is_real), default=1.0)
+        total += abs(float(rate)) * max(1.0, most)
+    return total
+
+
 def structural_points(expr, a, b):
-    """Resolve centers and widths of quadratic exponential peaks analytically."""
+    """Where narrow peaks and steps need divisions of their own (landmarks)."""
     if expr is None:
         return []
     return list(_structural_points_cached(expr, float(a), float(b)))
@@ -181,31 +206,12 @@ def structural_points(expr, a, b):
 
 @lru_cache(maxsize=512)
 def _structural_points_cached(expr, a, b):
-    from parser_utils import x_sym
+    from landmarks import divisions
 
-    from solving import exp
-
-    lo, hi = sorted((a, b))
-    points = []
-    for term in expr.atoms(exp):
-        exponent = term.args[0]
-        if not exponent.is_polynomial(x_sym) or exponent.as_poly(x_sym).degree() != 2:
-            continue
-        try:
-            coeff = float(exponent.diff(x_sym, 2) / 2)
-            if coeff >= 0:
-                continue
-            center = float(-exponent.diff(x_sym).subs(x_sym, 0) / (2 * coeff))
-            width = 1 / math.sqrt(-coeff)
-            if width < (hi - lo) / 8:
-                points.extend(
-                    center + k * width
-                    for k in (-6, -3, -1, -0.25, 0, 0.25, 1, 3, 6)
-                    if lo < center + k * width < hi
-                )
-        except (ValueError, TypeError, OverflowError):
-            continue
-    return tuple(sorted(set(points)))
+    try:
+        return tuple(divisions(expr, a, b))
+    except (ValueError, TypeError, ArithmeticError):
+        return ()
 
 
 def _quad_checked(f, a, b, options, **kwargs):
@@ -231,6 +237,20 @@ def _quad_checked(f, a, b, options, **kwargs):
     return value, error
 
 
+def _starts_far_out(left, right) -> bool:
+    return (right == math.inf and left > 10) or (left == -math.inf and right < -10)
+
+
+def _far_piece(budget, left, right, options):
+    """From a point far out to infinity, on the scale of that point: x = start/u."""
+    start = left if right == math.inf else right
+
+    def function(u):
+        return budget.scalar(start / u) * abs(start) / (u * u)
+
+    return _quad_checked(function, 0.0, 1.0, options)
+
+
 def quad_with_breakpoints(budget, a, b, points, **weights):
     """Split explicitly where SciPy cannot accept points (weights or infinity).
 
@@ -245,7 +265,10 @@ def quad_with_breakpoints(budget, a, b, points, **weights):
     panel_opts = replace(opts, epsabs=opts.epsabs / (len(points) + 1))
     values, errors = [], []
     for left, right in pairwise([lo, *points, hi]):
-        value, error = _quad_checked(budget.scalar, left, right, panel_opts, **weights)
+        if not weights and _starts_far_out(left, right):
+            value, error = _far_piece(budget, left, right, panel_opts)
+        else:
+            value, error = _quad_checked(budget.scalar, left, right, panel_opts, **weights)
         values.append(value)
         errors.append(error)
     total, error = math.fsum(values), math.fsum(errors)
@@ -291,8 +314,8 @@ def _adaptive_simpson(f, a, b, options):
         serial += 1
         return (-error, serial, left, right, fl, f1, fm, f3, fr, fine + (fine - coarse) / 15)
 
-    factor = oscillatory_factor(f.expression)
-    initial = max(16, math.ceil(abs(factor[2] * (b - a)) / (2 * math.pi) * 8)) if factor else 16
+    waves = fastest_wave(f.expression) * (b - a) / (2 * math.pi)
+    initial = max(16, math.ceil(waves * 8))
     if initial * 5 > options.max_evaluations:
         raise NumericalConvergenceError(
             "Oscillation requires more samples than the evaluation budget."
@@ -321,6 +344,15 @@ def _adaptive_simpson(f, a, b, options):
             heapq.heappush(heap, child)
             total += child[-1]
             error -= child[0]
+    if waves > 4:
+        # A grid that a wave fits into sees one phase of it only. Other points see others.
+        from numeric_methods import gaussian_quadrature_fixed
+
+        order = min(1024, math.ceil(waves * 6) + 17)
+        check = gaussian_quadrature_fixed(f, a, b, order)
+        room = 1e-5 * max(abs(check), abs(total)) + 100 * options.epsabs
+        if waves * 6 <= 1024 and abs(check - total) > room:
+            raise NumericalConvergenceError("Two sets of samples disagree about this wave.")
     return total, max(0.0, error)
 
 

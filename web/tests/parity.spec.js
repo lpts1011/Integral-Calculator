@@ -25,11 +25,11 @@ const zeroWithin = new Set(["\u222b\u2080^\u03c0 sin(20x) dx  \u00b7  Adaptive S
 const MAX_ZERO_BAND = 1e-6;
 const FOUND_BY = ["rules_note", "recognized_note", "giac_note", "fricas_note"];
 
-const NUMBER = /^(?:\\approx|=)\s+(-?[0-9.]+(?:e[+-]?[0-9]+)?)/;
+const NUMBER = /^(?:\\approx|=)\s+(-?[0-9.]+)(?:\s*\\cdot\s*10\^\{(-?[0-9]+)\})?/;
 
 function number(result) {
   const match = result && result.latex && NUMBER.exec(result.latex);
-  return match ? Number(match[1]) : null;
+  return match ? Number(`${match[1]}e${match[2] || 0}`) : null;
 }
 
 // The error estimate printed after the value, as in \pm 4.68 \cdot 10^{-10}, or 0.

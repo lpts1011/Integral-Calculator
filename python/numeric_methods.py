@@ -78,10 +78,10 @@ def build_numeric_callable(expr: Expr):
     return _build_numeric_callable_cached(expr)
 
 
-def numeric_integrate_with_error(func, a, b):
+def numeric_integrate_with_error(func, a, b, epsabs=1.49e-8):
     from scipy.integrate import quad
 
-    val, err = quad(func, a, b)
+    val, err = quad(func, a, b, epsabs=epsabs)
     return val, err
 
 
@@ -168,9 +168,14 @@ def _scanned_zeros(denominator, lo, hi, samples=4001):
     exact = []
     for point in found:
         plain = nsimplify(point, [pi], rational=None, tolerance=1e-15)
-        near = plain if isinstance(plain, (Integer, Rational)) or plain.has(pi) else point
+        # A rational number with 45 digits is only the float again, and not the zero itself.
+        named = plain.has(pi) or (isinstance(plain, (Integer, Rational)) and plain.q < 10**9)
+        near = plain if named and denominator.subs(x_sym, plain) == 0 else point
         exact.append(near if hasattr(near, "evalf") else Float(near, 45))
     return exact
+
+
+SOLVE_SECONDS = 1.5
 
 
 def _find_symbolic_singularities_uncached(expr, a, b):
@@ -185,10 +190,17 @@ def _find_symbolic_singularities_uncached(expr, a, b):
         return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
     if expr.count_ops() >= 18 and expr.is_rational_function(x_sym):
         return _rational_poles(expr, lo, hi)
-    try:
-        singular = singularities(expr, x_sym)
-    except Exception:
-        singular = S.EmptySet
+    from time_limits import time_limit
+
+    singular = None
+    with time_limit(SOLVE_SECONDS, nested=True) as limit:
+        try:
+            singular = singularities(expr, x_sym)
+        except Exception:
+            singular = S.EmptySet
+    if limit.reached or singular is None:
+        # The roots of x^(1001/1000) + sin(x), as a polynomial in the 1000th root of x.
+        return _scanned_zeros(expr.as_numer_denom()[1], lo, hi)
 
     def bounded_points(values):
         if isinstance(values, FiniteSet):

@@ -4664,6 +4664,10 @@ def _poly_from_expr(expr, opt):
         raise PolificationFailed(opt, orig, expr)
 
     monoms, coeffs = list(zip(*list(rep.items())))
+    # A polynomial is stored as a list with a place for each power: exp(x**2)**(6*10**9)
+    # would fill the memory.
+    if max((max(monom, default=0) for monom in monoms), default=0) > 200000:
+        raise PolificationFailed(opt, orig, expr)
     domain = opt.domain
 
     if domain is None:
@@ -7407,6 +7411,10 @@ def cancel(f, *gens, _signsimp=True, **args):
                     pass
             return f.xreplace(dict(reps))
 
+    # exp(-x) and exp(-1000000*x) together are a polynomial of degree one million in
+    # exp(x). Its greatest common divisor takes minutes, in one step that nothing can stop.
+    if max((abs(d) for d in (*F.degrees(), *G.degrees()) if d != float("-inf")), default=0) > 3000:
+        return f if not isinstance(f, Tuple) else (S.One, p, q)
     c, (P, Q) = 1, F.cancel(G)
     if opt.get('polys', False) and 'gens' not in opt:
         opt['gens'] = R.symbols

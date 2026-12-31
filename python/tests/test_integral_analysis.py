@@ -57,9 +57,38 @@ class SingularityTests(unittest.TestCase):
                 self.assertEqual(report["convergence"], convergence)
 
     def test_what_no_theorem_covers_is_left_undecided(self):
-        report = analyze_bounds("1/(x+x^2*sin(1/x))", "0", "1")
+        report = analyze_bounds("sin(x)/(1+sin(x)/x)", "1", "oo")
         self.assertEqual(report["convergence"], "unknown")
         self.assertFalse(report["pole_inside"])
+
+    def test_a_wave_in_a_formula_lies_between_its_ends(self):
+        self.assertTrue(analyze_bounds("1/(x+x^2*sin(1/x))", "0", "1")["pole_inside"])
+        for function, verdict in (
+            ("1/(x^2/(1+x/10^10)+sin(x))", "divergent"),
+            ("1/(x^2+10^12+sin(x))", "convergent"),
+            ("(x+sin(x))^(-1001/1000)", "convergent"),
+            ("(x+sin(x))^(-1)", "divergent"),
+            ("(x+sin(x))^(-999/1000)", "divergent"),
+            ("sin(x)/(sqrt(x)+sin(x))", "divergent"),
+            ("ln(1+sin(x)/sqrt(x))", "divergent"),
+            ("ln(1+sin(x)/x)", "conditional"),
+            ("(sin(x)+10^(-7))/x", "divergent"),
+            ("1/(1+x*abs(sin(x)))", "divergent"),
+        ):
+            with self.subTest(function=function):
+                self.assertEqual(analyze_bounds(function, "4", "oo")["tails"][0]["kind"], verdict)
+
+    def test_an_exponent_is_not_rounded(self):
+        for p, inside in (("9999999/10^7", False), ("1", True), ("10000001/10^7", True)):
+            for centre in ("1/3", "sqrt(2)", "pi"):
+                with self.subTest(p=p, centre=centre):
+                    report = analyze_bounds(f"1/abs(x-{centre})^({p})", centre, f"{centre}+1")
+                    self.assertEqual(report["pole_inside"], inside)
+
+    def test_symmetry_is_named_only_when_it_is_proved(self):
+        self.assertEqual(analyze_bounds("x", "-1", "1")["symmetry"], "odd")
+        self.assertEqual(analyze_bounds("exp(-10000*x^2)", "-1", "1")["symmetry"], "even")
+        self.assertIsNone(analyze_bounds("x+exp(-10000*x^2)", "-1", "1")["symmetry"])
 
     def test_a_part_where_the_integrand_is_not_real_is_reported(self):
         report = analyze_bounds("sqrt(x)", "-1", "1")

@@ -6,6 +6,7 @@ input takes the same path and gives the same record on either.
 
 from __future__ import annotations
 
+import math
 from contextlib import suppress
 
 from formatting import format_result_for_display, without_i
@@ -337,10 +338,44 @@ def auto_result(path: str, context: dict[str, str], *, timeout: float | None, ca
     return integral_dispatcher.run_auto(path, context, timeout=timeout, cancel=cancel)
 
 
-def _matches_the_number(path: str, result: dict, form: str) -> bool:
+def _matches_the_number(path: str, result: dict, form: str, context=None) -> bool:
     from verification import agrees_with_number
 
-    return agrees_with_number(path, result, form)
+    return agrees_with_number(path, result, form, context)
+
+
+def number_of(form) -> tuple[float | None, bool]:
+    """(the value of an exact form, whether it is known). (None, True) for a value outside
+    the range of a float, which the form itself is asked for when it is shown."""
+    from formatting import display_number
+
+    try:
+        expr = _parse_answer(form) if isinstance(form, str) else form
+        value = display_number(expr)
+    except Exception:
+        return None, False
+    if isinstance(value, float):
+        return value, math.isfinite(value)
+    return None, True
+
+
+def _with_its_number(record: dict) -> dict:
+    """An exact definite record whose number is the value of its formula, not of a quadrature
+    that came before it."""
+    exact = record.get("raw_type") in ("exact", "recognized")
+    if not exact or record.get("type") not in ("definite", "improper") or not record.get("raw"):
+        return record
+    value, known = number_of(str(record["raw"]))
+    if known:
+        record["numeric_value"], record["error"] = value, None
+    return record
+
+
+def with_exact_form(record: dict, form: str, source: str) -> dict:
+    """A record that held only a number, completed with an exact form that came later."""
+    return _with_its_number(
+        {**record, "raw_type": "exact", "raw": form, "exact_source": source, "display_value": form}
+    )
 
 
 def _with_external_answer(path: str, result: dict, form: str, source: str) -> dict:
@@ -432,7 +467,7 @@ def build_record(path: str, result, context: dict[str, str]) -> dict[str, object
     ):
         if key in result:
             record[key] = result[key]
-    return record
+    return _with_its_number(record)
 
 
 def _exact_record(result: dict, context: dict[str, str]) -> dict[str, object]:

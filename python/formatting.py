@@ -1,6 +1,8 @@
 import math
 import re
 
+from solving.core.evalf import PrecisionExhausted
+from solving.core.exprtools import factor_terms
 from solving.core.function import Function, count_ops
 from solving.core.mul import Mul
 from solving.core.numbers import I, Integer, pi
@@ -8,10 +10,12 @@ from solving.core.singleton import S
 from solving.functions.elementary.complexes import arg, im, unpolarify
 from solving.functions.elementary.complexes import re as real_part
 from solving.functions.elementary.exponential import exp, exp_polar, log
+from solving.functions.elementary.hyperbolic import cosh, sinh
 from solving.functions.special.error_functions import Ei, expint
 from solving.functions.special.zeta_functions import polylog
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
+from solving.simplify.powsimp import powsimp
 from solving.simplify.simplify import simplify
 
 ELEMENTARY_FUNCTIONS = frozenset(
@@ -64,6 +68,8 @@ EXPLAINED_FUNCTIONS = (
     "fresnels",
     "fresnelc",
     "gamma",
+    "lowergamma",
+    "uppergamma",
     "zeta",
     "polylog",
     "LambertW",
@@ -71,16 +77,34 @@ EXPLAINED_FUNCTIONS = (
 EXPLAINED_NUMBERS = (S.EulerGamma, S.Catalan)
 # A value with more operations than this reads better as a number.
 COMPLICATED_OPS = 20
+# The table for the result has room for a formula of this many.
+READABLE_OPS = 60
 # Larger results are left as they are so simplification stays quick.
 SIMPLIFY_MAX_OPS = 150
 # The constant only: "expint" and "elliptic_pi" keep their letters.
 _PI_NAME = re.compile(r"\bpi\b")
 
 
+def sure_value(expr, digits=17):
+    """expr.evalf(), with digits that are right. Where large terms cancel, as in
+    cosh(245) - sinh(245), ordinary evaluation gives what rounding left: 1e-16 for 1e-104.
+    None when even 4000 digits do not tell the value from 0; special functions, which are slow
+    at many digits, get 200."""
+    plain = all(type(func).__name__ in ELEMENTARY_FUNCTIONS for func in expr.atoms(Function))
+    for most in (100, 500, 4000) if plain else (100, 200):
+        try:
+            return expr.evalf(digits, maxn=most, strict=True)
+        except PrecisionExhausted:
+            continue
+        except (NotImplementedError, ValueError, TypeError, AttributeError):
+            return expr.evalf(digits)
+    return None
+
+
 def _value(expr):
     """The number that a constant stands for, or None."""
     try:
-        value = complex(expr.evalf(25))
+        value = complex(expr.evalf(25) if expr.has(I) else sure_value(expr, 25) or 0)
     except (TypeError, ValueError, OverflowError, AttributeError):
         return None
     return value if math.isfinite(value.real) and math.isfinite(value.imag) else None
@@ -158,8 +182,23 @@ def tidy_result(expr):
                 expr = simple
             if expr.has(I):
                 return without_i(expr)
+            return _shorter(expr)
     except Exception:
         pass
+    return expr
+
+
+def _shorter(expr):
+    """The shortest of a few ways to write a constant: 2*(1 + sqrt(7))*exp(-sqrt(7)) instead
+    of four terms with sinh and cosh, and no common factor exp(-21/2) taken out of a sum."""
+    if count_ops(expr) <= COMPLICATED_OPS // 2 and not expr.has(sinh, cosh):
+        return expr
+    forms = [expr, factor_terms(expr), powsimp(expr.expand())]
+    if expr.has(sinh, cosh):
+        forms.append(simplify(expr.rewrite(exp)))
+    for form in sorted(forms, key=lambda form: (count_ops(form), len(sstr(form)))):
+        if form == expr or _same_value(expr, form):
+            return form
     return expr
 
 
@@ -194,6 +233,19 @@ def is_hard_to_read(expr) -> bool:
     if any(len(func.args) > 1 and type(func).__name__ != "polylog" for func in named):
         return True
     return is_complicated(expr, frozenset(EXPLAINED_FUNCTIONS))
+
+
+def is_unreadable(expr) -> bool:
+    """True when the table shows the number alone: the formula has a function that says
+    nothing to a reader, such as Meijer's G, or is longer than a line or two."""
+    known = ELEMENTARY_FUNCTIONS | frozenset(EXPLAINED_FUNCTIONS)
+    functions = expr.atoms(Function)
+    names = {type(func).__name__ for func in functions}
+    if names - known or (names & frozenset(EXPLAINED_FUNCTIONS) and expr.has(I)):
+        return True
+    if any(type(func).__name__ == "zeta" and len(func.args) > 1 for func in functions):
+        return True
+    return count_ops(expr) > READABLE_OPS
 
 
 def pretty_math_str(expr):
@@ -244,6 +296,8 @@ def pretty_math_str(expr):
 def display_number(expr):
     """Retain a real value's exponent when conversion to float loses it."""
     value = expr.evalf()
+    if not value.has(I) and not expr.is_Rational:
+        value = sure_value(expr) or value
     if value.has(I):
         # Rounding leaves 1e-36*i in the value of a Meijer function.
         real, imaginary = expr.evalf(30).as_real_imag()

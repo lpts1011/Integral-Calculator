@@ -27,7 +27,7 @@ def _watched():
     from solving import Add, Mul, Pow
     from solving.core.basic import Basic
     from solving.integrals import manualintegrate
-    from solving.polys import densearith, densebasic, rings
+    from solving.polys import densearith, densebasic, galoistools, rings
     from solving.polys.matrices import _dfm, ddm, dense, sdm  # noqa: F401
 
     element = rings.PolyElement
@@ -41,6 +41,8 @@ def _watched():
         dense.ddm_irref,
         dense.ddm_irref_den,
         sdm.sdm_irref,
+        galoistools.gf_rem,
+        galoistools.gf_mul,
     ]
     found += [getattr(element, name) for name in ("__add__", "__sub__", "__mul__", "__eq__")]
     found += [
