@@ -119,7 +119,7 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 .limit.outside::after { width: 23px; }
 @media (max-width: 640px) {
   #graph-tools .button, #graph-tools select { min-width: 36px; }
-  #graph-tools #box-zoom, #graph-tools #expand, #graph-tools #play { flex: 1 0 auto; }
+  #graph-tools :is(#home, #save, #box-zoom, #expand, #play) { flex: 1 0 auto; }
   #graph-tools select { min-width: 52px; }
   .graph { height: clamp(325px, 72vw, 470px); }
 }
