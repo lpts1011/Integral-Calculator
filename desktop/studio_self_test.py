@@ -327,7 +327,6 @@ class Check:
         ):
             raise AssertionError("the menus of Canvas")
         for text, name in (
-            ("History", "history"),
             ("Math Keyboard", "keyboard"),
             ("Examples", "examples"),
             ("Canvas Help", "help"),

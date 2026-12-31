@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {answerParts} from "../../canvas/js/answers.js";
-import {History} from "../../canvas/js/history.js";
 import {areaAt, sweepData} from "../../canvas/js/sweep.js";
 
 const near = (value, wanted) => assert.ok(Math.abs(value - wanted) < 1e-6, `${value}`);
@@ -21,18 +20,6 @@ test("there is no animation without a reliable area", () => {
   assert.equal(sweepData((x) => 1 / x, -1, 1), null);
   assert.equal(sweepData((x) => x, 0, Infinity), null);
   assert.equal(sweepData((x) => x, 1, 1), null);
-});
-
-test("the history keeps the newest hundred, each integral once", () => {
-  const kept = new Map();
-  const storage = () => ({getItem: (key) => kept.get(key) ?? null, setItem: (key, text) => kept.set(key, text)});
-  const history = new History(storage);
-  for (let i = 0; i < 105; i += 1) history.add({latex: `${i}`, shown: `${i}`});
-  history.add({latex: "50", shown: "new"});
-  assert.equal(history.entries.length, 100);
-  assert.deepEqual(new History(storage).entries.slice(0, 2).map(({shown}) => shown), ["new", "104"]);
-  kept.set("integral-studio:canvas-history", '[3, {"latex": "x"}]');
-  assert.deepEqual(new History(storage).entries, []);
 });
 
 test("what FriCAS says, and numbers with a power of ten", () => {

@@ -20,7 +20,7 @@ body:
     attributes:
       label: Version
       description: The version shown in the status bar of the website or in the app under Help > About, or "main" for source.
-      placeholder: "2.0.6"
+      placeholder: "2.0.7"
     validations:
       required: true
   - type: dropdown

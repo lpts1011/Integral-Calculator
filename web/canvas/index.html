@@ -13,7 +13,6 @@
 <link rel="stylesheet" href="style.css">
 <script src="../mathlive.min.js"></script>
 <script src="../compute.js"></script>
-<script src="../history-lock.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -39,11 +38,10 @@
   <button type="button" class="button" id="redo" title="Make the change again" disabled>Redo</button>
   <button type="button" class="button" id="new" title="Remove all lines of this sheet">Clear</button>
   <span class="groove"></span>
-  <button type="button" class="button" id="open-keyboard">Math Keyboard</button>
-  <button type="button" class="button" id="open-history">History</button>
+  <button type="button" class="button" id="open-keyboard" title="Show the math keyboard (Ctrl/⌘+K)">Math Keyboard</button>
   <button type="button" class="button" id="open-examples">Examples</button>
-  <button type="button" class="button" id="focus-graph" aria-pressed="false" title="Expand the graph. Escape restores the columns.">Graph only</button>
-  <button type="button" class="button" id="open-help">Help</button>
+  <button type="button" class="button" id="focus-graph" aria-pressed="false" title="Expand the graph (Ctrl/⌘+Shift+G). Escape restores the columns.">Graph only</button>
+  <button type="button" class="button" id="open-help" title="Help (F1)">Help</button>
 </div>
 <main id="app">
   <section id="bar" aria-labelledby="bar-title">
@@ -70,7 +68,7 @@
       <button type="button" class="button caption" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
       <button type="button" class="button caption" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
       <button type="button" class="button caption wide" id="home" aria-label="Reset view" title="Reset view"><span class="long">Reset view</span><span class="short">↺</span></button>
-      <button type="button" class="button caption wide" id="save-graph" aria-label="Save graph" title="Save the graph as a picture (PNG)">Save<span class="long"> graph</span></button>
+      <button type="button" class="button caption wide" id="save-graph" aria-label="Save graph" title="Save the graph as a picture (Ctrl/⌘+S)">Save<span class="long"> graph</span></button>
     </div>
     <div class="view"><canvas></canvas></div>
     <div id="legend" hidden></div>
@@ -100,12 +98,6 @@
   <div class="titlebar"><h2>Math Keyboard</h2></div>
   <div class="tabs" role="tablist"></div>
   <div class="keys"></div>
-</dialog>
-<dialog class="window" id="history" aria-label="History">
-  <div class="titlebar"><h2>History</h2></div>
-  <input id="search-history" type="text" aria-label="Search history" placeholder="Search history" autocomplete="off">
-  <div class="rows"></div>
-  <div class="choices"><button type="button" class="button" id="clear-history">Clear history</button><button class="button" id="undo-clear" hidden>Undo clear</button></div>
 </dialog>
 <dialog class="window" id="examples" aria-label="Examples">
   <div class="titlebar"><h2>Examples</h2></div>

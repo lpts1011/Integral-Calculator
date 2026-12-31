@@ -12,7 +12,7 @@ class ToolbarIconTests(unittest.TestCase):
     def test_every_icon_draws_in_its_colour(self):
         from qt_icons import ICON_COLOURS, ICON_NAMES, toolbar_icon
 
-        self.assertEqual(ICON_NAMES, ("keyboard", "steps", "history", "examples", "help", "mode"))
+        self.assertEqual(ICON_NAMES, ("keyboard", "steps", "examples", "help", "mode"))
         for name in ICON_NAMES:
             with self.subTest(icon=name):
                 image = toolbar_icon(name).pixmap(48, 48).toImage()
@@ -34,7 +34,7 @@ class ToolbarIconTests(unittest.TestCase):
     def test_icons_have_their_own_colours(self):
         from qt_icons import ICON_COLOURS
 
-        self.assertGreaterEqual(len(set(ICON_COLOURS.values())), 5)
+        self.assertGreaterEqual(len(set(ICON_COLOURS.values())), 4)
 
 
 if __name__ == "__main__":

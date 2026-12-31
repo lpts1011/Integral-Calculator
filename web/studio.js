@@ -82,35 +82,6 @@ window.studio = (() => {
     $("function").focus();
   };
 
-  let records = [];
-  let memoryOnly = false;
-  function refreshRecords() {
-    if (memoryOnly) return;
-    const saved = get("history");
-    records = Array.isArray(saved) ? saved.filter(r => r?.fields && Number.isFinite(r.time)) : [];
-  }
-  function sameRecord(a, b) {
-    return a.label === b.label && a.method === b.method && a.engine === b.engine && a.delta === b.delta;
-  }
-  // Serialize read-modify-write across tabs. Apply just the requested change
-  // to the latest list, including when a confirmation prompt was left open.
-  function editHistory(change) {
-    function commit() {
-      refreshRecords();
-      change();
-      if (!put("history", records)) memoryOnly = true;
-      if ($("records").open) showHistory();
-    }
-    withHistoryLock("history", commit);
-  }
-  function refreshOpenHistory() {
-    refreshRecords();
-    if ($("records").open) showHistory();
-  }
-  addEventListener("storage", event => {
-    if (!event.key || event.key === prefix + "history") refreshOpenHistory();
-  });
-  addEventListener("pageshow", refreshOpenHistory);
   let formats = [], executed = "";
   function result(input, data) {
     executed = input.label;
@@ -124,73 +95,8 @@ window.studio = (() => {
     if (data.principal) answer += " · Cauchy principal value: " + data.principal;
     if (!formats.length && answer) formats.push(["Result", answer]);
     $("copy").disabled = !formats.length;
-    if (!answer) return;
-    const entry = {...input, time: Date.now(), answer};
-    editHistory(() => {
-      const at = records.findIndex(r => sameRecord(r, entry));
-      const favorite = at >= 0 && records.splice(at, 1)[0].favorite;
-      records.unshift({...entry, favorite});
-      if (records.length > 200) records.splice(records.findLastIndex(r => !r.favorite), 1);
-    });
-    persist();
+    if (answer) persist();
   }
-  function showHistory() {
-    const query = $("search").value.trim().toLowerCase();
-    const list = $("entries");
-    list.replaceChildren();
-    for (const item of records) {
-      const date = new Date(item.time);
-      const when = date.toLocaleString();
-      const title = item.label + " = " + item.answer;
-      const detail = when + " · " + item.method + (item.engine !== "auto" ? " · " + item.engine : "");
-      if ($("favorites").checked && !item.favorite) continue;
-      if (!(title + " " + detail + " " + date.toISOString()).toLowerCase().includes(query)) continue;
-      const row = document.createElement("div");
-      list.append(row);
-      function button(text, name, action) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.title = name;
-        b.textContent = text;
-        b.onclick = action;
-        row.append(b);
-        return b;
-      }
-      button(item.favorite ? "★" : "☆", "Toggle favorite", () => {
-        const favorite = !item.favorite;
-        editHistory(() => {
-          const current = records.find(r => sameRecord(r, item));
-          if (current) current.favorite = favorite;
-        });
-      }).setAttribute("aria-pressed", String(item.favorite));
-      const load = button(title, "Open and calculate", () => {
-        $("records").close();
-        replace(item, true);
-      });
-      const small = document.createElement("small");
-      small.textContent = detail;
-      load.append(small);
-      button("×", "Delete", () => {
-        if (!confirm("Delete this calculation from history?")) return;
-        editHistory(() => {
-          records = records.filter(r => !sameRecord(r, item) || r.time !== item.time);
-        });
-      });
-    }
-    if (!list.children.length) list.textContent = records.length ? "No matches." : "No calculations yet.";
-    $("clear-records").disabled = !records.length || !!query || $("favorites").checked;
-  }
-  $("history").onclick = () => {
-    refreshRecords();
-    showHistory();
-    $("records").showModal();
-    $("search").focus();
-  };
-  $("search").oninput = $("favorites").onchange = showHistory;
-  $("clear-records").onclick = () => {
-    if (!confirm("Clear the entire Calculator history, including favorites?")) return;
-    editHistory(() => { records = []; });
-  };
   $("copy").onclick = () => {
     const dialog = $("copy-dialog");
     $("copy-tip").hidden = $("copy-value").hidden = true;
@@ -350,107 +256,29 @@ window.studio = (() => {
       window.mathVirtualKeyboard.show();
     }
   };
-  const bar = $("menubar"), popup = $("commands");
-  const tabs = [...bar.querySelectorAll("button")];
-  const modifier = /Mac|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
-  let opened = null;
-
-  function commands() {
-    return [
-      canvas ? [["New Sheet", "add-sheet", "N"], ["Rename Sheet…", "rename-sheet"],
-        ["Delete Sheet…", "delete-sheet"], ["Clear Current Sheet…", "new"], ["Save Graph", "save-graph", "S"]]
-        : [["Calculate", "calculate", "Enter"], ["Reset", "reset"], ["Save Graph", "save", "S"], ["Copy Result…", "copy"]],
-      [["Toggle Graph Only", canvas ? "focus-graph" : "expand", "Shift+G"],
-        ...(canvas ? [["Show or Hide Steps", "fold-steps"]] : []),
-        ["History", canvas ? "open-history" : "history", "Shift+H"],
-        ["Math Keyboard", canvas ? "open-keyboard" : "keyboard", "K"],
-        ...(canvas ? [] : [["More Options", "more-options", "Shift+M"]])],
-      [["Examples", canvas ? "open-examples" : "examples"], [canvas ? "Canvas Help" : "Calculator Help", canvas ? "open-help" : "help", "F1"]],
-    ];
+  // The buttons have these keys as well, in either mode.
+  function keys() {
+    return {
+      1: "integral-mode", 2: "canvas-mode", "Shift+O": "transfer",
+      "Shift+G": canvas ? "focus-graph" : "expand",
+      S: canvas ? "save-graph" : "save",
+      K: canvas ? "open-keyboard" : "keyboard",
+      F1: canvas ? "open-help" : "help",
+      ...(canvas ? {N: "add-sheet"} : {Enter: "calculate", "Shift+M": "more-options"}),
+    };
   }
-  // These have buttons at the top and no menu.
-  const switches = [["Calculator", "integral-mode", "1"], ["Canvas", "canvas-mode", "2"],
-    ["Open in the other mode", "transfer", "Shift+O"]];
-  function control(id) {
-    return $(id) || (canvas && frame.contentDocument?.getElementById(id));
-  }
-  function closeMenu() {
-    if (!opened) return;
-    opened.setAttribute("aria-expanded", "false");
-    opened = null;
-    popup.hidden = true;
-    popup.replaceChildren();
-  }
-  function openMenu(tab) {
-    closeMenu();
-    opened = tab;
-    tab.setAttribute("aria-expanded", "true");
-    popup.setAttribute("aria-label", tab.textContent);
-    for (const [label, id, shortcut] of commands()[tabs.indexOf(tab)]) {
-      const item = document.createElement("button");
-      item.setAttribute("role", "menuitem");
-      item.textContent = label;
-      const target = control(id);
-      item.disabled = !target || target.disabled;
-      if (shortcut) {
-        const hint = document.createElement("span");
-        hint.textContent = shortcut === "F1" ? shortcut : modifier + shortcut;
-        item.append(hint);
-      }
-      item.onclick = () => {
-        closeMenu();
-        if (id === "examples") {
-          target.focus();
-          try { target.showPicker?.(); } catch { /* Keyboard selection still works. */ }
-        } else target.click();
-      };
-      popup.append(item);
-    }
-    popup.hidden = false;
-    positionMenu();
-    popup.querySelector(":enabled")?.focus();
-  }
-  function positionMenu() {
-    if (!opened) return;
-    const rightmost = bar.clientWidth - popup.getBoundingClientRect().width - 4;
-    popup.style.left = Math.max(0, Math.min(opened.offsetLeft, rightmost)) + "px";
-  }
-  addEventListener("resize", positionMenu);
-  for (const tab of tabs) {
-    tab.setAttribute("aria-haspopup", "menu");
-    tab.setAttribute("aria-expanded", "false");
-    tab.onclick = () => opened === tab ? closeMenu() : openMenu(tab);
-    tab.setAttribute("aria-controls", "commands");
-  }
-  addEventListener("pointerdown", e => { if (!bar.contains(e.target)) closeMenu(); });
-  addEventListener("blur", closeMenu);
   function shortcuts(e) {
     if (document.querySelector("dialog[open]") || e.target.ownerDocument?.querySelector("dialog[open]")) return;
-    const mod = e.ctrlKey || e.metaKey;
     const key = e.code;
-    if (key === "F10" && !e.shiftKey) openMenu(tabs[0]);
-    else if (key === "ArrowDown" && tabs.includes(e.target)) openMenu(e.target);
-    else if (opened && key === "Escape") {
-      opened.focus();
-      closeMenu();
-    } else if (opened && ["ArrowLeft", "ArrowRight"].includes(key)) {
-      openMenu(tabs[(tabs.indexOf(opened) + (key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]);
-    } else if (opened && ["ArrowUp", "ArrowDown"].includes(key)) {
-      const rows = [...popup.querySelectorAll(":enabled")];
-      rows[(rows.indexOf(document.activeElement) + (key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
-    } else {
-      if (key === "Tab") closeMenu();
-      if (!canvas && key === "Escape" && document.body.classList.contains("graph-only")) $("expand").click();
-      else {
-        const letter = key === "NumpadEnter" ? "Enter" : key.replace(/^(Key|Digit)/, "");
-        const shortcut = key === "F1" ? key : mod ? (e.shiftKey ? "Shift+" : "") + letter
+    if (!canvas && key === "Escape" && document.body.classList.contains("graph-only")) $("expand").click();
+    else {
+      const letter = key === "NumpadEnter" ? "Enter" : key.replace(/^(Key|Digit)/, "");
+      const shortcut = key === "F1" ? key
+        : e.ctrlKey || e.metaKey ? (e.shiftKey ? "Shift+" : "") + letter
           : e.altKey && ["Digit1", "Digit2"].includes(key) ? letter : null;
-        if (!shortcut) return;
-        const action = [...switches, ...commands().flat()].find(row => row[2] === shortcut);
-        if (!action) return;
-        closeMenu();
-        control(action[1])?.click();
-      }
+      const id = shortcut && keys()[shortcut];
+      if (!id) return;
+      ($(id) || (canvas && frame.contentDocument?.getElementById(id)))?.click();
     }
     e.preventDefault();
     e.stopPropagation();

@@ -11,27 +11,14 @@ async function example(page, func = "x^2", upper = "1") {
   await calculate(page);
 }
 
-test("two tabs keep both results, synchronize favorites and deletions and restore their own drafts", async ({page, context}) => {
+test("two tabs restore their own drafts", async ({page, context}) => {
   const other = await context.newPage();
   await Promise.all([open(page), open(other)]);
   await Promise.all([example(page), example(other, "x^3")]);
-  const rows = p => p.locator("#entries > div");
-  for (const p of [page, other]) {
-    await p.locator("#history").click();
-    await expect(rows(p)).toHaveCount(2);
-  }
-  await rows(page).filter({hasText:"1/3"}).locator("[title='Toggle favorite']").click();
-  await expect(rows(other).filter({hasText:"1/3"}).locator("[aria-pressed=true]")).toBeVisible();
-  other.once("dialog", d => d.accept());
-  await rows(other).filter({hasText:"1/4"}).locator("[title=Delete]").click();
-  await expect(rows(page)).toHaveCount(1);
   for (const [p, power] of [[page,"2"],[other,"3"]]) {
     await p.reload();
     await waitReady(p);
     expect(await fieldValue(p, "function")).toContain(power);
-    await p.locator("#history").click();
-    await expect(rows(p)).toHaveCount(1);
-    await expect(rows(p)).toContainText("1/3");
   }
 });
 
@@ -166,27 +153,4 @@ test("copying steps without clipboard permission and changing the input", async 
   await page.keyboard.press("Escape");
   await setField(page,"function","x+5");
   await expect(page.locator("#copy")).toBeDisabled();
-});
-
-test("Canvas history merges across tabs, including a clear and undo", async ({page,context}) => {
-  const other = await context.newPage();
-  const tabs = [page, other];
-  const canvas = p => p.frameLocator("#canvas-view");
-  await Promise.all(tabs.map(async p => {
-    await p.goto("./?mode=canvas");
-    await expect(canvas(p).locator("body")).toHaveAttribute("data-engine","ready");
-  }));
-  await Promise.all(tabs.map((p,i) => p.locator("#canvas-view").evaluate(({contentWindow:w},power) => {
-    const line = w.sheet.insert(w.sheet.lines[0].id, "\\int_0^1x^"+power+"\\,dx");
-    w.sheet.select(line.id);
-  }, i+2)));
-  const rows = p => canvas(p).locator("#history .rows > *");
-  for (const p of tabs) {
-    await canvas(p).locator("#open-history").click();
-    await expect(rows(p)).toHaveCount(2);
-  }
-  await canvas(other).locator("#clear-history").click();
-  await expect(canvas(page).locator("#clear-history")).toBeDisabled();
-  await canvas(other).locator("#undo-clear").click();
-  await expect(rows(page)).toHaveCount(2);
 });

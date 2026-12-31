@@ -1,4 +1,4 @@
-"""Integral mode as it is used: graph, files, history, Reset and steps, for test_studio.py.
+"""Integral mode as it is used: graph, files, Reset and steps, for test_studio.py.
 
 python tests/desk.py <folder>
 """
@@ -18,7 +18,6 @@ if __name__ == "__main__":
     import integral_studio
 
     integral_studio._prepare()
-    import studio_calculator
     import studio_plot
     import studio_window
     from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
@@ -149,43 +148,17 @@ if __name__ == "__main__":
     studio_plot.QFileDialog.getSaveFileName = ask
     found["files"] = sizes
 
-    # ---- history ----
-    found["rows"] = calculator.history_list.count()
-    calculator.history_list.setCurrentRow(0)
-    calculator._star()
-    solve("x^2", "0", "2")
-    assert len(calculator.history) == calculator.history_list.count() == 2
-    assert calculator.history[-1]["func"] == "x^2" and calculator.history[-1]["favorite"]
-    studio_calculator.MOST_KEPT = 3
-    for power in (4, 5, 6):
-        solve(f"x^{power}", "0", "1")
-    kept = [(record["func"], bool(record.get("favorite"))) for record in calculator.history]
-    assert kept == [("x^2", True), ("x^5", False), ("x^6", False)], kept
-    assert calculator.history_list.count() == 3
-    for record in calculator.history:
-        record["favorite"] = True
-    solve("x^8", "0", "1")
-    assert calculator.history[-1]["func"] == "x^8", "the newest one stays"
-    calculator.history_list.setCurrentRow(1)
-    for _ in range(2):
-        calculator.history.pop(1)
-        calculator.history_list.takeItem(1)
-    calculator._save_history()
-    found["saved"] = len(json.loads((folder / "integral-history.json").read_text())["records"])
-
     # ---- Reset, Restore draft, and what a crash leaves ----
     enter("x^7", "0", "3")
     wait(lambda: "x^7" in str(settings.value("studio_drafts")), "the unfinished input is kept")
     assert "x^7" in (folder / "settings.ini").read_text()
-    rows = len(calculator.history)
-    before = calculator.last_record
     tab.calculate()
     assert tab.worker_running
     calculator.reset_action.trigger()
     assert not tab.function.get_text()
     wait(lambda: not tab.worker_running, "the calculation stops")
     pump(1.5)
-    assert calculator.last_record is None and len(calculator.history) == rows, "it came back"
+    assert calculator.last_record is None, "it came back"
     assert window.restore_button.isVisible()
     window.restore_button.click()
     found["restored"] = [f.get_text() for f in (tab.function, tab.lower, tab.upper)]

@@ -71,7 +71,7 @@ Versions are `MAJOR.MINOR.PATCH`, tags `vMAJOR.MINOR.PATCH`. The app and the web
 
 1. Update `VERSION`, the README and [CHANGELOG.md](CHANGELOG.md), and open a pull request. It is squash-merged when the checks pass.
 2. Build the app from the merged commit, with `python -m pip install pyinstaller==6.21.0` and `PYTHON_BIN="$PWD/.venv/bin/python" desktop/packaging/build_app.sh`. Test an unzipped copy with `--self-test report.json`.
-3. Run the workflow **Website** by hand to publish the site, and check it.
+3. Run the workflow **Website** by hand to publish the site, and check it. The tests run once, in the pull request: what is merged has the same files, so main and the website only look up that they passed (`already-tested.yml`), and test everything when they find nothing.
 4. Create the release with the app and a ZIP of the sources.
 
 By contributing, you agree that your work is released under the [GNU General Public License v3](LICENSE).

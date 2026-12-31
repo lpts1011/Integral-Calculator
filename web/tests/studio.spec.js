@@ -37,7 +37,7 @@ test("a conflicting slider keeps its value and both limits transfer with the fun
   expect(calls).toEqual([]);
 });
 
-test("draft, previous input, history, animation and layout survive mode changes", async ({page}) => {
+test("draft, previous input, animation and layout survive mode changes", async ({page}) => {
   await page.goto("./");
   await waitReady(page);
   await fill(page, {func:"x^2", lower:"0", upper:"b", parameters:"b=3"});
@@ -50,21 +50,12 @@ test("draft, previous input, history, animation and layout survive mode changes"
   await page.locator("#reset").click();
   await page.locator("#restore").click();
   expect(await fieldValue(page, "upper")).toBe("b");
-  await page.locator("#history").click();
-  await page.locator("#entries [title='Toggle favorite']").click();
-  await page.locator("#favorites").check();
-  await page.locator("#search").fill("does not exist");
-  await expect(page.locator("#entries")).toHaveText("No matches.");
-  await page.locator("#search").fill("x");
-  await page.locator("#entries [title='Open and calculate']").click();
-  await waitReady(page);
+  await calculate(page);
   expect(await exactLatex(page)).toBe("9");
   await page.reload();
   await waitReady(page);
   expect(await fieldValue(page, "upper")).toBe("b");
   await expect(page.locator("#column-grip")).toHaveAttribute("aria-valuenow", "39");
-  await page.locator("#history").click();
-  await expect(page.locator("#entries [aria-pressed=true]")).toHaveCount(1);
 });
 
 test("Canvas opens from the shared offline cache and restores its sheet", async ({browser, baseURL}) => {
@@ -147,28 +138,31 @@ test("the legend stands below a narrow graph", async ({page}) => {
   await expect(c.locator("#legend")).toBeHidden();
 });
 
-test("desktop menus follow the workspace and defer Integral startup", async ({page}) => {
+test("the keys work in both modes, and there is no menu bar or history", async ({page}) => {
   const workers = [];
   page.on("worker", worker => workers.push(new URL(worker.url()).pathname));
   await page.goto("./?mode=canvas");
   const c = sheet(page);
   await expect(c.locator("body")).toHaveAttribute("data-engine", "ready");
   expect(workers).not.toContain("/worker.js");
+  for (const text of ["File", "View", "History"]) {
+    await expect(page.getByRole("button", {name: text, exact: true})).toHaveCount(0);
+    await expect(c.getByRole("button", {name: text, exact: true})).toHaveCount(0);
+  }
   await c.locator(".line math-field").first().click();
-  await page.keyboard.press("F10");
-  const menu = page.locator("#commands");
-  await expect(menu).toContainText("New Sheet");
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(c.locator("#keyboard")).toBeVisible();
+  await c.locator("#keyboard .titlebar button").click();
+  await page.keyboard.press("F1");
+  await expect(c.locator("#help")).toBeVisible();
+  await c.locator("#help .titlebar button").click();
   await page.keyboard.press("Alt+1");
   await expect(page.locator("#integral-mode")).toHaveText("Calculator");
   await waitReady(page);
   expect(workers).toContain("/worker.js");
-  await page.setViewportSize({width:640, height:640});
-  await page.locator("#menubar").getByText("View", {exact:true}).click();
-  await expect(menu).toContainText("More Options");
-  expect(await menu.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(640);
-  await menu.getByText("Toggle Graph Only").click();
+  await page.keyboard.press("ControlOrMeta+Shift+m");
+  await expect(page.locator("#more-options")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ControlOrMeta+Shift+g");
   await expect(page.locator("body")).toHaveClass(/graph-only/);
 });
 

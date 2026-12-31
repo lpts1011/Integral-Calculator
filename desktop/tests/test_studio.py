@@ -96,7 +96,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["parameter_limit"], "125/2")
         self.assertTrue(found["draft_restored"])
         self.assertEqual(found["exchange"], "5/3")
-        self.assertEqual(found["canvas_menus"], 11)
+        self.assertEqual(found["canvas_menus"], 10)
         self.assertTrue(found["rust_graph"])
         self.assertEqual(found["canvas_engines"], "SymPy, Rubi rules, FriCAS, Giac")
 
@@ -109,24 +109,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(first, ["1", '["y=x^2",""]'])
         self.assertEqual(second, ["1", '["","y=x^3"]'])
 
-    def test_the_history_of_integral_outlasts_reset_and_quitting(self):
-        with tempfile.TemporaryDirectory() as folder:
-            settings = Path(folder) / "settings.ini"
-            first = json.loads(run("tests/history.py", settings, "write").stdout)
-            second = json.loads(run("tests/history.py", settings, "read").stdout)
-            # A damaged file is no reason not to start.
-            (Path(folder) / "integral-history.json").write_text('{"version": 1, "records": [5')
-            third = json.loads(run("tests/history.py", settings, "read").stdout)
-        self.assertEqual(len(first["rows"]), 2)
-        self.assertIn("1/3", first["rows"][0])
-        self.assertIn("FriCAS agrees", first["rows"][0])
-        self.assertEqual(second["rows"], first["rows"])
-        self.assertEqual(second["refilled"], ["x^2", "0", "1", "1/3"])
-        self.assertGreater(second["steps"], 1)
-        self.assertEqual(second["cleared"], 0)
-        self.assertEqual(third["rows"], [])
-
-    def test_graph_files_history_reset_and_steps(self):
+    def test_graph_files_reset_and_steps(self):
         with tempfile.TemporaryDirectory() as folder:
             done = run("tests/desk.py", folder)
             self.assertEqual(done.returncode, 0, done.stderr[-2000:])
@@ -135,7 +118,6 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(found["files"]["a.png"][1:4], "PNG")
         self.assertEqual(found["files"]["b.svg"], "<?xml")
         self.assertEqual(found["files"]["c.pdf"], "%PDF-")
-        self.assertEqual(found["saved"], 2)
         self.assertEqual(found["restored"], ["x^7", "0", "3"])
         self.assertRegex(found["steps"], r"(?s)^Indefinite: .*1\. Set up the integral\n.*\\int")
         self.assertEqual(found["copies"], ["Exact answer", "LaTeX", "All steps"])

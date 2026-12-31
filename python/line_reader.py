@@ -574,8 +574,6 @@ class _Line:
     def __init__(self, item: dict):
         self.id = item["id"]
         self.degrees = bool(item.get("degrees"))
-        # Whether the unit makes a difference.
-        self.angles = False
         self.kind = "empty"
         self.name = self.variable = self.body = None
         # An integral's two limits as tokens; none when they are blank.
@@ -718,7 +716,6 @@ class _Line:
     def parse(self, functions: set[str]) -> None:
         def prepared(tokens: list) -> list:
             tokens = _prepared(tokens)
-            self.angles |= any(t.text in _OF_AN_ANGLE | _GIVES_AN_ANGLE for t in tokens)
             if self.degrees:
                 tokens = _in_degrees(tokens)
             return _with_derivatives(tokens, functions)
@@ -942,7 +939,6 @@ class _Line:
                 found["derived"] = self.derived
         if self.kind == "integral":
             found |= {"js": self.js, "request": self.asked, "adjustable": self.open}
-            found["angles"] = self.angles
             found["limits"] = self.limits_js or None
         if self.kind in _DRAWN and (program := grid_program(self.js)):
             found["grid"] = list(program)
