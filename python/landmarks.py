@@ -2,28 +2,73 @@
 
 exp(-(10^6 x - 123457)^2) is 0 at every sample that a quadrature would take, 1/(1 + 10^18 x^2)
 nearly so. Two rules that miss the same peak agree with each other, and so does a wrong
-antiderivative that was tested beside it. So the centre and the width come from algebra:
+antiderivative that was tested beside it. But what stands inside, here 10^6 x - 123457, is an
+ordinary function, large and not narrow. So the places are looked for there:
 
-- exp(g) is largest where g' = 0, and as wide as g takes to fall by 1;
-- 1/(1 + exp(g)), tanh(g), atan(g), erf(g) change where g = 0, over a distance 1/|g'|;
-- a power or logarithm of a polynomial changes beside each of its roots c + d*i, over a
-  distance d. Waves in the polynomial, as in 1/(x^2 + 10^12 + sin(x)), are left out of it.
+- exp(g) has a peak where g is largest, as wide as g takes to fall by 1;
+- a negative or broken power or a logarithm of g changes where |g| is smallest, over the
+  distance in which it doubles;
+- 1 + exp(g), tanh(g), atan(g), erf(g) change where g = 0, over a distance 1/|g'|.
+
+Roots of polynomials are found by algebra, anywhere on the line. All others are looked for as
+numbers in the interval of the question.
 """
 
 from __future__ import annotations
 
+import contextlib
 import math
 from functools import lru_cache
 
-MOST = 24
-MOST_DEGREE = 8
+MOST = 40
+MOST_DEGREE = 24
+# Without limits a formula is looked at from -WINDOW to WINDOW.
+WINDOW = 60.0
+SAMPLES = 4001
+
+
+def landmarks(expr, lower=None, upper=None) -> tuple[tuple[float, float], ...]:
+    """(centre, width) of what is narrow in ``expr`` between the limits, in x."""
+    lo = -math.inf if lower is None else float(lower)
+    hi = math.inf if upper is None else float(upper)
+    lo, hi = sorted((lo, hi))
+    if lo == hi:
+        return ()
+    return _landmarks(expr, lo, hi)
 
 
 @lru_cache(maxsize=512)
-def landmarks(expr) -> tuple[tuple[float, float], ...]:
-    """(centre, width) of what is narrow in ``expr``, in x."""
+def _landmarks(expr, lo, hi):
     from parser_utils import x_sym
 
+    from solving import Dummy, Float, nsimplify
+
+    if expr.has(Float):
+        # 0.878 has to be the same place wherever it stands.
+        expr = nsimplify(expr, rational=True)
+    found: dict = {}
+
+    def add(centre, width):
+        if math.isfinite(centre) and math.isfinite(width) and width > 0:
+            found.setdefault((float(f"{centre:.12g}"), float(f"{width:.2g}")), (centre, width))
+
+    x = Dummy("x", real=True)  # Otherwise the slope of |x| is written with re and im.
+    search = _Search(x, lo, hi)
+    for kind, inside in _insides(expr.xreplace({x_sym: x}), x):
+        with contextlib.suppress(Exception):
+            if kind == "peak":
+                _peaks(inside, x, add) or search.peaks(inside, add)
+                search.ends(inside, add)
+            if kind in ("peak", "change"):
+                _changes(inside, x, add) or search.changes(inside, add)
+            if kind == "valley":
+                _roots_beside(inside, x, add) or search.valleys(inside, add)
+    ordered = sorted(found.values(), key=lambda item: item[1])
+    return tuple(ordered[:MOST])
+
+
+def _insides(expr, x):
+    """(kind, g) for every function of g in which something can be narrow."""
     from solving import (
         Function,
         Pow,
@@ -41,101 +86,279 @@ def landmarks(expr) -> tuple[tuple[float, float], ...]:
         tanh,
     )
 
-    found: dict = {}
-
-    def add(centre, width):
-        if math.isfinite(centre) and math.isfinite(width) and width > 0:
-            found.setdefault((round(centre, 14), float(f"{width:.3g}")), (centre, width))
-
     changes = (tanh, coth, sech, csch, cosh, sinh, atan, asinh, erf, erfc)
     for part in expr.atoms(Function, Pow):
-        inside = part.args[0]
-        if not part.has(x_sym):
+        if not part.has(x):
             continue
+        inside = part.args[0]
         if isinstance(part, exp):
-            _peaks(inside, x_sym, add)
-            _changes(inside, x_sym, add)
-        elif isinstance(part, Pow) and not part.base.has(x_sym):
-            _peaks(part.exp * log(part.base), x_sym, add)
+            yield "peak", inside
+        elif isinstance(part, Pow) and not part.base.has(x):
+            yield "peak", part.exp * log(part.base)
         elif isinstance(part, changes):
-            _changes(inside, x_sym, add)
+            yield "change", inside
         elif isinstance(part, log) or (
             isinstance(part, Pow) and (part.exp.is_negative or not part.exp.is_Integer)
         ):
-            _roots_beside(inside, x_sym, add)
-    ordered = sorted(found.values(), key=lambda item: item[1])
-    return tuple(ordered[:MOST])
+            yield "valley", inside
 
 
-def _roots(expr, x) -> list:
-    """(root, how often) for the roots of a polynomial, or of a fraction's upper part."""
+# By algebra: polynomials.
+
+
+def _roots(expr, x) -> list | None:
+    """(root, how often) for the roots of a polynomial, or of a fraction's upper part. None
+    when it is neither."""
     import own_precision
 
     from solving import cos, sin, together
 
-    expr = expr.replace(lambda part: isinstance(part, (sin, cos)) and part.has(x), lambda _w: 0)
+    # Waves of size 1 in a polynomial, as in 1/(x^2 + 10^12 + sin(x)), are left out of it.
+    calm = expr.replace(lambda part: isinstance(part, (sin, cos)) and part.has(x), lambda _w: 0)
     try:
-        top = together(expr).as_numer_denom()[0].as_poly(x)
-        if top is None or not 1 <= top.degree() <= MOST_DEGREE:
-            return []
-        parts = top.sqf_list()[1] if top.get_domain().is_Exact else [(top, 1)]
-        mpmath = own_precision.context(50)
+        top = together(calm).as_numer_denom()[0].as_poly(x)
+        if top is None or not top.get_domain().is_Exact:
+            return None
+        if top.degree() < 1:
+            return [] if calm == expr else None
+        if top.degree() > MOST_DEGREE:
+            return None
+        mpmath = own_precision.context(60)
         found = []
-        for part, times in parts:
-            values = [mpmath.mpf(str(c.evalf(45))) for c in part.all_coeffs()]
-            roots = mpmath.polyroots(values, maxsteps=200, extraprec=200)
-            found += [(root, times) for root in roots]
-        return found
+        for part, times in top.sqf_list()[1]:
+            values = [mpmath.mpf(str(c.evalf(55))) for c in part.all_coeffs()]
+            found += [
+                (root, times) for root in mpmath.polyroots(values, maxsteps=200, extraprec=300)
+            ]
+        return found if calm == expr else (found or None)
     except Exception:
-        return []
+        return None
 
 
-def _real_roots(expr, x) -> list:
+def _real_roots(expr, x) -> list | None:
+    found = _roots(expr, x)
+    if found is None:
+        return None
     return [
-        (root.real, times)
-        for root, times in _roots(expr, x)
-        if abs(root.imag) <= 1e-20 * (1 + abs(root))
+        (root.real, times) for root, times in found if abs(root.imag) <= 1e-22 * (1 + abs(root))
     ]
 
 
-def _peaks(exponent, x, add):
-    from solving import lambdify
-
+def _peaks(exponent, x, add) -> bool:
     slope = exponent.diff(x)
     if not slope.has(x):
-        return
-    for centre, times in _real_roots(slope, x):
-        order = times + 1
-        try:
-            size = float(lambdify(x, exponent.diff(x, order), "mpmath")(centre))
-        except Exception:
-            continue
-        if order % 2 == 0 and size < 0:
-            add(float(centre), (-size / math.factorial(order)) ** (-1 / order))
+        return True
+    roots = _real_roots(slope, x)
+    if roots is None or exponent.atoms() and _has_waves(exponent, x):
+        return False
+    for centre, _times in roots:
+        width = _fall(_function(exponent, x), centre)
+        if width:
+            add(float(centre), width)
+    return True
 
 
-def _changes(inside, x, add):
-    slope = inside.diff(x)
-    for centre, _times in _real_roots(inside, x):
-        try:
-            size = abs(float(slope.subs(x, _exact(centre))))
-        except Exception:
-            continue
+def _changes(inside, x, add) -> bool:
+    roots = _real_roots(inside, x)
+    if roots is None or _has_waves(inside, x):
+        return False
+    slope = _function(inside.diff(x), x)
+    for centre, _times in roots:
+        size = _size(slope, centre)
         if size:
             add(float(centre), 1 / size)
+    return True
 
 
-def _exact(number):
-    from solving import Float
-
-    return Float(str(number), 40)
-
-
-def _roots_beside(base, x, add):
-    for root, _times in _roots(base, x):
-        if abs(root.imag) > 1e-20 * (1 + abs(root)):
+def _roots_beside(base, x, add) -> bool:
+    roots = _roots(base, x)
+    if roots is None:
+        return False
+    for root, _times in roots:
+        if abs(root.imag) > 1e-22 * (1 + abs(root)):
             add(float(root.real), abs(float(root.imag)))
+    # A wave can still make a valley of its own: 1.001 + cos(x).
+    return not _has_waves(base, x)
 
+
+def _has_waves(expr, x) -> bool:
+    from solving import cos, sin
+
+    return any(part.has(x) for part in expr.atoms(sin, cos))
+
+
+def _function(expr, x):
+    import own_precision
+
+    return own_precision.function(x, expr, 60)
+
+
+def _size(function, place) -> float:
+    try:
+        size = abs(function(place))
+        return float(size) if math.isfinite(float(size)) else 0.0
+    except Exception:
+        return 0.0
+
+
+def _fall(function, centre, by=1.0) -> float | None:
+    """How far from its top ``centre`` a function has fallen by ``by``, or None."""
+    return _reach(lambda place: function(centre) - function(place) >= by, centre)
+
+
+def _reach(passed, centre, sides=(1, -1)) -> float | None:
+    """The smallest distance, to a tenth, at which ``passed`` holds on one side."""
+    import own_precision
+
+    best, centre = None, own_precision.context(60).mpf(centre)
+    for side in sides:
+        low, high = -60.0, 12.0  # Powers of ten.
+        try:
+            if not passed(centre + side * 10.0**high):
+                high = next(
+                    (k for k in (3.0, 1.0, 0.0, -1.0, -2.0) if passed(centre + side * 10.0**k)),
+                    None,
+                )
+                if high is None:
+                    continue
+            while high - low > 0.05:
+                middle = (low + high) / 2
+                if passed(centre + side * _ten(middle)):
+                    high = middle
+                else:
+                    low = middle
+        except Exception:
+            continue
+        width = 10.0**high
+        best = width if best is None else min(best, width)
+    return best
+
+
+def _ten(power):
+    import own_precision
+
+    return own_precision.context(60).mpf(10) ** power
+
+
+# As numbers: everything else.
+
+
+class _Search:
+    """Places in the interval where an ordinary function g is largest, smallest or 0."""
+
+    def __init__(self, x, lo, hi):
+        import calengine as np
+
+        self.x = x
+        ends = [end for end in (lo, hi) if math.isfinite(end)]
+        self.sides = [(end, 1 if end == lo else -1) for end in ends]
+        left = lo if math.isfinite(lo) else (ends[0] if ends else 0.0) - WINDOW
+        right = hi if math.isfinite(hi) else (ends[-1] if ends else 0.0) + WINDOW
+        nodes = np.linspace(left, right, SAMPLES)
+        if math.isfinite(hi) is False and lo > -math.inf:
+            nodes = np.concatenate([nodes, right + np.geomspace(1.0, 1e6, 600)])
+        # Off the middle and the ends, where a symmetry could hide something.
+        self.nodes = nodes[:-1] + np.diff(nodes) * 0.382
+        self.left, self.right = left, float(nodes[-1])
+
+    def _values(self, expr):
+        import calengine as np
+        from solving import lambdify
+
+        with np.errstate(all="ignore"):
+            values = np.asarray(lambdify(self.x, expr, "numpy")(self.nodes), dtype=complex)
+        values = values * np.ones(len(self.nodes))
+        return np.where(np.abs(values.imag) <= 1e-9 * np.abs(values), values.real, np.nan)
+
+    def _zeros(self, expr):
+        """Where a function changes its sign, by bisection with 60 digits."""
+        import own_precision
+
+        import calengine as np
+
+        mpmath = own_precision.context(60)
+        try:
+            values = self._values(expr)
+            function = _function(expr, self.x)
+        except Exception:
+            return []
+        signs = np.sign(values)
+        places = [mpmath.mpf(float(x)) for x in self.nodes[np.flatnonzero(signs == 0)][:MOST]]
+        for i in np.flatnonzero(signs[:-1] * signs[1:] < 0)[: 2 * MOST]:
+            left, right = mpmath.mpf(float(self.nodes[i])), mpmath.mpf(float(self.nodes[i + 1]))
+            sign = signs[i]
+            try:
+                for _ in range(130):
+                    middle = (left + right) / 2
+                    if mpmath.sign(function(middle)) == sign:
+                        left = middle
+                    else:
+                        right = middle
+            except Exception:
+                continue
+            places.append(right)
+        return places
+
+    def peaks(self, exponent, add):
+        function = _function(exponent, self.x)
+        for centre in self._zeros(exponent.diff(self.x)):
+            width = _fall(function, centre)
+            if width:
+                add(float(centre), width)
+
+    def ends(self, exponent, add):
+        """exp(-10^6 x) from 0 is largest at the limit itself."""
+        function = _function(exponent, self.x)
+        for end, side in self.sides:
+            width = _reach(lambda place, e=end: function(e) - function(place) >= 1, end, (side,))
+            if width:
+                add(end, width)
+
+    def corners(self, inside) -> list:
+        """Where |g|, sign(g) and sqrt(g) have a corner, a jump or a vertical slope: zeros of
+        g, also those where it only touches 0."""
+        function = _function(inside, self.x)
+        touching = [c for c in self._zeros(inside.diff(self.x)) if _size(function, c) < 1e-30]
+        return [*self._zeros(inside), *touching]
+
+    def changes(self, inside, add):
+        slope = _function(inside.diff(self.x), self.x)
+        for centre in self._zeros(inside):
+            size = _size(slope, centre)
+            if size:
+                add(float(centre), 1 / size)
+
+    def valleys(self, base, add):
+        function = _function(base, self.x)
+        for centre in self._zeros(base.diff(self.x)):
+            depth = _size(function, centre)
+            if depth:
+                width = _reach(lambda place, d=depth: _size(function, place) >= 2 * d, centre)
+                if width:
+                    add(float(centre), width)
+
+
+def corners(expr, lower, upper) -> list:
+    """Points between the limits where a formula is not smooth, with 60 digits."""
+    from parser_utils import x_sym
+
+    from solving import Abs, Dummy, Pow, log, sign
+
+    x = Dummy("x", real=True)
+    search = _Search(x, float(lower), float(upper))
+    found = []
+    for part in expr.xreplace({x_sym: x}).atoms(Abs, sign, Pow, log):
+        broken = not isinstance(part, Pow) or (part.exp.is_number and not part.exp.is_Integer)
+        if broken and part.args[0].has(x):
+            found += search.corners(part.args[0])
+    apart: list = []
+    for place in sorted(found):
+        if search.left < place < search.right and (not apart or place - apart[-1] > 1e-12):
+            apart.append(place)
+    return apart
+
+
+# What the rules ask.
 
 # How far from the centre a quadrature divides: near the peak finely, then ever wider.
 _NEAR = (0.0, 0.25, 1.0, 3.0, 6.0)
@@ -148,7 +371,8 @@ def divisions(expr, lower, upper) -> list[float]:
         return []
     length = hi - lo
     points = set()
-    for centre, width in landmarks(expr):
+    marks = landmarks(expr, lo, hi)
+    for centre, width in marks:
         if width >= length / 8 or not lo - 40 * width < centre < hi + 40 * width:
             continue
         near = min((abs(centre - end) for end in (lo, hi) if math.isfinite(end)), default=0.0)
@@ -157,7 +381,7 @@ def divisions(expr, lower, upper) -> list[float]:
         steps = list(_NEAR)
         # The tail of 1/(1 + x^2) is long, so the steps grow until they leave the interval.
         reach = min(length, 1e12 * width) if math.isfinite(length) else 1e6 * width
-        while steps[-1] * width < reach and len(steps) < 24:
+        while len(marks) <= 6 and steps[-1] * width < reach and len(steps) < 24:
             steps.append(steps[-1] * 5)
         for step in steps:
             points.update((centre - step * width, centre + step * width))
@@ -181,4 +405,4 @@ def probes(*exprs) -> list:
     return found[:48]
 
 
-__all__ = ["divisions", "landmarks", "probes"]
+__all__ = ["corners", "divisions", "landmarks", "probes"]

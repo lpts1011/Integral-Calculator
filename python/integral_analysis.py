@@ -25,7 +25,9 @@ INTEGRABLE = 0.9
 TAIL_CONVERGES = 1.5
 MAX_POINTS = 12
 DIGITS = 30
-# Zeros are looked for as numbers this far out.
+# A zero that is only known as a number has this many.
+ROOT_DIGITS = 260
+# Zeros are looked for as numbers closely this far out, and with growing steps beyond.
 WINDOW = 50.0
 # Samples say something about a formula only when its numbers are of ordinary size:
 # 1/(x^2 + 10^12) begins to fall long after the last sample.
@@ -141,10 +143,14 @@ def _is_less(first, second) -> bool:
 
     if first in (oo, -oo) or second in (oo, -oo) or first == second:
         return bool(first == -oo or second == oo) and first != second
+    from formatting import sure_value
+
     difference = second - first
     if difference.is_Rational:
         return bool(difference > 0)
-    return bool(difference.evalf(15, maxn=300) > 0)
+    # None: no digit tells ln(2e) - ln(2) from 1, so they are the same number.
+    value = sure_value(difference)
+    return value is not None and bool(value > 0)
 
 
 def _sort_key(value):
@@ -245,7 +251,7 @@ def _candidates(expr, lo, hi) -> list:
 
 def _numeric_points(expr, lo, hi, known) -> list:
     """Zeros of denominators, of arguments of logarithms and the like that no formula gave,
-    such as that of x^2 - cos(x), as numbers with 60 digits."""
+    such as that of x^2 - cos(x), as numbers with ROOT_DIGITS digits."""
     import own_precision
     from parser_utils import x_sym
 
@@ -265,8 +271,7 @@ def _numeric_points(expr, lo, hi, known) -> list:
             sources.add(sin(inside))
         elif isinstance(part, log) or not part.exp.is_number or part.exp.is_negative:
             sources.add(inside)
-    left, right = max(_sort_key(lo), -WINDOW), min(_sort_key(hi), WINDOW)
-    if not sources or not left < right:
+    if not sources or lo == hi:
         return []
     found = []
     for end in (lo, hi):
@@ -274,8 +279,8 @@ def _numeric_points(expr, lo, hi, known) -> list:
         if new and any(source.subs(x_sym, end) == 0 for source in sources):
             known.append(float(end))
             found.append(end)
-    # Off the ends, and off the middle, where a zero is found by symmetry.
-    nodes = np.linspace(left, right, 1202)[1:-1] + (right - left) * 1.37e-5
+    nodes = _search_nodes(_sort_key(lo), _sort_key(hi))
+    left, right = float(nodes[0]), float(nodes[-1])
     for source in {part.replace(Abs, lambda inside: inside) for part in sources}:
         if source.is_polynomial(x_sym) and source.as_poly(x_sym).degree() <= 2:
             continue
@@ -307,14 +312,51 @@ def _numeric_points(expr, lo, hi, known) -> list:
                 root = mpmath.findroot(equation, (a, b), solver="anderson", tol=1e-120)
                 if not a <= root <= b or abs(exact(root)) > mpmath.mpf(10) ** -45:
                     continue
-                text = mpmath.nstr(root, 65)
+                root = _refined(source, slope if touches else None, root)
+                if root is None:
+                    continue
             except Exception:
                 continue
             c = float(root)
             if left < c < right and all(abs(c - k) > 1e-8 * max(1, abs(c)) for k in known):
                 known.append(c)
-                found.append(Float(text, 60))
+                found.append(Float(root, ROOT_DIGITS))
     return found
+
+
+def _refined(source, slope, root) -> str | None:
+    """A zero with 70 digits to ROOT_DIGITS digits by Newton's rule, as text."""
+    import own_precision
+    from parser_utils import x_sym
+
+    mpmath = own_precision.context(ROOT_DIGITS + 20)
+    equation = source if slope is None else source.diff(x_sym)
+    function = own_precision.function(x_sym, equation, ROOT_DIGITS + 20)
+    derivative = own_precision.function(x_sym, equation.diff(x_sym), ROOT_DIGITS + 20)
+    place = mpmath.mpf(root)
+    for _ in range(4):
+        place -= function(place) / derivative(place)
+    if abs(place - mpmath.mpf(root)) > mpmath.mpf(10) ** -40:
+        return None
+    return mpmath.nstr(place, ROOT_DIGITS + 5)
+
+
+def _search_nodes(lo, hi):
+    """Where zeros are looked for: the whole of a finite interval, closely where that is
+    possible; and out to 10^9 towards infinity, with steps that grow."""
+    import calengine as np
+
+    left = lo if math.isfinite(lo) else (hi if math.isfinite(hi) else 0.0) - 2 * WINDOW
+    right = hi if math.isfinite(hi) else (lo if math.isfinite(lo) else 0.0) + 2 * WINDOW
+    count = min(20000, max(1200, int((right - left) * 24)))
+    # Off the ends, and off the middle, where a zero is found by symmetry.
+    parts = [np.linspace(left, right, count + 2)[1:-1] + (right - left) * 1.37e-5 * 1200 / count]
+    far = np.geomspace(0.05, 1e9, 6000)
+    if not math.isfinite(hi):
+        parts.append(right + far)
+    if not math.isfinite(lo):
+        parts.insert(0, left - far[::-1])
+    return np.concatenate(parts)
 
 
 def _near(expr, point, side, h):
@@ -329,17 +371,19 @@ def _near(expr, point, side, h):
 
 
 def _sampled_power(expr, point, side) -> float | None:
-    """p when |f| is like h^p, read at distances from 1e-10 to 1e-40; None when it is
-    not a plain power there. At a simple zero of a denominator it is -1 to ten digits."""
+    """p when |f| is like h^p, read at distances from 1e-100 to 1e-480; None when it is
+    not a plain power there."""
     import own_precision
     from parser_utils import x_sym
 
-    digits = 55 if point.has(_float_type()) else 100
-    mpmath = own_precision.context(digits + 40)
+    rounded = point.has(_float_type())
+    digits = ROOT_DIGITS if rounded else 1000
+    mpmath = own_precision.context(digits)
     try:
-        function = own_precision.function(x_sym, expr, digits + 40)
-        c = mpmath.mpf(str(point.evalf(digits + 40)))
-        steps = (8, 13, 18) if digits == 55 else (10, 20, 30, 40)
+        function = own_precision.function(x_sym, expr, digits)
+        c = mpmath.mpf(str(point.evalf(digits)))
+        # Very close, where 1/h is larger than any other term, however small its factor.
+        steps = (100, 130, 160) if rounded else (240, 320, 400, 480)
         sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in steps]
         if not all(size and mpmath.isfinite(size) for size in sizes):
             return None
@@ -378,15 +422,18 @@ def _side_kind(expr, function, point, side):
     if kind == "outside":
         return kind, None
     ordinary = _ordinary(expr)
-    if kind == "bounded" and ordinary and _steady(expr, point, side):
-        return "bounded", None
     exact = not (point.is_Float or _implicit(point))
+    # First the theorems: beside x = 12, exp(-x^2)/(x - 12) is 10^-63/h, which no sample shows.
+    verdict = decide(_near(expr, point, side, h), h) if exact else None
     power = _sampled_power(expr, point, side)
-    if power is not None and (ordinary or not exact) and not point.is_Rational:
+    if verdict is None and power is not None:
         if power <= -1:
             return "pole", -power
-        return ("integrable", -power) if power < 0 else ("bounded", None)
-    verdict = decide(_near(expr, point, side, h), h) if exact else None
+        if power < 0:
+            return "integrable", -power
+        return ("bounded", None) if _steady(expr, point, side) else ("unclear", None)
+    if verdict is None and kind == "bounded" and _steady(expr, point, side):
+        return "bounded", None
     # A power is named only where the integrand is one: 1/(x ln(x)^2) is not.
     order = None if power is None or power >= 0 else -power
     if verdict == DIVERGES:
@@ -451,18 +498,18 @@ def _classify(expr, function, point, lo, hi) -> dict:
 
 
 def _steady(expr, point, side) -> bool:
-    """Whether |f| hardly changes towards the point, down to a distance of 1e-40: a hole or
-    a jump. 1 + 1e-14/x is not steady."""
+    """Whether |f| hardly changes towards the point, down to a distance of 1e-480: a hole or
+    a jump. 1 + exp(-144)/x is not steady."""
     import own_precision
     from parser_utils import x_sym
 
     if point.is_Float:
         return False
     try:
-        mpmath = own_precision.context(100)
-        function = own_precision.function(x_sym, expr, 100)
-        c = mpmath.mpf(str(point.evalf(100)))
-        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in (6, 12, 24, 40)]
+        mpmath = own_precision.context(1000)
+        function = own_precision.function(x_sym, expr, 1000)
+        c = mpmath.mpf(str(point.evalf(1000)))
+        sizes = [abs(function(c + side * mpmath.mpf(10) ** -k)) for k in (6, 24, 160, 480)]
         if not all(mpmath.isfinite(size) for size in sizes):
             return False
         return max(sizes) - min(sizes) <= mpmath.mpf("1e-2") * max(sizes)

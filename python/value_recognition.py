@@ -260,6 +260,21 @@ def _two_sums(func, lo, hi, cuts):
     return first, second, err1, err2
 
 
+def _area(func, lo, hi, cuts):
+    """The integral of |f| to a digit or two."""
+    from mpmath import mp
+
+    middle = [
+        (a + b) / 2 for a, b in zip([lo, *cuts], [*cuts, hi], strict=True) if mp.isfinite(a + b)
+    ]
+    places = sorted({lo, *cuts, *middle, hi}, reverse=lo > hi)
+    with mp.workdps(20):
+        try:
+            return abs(mp.quad(lambda x: abs(func(x)), places, maxdegree=5))
+        except Exception:
+            return None
+
+
 def _periodic_integral(func, lo, hi):
     """Equal steps over whole periods, which converge faster than any other rule there; or None."""
     from mpmath import mp
@@ -344,6 +359,7 @@ def _far_log(end, pole):
 
 
 def _identify(text, lower, upper, reference):
+    from landmarks import divisions
     from mpmath import mp
 
     from solving import Float, factor_terms, lambdify, sstr
@@ -365,6 +381,11 @@ def _identify(text, lower, upper, reference):
         cuts = [mp.mpf(str(point.evalf(95))) for point in _exact_cuts(expr, *bounds)]
         if len(cuts) > 24:
             return None
+        # A narrow peak between the nodes of both sums would leave them agreeing on 0 or 1.
+        narrow = [mp.mpf(place) for place in divisions(expr, *(float(end) for end in (lo, hi)))]
+        if len(narrow) > 60:
+            return None
+        cuts = sorted({*cuts, *narrow})
         periodic = None if cuts else _periodic_integral(func, lo, hi)
         whole = None if periodic else _rational_integral(expr, lo, hi)
         if whole is not None:
@@ -376,8 +397,11 @@ def _identify(text, lower, upper, reference):
     with mp.workdps(42):
         if not all(mp.isfinite(v) and not mp.im(v) for v in (first, second, err1, err2)):
             return None
-        if abs(reference) < 1e-12 and max(abs(first), abs(second)) < mp.mpf("1e-32"):
-            return "0"
+        if max(abs(first), abs(second)) < mp.mpf("1e-28"):
+            # 0 only beside areas that are far larger and cancel, not beside exp(-81).
+            size = _area(func, lo, hi, cuts)
+            if size and max(abs(first), abs(second)) < size * mp.mpf("1e-28"):
+                return "0"
         if not first or not math.isclose(float(first), reference, rel_tol=1e-7, abs_tol=0):
             return None
         if max(err1, err2, abs(first - second)) > abs(first) * mp.mpf("1e-28"):

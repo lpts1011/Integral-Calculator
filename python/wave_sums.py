@@ -100,28 +100,18 @@ def _falling_power(expr):
     raise NotImplementedError
 
 
-def _kinks(expr, start, period, mpmath):
-    """Where |sin(k*x + c)| has its corners in the first period."""
-    from parser_utils import x_sym
+def _divisions(expr, start, period, mpmath):
+    """Where one period has to be divided: at its quarters, at corners and jumps, and around
+    narrow peaks. The waves repeat, so the same places serve every period."""
+    from landmarks import corners, divisions
 
-    from solving import Abs, cos, sin
-
-    found = []
-    for part in expr.atoms(Abs):
-        wave = part.args[0]
-        if not isinstance(wave, (sin, cos)):
-            raise NotImplementedError
-        rate = mpmath.mpf(str(wave.args[0].diff(x_sym).evalf(DIGITS + 5)))
-        phase = mpmath.mpf(str(wave.args[0].subs(x_sym, 0).evalf(DIGITS + 5)))
-        shift = mpmath.pi / 2 if isinstance(wave, cos) else mpmath.mpf(0)
-        first, last = sorted(
-            (rate * start + phase - shift, rate * (start + period) + phase - shift)
-        )
-        k = math.ceil(first / mpmath.pi)
-        while k * mpmath.pi < last:
-            found.append((k * mpmath.pi + shift - phase) / rate - start)
-            k += 1
-    return sorted(place for place in found if 0 < place < period)
+    ends = float(start), float(start + period)
+    places = [place - start for place in corners(expr, *ends)]
+    places += [mpmath.mpf(place) - start for place in divisions(expr, *ends)]
+    pieces = sorted({period * k / 4 for k in range(5)} | {p for p in places if 0 < p < period})
+    if len(pieces) > 60:
+        raise NotImplementedError
+    return pieces
 
 
 def _sum(expr, lower, end):
@@ -144,21 +134,25 @@ def _sum(expr, lower, end):
         raise NotImplementedError
     start = mpmath.mpf(str(lower.evalf(DIGITS + 5)))
     period = mpmath.mpf(str(_period(expr).evalf(DIGITS + 5)))
-    corners = _kinks(expr, start, period, mpmath)
-    quarters = [period * k / 4 for k in range(5)]
-    pieces = sorted({*quarters, *corners})
-    sums, total = [], mpmath.mpf(0)
+    pieces = _divisions(expr, start, period, mpmath)
+    sums, total, doubt = [], mpmath.mpf(0), mpmath.mpf(0)
     for turn in range(_NODES[-1] + 1):
         begin = start + turn * period
         sums.append((begin, total))
-        total += mpmath.quad(function, [begin + piece for piece in pieces], maxdegree=5)
+        area, error = mpmath.quad(
+            function, [begin + piece for piece in pieces], maxdegree=6, error=True
+        )
+        total, doubt = total + area, doubt + error
+        # An error that is alike in every period would follow the series as well.
+        if doubt > AGREES * 1e-3 * abs(total):
+            return None
     values = [
         _without_tail([sums[k] for k in nodes], power, step, mpmath) for nodes in (_FIRST, _SECOND)
     ]
     gap = abs(values[0] - values[1])
     if gap > AGREES * abs(values[0]):
         return None
-    return float(values[0]), float(gap)
+    return float(values[0]), float(max(100 * gap, doubt, 1e-12 * abs(values[0])))
 
 
 _FIRST = (5, 7, 9, 12, 15, 19, 24, 30, 37, 45, 54)

@@ -477,10 +477,27 @@ def beside(local, h):
     return local
 
 
+def _sign_of_waves(part, h):
+    """|2 + sin(1/h)| without its bars, sign(2 + sin(1/h)) as 1; None when it changes."""
+    from solving import Abs, Integer, sign
+
+    inside = part.args[0]
+    if not isinstance(part, (Abs, sign)) or (found := _with_marks(inside, h)) is None:
+        return None
+    marked, ends = found
+    side = _one_sign(marked, ends, h) if _monotonic(marked, ends, h) else None
+    if side is None:
+        return None
+    return Integer(side) if isinstance(part, sign) else side * inside
+
+
 def _value_beside(part, h):
     from solving import Abs, Integer, sign
 
     inside = part.args[0]
+    if _endless_waves(inside, h):
+        # Six equal signs of sin(25/h) are chance. Only bounds prove the sign of a wave.
+        return _sign_of_waves(part, h)
     values = []
     for distance in ("1e-7", "1.7e-9", "3.1e-12", "1.3e-15", "2.3e-19", "1.1e-24"):
         value = inside.evalf(50, subs={h: distance}, maxn=400)
