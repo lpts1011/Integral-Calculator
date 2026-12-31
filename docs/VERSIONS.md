@@ -9,7 +9,7 @@ Until December 2026 five projects counted their versions separately, so that "10
 | 1.2.y | IntegralCanvas 2.y | 1.2.0 was 2.0 |
 | 1.8.y, 1.9.y | Integral Calculator Web 8.y and 9.y | 1.9.4 was 9.4 |
 | 1.10.y | Integral Studio Web 10.y | 1.10.7 was 10.7 |
-| **2.0.0** | | **Integral Studio, the app and the website** |
+| **2.0.0 and later** | | **Integral Studio, the app and the website** |
 
 The tags, files and dates of the earlier releases did not change, and their old links work.
 

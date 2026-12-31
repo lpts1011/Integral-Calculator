@@ -75,6 +75,11 @@ class TimeLimitTests(unittest.TestCase):
             raise ValueError
         self.assertIsNone(sys.monitoring.get_tool(sys.monitoring.OPTIMIZER_ID))
 
+    def test_a_named_function_is_found_on_a_slow_phone(self):
+        with patch.object(integral_dispatcher, "SYMPY_SECONDS", 0.02):
+            result = auto("sin(x)/x", "0", "pi")
+        self.assertEqual((result["raw_type"], result["raw_result"]), ("exact", "Si(pi)"))
+
     def test_nested_roots_have_the_time_of_a_slow_phone(self):
         with patch.object(integral_dispatcher, "SYMPY_SECONDS", 0.05):
             result = auto("(x^(1/3)-1)^(1/3)", "-8", "8")

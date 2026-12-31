@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from formatting import format_result_for_display
+from formatting import format_result_for_display, without_i
 from parameter_utils import display_function_with_parameters, resolve_function_text
 from parser_utils import (
     evaluate_symbolic_function,
@@ -348,6 +348,8 @@ def _with_external_answer(path: str, result: dict, form: str, source: str) -> di
     from solving.parsing.solving_parser import parse_expr
 
     expr = parse_expr(form)
+    if result.get("kind") != "indefinite" and (real := without_i(expr)) is not expr:
+        expr, form = real, sstr(real)
     if path == "improper":
         return {**result, "type": "exact", "expr": expr, "exact_source": source}
     if result.get("kind") == "indefinite":

@@ -3,14 +3,14 @@
 :root {
   --bar: 27%;
   --steps: 34%;
-  --bg: #b8b6ad;
-  --soft: #d9d7ce;
+  --bg: #c0c0c0;
+  --soft: #e0e0e0;
   --navy: #000066;
   --muted: #404040;
   --grid: #c8c8c8;
   --font: "Courier New", Courier, monospace;
-  --raised: inset 1px 1px #fff, inset -1px -1px #000, inset -2px -2px #65645e;
-  --sunken: inset 1px 1px #65645e, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf;
+  --raised: inset 1px 1px #fff, inset -1px -1px #000, inset -2px -2px #808080;
+  --sunken: inset 1px 1px #808080, inset -1px -1px #fff, inset 2px 2px #000, inset -2px -2px #dfdfdf;
 }
 
 * { box-sizing: border-box; }
@@ -23,7 +23,7 @@ body {
   overflow: hidden;
   padding: 3px;
   background: var(--bg);
-  box-shadow: inset 1px 1px #fff, inset -1px -1px #65645e;
+  box-shadow: inset 1px 1px #fff, inset -1px -1px #808080;
   color: #000;
   font: 14px/1.4 var(--font);
 }
@@ -73,7 +73,7 @@ header.titlebar { padding-left: 4px; }
 .button:hover:not(:disabled) { color: var(--navy); }
 .button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 .button:active:not(:disabled) { background: var(--soft); box-shadow: var(--sunken); }
-.button:disabled { color: #65645e; text-shadow: 1px 1px #fff; cursor: default; }
+.button:disabled { color: #808080; text-shadow: 1px 1px #fff; cursor: default; }
 
 .key { min-width: 40px; padding: 3px 6px; font-weight: bold; }
 .key.sign { color: var(--navy); font-size: 17px; }
@@ -103,7 +103,7 @@ header.titlebar { padding-left: 4px; }
   margin-top: 2px;
   padding: 5px 6px;
   border-top: 1px solid #fff;
-  border-bottom: 1px solid #65645e;
+  border-bottom: 1px solid #808080;
   box-shadow: 0 1px #fff;
 }
 
@@ -112,7 +112,7 @@ header.titlebar { padding-left: 4px; }
   height: 24px;
   margin: 0 8px;
   border-right: 1px solid #fff;
-  border-left: 1px solid #65645e;
+  border-left: 1px solid #808080;
 }
 
 /* ---- panels ---- */
@@ -178,7 +178,7 @@ header.titlebar { padding-left: 4px; }
   justify-content: center;
   gap: 2px;
   border: 1px solid;
-  border-color: #fff #65645e #65645e #fff;
+  border-color: #fff #808080 #808080 #fff;
   background: var(--bg);
   font-weight: bold;
   line-height: 16px;
@@ -244,7 +244,7 @@ math-field {
   outline: none;
   --caret-color: #000;
   --contains-highlight-background-color: transparent;
-  --placeholder-color: #65645e;
+  --placeholder-color: #808080;
   --selection-background-color: var(--navy);
   --selection-color: #fff;
 }
@@ -324,7 +324,7 @@ math-field::part(menu-toggle), math-field::part(virtual-keyboard-toggle) { displ
   color: #000;
   font: 13px var(--font);
 }
-.domain input::placeholder { color: #65645e; }
+.domain input::placeholder { color: #808080; }
 .domain input:focus { outline: 1px dotted #000; outline-offset: 1px; }
 
 #add-line { margin: 8px 0 10px 52px; }
@@ -403,7 +403,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   align-items: center;
   gap: 4px 6px;
   padding: 5px 6px;
-  border-bottom: 1px solid #65645e;
+  border-bottom: 1px solid #808080;
   grid-template-columns: minmax(0, 1fr) max-content;
   background: var(--bg);
 }
@@ -431,7 +431,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   font: 13px var(--font);
 }
 
-#method-bar select:disabled { background: var(--bg); color: #65645e; }
+#method-bar select:disabled { background: var(--bg); color: #808080; }
 #method-bar select:focus-visible { outline: 1px dotted #000; outline-offset: 1px; }
 
 .comparison { margin: 8px; padding: 2px; background: var(--bg); box-shadow: var(--raised); }
@@ -445,7 +445,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
 .comparison th {
   padding: 4px 8px;
   border: 1px solid;
-  border-color: #fff #65645e #65645e #fff;
+  border-color: #fff #808080 #808080 #fff;
   background: var(--bg);
   text-align: left;
   white-space: nowrap;
@@ -492,7 +492,7 @@ input[type="range"]:focus-visible { outline: 1px dotted #000; }
   width: 32px;
   padding-top: 6px;
   border: 1px solid;
-  border-color: #fff #65645e #65645e #fff;
+  border-color: #fff #808080 #808080 #fff;
   background: var(--bg);
   content: counter(step);
   font-weight: bold;
@@ -606,7 +606,7 @@ dialog p { margin: 18px 16px; }
   overflow: hidden;
   padding: 2px 6px;
   border: 1px solid;
-  border-color: #65645e #fff #fff #65645e;
+  border-color: #808080 #fff #fff #808080;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -652,7 +652,7 @@ dialog p { margin: 18px 16px; }
   content: "";
   position: absolute;
   inset: calc(50% - 22px) 1px;
-  border-left: 1px solid #65645e;
+  border-left: 1px solid #808080;
   border-right: 1px solid #fff;
   background: repeating-linear-gradient(#777 0 1px, transparent 1px 4px);
 }

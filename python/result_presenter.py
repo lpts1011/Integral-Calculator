@@ -7,7 +7,7 @@ import math
 from typing import Any
 
 from definite_lessons import divergence, evaluated, split_at_signs
-from formatting import KNOWN_VALUES, display_number, is_complicated
+from formatting import display_number, explained_functions, is_hard_to_read
 from integral_analysis import analysis_lines
 from lesson_rules import has_long_power
 from parser_utils import evaluate_symbolic_function, parse_input_to_solving, x_sym
@@ -121,12 +121,11 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
     else:
         try:
             exact_expr = _parse_expression(record.get("raw"))
-            by_giac = "giac" in (record.get("exact_source"), record.get("engine"))
             if (
                 record.get("raw_type") != "recognized"
                 and numeric is not None
                 and record.get("rule") != "_reciprocal_wave"
-                and is_complicated(exact_expr, KNOWN_VALUES if by_giac else frozenset())
+                and is_hard_to_read(exact_expr)
             ):
                 exact = {"text_key": "exact_too_complex"}
             else:
@@ -134,6 +133,8 @@ def build_result_summary(record: dict[str, Any] | None) -> dict[str, Any]:
                 if record_type == "indefinite":
                     exact_latex += r" + C"
                 exact = {"latex": exact_latex}
+                if names := explained_functions(exact_expr):
+                    exact["explained"] = [f"function_{name}" for name in names]
         except Exception:
             exact = {"text": str(record.get("raw") or record.get("display", ""))}
 

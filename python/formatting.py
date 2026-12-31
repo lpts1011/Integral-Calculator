@@ -2,6 +2,14 @@ import math
 import re
 
 from solving.core.function import Function, count_ops
+from solving.core.mul import Mul
+from solving.core.numbers import I, Integer, pi
+from solving.core.singleton import S
+from solving.functions.elementary.complexes import arg, im, unpolarify
+from solving.functions.elementary.complexes import re as real_part
+from solving.functions.elementary.exponential import exp, exp_polar, log
+from solving.functions.special.error_functions import Ei, expint
+from solving.functions.special.zeta_functions import polylog
 from solving.integrals.integrals import Integral
 from solving.printing.str import sstr
 from solving.simplify.simplify import simplify
@@ -41,6 +49,26 @@ ELEMENTARY_FUNCTIONS = frozenset(
 )
 # Constants such as 2ζ(3) and Γ(1/4) read well when they are all there is.
 KNOWN_VALUES = frozenset({"zeta", "gamma", "erf"})
+# Functions with a name and a short meaning, which stands under the answer: the texts are
+# "function_Si" and so on. Other special functions say less than the number.
+EXPLAINED_FUNCTIONS = (
+    "Si",
+    "Ci",
+    "Shi",
+    "Chi",
+    "Ei",
+    "li",
+    "erf",
+    "erfc",
+    "erfi",
+    "fresnels",
+    "fresnelc",
+    "gamma",
+    "zeta",
+    "polylog",
+    "LambertW",
+)
+EXPLAINED_NUMBERS = (S.EulerGamma, S.Catalan)
 # A value with more operations than this reads better as a number.
 COMPLICATED_OPS = 20
 # Larger results are left as they are so simplification stays quick.
@@ -49,11 +77,87 @@ SIMPLIFY_MAX_OPS = 150
 _PI_NAME = re.compile(r"\bpi\b")
 
 
+def _value(expr):
+    """The number that a constant stands for, or None."""
+    try:
+        value = complex(expr.evalf(25))
+    except (TypeError, ValueError, OverflowError, AttributeError):
+        return None
+    return value if math.isfinite(value.real) and math.isfinite(value.imag) else None
+
+
+def _same_value(first, second) -> bool:
+    before, after = _value(first), _value(second)
+    if before is None or after is None:
+        return before is None
+    return abs(before - after) <= 1e-12 * max(abs(before), 1e-12)
+
+
+def without_polar(expr):
+    """SymPy's numbers on the logarithm's surface, such as Ei(exp_polar(I*pi)), in plain
+    form: Ei(-1) + I*pi. The function expint(1, x) is -Ei(-x). Left as it is where that would
+    change the value."""
+    if not expr.has(exp_polar, expint):
+        return expr
+
+    def plain_expint(order, argument):
+        if order == 1 and argument.is_positive:
+            return -Ei(-argument)
+        return expint(order, argument)
+
+    def plain_ei(argument):
+        size, turns = Integer(1), Integer(0)
+        for factor in Mul.make_args(argument):
+            if isinstance(factor, exp_polar):
+                turns += factor.args[0] / (I * pi)
+            else:
+                size *= factor
+        if not (size.is_positive and turns.is_Integer):
+            return Ei(argument)
+        if turns % 2:
+            # Ei(-x) stands on the edge that is half a turn from x.
+            return Ei(-size) + turns * I * pi
+        return Ei(size) + turns * I * pi
+
+    try:
+        plain = expr.replace(Ei, plain_ei)
+        plain = plain.replace(expint, plain_expint)
+        plain = plain.replace(log, lambda argument: log(argument.replace(exp_polar, exp)))
+        plain = plain.replace(polylog, lambda s, z: polylog(s, z.replace(exp_polar, exp)))
+        plain = unpolarify(plain)
+    except Exception:
+        return expr
+    return plain if _same_value(expr, plain) else expr
+
+
+def without_i(expr):
+    """A real number that is written with i, such as sin(1) in exponentials, without it."""
+    value = _value(expr) if expr.has(I) and not expr.free_symbols else None
+    if value is None or abs(value.imag) > 1e-15 * abs(value):
+        return expr
+    real = simplify(expr.expand(complex=True).as_real_imag()[0])
+    if real.has(I, real_part, im, arg) or not _same_value(expr, real):
+        return expr
+    return real
+
+
 def tidy_result(expr):
-    """Simplify an integration result, e.g. gamma(3/4)/gamma(7/4) to 4/3."""
+    """Simplify an integration result, e.g. gamma(3/4)/gamma(7/4) to 4/3.
+
+    The value of a constant stays the same: simplify turned the integral of exp(-x)/x from
+    1 to oo, which is -Ei(-1), into a form that differs by 2*pi*i."""
+    constant = not expr.free_symbols
+    if constant:
+        expr = without_polar(expr)
     try:
         if count_ops(expr) <= SIMPLIFY_MAX_OPS:
-            return simplify(expr)
+            simple = simplify(expr)
+            if not constant:
+                return simple
+            if simple == expr or _same_value(expr, simple):
+                expr = simple
+            if expr.has(I):
+                return without_i(expr)
     except Exception:
         pass
     return expr
@@ -69,6 +173,27 @@ def is_complicated(expr, allowed=frozenset()):
         return count_ops(expr) > COMPLICATED_OPS
     except Exception:
         return False
+
+
+def explained_functions(expr) -> list[str]:
+    """The functions and constants in ``expr`` whose meaning is worth a line."""
+    found = {type(func).__name__ for func in expr.atoms(Function)}
+    functions = [name for name in EXPLAINED_FUNCTIONS if name in found]
+    return functions + [sstr(number) for number in EXPLAINED_NUMBERS if expr.has(number)]
+
+
+def is_hard_to_read(expr) -> bool:
+    """True when a value reads better as a number than as a formula.
+
+    Si(pi) and erf(1)*sqrt(pi)/2 are short, and their functions can be explained. With i,
+    or with a second argument as in Hurwitz's zeta, they are no help to most readers.
+    """
+    named = [func for func in expr.atoms(Function) if type(func).__name__ in EXPLAINED_FUNCTIONS]
+    if named and expr.has(I):
+        return True
+    if any(len(func.args) > 1 and type(func).__name__ != "polylog" for func in named):
+        return True
+    return is_complicated(expr, frozenset(EXPLAINED_FUNCTIONS))
 
 
 def pretty_math_str(expr):
@@ -119,6 +244,11 @@ def pretty_math_str(expr):
 def display_number(expr):
     """Retain a real value's exponent when conversion to float loses it."""
     value = expr.evalf()
+    if value.has(I):
+        # Rounding leaves 1e-36*i in the value of a Meijer function.
+        real, imaginary = expr.evalf(30).as_real_imag()
+        if abs(imaginary) <= 1e-20 * abs(real):
+            value = real.evalf()
     number = float(value)
     if (not math.isfinite(number) or (number == 0 and value.is_zero is False)) and (
         value.is_real is True and value.is_finite is True
@@ -142,7 +272,11 @@ def format_result_for_display(expr, significant_digits=10, symbolic_len_limit=50
             "numeric": None,
         }
 
-    if len(raw_str) <= symbolic_len_limit and not is_complicated(expr) and "exp(exp" not in raw_str:
+    if (
+        len(raw_str) <= symbolic_len_limit
+        and not is_hard_to_read(expr)
+        and "exp(exp" not in raw_str
+    ):
         return {
             "display": pretty_math_str(expr),
             "raw": raw_str,

@@ -25,6 +25,9 @@ LESSON_SECONDS = 1.5
 # SymPy gets this long for a definite integral; then the number is shown and recognised.
 SYMPY_SECONDS = 2.0
 SUBSTITUTION_SECONDS = 10.0
+# A second turn, when the first ran out and nobody else has an exact form. What the first
+# has loaded and cached is there, so a slow phone gets what a fast one had at once.
+SECOND_SYMPY_SECONDS = 4.0
 RULE_SECONDS = 5.0
 # FriCAS is asked last for an antiderivative, within what is left of the page's limit.
 FRICAS_SECONDS = 4.0
@@ -268,6 +271,9 @@ def _definite(path, context, timeout, cancel, asked, analysis):
         found = own_answer(path, context)
         if found is not None and (result is None or found.get("exact_source")):
             return found
+    if result is None and failure is None:
+        with contextlib.suppress(ValueError), time_limit(SECOND_SYMPY_SECONDS):
+            result, unchecked = exact_or_number()
     if result is None and failure is None:
         # SymPy ran out of time. The page tries to recognise this number.
         result = calculation.numerical_fallback_result(context, path, cancel=cancel)
