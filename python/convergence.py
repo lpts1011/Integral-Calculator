@@ -399,12 +399,21 @@ def _shape(w, u, ratios, steps):
     not bounded or constantly 0."""
     import own_precision
 
+    from solving import Dummy, ceiling, floor
+
     mpmath = own_precision.context(25)
+    # u + cos(u) is not periodic, however small its first part is.
+    parts = w.atoms(*_trigonometric()) or w.atoms(floor, ceiling)
+    rest = w.xreplace({part: Dummy("wave") for part in parts})
+    if rest.has(u) and not steps:
+        return None
 
     denominator = math.lcm(*(int(ratio.q) for ratio in ratios))
     try:
         function = own_precision.function(u, w, 25)
         period = mpmath.mpf(denominator) * (1 if steps else 2 * mpmath.pi)
+        fine = own_precision.context(80)
+        exact_period = fine.mpf(denominator) * (1 if steps else 2 * fine.pi)
         if steps and w.has(*_trigonometric()):
             return None
         # Off the grid of any likely jump.
@@ -429,9 +438,39 @@ def _shape(w, u, ratios, steps):
     if abs(mean) > 1e-6 * size:
         return True
     if abs(mean) < 1e-15 * size:
-        return False
+        # atan(sin(u)) + 10^-20 has a mean. Without one, there is a reason for it.
+        return False if _cancels(w, u, exact_period) else None
     # Between them is a small mean, as in sin(u) + 10^-7, or the error at an unseen corner.
     return True if w.is_polynomial(*w.atoms(*_trigonometric())) else None
+
+
+def _cancels(w, u, period) -> bool:
+    """Whether the mean over a period is exactly 0: by the constant term of a polynomial in
+    waves, or because w is odd about some point or changes its sign after half a period."""
+    import own_precision
+
+    from solving import cos, exp, expand, sin
+
+    waves = w.atoms(*_trigonometric())
+    if w.atoms(sin, cos) == waves and w.is_polynomial(*waves):
+        constant = expand(w.rewrite(exp)).as_independent(u, as_Add=True)[0]
+        return constant.simplify() == 0
+    mpmath = own_precision.context(80)
+    function, tiny = own_precision.function(u, w, 80), mpmath.mpf(10) ** -65
+    places = [period * mpmath.mpf(k) / 9.37 for k in range(1, 7)]
+
+    def vanish(pairs):
+        return all(abs(function(one) + function(two)) < tiny for one, two in pairs)
+
+    shifts = [part.args[0].subs(u, 0) for part in waves]
+    centres = [period * k / 8 for k in range(8)]
+    centres += [-mpmath.mpf(str(shift.evalf(80))) for shift in shifts if shift.is_number]
+    try:
+        return vanish((x, x + period / 2) for x in places) or any(
+            vanish((c + x, c - x) for x in places) for c in centres
+        )
+    except Exception:
+        return False
 
 
 def _step_as_factor(f, h):
@@ -513,6 +552,32 @@ def _sign_of_waves(part, h):
     return Integer(side) if isinstance(part, sign) else side * inside
 
 
+def _value_by_limit(part, h):
+    """sign(g), |g|, floor(g) and ceil(g) from the limit of g. Six samples of ln(1/h) - 60 are
+    negative, and yet it is endless."""
+    from solving import Abs, Integer, Rational, sign
+
+    inside = part.args[0]
+    end = _limit(inside, h)
+    if isinstance(part, (Abs, sign)):
+        side = None
+        if end is not None:
+            side = 1 if end.is_extended_positive else -1 if end.is_extended_negative else None
+        if side is None:
+            side = _sign_near(inside, h)
+        if side is None:
+            return None
+        return Integer(side) if isinstance(part, sign) else side * inside
+    if end is None or not _finite(end) or not end.is_real:
+        return None
+    if end.is_integer is False:
+        return part.func(end)
+    if end.is_integer:
+        side = _sign_near(inside - end, h)
+        return None if side is None else part.func(end + Rational(side, 2))
+    return None
+
+
 def _value_beside(part, h):
     from solving import Abs, Integer, sign
 
@@ -520,6 +585,8 @@ def _value_beside(part, h):
     if _endless_waves(inside, h):
         # Six equal signs of sin(25/h) are chance. Only bounds prove the sign of a wave.
         return _sign_of_waves(part, h)
+    if (proved := _value_by_limit(part, h)) is not None:
+        return proved
     values = []
     for distance in ("1e-7", "1.7e-9", "3.1e-12", "1.3e-15", "2.3e-19", "1.1e-24"):
         value = inside.evalf(50, subs={h: distance}, maxn=400)

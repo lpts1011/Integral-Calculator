@@ -855,6 +855,8 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
     try:
         if cancel is not None and cancel.is_set():
             raise CalculationCancelled("Calculation cancelled.")
+        if _is_crowded(func_str, lower_text, upper_text):
+            raise _TooManyPeaks(NOT_CONVERGED_MESSAGE)
         if any(name in func_str for name in ("sin(", "cos(", "exp(")):
             transformed = transformed_number(
                 evaluate_symbolic_function(func_str),
@@ -881,7 +883,7 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
             # The sum over the periods had no time, and this rule sees the first few only.
             raise ValueError(NOT_CONVERGED_MESSAGE)
         return careful or found
-    except CalculationCancelled:
+    except (CalculationCancelled, _TooManyPeaks):
         raise
     except Exception:
         found = _careful_number(func_str, lower_text, upper_text) or _high_precision_number(
@@ -890,6 +892,17 @@ def numerical_fallback(func_str, lower_text, upper_text, *, cancel=None):
         if found is None:
             raise
         return found
+
+
+class _TooManyPeaks(ValueError):
+    """Every rule divides at the same narrow places, so all would miss the same others."""
+
+
+def _is_crowded(func_str, lower_text, upper_text) -> bool:
+    from landmarks import crowded
+
+    ends = parse_input_to_float(lower_text), parse_input_to_float(upper_text)
+    return all(map(math.isfinite, ends)) and crowded(evaluate_symbolic_function(func_str), *ends)
 
 
 def _has_endless_waves_inside(func_str, lower_text, upper_text) -> bool:

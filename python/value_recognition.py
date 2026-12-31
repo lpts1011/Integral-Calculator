@@ -280,6 +280,43 @@ def _area(func, lo, hi, cuts):
             return None
 
 
+def _cancels(func, lo, hi) -> bool:
+    """Whether f is odd about the middle, or changes its sign from one half to the other, or
+    does so within each half or quarter: then the integral is exactly 0."""
+    from mpmath import mp
+
+    if mp.isinf(lo) != mp.isinf(hi):
+        return False
+    whole = (None, None) if mp.isinf(lo) else (lo, hi)
+    shares = [mp.mpf(k) / 13 + mp.mpf("0.0173") for k in range(6)]
+
+    def opposite(one, two):
+        first, second = func(one), func(two)
+        return abs(first + second) <= mp.mpf(10) ** -70 * (abs(first) + abs(second))
+
+    def odd(left, right):
+        if left is None:
+            return all(opposite(3 * share, -3 * share) for share in shares)
+        length = right - left
+        return all(opposite(left + length * s, right - length * s) for s in shares) or all(
+            opposite(left + length * s, left + length * (s + mp.mpf(1) / 2)) for s in shares
+        )
+
+    with mp.workdps(90):
+        try:
+            if odd(*whole):
+                return True
+            if whole[0] is None:
+                return False
+            for parts in (2, 3, 4):
+                step = (hi - lo) / parts
+                if all(odd(lo + k * step, lo + (k + 1) * step) for k in range(parts)):
+                    return True
+        except Exception:
+            return False
+    return False
+
+
 def _periodic_integral(func, lo, hi):
     """Equal steps over whole periods, which converge faster than any other rule there; or None."""
     from mpmath import mp
@@ -406,7 +443,8 @@ def _identify(text, lower, upper, reference):
             # 0 only beside areas that are far larger and cancel, not beside exp(-81).
             size = _area(func, lo, hi, cuts)
             if size and max(abs(first), abs(second)) < size * mp.mpf("1e-28"):
-                return "0"
+                # exp(cos(x))*cos(30*x) over a period is 2*10^-41, so there has to be a reason.
+                return "0" if _cancels(func, lo, hi) else None
         if not first or not math.isclose(float(first), reference, rel_tol=1e-7, abs_tol=0):
             return None
         if max(err1, err2, abs(first - second)) > abs(first) * mp.mpf("1e-28"):

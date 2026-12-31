@@ -242,7 +242,7 @@ def _where_it_holds(record, primitive) -> list[dict[str, str]]:
     """What a reader has to know before F(b) − F(a) is used: jumps of F where the integrand
     is continuous, and logarithms of negative numbers."""
     lines = []
-    with time_limit(0.6), contextlib.suppress(Exception):
+    with time_limit(1.5), contextlib.suppress(Exception):
         integrand = evaluate_symbolic_function(str(_integrand(record)))
         places = [
             point
@@ -262,11 +262,11 @@ def _where_it_holds(record, primitive) -> list[dict[str, str]]:
 
 def _breaks(primitive, integrand) -> list:
     """Points where F may jump: poles of tan and the like, zeros of g in sign(g) and |g|,
-    and zeros of the denominators inside an arctangent."""
+    zeros of every denominator, and the steps of floor(g)."""
     from integral_analysis import common_period
     from numeric_methods import find_symbolic_singularities
 
-    from solving import Abs, atan
+    from solving import Abs, Pow, atan, floor, pi, sin
 
     period = common_period(integrand)
     reach = _JUMP_WINDOW if period is None else max(_JUMP_WINDOW, 1.1 * float(period))
@@ -275,8 +275,15 @@ def _breaks(primitive, integrand) -> list:
     found = list(jumps_of(primitive, x_sym, -end, end) or [])
     inner = [part.args[0] for part in primitive.atoms(atan)]
     inner += [1 / part.args[0] for part in primitive.atoms(Abs)]
+    # (x^4 + x^2)^(3/2)/(3 x^3) and |sin(x)|/tan(x), where the integrand is continuous.
+    inner += [
+        1 / part.base for part in primitive.atoms(Pow) if part.exp.is_negative and part.has(x_sym)
+    ]
+    # sin(pi*g) is 0 where g is whole.
+    inner += [1 / sin(pi * part.args[0]) for part in primitive.atoms(floor, ceiling)]
     for part in inner:
-        found += find_symbolic_singularities(part, -reach, reach, symbolic=True)
+        with contextlib.suppress(Exception):
+            found += find_symbolic_singularities(part, -reach, reach, symbolic=True)
     places: dict = {}
     for point in found:
         places.setdefault(round(float(point), 9), point)

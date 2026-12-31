@@ -8,8 +8,10 @@ from unittest import mock
 import calculation
 import web_api
 from integral_analysis import analyze_bounds
-from result_presenter import build_result_summary
+from parser_utils import evaluate_symbolic_function, x_sym
+from result_presenter import _breaks, _jumps_at, build_result_summary
 from symbolic_methods import numerical_fallback
+from value_recognition import _identify
 
 DIVERGENT = "divergent"
 
@@ -104,6 +106,71 @@ class WhatSamplesMissTests(unittest.TestCase):
                 ("(1+sign(sin(33*x)))/x", "1", "inf"): DIVERGENT,
             }
         )
+
+    def test_verdicts_beside_the_borderline(self):
+        """Areas like n^-1.002 or 1/(n sqrt(ln n)): a wrong verdict is worse than none."""
+        for function, lower, upper, wrong in (
+            ("exp(-x*sin(x)^2)/x^(502/1000)", "1", "inf", "divergent"),
+            ("exp(-sin(1/x)^2/x)/x^(1498/1000)", "0", "1", "divergent"),
+            ("cosh(sin(x)+1/x)/(x*sqrt(ln(x+1)))", "1", "inf", "convergent"),
+            ("cosh(sin(1/x)+x)/(x*sqrt(ln(1+1/x)))", "0", "1", "convergent"),
+            ("1/(x^2+cosh(sin(x)))+cos(88*x)", "1", "inf", "convergent"),
+        ):
+            report = analyze_bounds(function, lower, upper)
+            self.assertNotEqual(report["convergence"], wrong, function)
+
+    def test_what_changes_only_far_out_or_is_tiny(self):
+        for function in (
+            "(1+sign(ln(x)-60))/x+1/x^2",
+            "1/(x^2+1)+(1+sign(x-10^25))/x",
+            "(atan(sin(x))+10^(-20))/x",
+            "(cos(x)+x/10^20)/x",
+        ):
+            report = analyze_bounds(function, "1", "inf")
+            self.assertEqual(report["convergence"], "divergent", function)
+        for function in ("atan(sin(2*x+1))/x", "(cos(2*x)+cos(3*x))/x", "abs(ln(x)-3)/x^2"):
+            report = analyze_bounds(function, "1", "inf")
+            self.assertEqual(report["convergence"], "convergent", function)
+
+    def test_narrow_places_of_every_kind(self):
+        for function, upper, value in (
+            ("1+10^3*cos(x-1/3)^(10^8)", "1", 1.25066282683644),
+            ("1+sin(x)^1000000", "3", 3.00250662764798),
+            ("2+1000*max(0,1-10^6*abs(x-1/3))", "1", 2.001),
+            ("1+10^4*exp(-10^8*(x-floor(x)-1/3)^2)", "3", 8.31736155271655),
+        ):
+            number = numerical_fallback(function, "0", upper)[0]
+            self.assertAlmostEqual(number, value, 9, function)
+
+    def test_more_peaks_than_can_be_divided_at(self):
+        for function in ("1+10^3*exp(10^6*(cos(20*x)-1))", "1+10^3*exp(10^6*(cos(200*x)-1))"):
+            with self.assertRaises(ValueError):
+                numerical_fallback(function, "0", "100")
+        # Broad waves are no trouble.
+        self.assertAlmostEqual(
+            numerical_fallback("exp(cos(x))", "0", "100")[0], 125.8996953323925, 8
+        )
+
+    def test_an_exact_zero_needs_a_reason(self):
+        self.assertNotEqual(_identify("exp(cos(x))*cos(23*x)", "0", "2*pi", 0.0), "0")
+        self.assertNotEqual(_identify("exp(cos(x))*cos(30*x)", "0", "2*pi", 0.0), "0")
+        self.assertEqual(_identify("exp(cos(x))*sin(3*x)", "0", "2*pi", 0.0), "0")
+
+    def test_jumps_of_an_antiderivative(self):
+        for function, primitive, jumps in (
+            ("sqrt(x^2+x^4)", "(x^4+x^2)^(3/2)/(3*x^3)", True),
+            ("sqrt(sin(x)^2)", "-sqrt(sin(x)^2)/tan(x)", True),
+            ("floor(x)", "x*floor(x)", True),
+            ("floor(x)", "x*floor(x)-floor(x)*(floor(x)+1)/2", False),
+            ("1/x^2", "-1/x", False),
+        ):
+            integrand, formula = map(evaluate_symbolic_function, (function, primitive))
+            found = [
+                point
+                for point in _breaks(formula, integrand)
+                if integrand.subs(x_sym, point).is_finite is not False and _jumps_at(formula, point)
+            ]
+            self.assertEqual(bool(found), jumps, primitive)
 
     def test_no_number_when_the_sum_over_the_periods_has_no_time(self):
         with mock.patch("wave_sums.number", return_value=None), self.assertRaises(ValueError):

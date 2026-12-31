@@ -8,7 +8,8 @@ ordinary function, large and not narrow. So the places are looked for there:
 - exp(g) has a peak where g is largest, as wide as g takes to fall by 1;
 - a negative or broken power or a logarithm of g changes where |g| is smallest, over the
   distance in which it doubles;
-- 1 + exp(g), tanh(g), atan(g), erf(g) change where g = 0, over a distance 1/|g'|.
+- 1 + exp(g), tanh(g), atan(g), erf(g) change where g = 0, over a distance 1/|g'|;
+- g^n with a large n is exp(n log g), and max(a, b) has a tent or a gap where a - b is largest.
 
 Roots of polynomials are found by algebra, anywhere on the line. All others are looked for as
 numbers in the interval of the question.
@@ -20,8 +21,9 @@ import contextlib
 import math
 from functools import lru_cache
 
-MOST = 40
+MOST = 120
 MOST_DEGREE = 24
+LARGE_POWER = 40
 # Without limits a formula is looked at from -WINDOW to WINDOW.
 WINDOW = 60.0
 SAMPLES = 4001
@@ -34,7 +36,14 @@ def landmarks(expr, lower=None, upper=None) -> tuple[tuple[float, float], ...]:
     lo, hi = sorted((lo, hi))
     if lo == hi:
         return ()
-    return _landmarks(expr, lo, hi)
+    return _landmarks(expr, lo, hi)[0]
+
+
+def crowded(expr, lower, upper) -> bool:
+    """Whether there are more narrow places than are listed, so that any rule that divides
+    there still misses some: 1 + 10^3 exp(10^6 (cos(20 x) - 1)) up to 1000."""
+    lo, hi = sorted((float(lower), float(upper)))
+    return lo < hi and _landmarks(expr, lo, hi)[1]
 
 
 @lru_cache(maxsize=512)
@@ -61,16 +70,24 @@ def _landmarks(expr, lo, hi):
                 search.ends(inside, add)
             if kind in ("peak", "change"):
                 _changes(inside, x, add) or search.changes(inside, add)
+            if kind == "tent":
+                search.tents(inside, add)
             if kind == "valley":
                 _roots_beside(inside, x, add) or search.valleys(inside, add)
     ordered = sorted(found.values(), key=lambda item: item[1])
-    return tuple(ordered[:MOST])
+    # Broad waves are no trouble for any rule, however many there are.
+    length = search.right - search.left
+    many = search.cut or len(ordered) > MOST
+    narrow = bool(ordered) and ordered[0][1] < length / max(MOST, len(ordered)) / 20
+    return tuple(ordered[:MOST]), many and narrow
 
 
 def _insides(expr, x):
     """(kind, g) for every function of g in which something can be narrow."""
     from solving import (
         Function,
+        Max,
+        Min,
         Pow,
         asinh,
         atan,
@@ -87,14 +104,21 @@ def _insides(expr, x):
     )
 
     changes = (tanh, coth, sech, csch, cosh, sinh, atan, asinh, erf, erfc)
-    for part in expr.atoms(Function, Pow):
+    for part in expr.atoms(Function, Pow, Max, Min):
         if not part.has(x):
             continue
         inside = part.args[0]
+        if isinstance(part, (Max, Min)):
+            for i, one in enumerate(part.args):
+                for other in part.args[i + 1 :]:
+                    yield "tent", one - other
+            continue
         if isinstance(part, exp):
             yield "peak", inside
         elif isinstance(part, Pow) and not part.base.has(x):
             yield "peak", part.exp * log(part.base)
+        elif isinstance(part, Pow) and part.exp.is_Integer and part.exp >= LARGE_POWER:
+            yield "peak", part.exp * log(part.base**2) / 2
         elif isinstance(part, changes):
             yield "change", inside
         elif isinstance(part, log) or (
@@ -145,6 +169,10 @@ def _real_roots(expr, x) -> list | None:
 
 
 def _peaks(exponent, x, add) -> bool:
+    from solving import floor
+
+    if exponent.has(floor):
+        return False
     slope = exponent.diff(x)
     if not slope.has(x):
         return True
@@ -260,6 +288,7 @@ class _Search:
         # Off the middle and the ends, where a symmetry could hide something.
         self.nodes = nodes[:-1] + np.diff(nodes) * 0.382
         self.left, self.right = left, float(nodes[-1])
+        self.cut = False
 
     def _values(self, expr):
         import calengine as np
@@ -283,8 +312,10 @@ class _Search:
         except Exception:
             return []
         signs = np.sign(values)
+        changes = np.flatnonzero(signs[:-1] * signs[1:] < 0)
+        self.cut |= len(changes) > 2 * MOST or self._too_fast(expr)
         places = [mpmath.mpf(float(x)) for x in self.nodes[np.flatnonzero(signs == 0)][:MOST]]
-        for i in np.flatnonzero(signs[:-1] * signs[1:] < 0)[: 2 * MOST]:
+        for i in changes[: 2 * MOST]:
             left, right = mpmath.mpf(float(self.nodes[i])), mpmath.mpf(float(self.nodes[i + 1]))
             sign = signs[i]
             try:
@@ -299,9 +330,42 @@ class _Search:
             places.append(right)
         return places
 
+    def _too_fast(self, expr) -> bool:
+        """Whether a wave turns too often for the nodes to follow it."""
+        from solving import cos, sin
+
+        for wave in expr.atoms(sin, cos):
+            rate = wave.args[0].diff(self.x)
+            if rate.is_number and abs(float(rate)) * (self.right - self.left) > SAMPLES:
+                return True
+        return False
+
+    def _slope(self, expr):
+        """The derivative between the jumps of floor(x)."""
+        from solving import Dummy, ceiling, floor
+
+        steps = {part: Dummy("step", real=True) for part in expr.atoms(floor, ceiling)}
+        back = {mark: part for part, mark in steps.items()}
+        return expr.xreplace(steps).diff(self.x).xreplace(back)
+
+    def tents(self, inside, add):
+        """max(0, 1 - 10^6 |x - 1/3|) is not 0 over a short distance only."""
+        import own_precision
+
+        sign = own_precision.context(60).sign
+        function = _function(inside, self.x)
+        for centre in self._zeros(self._slope(inside)):
+            try:
+                side = sign(function(centre))
+            except Exception:
+                continue
+            width = _reach(lambda place, s=side: sign(function(place)) != s, centre)
+            if side and width:
+                add(float(centre), width)
+
     def peaks(self, exponent, add):
         function = _function(exponent, self.x)
-        for centre in self._zeros(exponent.diff(self.x)):
+        for centre in self._zeros(self._slope(exponent)):
             width = _fall(function, centre)
             if width:
                 add(float(centre), width)
@@ -318,11 +382,11 @@ class _Search:
         """Where |g|, sign(g) and sqrt(g) have a corner, a jump or a vertical slope: zeros of
         g, also those where it only touches 0."""
         function = _function(inside, self.x)
-        touching = [c for c in self._zeros(inside.diff(self.x)) if _size(function, c) < 1e-30]
+        touching = [c for c in self._zeros(self._slope(inside)) if _size(function, c) < 1e-30]
         return [*self._zeros(inside), *touching]
 
     def changes(self, inside, add):
-        slope = _function(inside.diff(self.x), self.x)
+        slope = _function(self._slope(inside), self.x)
         for centre in self._zeros(inside):
             size = _size(slope, centre)
             if size:
@@ -330,7 +394,7 @@ class _Search:
 
     def valleys(self, base, add):
         function = _function(base, self.x)
-        for centre in self._zeros(base.diff(self.x)):
+        for centre in self._zeros(self._slope(base)):
             depth = _size(function, centre)
             if depth > 1e-30:  # Less is 0, with the rounding of its place.
                 width = _reach(lambda place, d=depth: _size(function, place) >= 2 * d, centre)
@@ -406,4 +470,4 @@ def probes(*exprs) -> list:
     return found[:48]
 
 
-__all__ = ["corners", "divisions", "landmarks", "probes"]
+__all__ = ["corners", "crowded", "divisions", "landmarks", "probes"]

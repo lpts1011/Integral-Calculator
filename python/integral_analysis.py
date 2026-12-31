@@ -646,9 +646,9 @@ def _tail_kind(expr, function, end, sign):
 def _tail_by_periods(expr, sign):
     """The areas over single periods far out: like n^-p, they decide for an integrand that
     keeps its sign. For what no theorem in ``convergence`` covers, and only where the areas
-    are clearly on one side."""
+    are clearly on one side of 1/n."""
     import own_precision
-    from landmarks import divisions
+    from landmarks import crowded, divisions
     from parser_utils import x_sym
 
     from solving import pi
@@ -661,19 +661,22 @@ def _tail_by_periods(expr, sign):
     if not all((rate / slowest).is_Rational for rate in rates):
         return "unclear"
     count = math.lcm(*(int((rate / slowest).q) for rate in rates))
+    if count * max(abs(float(rate / slowest)) for rate in rates) > 60:
+        return "unclear"  # Too many waves in a period to be sure that each is seen.
     function = own_precision.function(x_sym, expr, 20)
     areas = []
     try:
         mpmath = own_precision.context(20)
         period = 2 * mpmath.pi * count / mpmath.mpf(str(slowest.evalf(30)))
-        for turns in (64, 256, 1024):
+        for turns in (64, 256, 1024, 4096):
             ends = sorted(sign * period * (turns + k) for k in (0, 1))
+            if crowded(expr, *map(float, ends)):
+                return "unclear"
             # The peaks of 1/cosh(x*sin(x)) become ever narrower.
             inner = [mpmath.mpf(place) for place in divisions(expr, *map(float, ends))]
             found = []
-            for parts in (8, 11):
-                even = [ends[0] + period * mpmath.mpf(k) / parts for k in range(parts + 1)]
-                pieces = sorted({*even, *inner})
+            for shares in _UNEVEN:
+                pieces = sorted({*ends, *(ends[0] + period * share for share in shares), *inner})
                 values = [
                     mpmath.quad(function, pair, maxdegree=8)
                     for pair in zip(pieces, pieces[1:], strict=False)
@@ -688,12 +691,40 @@ def _tail_by_periods(expr, sign):
             areas.append(found[0])
         if not all(areas):
             return "convergent" if areas[-1] == 0 else "unclear"
-        orders = [float(mpmath.log(areas[i] / areas[i + 1]) / mpmath.log(4)) for i in range(2)]
+        orders = [float(mpmath.log(areas[i] / areas[i + 1]) / mpmath.log(4)) for i in range(3)]
     except Exception:
         return "unclear"
-    if abs(orders[0] - orders[1]) > 0.02:
+    return _verdict_of_orders(orders, _denominator(expr))
+
+
+# No wave can have whole turns in all of these pieces.
+_UNEVEN = (
+    (0.1131, 0.2417, 0.3829, 0.5207, 0.6593, 0.7871, 0.8937),
+    (0.0713, 0.1789, 0.2903, 0.4019, 0.4987, 0.6101, 0.7207, 0.8311, 0.9293),
+)
+
+
+def _denominator(expr) -> int:
+    """The powers in the formula are whole multiples of 1 over this."""
+    from solving import Pow
+
+    return math.lcm(1, *(int(part.exp.q) for part in expr.atoms(Pow) if part.exp.is_Rational))
+
+
+def _verdict_of_orders(orders, denominator):
+    """p from three measured orders of n^-p. The steps between them have to shrink as those of
+    a power do: with a logarithm, as in 1/(n sqrt(ln n)), they hardly shrink, and the order says
+    nothing near 1. Then p is a multiple of 1/(2 denominator), so it is 1 or a step away."""
+    first, second = orders[1] - orders[0], orders[2] - orders[1]
+    if abs(second) > max(0.6 * abs(first), 1e-7):
+        return "convergent" if min(orders) > 1.5 else "unclear"
+    doubt = 2 * abs(second) + 1e-6
+    away = orders[2] - 1
+    if doubt > 1 / (8 * denominator):
         return "unclear"
-    return "divergent" if orders[1] <= 1.005 else "convergent" if orders[1] >= 1.05 else "unclear"
+    if away > doubt and away > 1 / (4 * denominator):
+        return "convergent"
+    return "divergent" if away < 1 / (8 * denominator) else "unclear"
 
 
 def _tail(function, sign, scale=1.0):
