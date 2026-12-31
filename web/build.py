@@ -33,7 +33,6 @@ RESOURCES = PYTHON / "math_editor" / "resources"
 STATIC_FILES = (
     "app.js",
     "studio.js",
-    "history-lock.js",
     "studio.css",
     "compute.js",
     "fricas.js",

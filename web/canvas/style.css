@@ -649,8 +649,6 @@ dialog p { margin: 18px 16px; }
 .graph-only #app > :not(#graph), .graph-only .toolbar > :not(#focus-graph) { display: none; }
 .graph-only #graph { flex: 1; border: 0; }
 .graph-only #focus-graph { box-shadow: var(--sunken); color: var(--navy); }
-#search-history { margin: 6px; padding: 4px; font: inherit; }
-#undo-clear[hidden] { display: none; }
 /* Sheet controls and line handles */
 #sheets {
   display: flex;

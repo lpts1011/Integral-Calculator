@@ -22,7 +22,6 @@ _DARK_GREY = QColor("#000000")
 ICON_COLOURS: dict[str, str] = {
     "keyboard": "#000080",
     "steps": "#008000",
-    "history": "#800000",
     "examples": "#ffff00",
     "help": "#000080",
     "mode": "#008080",
@@ -74,13 +73,6 @@ def _steps(p: QPainter, colour: QColor) -> None:
         p.drawRect(QRectF(3.5, y - 1.5, 3, 3))
 
 
-def _history(p: QPainter, colour: QColor) -> None:
-    _style(p, colour)
-    p.drawEllipse(QRectF(3, 3, 18, 18))
-    _stroke(p, _WHITE, 1.8)
-    p.drawPath(_path((12, 7), (12, 12), (15.5, 14.5)))
-
-
 def _examples(p: QPainter, colour: QColor) -> None:
     _style(p, _GREY)
     p.drawRoundedRect(QRectF(8.5, 17.5, 7, 3.5), 1, 1)
@@ -122,7 +114,6 @@ def _mode(p: QPainter, colour: QColor) -> None:
 _DRAWINGS: dict[str, Callable[[QPainter, QColor], None]] = {
     "keyboard": _keyboard,
     "steps": _steps,
-    "history": _history,
     "examples": _examples,
     "help": _help,
     "mode": _mode,

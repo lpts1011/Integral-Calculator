@@ -1,69 +1,26 @@
-"""Integral Calculator's window as Studio uses it: its history is kept in a file, and
-integrals can be exchanged with Canvas."""
+"""Integral Calculator's window as Studio uses it: integrals can be exchanged
+with Canvas."""
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
-from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from parameter_utils import assignment_texts
 from parser_utils import parse_input_to_solving
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QSplitter
+from PySide6.QtWidgets import QSplitter
 from qt_main_window import IntegralCalculatorWindow
 from studio_plot import StudioPlot
 from studio_steps import as_text
 from variable_names import swap_math
 
-VERSION = 1
-MOST_KEPT = 200
-# They belong to the run that made them: a FriCAS check that nobody will finish.
-_PASSING = ("calc_id", "fricas_pending")
-# What makes two calculations the same one.
-_ASKED = (
-    "func", "variable", "params", "lower", "upper", "method", "engine", "delta", "mode"
-)  # fmt: skip
-
-
-def _asked(record: dict[str, Any]) -> tuple:
-    return (record.get("type") == "comparison", *(record.get(key) or "" for key in _ASKED))
-
-
-def _surplus(records: list[dict[str, Any]]) -> list[int]:
-    """The rows to give up, the oldest first. Favorites stay, however many there are, and
-    so does the newest calculation."""
-    ordinary = [row for row, record in enumerate(records[:-1]) if not record.get("favorite")]
-    return ordinary[: max(0, len(records) - MOST_KEPT)]
-
-
-def _read(path: Path) -> list[dict[str, Any]]:
-    with contextlib.suppress(OSError, ValueError):
-        saved = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(saved, dict) and saved.get("version") == VERSION:
-            records = [
-                record
-                for record in saved.get("records") or []
-                if isinstance(record, dict)
-                and all(isinstance(record.get(key), str) for key in ("display", "type", "func"))
-            ]
-            for row in reversed(_surplus(records)):
-                del records[row]
-            return records
-    return []
-
 
 class StudioCalculator(IntegralCalculatorWindow):
-    storage_changed = Signal()
     # There is a draft to restore, or none any more.
     draft_changed = Signal()
 
-    def __init__(self, *, history_path: Path | None = None, **options):
-        """Without a path the history lasts as long as the window."""
-        self.history_path = history_path
+    def __init__(self, **options):
         self._from_canvas: tuple[dict[str, Any] | None, tuple[str, ...]] = (None, ())
         self.draft: dict[str, str] | None = None
         # The fields as an example filled them: nothing of the user's own.
@@ -85,33 +42,6 @@ class StudioCalculator(IntegralCalculatorWindow):
         self.graph_action.setCheckable(True)
         self.graph_action.toggled.connect(self.graph_only)
         self.input_error = ""
-        self.save_error = ""
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Search calculations or dates")
-        self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._filter)
-        self.search.returnPressed.connect(self._open_match)
-        layout = self.history_dialog.layout()
-        layout.insertWidget(1, self.search)
-        row = QHBoxLayout()
-        self.favorites = QCheckBox("Favorites only")
-        self.favorites.toggled.connect(self._filter)
-        row.addWidget(self.favorites)
-        row.addStretch()
-        for text, slot in (
-            ("★ Favorite", self._star),
-            ("Delete", self._delete),
-            ("Clear history…", self.clear_history),
-        ):
-            button = QPushButton(text)
-            button.setAutoDefault(False)
-            button.clicked.connect(slot)
-            row.addWidget(button)
-        layout.addLayout(row)
-        for record in _read(history_path) if history_path else []:
-            self.history.append(record)
-            self.history_list.addItem(record["display"])
-        self._filter()
 
     def graph_only(self, on):
         self.left_scroll.setVisible(not on)
@@ -122,60 +52,6 @@ class StudioCalculator(IntegralCalculatorWindow):
         return tab._current_inputs() != tab._calculated_inputs and any(
             getattr(tab, key).get_text() for key in ("function", "lower", "upper", "parameters")
         )
-
-    def show_history(self):
-        dialog = super().show_history()
-        self.search.setFocus()
-        self.search.selectAll()
-        return dialog
-
-    def _filter(self):
-        query = self.search.text().casefold().strip()
-        for index, record in enumerate(self.history):
-            item = self.history_list.item(index)
-            star = record.get("favorite", False)
-            date = record.get("created", "")
-            label = ("★ " if star else "") + (f"{date}  " if date else "") + record["display"]
-            if item.text() != label:
-                item.setText(label)
-            item.setHidden(
-                query not in label.casefold() or (self.favorites.isChecked() and not star)
-            )
-
-    def _open_match(self):
-        for index in reversed(range(len(self.history))):
-            if not self.history_list.item(index).isHidden():
-                self.history_list.setCurrentRow(index)
-                self.refill_history_row(index)
-                self.history_dialog.hide()
-                return
-
-    def _selected(self):
-        index = self.history_list.currentRow()
-        if index >= 0 and not self.history_list.item(index).isHidden():
-            return index
-        return None
-
-    def _star(self):
-        if (index := self._selected()) is not None:
-            record = self.history[index]
-            record["favorite"] = not record.get("favorite")
-            self._filter()
-            self._save_history()
-
-    def _delete(self):
-        if (index := self._selected()) is not None and (
-            QMessageBox.question(
-                self.history_dialog,
-                "Delete calculation",
-                "Delete the selected calculation?",
-                defaultButton=QMessageBox.No,
-            )
-            == QMessageBox.Yes
-        ):
-            self.history.pop(index)
-            self.history_list.takeItem(index)
-            self._save_history()
 
     def inputs(self):
         tab = self.calculator
@@ -197,23 +73,14 @@ class StudioCalculator(IntegralCalculatorWindow):
         tab.set_method(fields.get("method"), fields.get("engine"), fields.get("delta"))
         self._show_record(None)
 
-    def _keep(self, *, calculated: bool = False) -> None:
-        """Before other inputs take the place of these. What was calculated is in the
-        history; only Reset keeps it here too."""
+    def _keep(self) -> None:
+        """Before other inputs take the place of these: Restore draft brings them back."""
         fields = self.inputs()
-        if not calculated and self.calculator._current_inputs() == self._example:
-            return
-        if self.unfinished() or (
-            calculated
-            and any(fields[key].strip() for key in ("function", "lower", "upper", "parameters"))
+        if self.calculator._current_inputs() != self._example and any(
+            fields[key].strip() for key in ("function", "lower", "upper", "parameters")
         ):
             self.draft = fields
             self.draft_changed.emit()
-
-    def refill_history_row(self, row: int) -> dict[str, Any] | None:
-        if 0 <= row < len(self.history):
-            self._keep()
-        return super().refill_history_row(row)
 
     def apply_example(self, example: dict[str, Any]) -> None:
         self._keep()
@@ -244,81 +111,13 @@ class StudioCalculator(IntegralCalculatorWindow):
             values["Decimal"] = str(number)
         return values
 
-    # ---- history ----
-
-    def add_history(self, record: dict[str, Any]) -> None:
-        record["created"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        # The same calculation again takes the place of the earlier one, and stays a favorite.
-        asked = _asked(record)
-        for row in reversed(range(len(self.history))):
-            if _asked(self.history[row]) == asked:
-                if self.history.pop(row).get("favorite"):
-                    record["favorite"] = True
-                self.history_list.takeItem(row)
-        super().add_history(record)
-        for row in reversed(_surplus(self.history)):
-            self.history.pop(row)
-            self.history_list.takeItem(row)
-        self._filter()
-        self._save_history()
-
-    def _note_fricas_check(self, record: dict[str, Any], check: dict[str, Any]) -> None:
-        super()._note_fricas_check(record, check)
-        self._filter()
-        if check.get("state") != "checking":
-            self._save_history()
-
     def reset_inputs(self) -> None:
-        """Empties the fields and the result; earlier calculations stay, and Restore draft
-        brings the fields back."""
-        self._keep(calculated=True)
+        """Empties the fields and the result; Restore draft brings the fields back."""
+        self._keep()
         if self.calculator.worker_running:
             # Its result would appear over the empty fields.
             self.calculator._stop()
-        kept = list(self.history)
         super().reset_inputs()
-        self.history.extend(kept)
-        self.history_list.addItems([str(record.get("display", "")) for record in kept])
-
-        self._filter()
-
-    def clear_history(self) -> None:
-        if (
-            not self.history
-            or QMessageBox.question(
-                self.history_dialog,
-                "Clear history",
-                "Delete all calculations, including favorites?",
-                defaultButton=QMessageBox.No,
-            )
-            != QMessageBox.Yes
-        ):
-            return
-        self.history.clear()
-        self.history_list.clear()
-        self._save_history()
-
-    def _save_history(self) -> None:
-        if self.history_path is None:
-            return
-        records = []
-        for record in self.history:
-            kept = {key: value for key, value in record.items() if key not in _PASSING}
-            with contextlib.suppress(TypeError, ValueError):
-                records.append(json.loads(json.dumps(kept)))
-        try:
-            self.history_path.parent.mkdir(parents=True, exist_ok=True)
-            # Never half a file, whatever happens meanwhile.
-            partial = self.history_path.with_suffix(".part")
-            partial.write_text(
-                json.dumps({"version": VERSION, "records": records}), encoding="utf-8"
-            )
-            os.replace(partial, self.history_path)
-            self.save_error = ""
-        except OSError:
-            self.save_error = "History not saved. Check disk space and permissions."
-            self.status_label.setText(self.save_error)
-        self.storage_changed.emit()
 
     # ---- the steps in a window of their own ----
 

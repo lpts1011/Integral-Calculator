@@ -8,7 +8,7 @@
 [![Latest release](https://img.shields.io/github/v/release/lpts1011/Integral-Calculator)](https://github.com/lpts1011/Integral-Calculator/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-blue)](LICENSE)
 
-**v2.0.6 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
+**v2.0.7 · Studio Edition** calculates definite, indefinite and improper integrals, shows how it is done, and draws the graph. It runs as a Mac app and in any browser, works offline, and keeps everything on your computer.
 
 ![Calculator mode: the integral of e^(−x) sin(3x) from 0 to π with its exact result, confirmed by FriCAS, the graph and the worked steps](docs/images/integral-mode.png)
 
@@ -26,7 +26,7 @@
 **Canvas** is a sheet for functions, derivatives, equations, slope fields, sliders and integrals.
 
 - Click a curve for its zeros, turning points and intersections, with exact coordinates where there are any.
-- Several sheets with views of their own, undo and redo, and a searchable history.
+- Several sheets with views of their own, and undo and redo.
 - **Open in Canvas** and **Open in Calculator** take an integral from one mode to the other.
 
 ![Canvas mode in three columns: a slider for a, a circle, a line and a cosine; the circle's special points with exact coordinates such as (3√2/2, 3√2/2); and an integral with its exact value, shaded area and steps](docs/images/canvas-mode.png)
@@ -41,7 +41,7 @@
 - **Any other computer**: [the website](https://lpts1011.github.io/Integral-Calculator/). After the first visit it works offline.
 - **Windows**: the last desktop version is [v10.0](https://github.com/lpts1011/Integral-Calculator/releases/tag/v10.0). The Windows build has no Giac or FriCAS; it uses SymPy and the Rubi rules. The website has all four.
 
-The Mac app saves sheets and history in `~/Library/Application Support/Peichi Li/Integral Studio`, and takes over what Integral Studio 1.x saved there. **Help > Check for Updates** asks GitHub, only when you choose it.
+The Mac app saves sheets in `~/Library/Application Support/Peichi Li/Integral Studio`, and takes over what Integral Studio 1.x saved there. **Help > Check for Updates** asks GitHub, only when you choose it.
 
 ## Versions
 

@@ -29,7 +29,7 @@ class _MathPanel:
 
 
 class _ExampleCalculator(QWidget):
-    history_record = Signal(object)
+    record_ready = Signal(object)
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
     plot_clear_requested = Signal()
@@ -149,13 +149,10 @@ class UsabilityWorkspaceTests(unittest.TestCase):
         self.assertFalse(self.window.right_panel.isHidden())
         self.assertFalse(self.window.plot_widget.isHidden())
         self.assertFalse(self.window.steps_view.isHidden())
-        toolbar = self.window.toolbar
-        self.assertFalse(toolbar.widgetForAction(self.window.history_action).isHidden())
-        self.assertTrue(self.window.history_dialog.isHidden())
         self.assertFalse(hasattr(self.window, "suggest_button"))
         self.assertFalse(hasattr(self.window, "view_mode_combo"))
         self.assertFalse(hasattr(self.window, "graph_toggle_button"))
-        self.assertFalse(hasattr(self.window, "history_toggle_button"))
+        self.assertFalse(hasattr(self.window, "history_action"))
 
     def test_example_gallery_fills_the_calculator(self):
         calculator = self.window.calculator

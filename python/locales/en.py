@@ -42,8 +42,6 @@ UI = {
     "about": "About Integral Calculator",
     "help": "Help",
     "about_text": "Integral Calculator\nVersion {version} · {edition}\n\nA desktop calculator for definite, indefinite and improper integrals, with graphs and step-by-step explanations.\n\nGNU General Public License v3 (GPL v3) · © Peichi Li",
-    "history": "History",
-    "history_tip": "Double-click a row to open it in the calculator and calculate it again.",
     # Calculator screen
     "integral": "Integral",
     "entry_tip": "Leave both limits blank for an indefinite integral.",

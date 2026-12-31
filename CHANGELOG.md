@@ -24,6 +24,17 @@ one generation: 2.0–2.6 became 1.1–1.7, 2.7–2.9 became 2.0–2.2, 3.1-beta
 
 ## [Unreleased]
 
+## [2.0.7] - 2027-01-01
+
+### Removed
+
+- The menu bar File, View, Help on the website. Everything in it has a button already, and the keys still work: rest the mouse on a button to see its key. The Mac app keeps its menus at the top of the screen, as every Mac app has.
+- The history, in both modes, on the website and in the app. Nothing is recorded any more. **Restore draft** still brings back the input that was replaced or reset.
+
+### Changed
+
+- Every change is tested once, in its pull request. What is merged has the same files, so main and the publication of the website only look up that they passed.
+
 ## [2.0.6] - 2027-01-01
 
 Two more reviews of the mathematics found about 30 kinds of errors and gaps, most of them older than 2.0.4. Each one was reproduced and has a test. The Mac app also gets what 2.0.5 brought to the website.

@@ -5,7 +5,7 @@
   --left: 37%; --top: 58%; background: var(--bg);
 }
 body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
-#modes, #tools, #modes nav, #graph-tools, .record-tools { display: flex; align-items: center; gap: 3px; }
+#modes, #tools, #modes nav, #graph-tools { display: flex; align-items: center; gap: 3px; }
 #modes { background: var(--bg); padding: 4px 6px; box-shadow: var(--raised); flex-wrap: wrap; }
 #modes h1 { order: 3; margin: 0 2px 0 8px; background: var(--accent); color: white; padding: 4px 12px; font: bold 14px var(--font); }
 #modes nav { margin-right: auto; }
@@ -42,15 +42,7 @@ body { padding: 0; display: flex; flex-direction: column; height: 100dvh; }
 .grip:hover, .grip:focus-visible { background: var(--accent); }
 #column-grip { cursor: col-resize; }
 #row-grip { cursor: row-resize; }
-#records { width: min(92vw, 650px); }
-.record-tools, #records form { padding: 8px; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 #search { flex: 1; min-width: 0; }
-#entries { background: white; box-shadow: var(--sunken); height: 49vh; overflow: auto; padding: 6px; }
-#entries > div { display: flex; border-bottom: 1px solid silver; }
-#entries button { border: none; background: white; color: var(--accent); padding: 7px; cursor: pointer; font: bold 18px var(--font); }
-#entries button:nth-child(2) { flex: 1; text-align: left; font-size: 14px; overflow-wrap: anywhere; }
-#entries button:hover { background: #e7e8f2; }
-#entries small { display: block; font: 12px var(--font); color: #444; margin-top: 3px; }
 #copy-value { width: 100%; margin-top: 8px; }
 /* The site is made for computers. A narrower window scrolls sideways. */
 body { min-width: 640px; }
@@ -111,10 +103,3 @@ body { min-width: 640px; }
 
 /* Keep the classic command strip outside both workspaces. */
 #modes { position: relative; }
-#menubar { position: relative; display: flex; flex: none; padding: 2px 4px; z-index: 50; }
-#menubar button { background: var(--bg); color: #000; border: 0; padding: 4px 10px; font: 13px var(--font); }
-#menubar button:disabled { color: #555; }
-#menubar button:enabled:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--accent); color: white; outline: none; }
-#commands { position: absolute; top: 100%; padding: 4px; background: var(--bg); box-shadow: var(--raised), 2px 2px #2228; max-height: 80dvh; overflow: auto; }
-#commands button { display: flex; width: 100%; justify-content: space-between; gap: 18px; white-space: nowrap; }
-#commands span { font-size: 12px; }

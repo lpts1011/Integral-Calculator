@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
-    QLabel,
     QToolButton,
     QWidget,
 )
@@ -51,7 +50,7 @@ class _FakeField:
 
 
 class _FakeCalculator(QWidget):
-    history_record = Signal(object)
+    record_ready = Signal(object)
     provisional_record = Signal(object)
     busy_changed = Signal(bool)
     plot_requested = Signal(str, float, float, object)
@@ -428,7 +427,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.window.plot_widget.limits_dragged.emit(0.0, 0.5)
         self.assertEqual(self.calculator.dragged, (0.0, 0.5, None))
 
-    def test_workspace_has_one_toolbar_one_calculator_and_history(self):
+    def test_workspace_has_one_toolbar_and_one_calculator(self):
         self.assertEqual(len(self.window.findChildren(type(self.window.toolbar))), 1)
         self.assertFalse(hasattr(self.window, "tabs"))
         self.assertIsInstance(self.calculator, _FakeCalculator)
@@ -437,23 +436,17 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIs(left.itemAt(0).widget(), self.calculator)
         self.assertIs(left.itemAt(1).widget(), self.window.result_workspace)
         self.assertIsNotNone(left.itemAt(2).spacerItem())
-        self.assertIsNotNone(self.window.history_list)
 
     def test_toolbar_icons_are_set_once(self):
         for name, action in self.window._icon_actions.items():
             with self.subTest(icon=name):
                 self.assertFalse(action.icon().isNull())
 
-    def test_keyboard_and_history_refill_target_the_calculator(self):
+    def test_keyboard_targets_the_calculator(self):
         self.window.insert_math_at_cursor(r"\sin\left(#?\right)")
         self.window.dispatch_math_command("moveToPreviousChar")
         self.assertEqual(self.calculator.keyboard_insertions, [r"\sin\left(#?\right)"])
         self.assertEqual(self.calculator.keyboard_commands, ["moveToPreviousChar"])
-
-        self.window.add_history({"type": "definite", "display": "record", "func": "sin(x)"})
-        self.window.refill_history_row(0)
-        self.assertEqual(self.calculator.get_function_text(), "sin(x)")
-        self.assertIs(self.window.result_workspace.records[-1], self.window.history[0])
 
     def test_math_keyboard_is_a_toggleable_always_on_top_tool_window(self):
         self.assertFalse(hasattr(self.window, "template_combo"))
@@ -486,17 +479,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(action.isChecked())
         self.assertTrue(keyboard.isHidden())
 
-    def test_double_click_refills_and_recalculates_any_record(self):
-        for record in (
-            {"type": "numerical", "display": "numerical", "func": "x", "method": "Simpson"},
-            {"type": "improper", "display": "improper", "func": "1/x"},
-        ):
-            self.window.add_history(record)
-        self.window.refill_and_compute_history_row(0)
-        self.window.refill_and_compute_history_row(1)
-        self.assertEqual(self.calculator.calculate_calls, 2)
-        self.assertEqual(self.calculator.refilled["type"], "improper")
-
     def test_change_language_applies_text_to_window_and_calculator(self):
         self.window.change_language("English")
         self.assertEqual(self.window.windowTitle(), self.window.text["title"])
@@ -517,7 +499,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             [a for a in w.view_menu.actions() if not a.isSeparator()],
-            [w.history_action, w.math_keyboard_action, w.options_action],
+            [w.math_keyboard_action, w.options_action],
         )
         self.assertFalse(hasattr(w, "theme_menu"))
         self.assertFalse(hasattr(w, "theme_actions"))
@@ -529,7 +511,7 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertFalse(hasattr(w, "language_actions"))
         self.assertEqual(
             [a.text().replace("&", "") for a in w.view_menu.actions()],
-            ["History", "Math Keyboard", "", "More options"],
+            ["Math Keyboard", "", "More options"],
         )
 
     def test_toolbar_shows_the_common_actions(self):
@@ -541,7 +523,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             shown,
             [
                 w.math_keyboard_action,
-                w.history_action,
                 w.examples_action,
                 w.help_action,
             ],
@@ -575,8 +556,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             for key in action.shortcuts():
                 with self.subTest(action=action.text(), key=key.toString()):
                     self.assertNotIn(key.toString(), editing)
-        keys = [key.toString() for key in self.window.history_action.shortcuts()]
-        self.assertEqual(keys, ["Ctrl+Shift+H"])
 
     def test_calculate_shortcut_calls_the_calculator(self):
         action = self.window.calculate_action
@@ -627,14 +606,16 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertEqual(self.calculator.math_panel.theme_name, CLASSIC)
         self.assertEqual(self.window.result_workspace.theme_name, CLASSIC)
 
-    def test_calculator_signals_feed_central_history_plot_and_reset(self):
-        self.calculator.history_record.emit({"type": "definite", "display": "row"})
-        self.assertEqual(self.window.history_list.count(), 1)
+    def test_calculator_signals_feed_result_plot_and_reset(self):
+        record = {"type": "definite", "display": "row"}
+        self.calculator.record_ready.emit(record)
+        self.assertIs(self.window.last_record, record)
+        self.assertIs(self.window.result_workspace.records[-1], record)
         self.calculator.plot_requested.emit("x", 0.0, 1.0, None)
         self.assertEqual(self.window.plot_widget.plot_calls[-1], ("x", 0.0, 1.0, None))
 
         self.calculator.reset_requested.emit()
-        self.assertEqual(self.window.history, [])
+        self.assertIsNone(self.window.last_record)
         self.assertGreaterEqual(self.window.plot_widget.clear_calls, 1)
 
     def test_show_animation_and_its_speed_reach_the_graph(self):
@@ -650,21 +631,9 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.calculator.animation_requested.emit()
         self.assertEqual(plot.animation_calls[-1], ("stop",))
 
-    def test_history_keeps_the_latest_records(self):
-        with patch("qt_main_window.HISTORY_LIMIT", 3):
-            for index in range(5):
-                self.window.add_history({"type": "definite", "display": f"row {index}", "raw": "1"})
-        self.assertEqual(
-            [record["display"] for record in self.window.history], ["row 2", "row 3", "row 4"]
-        )
-        self.assertEqual(self.window.history_list.count(), 3)
-        self.assertEqual(self.window.history_list.item(0).text(), "row 2")
-
-    def test_central_reset_clears_history_results_and_inputs(self):
-        self.window.add_history({"type": "definite", "display": "row", "raw": "1"})
+    def test_central_reset_clears_results_and_inputs(self):
+        self.calculator.record_ready.emit({"type": "definite", "display": "row", "raw": "1"})
         self.window.reset_inputs()
-        self.assertEqual(self.window.history, [])
-        self.assertEqual(self.window.history_list.count(), 0)
         self.assertIsNone(self.window.last_record)
         self.assertGreaterEqual(self.window.result_workspace.clear_calls, 1)
         self.assertEqual(self.calculator.reset_calls, 1)
@@ -674,28 +643,6 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
             usage = self.window.show_usage_instructions()
         self.assertIn("sin(x)", usage)
         usage_dialog.assert_called_once()
-
-    def test_history_action_opens_the_history_window(self):
-        self.assertIsNone(self.window.findChild(QLabel, "historyLabel"))
-        self.assertTrue(self.window.history_dialog.isHidden())
-        self.assertIs(self.window.history_list.window(), self.window.history_dialog)
-        self.window.add_history({"type": "definite", "display": "row", "func": "x^3"})
-
-        self.window.history_action.trigger()
-        dialog = self.window.history_dialog
-        self.assertFalse(dialog.isHidden())
-        self.assertEqual(dialog.windowTitle(), "History")
-        self.assertEqual(self.window.history_action.text(), "History")
-        self.assertEqual(self.window.history_list.item(0).text(), "row")
-
-        # A click only marks the row; a double-click opens and calculates it.
-        self.window.history_list.itemClicked.emit(self.window.history_list.item(0))
-        self.assertEqual(self.calculator.get_function_text(), "")
-        self.window.history_list.itemDoubleClicked.emit(self.window.history_list.item(0))
-        self.assertEqual(self.calculator.get_function_text(), "x^3")
-
-        self.assertEqual(dialog.tip_label.text(), self.window.text["history_tip"])
-        dialog.close()
 
     def test_results_sit_right_under_the_calculator_at_any_height(self):
         self.window.show()
@@ -718,7 +665,8 @@ class QtMainWindowWorkflowTests(unittest.TestCase):
         self.assertIs(layout.itemAt(1).widget(), self.window.steps_view)
         # The parameters belong to the integral, not to the graph.
         self.assertTrue(self.window.calculator.isAncestorOf(self.window.parameter_sliders))
-        self.assertFalse(hasattr(self.window, "history_label"))
+        # There is no history, in the window or behind it.
+        self.assertFalse(hasattr(self.window, "history"))
 
     def test_copy_enabled_dialogs_receive_localized_copy_label(self):
         copy_label = self.window.text["copy"]

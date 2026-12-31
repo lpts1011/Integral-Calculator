@@ -143,7 +143,7 @@ class TabCheckTests(unittest.TestCase):
         self.tab = IntegralTab(panel_factory=FakeMathEditorPanel)
         self.addCleanup(self.tab.deleteLater)
         self.records, self.answers, self.started = [], [], []
-        self.tab.history_record.connect(self.records.append)
+        self.tab.record_ready.connect(self.records.append)
         self.tab.fricas_answer_ready.connect(lambda calc_id, a: self.answers.append((calc_id, a)))
         self.tab.fricas_check_started.connect(self.started.append)
 
@@ -205,7 +205,7 @@ class TabCheckTests(unittest.TestCase):
         self.assertNotIn("fricas_pending", self.records[-1])
 
 
-class HistoryLineTests(unittest.TestCase):
+class HeadingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -223,18 +223,14 @@ class HistoryLineTests(unittest.TestCase):
         self.addCleanup(self.window.deleteLater)
         self.addCleanup(self.window.close)
 
-    def test_history_gets_the_fricas_line(self):
-        first = {**RECORD, "display": "Definite: x^2 = 1/3", "calc_id": 1}
-        self.window.add_history(first)
-        self.window._note_fricas_check(first, {"state": "agrees", "latex": None})
-        self.assertIn("FriCAS agrees", self.window.history[-1]["display"])
-        self.assertIn("FriCAS agrees", self.window.history_list.item(0).text())
-        self.assertEqual(first["fricas_check"]["state"], "agrees")
-        second = {**RECORD, "display": "Definite: x^3 = 1/4", "calc_id": 2}
-        self.window.add_history(second)
-        self.window._note_fricas_check(first, {"state": "timeout"})
-        self.assertNotIn("FriCAS", self.window.history_list.item(1).text())
-        self.assertNotIn("did not finish", self.window.history_list.item(0).text())
+    def test_the_heading_gets_the_fricas_line(self):
+        record = {**RECORD, "display": "Definite: x^2 = 1/3", "calc_id": 1}
+        self.window.calculator.record_ready.emit(record)
+        self.window._note_fricas_check(record, {"state": "checking"})
+        self.assertNotIn("FriCAS", record["display"])
+        self.window._note_fricas_check(record, {"state": "agrees", "latex": None})
+        self.assertIn("FriCAS agrees", record["display"])
+        self.assertEqual(record["fricas_check"]["state"], "agrees")
 
 
 class PageRenderTests(unittest.TestCase):

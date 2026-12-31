@@ -57,7 +57,7 @@ class NumberFirstTabTests(unittest.TestCase):
         self.tab = IntegralTab(panel_factory=FakeMathEditorPanel)
         self.addCleanup(self.tab.deleteLater)
         self.records, self.shown, self.plots = [], [], []
-        self.tab.history_record.connect(self.records.append)
+        self.tab.record_ready.connect(self.records.append)
         self.tab.provisional_record.connect(self.shown.append)
         self.tab.plot_requested.connect(lambda *args: self.plots.append(args))
 
@@ -95,7 +95,7 @@ class NumberFirstTabTests(unittest.TestCase):
         record = self.shown[-1]
         self.assertTrue(record["exact_pending"])
         self.assertAlmostEqual(record["numeric_value"], 12.8234664195, places=8)
-        self.assertEqual(self.records, [])  # Not a history row.
+        self.assertEqual(self.records, [])  # Not the answer yet.
         self.assertEqual(self.plots[-1][:3], ("exp(x)*sin(x**2)", 0.0, 6.283185307179586))
         self.assertEqual(build_result_summary(record)["exact"], {"text_key": "exact_searching"})
         self.assertTrue(self.tab.worker_running)  # Cancel stays available.
@@ -178,7 +178,7 @@ class NumberFirstWorkspaceTests(unittest.TestCase):
 
 
 class NumberFirstWindowTests(unittest.TestCase):
-    def test_the_window_shows_the_number_without_a_history_row(self):
+    def test_the_window_shows_the_number_first(self):
         app = QApplication.instance() or QApplication([])
         self.assertIsNotNone(app)
         from qt_main_window import IntegralCalculatorWindow
@@ -194,7 +194,6 @@ class NumberFirstWindowTests(unittest.TestCase):
         record = {**RECORD, "raw_type": "unevaluated", "exact_pending": True}
         window.calculator.provisional_record.emit(record)
         self.assertIs(window.last_record, record)
-        self.assertEqual(window.history, [])
 
 
 if __name__ == "__main__":

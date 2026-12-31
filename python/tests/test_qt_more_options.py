@@ -33,7 +33,7 @@ class MoreOptionsTests(unittest.TestCase):
         self.addCleanup(self.tab.deleteLater)
         self.records = []
         self.plots = []
-        self.tab.history_record.connect(self.records.append)
+        self.tab.record_ready.connect(self.records.append)
         self.tab.plot_requested.connect(lambda *args: self.plots.append(args))
 
     def fill(self, func, lower="", upper=""):
